@@ -1,0 +1,46 @@
+api/howler/services/annotation_validation.py
+  s_ecaba8cb8430cc::t_90b22bd9ced25b 5,92-100,114,121-124
+  s_ecaba8cb8430cc::t_fcd94ae51553fa 37,45,47,67-79
+  s_ecaba8cb8430cc::t_e3375e0d5025a4 87-88,90,125
+  s_ecaba8cb8430cc::t_08387e50597b1a 126-127
+  s_ecaba8cb8430cc::t_bd41a7ca7651a7 136-156
+  s_ecaba8cb8430cc::t_7d86ed570b290d 1-2,4,6-8,28,80-86
+  s_ecaba8cb8430cc::t_8b2da86113412f 89,91,101-113
+  s_ecaba8cb8430cc::t_3a7da0e0e91cab 129-132,134-135
+  s_ecaba8cb8430cc::t_b9fe0c54c6088e 3,115-120,128,133
+  s_ecaba8cb8430cc::t_da48f48e176455 9-27,29-36,38-44,46,48-66
+api/test/unit/test_annotation_validation.py
+  s_ecaba8cb8430cc::t_aca8687d860a10 28-37
+  s_ecaba8cb8430cc::t_1445a5ac8bdf17 5-11,129-158
+  s_ecaba8cb8430cc::t_e6925c93dd1088 86-105,107-108,110-112
+  s_ecaba8cb8430cc::t_2075e79c906bd4 109,119-126
+  s_ecaba8cb8430cc::t_52ee6e2186f86b 115,127-128
+  s_ecaba8cb8430cc::t_666299ae461a82 3,13,26-27,38-45,47-51,56-61
+  s_ecaba8cb8430cc::t_ec36b19f43e0f9 46
+  s_ecaba8cb8430cc::t_cf7c7da9111698 1-2,52-55,106,113-114,116-118
+  s_ecaba8cb8430cc::t_222a3c0979f149 4,12,14-25
+  s_ecaba8cb8430cc::t_6baa0e39056e8f 62-68
+  s_ecaba8cb8430cc::t_040461e0204a10 69-85
+  s_ecaba8cb8430cc::t_28eac88841855c 159-168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "76859c4834250013f7299b5cfbedb4c122b40e33",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_ecaba8cb8430cc": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd2375e2fffeb1SYewVpDDQPz0",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
