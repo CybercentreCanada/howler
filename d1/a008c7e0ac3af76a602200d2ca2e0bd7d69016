@@ -1,0 +1,33 @@
+api/howler/services/notebook_service.py
+  s_2423ce36dedb26::t_fde192bde8011a 296-301
+  s_2423ce36dedb26::t_64c7d6fd153546 153-161,295
+  s_2423ce36dedb26::t_884c760cfe28e3 1,5,20,152,162-200,225,240,244,287
+  s_2423ce36dedb26::t_22996b822fb318 2-3,10,21-128,140-141
+  s_2423ce36dedb26::t_253d4a894e26c7 129-139,142-150
+  s_2423ce36dedb26::t_2d33a0bbb44e5c 151
+api/test/unit/services/test_notebook_service.py
+  s_2423ce36dedb26::t_83cd74bc773c9d 158-160,166,169
+  s_2423ce36dedb26::t_58d01d1727cd52 236-264,314-337,365-366
+  s_2423ce36dedb26::t_66f04fe6a33189 265-272,293-313,338-348,353,355,357-364
+  s_2423ce36dedb26::t_cfdd406796db20 181,202,229
+  s_2423ce36dedb26::t_ae235ae5d10486 3,349-352,354,356
+  s_2423ce36dedb26::t_9c8987143f3d8b 4,56,121-122,144,155-157,161-165,167-168,170-180,182-201,203-228,230-233
+  s_2423ce36dedb26::t_b984af317bec53 273-292
+  s_2423ce36dedb26::t_960ecf13429f5c 234-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "d1a008c7e0ac3af76a602200d2ca2e0bd7d69016",
+  "prompts": {},
+  "sessions": {
+    "s_2423ce36dedb26": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd21a1d3fffeHPMClfoKvRawfS",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
