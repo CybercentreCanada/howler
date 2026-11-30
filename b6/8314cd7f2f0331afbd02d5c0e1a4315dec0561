@@ -1,0 +1,19 @@
+plugins/evidence/test/unit/models/test_evidence.py
+  s_31544c5060faef::t_3eae40622cd58e 11,68-74,76-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b68314cd7f2f0331afbd02d5c0e1a4315dec0561",
+  "prompts": {},
+  "sessions": {
+    "s_31544c5060faef": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd233e378ffeERwDLzgM3Sy5SG",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
