@@ -1,0 +1,21 @@
+api/test/unit/models/test_model_exports.py
+  s_9781a2ba0d29da::t_41d8d68953b2df 1-310
+api/test/unit/endpoints/test_overview_endpoint.py
+  s_9781a2ba0d29da::t_41d8d68953b2df 1-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "d266a74607f76fa7ca630d110ade46ee6438ee18",
+  "prompts": {},
+  "sessions": {
+    "s_9781a2ba0d29da": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd3933982ffeFgMjtMRb7upzGg",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
