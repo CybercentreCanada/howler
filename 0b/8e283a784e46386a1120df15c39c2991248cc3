@@ -1,0 +1,21 @@
+.github/workflows/sync-plugin-workflow.yml
+  s_869697881198fd::t_51b4d5077d0245 50-51,71,76-86,92,105-106,138,150-158,164
+  s_869697881198fd::t_7e9467e98bf6e8 87-89,159-161
+  s_869697881198fd::t_52dac0167d2a32 90-91,162-163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0b8e283a784e46386a1120df15c39c2991248cc3",
+  "prompts": {},
+  "sessions": {
+    "s_869697881198fd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd233e35effel2ykVpBbwaOzEK",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
