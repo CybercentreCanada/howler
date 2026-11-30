@@ -1,0 +1,31 @@
+api/test/unit/endpoints/test_overview_endpoint.py
+  s_8e09592144aaf0::t_f0c86d6a885a44 1-69
+plugins/sentinel/test/unit/models/test_sentinel.py
+  s_8e09592144aaf0::t_3541db19284b44 7,18,24-25,27-30,32-33
+plugins/sentinel/test/unit/test_actions.py
+  s_8e09592144aaf0::t_3541db19284b44 60,74
+plugins/sync/test/conftest.py
+  s_8e09592144aaf0::t_3541db19284b44 11,60
+plugins/evidence/test/unit/models/test_evidence.py
+  s_8e09592144aaf0::t_3541db19284b44 10,20-21
+plugins/sync/test/unit/iceberg/test_build_schema.py
+  s_8e09592144aaf0::t_3541db19284b44 7-8,124,131-141,153-164
+api/test/unit/models/test_model_exports.py
+  s_8e09592144aaf0::t_f0c86d6a885a44 1-310
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "dfb04388ae12d8c4ea226f6fe2ceb49757f0f47e",
+  "prompts": {},
+  "sessions": {
+    "s_8e09592144aaf0": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de18a7587ffedSPJzDOyh1427f",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
