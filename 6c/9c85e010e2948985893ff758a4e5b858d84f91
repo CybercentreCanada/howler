@@ -1,0 +1,29 @@
+plugins/sentinel/test/unit/models/test_sentinel.py
+  s_a1261d52138411::t_835677d2000b19 7,18,24-25,27,32-33
+  s_a1261d52138411::t_cd6639e3a0f1e7 28-30
+plugins/evidence/test/unit/models/test_evidence.py
+  s_a1261d52138411::t_835677d2000b19 10,20-21
+plugins/sentinel/test/unit/test_actions.py
+  s_a1261d52138411::t_835677d2000b19 60,74
+plugins/sync/test/unit/iceberg/test_build_schema.py
+  s_a1261d52138411::t_0703d17fa6c022 124,153-164
+  s_a1261d52138411::t_835677d2000b19 7-8,131-141
+plugins/sync/test/conftest.py
+  s_a1261d52138411::t_835677d2000b19 11,60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6c9c85e010e2948985893ff758a4e5b858d84f91",
+  "prompts": {},
+  "sessions": {
+    "s_a1261d52138411": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd3935093ffeOcGHrchsYb2IGz",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
