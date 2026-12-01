@@ -1,0 +1,27 @@
+api/test/unit/models/test_case.py
+  s_1213aeaadc0393::t_da888055387c34 64-65
+api/test/unit/models/test_log.py
+  s_1213aeaadc0393::t_46d33ffd4c344c 17,23-25,28
+  s_1213aeaadc0393::t_af32ff630b1b48 18-22,26-27,35-37,54-58
+  s_1213aeaadc0393::t_107f962c0742f9 1-16,29-34,38-53,59-64
+api/test/unit/test_ilm_collection.py
+  s_1213aeaadc0393::t_da888055387c34 617-618,655-656
+api/howler/models/log.py
+  s_1213aeaadc0393::t_871b4a22423990 47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "94cef5308e71c368d5763b4ca176bdd5a9e453f8",
+  "prompts": {},
+  "sessions": {
+    "s_1213aeaadc0393": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dcde31bcfffePa4dV8V2EHYYPm",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
