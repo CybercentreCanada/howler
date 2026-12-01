@@ -1,18 +1,15 @@
 from sys import exc_info
-from traceback import format_tb
 
 from flask import Blueprint, request
 from werkzeug.exceptions import BadRequest, Forbidden, Unauthorized
 
 from howler.api import bad_request, forbidden, internal_error, not_found, unauthorized
 from howler.common.exceptions import AccessDeniedException, AuthenticationException
-from howler.common.logging import get_logger, log_with_traceback
+from howler.common.logging import log_with_traceback
 from howler.common.logging.audit import AUDIT
 from howler.config import config
 
 errors = Blueprint("errors", __name__)
-
-logger = get_logger(__file__)
 
 
 ######################################
@@ -84,8 +81,4 @@ def handle_500(e):
 
     oe = e.original_exception or e
 
-    trace = exc_info()[2]
-    log_with_traceback(trace, "Exception", is_exception=True)
-
-    message = "".join(["\n"] + format_tb(exc_info()[2]) + [f"{oe.__class__.__name__}: {str(oe)}\n"]).rstrip("\n")
-    return internal_error(err=message)
+    return internal_error(err=oe)

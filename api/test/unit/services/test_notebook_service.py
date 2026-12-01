@@ -1,6 +1,6 @@
 import json
 from datetime import datetime, timedelta
-from typing import Any, SupportsIndex, cast
+from typing import Any, SupportsIndex
 from unittest.mock import mock_open, patch
 
 import pytest
@@ -9,10 +9,9 @@ from requests import Response
 
 from howler.common.exceptions import AuthenticationException, HowlerRuntimeError, HowlerValueError
 from howler.config import cache, config
-from howler.odm.base import Model
-from howler.odm.models.analytic import Analytic
-from howler.odm.models.hit import Hit
-from howler.odm.randomizer import random_model_obj
+from howler.models.analytic import Analytic
+from howler.models.hit import Hit
+from howler.sample_data.randomizer import random_model_obj
 
 time = datetime.now() + timedelta(seconds=10)
 
@@ -149,8 +148,8 @@ def test_get_nb_information(request_context, mocked_requests_get, link):
 
     from howler.services import notebook_service
 
-    analytic = random_model_obj(cast(Model, Analytic))
-    hit = random_model_obj(cast(Model, Hit))
+    analytic = random_model_obj(Analytic)
+    hit = random_model_obj(Hit)
 
     json_result, name = notebook_service.get_nb_information(
         link,
@@ -203,7 +202,7 @@ def test_get_nb_information_rejects_noncanonical_links(request_context, mocked_r
 
     mocked_requests_get.reset_mock()
     with pytest.raises(HowlerValueError):
-        notebook_service.get_nb_information(link, analytic=random_model_obj(cast(Model, Analytic)), hit={})
+        notebook_service.get_nb_information(link, analytic=random_model_obj(Analytic), hit={})
     mocked_requests_get.assert_not_called()
 
 
@@ -213,7 +212,7 @@ def test_get_nb_information_does_not_follow_external_redirect(request_context, m
     _mock_nb(mocked_requests_get, "print('safe')", status=302, location="https://attacker.example/steal")
     mocked_requests_get.reset_mock()
     with pytest.raises(HowlerRuntimeError):
-        notebook_service.get_nb_information(_NB_LINK, analytic=random_model_obj(cast(Model, Analytic)), hit={})
+        notebook_service.get_nb_information(_NB_LINK, analytic=random_model_obj(Analytic), hit={})
     mocked_requests_get.assert_called_once_with(
         f"{config.core.notebook.url}/notebooks/12/download.json",
         headers={"accept": "application/json", "Authorization": "Bearer access_token"},
@@ -228,9 +227,7 @@ def test_get_nb_information_does_not_load_filesystem_partials(request_context, m
     _mock_nb(mocked_requests_get, "{{>../../sensitive/example}}")
     filesystem_open = mock_open(read_data="sensitive filesystem contents")
     with patch("chevron.renderer.io.open", filesystem_open):
-        json_result, _ = notebook_service.get_nb_information(
-            _NB_LINK, analytic=random_model_obj(cast(Model, Analytic)), hit={}
-        )
+        json_result, _ = notebook_service.get_nb_information(_NB_LINK, analytic=random_model_obj(Analytic), hit={})
     assert "sensitive filesystem contents" not in json_result["cells"][0]["source"]
     filesystem_open.assert_not_called()
 
@@ -242,7 +239,7 @@ def test_get_nb_information_does_not_invoke_string_attributes(request_context, m
     _mock_nb(mocked_requests_get, "{{#hit.value.format}}ignored{{/hit.value.format}}")
     json_result, _ = notebook_service.get_nb_information(
         _NB_LINK,
-        analytic=random_model_obj(cast(Model, Analytic)),
+        analytic=random_model_obj(Analytic),
         hit={"value": "{1.__globals__[sys].modules[os].environ[HOWLER_SYNTHETIC_PROBE]}"},
     )
     assert "synthetic-test-value" not in json_result["cells"][0]["source"]
@@ -270,7 +267,7 @@ def test_get_nb_information_rejects_unsafe_template_vocabulary(request_context, 
     with pytest.raises(HowlerRuntimeError):
         notebook_service.get_nb_information(
             _NB_LINK,
-            analytic=random_model_obj(cast(Model, Analytic)),
+            analytic=random_model_obj(Analytic),
             hit={"value": "untrusted", "value}}": "untrusted"},
         )
 
@@ -291,9 +288,7 @@ def test_get_nb_information_renders_safe_templates(request_context, mocked_reque
     from howler.services import notebook_service
 
     _mock_nb(mocked_requests_get, source)
-    json_result, _ = notebook_service.get_nb_information(
-        _NB_LINK, analytic=random_model_obj(cast(Model, Analytic)), hit=hit
-    )
+    json_result, _ = notebook_service.get_nb_information(_NB_LINK, analytic=random_model_obj(Analytic), hit=hit)
     assert json_result["cells"][0]["source"] == expected
 
 
@@ -321,8 +316,8 @@ def test_get_nb_information_error(request_context, mocked_requests_get):
 
     from howler.services import notebook_service
 
-    analytic = random_model_obj(cast(Model, Analytic))
-    hit = random_model_obj(cast(Model, Hit))
+    analytic = random_model_obj(Analytic)
+    hit = random_model_obj(Hit)
 
     with pytest.raises(HowlerValueError):
         notebook_service.get_nb_information(

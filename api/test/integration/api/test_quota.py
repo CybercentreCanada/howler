@@ -11,7 +11,7 @@ def test_get_user(datastore_connection: HowlerDatastore, login_session):
         pytest.skip("config.ui.enforce_quota is set to false, skipping")
 
     data = datastore_connection.user.get("admin")
-    data["api_quota"] = 0
+    data.api_quota = 0
     datastore_connection.user.save("admin", data)
 
     with pytest.raises(APIError):
@@ -22,5 +22,5 @@ def test_get_user(datastore_connection: HowlerDatastore, login_session):
         assert resp["name"] == new_user["name"]
         assert resp["uname"] == new_user["uname"]
 
-    data["api_quota"] = 25
+    data.api_quota = 25
     datastore_connection.user.save("admin", data)

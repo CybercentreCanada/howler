@@ -4,8 +4,8 @@ from howler.api import bad_request, make_subapi_blueprint, no_content, not_found
 from howler.api.v1.utils.params import int_parser, parse_parameters
 from howler.common.exceptions import HowlerValueError, InvalidDataException, NotFoundException
 from howler.common.swagger import generate_swagger_docs
-from howler.odm.models.notification import Notification
-from howler.odm.models.user import User
+from howler.models.notification import Notification
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.services import notification_service
 
@@ -69,7 +69,7 @@ def create_notification(user: User, **kwargs):
         notification_data["url_path"] = url_path.strip()
 
     try:
-        notification = Notification(notification_data)
+        notification = Notification.model_validate(notification_data)
     except HowlerValueError as error:
         return bad_request(err=str(error))
 

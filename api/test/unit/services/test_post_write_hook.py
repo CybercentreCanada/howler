@@ -5,10 +5,10 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 
 from howler.config import CLASSIFICATION
-from howler.odm.models.case import CaseRule
-from howler.odm.models.event import Event
-from howler.odm.models.hit import Hit
-from howler.odm.randomizer import random_model_obj
+from howler.models.case import Case, CaseRule
+from howler.models.event import Event
+from howler.models.hit import Hit
+from howler.sample_data.randomizer import random_model_obj
 
 HOOK = "howler.services.post_write_service.record_written"
 
@@ -150,7 +150,8 @@ class TestHitService:
 
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.datastore")
-    def test_save_hit(self, mock_ds, mock_comms, hook):
+    @patch("howler.models.mixins.datastore")
+    def test_save_hit(self, mock_model_ds, mock_ds, mock_comms, hook):
         from howler.services import hit_service
 
         mock_ds.return_value.hit.get.return_value = ({}, "v2")
@@ -309,23 +310,21 @@ class TestIngestOverwrite:
 
 
 class TestMixinSave:
-    @patch("howler.odm.mixins.datastore")
+    @patch("howler.models.mixins.datastore")
     def test_hit_save(self, mock_ds, hook):
         _hit("hit-1").save(version="v1")
 
         hook.assert_called_once_with({"type": "hit", "id": "hit-1"})
 
-    @patch("howler.odm.mixins.datastore")
+    @patch("howler.models.mixins.datastore")
     def test_event_save(self, mock_ds, hook):
         _event("event-1").save(version="v1")
 
         hook.assert_called_once_with({"type": "event", "id": "event-1"})
 
-    @patch("howler.odm.mixins.datastore")
+    @patch("howler.models.mixins.datastore")
     def test_case_save_does_not_reach_hook(self, mock_ds, hook):
-        from howler.odm.models.case import Case
-
-        case = Case({"case_id": "case-1", "title": "Case", "summary": "Summary"})
+        case = Case.model_validate({"case_id": "case-1", "title": "Case", "summary": "Summary"})
         case.save()
 
         hook.assert_not_called()
@@ -362,7 +361,7 @@ class TestCorrelation:
         for kind in ("hit", "event"):
             getattr(mock_ds, kind).get_bulk_plan.return_value.add_update_operation = MagicMock()
 
-        rule = CaseRule(
+        rule = CaseRule.model_validate(
             {
                 "query": "*:*",
                 "destination": "alerts",

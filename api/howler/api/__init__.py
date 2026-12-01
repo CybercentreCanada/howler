@@ -1,15 +1,14 @@
 from sys import exc_info
-from traceback import format_tb
 from typing import Any
 
 from flask import Blueprint, Response, jsonify, make_response, request
 from flask import session as flsk_session
 from prometheus_client import Counter
 
-from howler import odm
 from howler.common.loader import APP_NAME
 from howler.common.logging import get_logger, log_with_traceback
 from howler.config import QUOTA_TRACKER, get_version
+from howler.models.base import HowlerModelMixin
 from howler.utils.constants import TESTING
 from howler.utils.str_utils import safe_str
 
@@ -30,21 +29,28 @@ def make_subapi_blueprint(name, api_version=1):
 
 
 def _format_api_error_message(err: Exception) -> str:
-    """Format an exception for API responses using the innermost traceback frame only."""
-    trace = exc_info()[2]
-    trace_lines = format_tb(trace)
-    if trace_lines:
-        trace_lines = trace_lines[-1:]
+    """Format an exception for API responses using only the exception message."""
+    return str(err)
 
-    return "".join(["\n"] + trace_lines + [f"{err.__class__.__name__}: {str(err)}\n"]).rstrip("\n")
+def _log_api_exception(err: Exception) -> None:
+    """Log an exception with its original traceback, even outside its active handler."""
+    _, active_exception, active_trace = exc_info()
+    trace = err.__traceback__ or active_trace
+
+    if trace is None:
+        logger.error("Exception: %s", err)
+    elif active_exception is err and active_trace is trace:
+        log_with_traceback(trace, "Exception", is_exception=True)
+    else:
+        logger.error("Exception", exc_info=(type(err), err, trace))
 
 
 def _coerce_response_data(data: Any) -> Any:
-    """Convert ODM model responses into JSON-serializable primitives."""
-    if isinstance(data, odm.Model):
+    """Convert Howler model responses into JSON-serializable primitives."""
+    if isinstance(data, HowlerModelMixin):
         return data.as_primitives()
 
-    if isinstance(data, list) and len(data) > 0 and isinstance(data[0], odm.Model):
+    if isinstance(data, list) and data and isinstance(data[0], HowlerModelMixin):
         return [item.as_primitives() for item in data]
 
     return data
@@ -66,9 +72,8 @@ def _make_api_response(
         QUOTA_TRACKER.end(quota_user)
 
     if isinstance(err, Exception):  # pragma: no cover
-        trace = exc_info()[2]
+        _log_api_exception(err)
         err = _format_api_error_message(err)
-        log_with_traceback(trace, "Exception", is_exception=True)
 
     data = _coerce_response_data(data)
 

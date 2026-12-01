@@ -47,6 +47,8 @@ jobs:
   formatting:
     name: Validate Howler Sync Plugin Code Quality
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/api
     defaults:
       run:
         working-directory: plugins/sync
@@ -66,7 +68,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: plugins/sync/.venv
-          key: ${{ runner.os }}-poetry-3.12-sync-${{ hashFiles('plugins/sync/poetry.lock') }}
+          key: ${{ runner.os }}-poetry-3.12-sync-${{ hashFiles('plugins/sync/poetry.lock', 'api/poetry.lock', 'api/pyproject.toml', 'api/howler/**') }}
       - name: Check Poetry configuration
         run: poetry check --lock
       - name: Install dependencies
@@ -83,6 +85,8 @@ jobs:
     runs-on: ubuntu-latest
     name: Run Howler Sync Plugin Unit and Integration Tests
     needs: formatting
+    env:
+      PYTHONPATH: ${{ github.workspace }}/api
     defaults:
       run:
         working-directory: plugins/sync
@@ -114,7 +118,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: plugins/sync/.venv
-          key: ${{ runner.os }}-poetry-3.12-sync-${{ hashFiles('plugins/sync/poetry.lock') }}
+          key: ${{ runner.os }}-poetry-3.12-sync-${{ hashFiles('plugins/sync/poetry.lock', 'api/poetry.lock', 'api/pyproject.toml', 'api/howler/**') }}
       - name: Set up Howler API configuration
         working-directory: api
         run: |

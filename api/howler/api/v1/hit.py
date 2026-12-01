@@ -3,7 +3,6 @@ import json
 from typing import Any, Literal, cast
 
 from flask import request
-from mergedeep import Strategy, merge
 
 from howler.api import (
     bad_request,
@@ -33,13 +32,21 @@ from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import DataStoreException, InvalidScrollTokenException, VersionConflictException
 from howler.datastore.operations import OdmHelper, OdmUpdateOperation
 from howler.helper.workflow import WorkflowException
-from howler.odm.models.hit import Hit
-from howler.odm.models.howler_data import Comment, HitStatusTransition
-from howler.odm.models.log import LogOperationType
-from howler.odm.models.user import User
+from howler.models.hit import Hit
+from howler.models.howler_data import Comment, HitStatusTransition
+from howler.models.log import LogOperationType
+from howler.models.registry import model_registry
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import action_service, analytic_service, comms_service, correlation_service, hit_service
+from howler.services import (
+    action_service,
+    analytic_service,
+    comms_service,
+    correlation_service,
+    hit_service,
+    ingest_service,
+)
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.str_utils import sanitize_lucene_query
 
@@ -48,8 +55,6 @@ MAX_COMMENT_LEN = 5000
 SUB_API = "hit"
 hit_api = make_subapi_blueprint(SUB_API, api_version=1)
 hit_api._doc = "Manage the different hits in the system"  # type: ignore
-
-FIELDS = Hit.flat_fields()
 
 logger = get_logger(__file__)
 
@@ -190,7 +195,7 @@ def delete_hits(user: User, refresh: Literal["true", "false", "wait_for"] | None
     if hit_ids is None:
         return bad_request(err="No hit ids were sent.")
 
-    if "admin" not in user["type"]:
+    if "admin" not in user.type:
         return forbidden(err="Cannot delete hit, only admin is allowed to delete")
 
     hit_ids = set(hit_ids)
@@ -339,22 +344,15 @@ def overwrite_hit(
         return bad_request(err="The JSON payload must be a subset of a valid Hit object.")
 
     try:
-        new_hit = cast(
-            dict[str, Any],
-            merge(
-                hit_service.flatten(record.as_primitives(), odm=Hit),
-                hit_service.flatten(new_fields),
-                strategy=Strategy.REPLACE
-                if bool(request.args.get("replace", False, type=lambda v: v.lower() == "true"))
-                else Strategy.ADDITIVE,
-            ),
+        hit = ingest_service.prepare_overwrite(
+            record.as_primitives(),
+            new_fields,
+            type(record),
+            user=user,
+            replace=request.args.get("replace", False, type=lambda v: v.lower() == "true"),
+            flatten_patch_mappings=True,
         )
-
-        if not is_classification_accessible(user, new_hit.get("classification")):
-            return bad_request(err=f"Cannot set classification to {new_hit.get('classification')}")
-
-        new_hit, new_version = hit_service.save_hit(Hit(new_hit), server_version, refresh=refresh)
-
+        new_hit, new_version = hit_service.save_hit(hit, server_version, refresh=refresh)
         return ok(new_hit), new_version
     except HowlerValueError as e:
         return bad_request(err=e.message)
@@ -544,7 +542,7 @@ def get_assigned_hits(user, **kwargs):
 
     https://github.com/CybercentreCanada/howler-api/blob/main/howler/odm/models/hit.py
     """
-    uname = user["uname"]
+    uname = user.uname
     query = f"howler.assignment:{sanitize_lucene_query(uname)}"
 
     try:
@@ -610,7 +608,7 @@ def add_label(
     if not record:
         return not_found(err=f"Hit {id} does not exist")
 
-    if f"howler.labels.{label_set}" not in record.flat_fields():
+    if f"howler.labels.{label_set}" not in model_registry.flat_fields(type(record)):
         return not_found(err=f"Label set {label_set} does not exist")
 
     label_data = request.json
@@ -622,7 +620,7 @@ def add_label(
     if not labels or len(labels) == 0:
         return bad_request(err="Labels were not provided")
 
-    existing_labels = record[f"howler.labels.{label_set}"]
+    existing_labels = getattr(record.howler.labels, label_set)
 
     if not set(labels).isdisjoint(set(existing_labels)):
         return bad_request(err=f"Cannot add duplicate labels: {set(labels) & set(existing_labels)}")
@@ -679,7 +677,7 @@ def remove_labels(
     if not record:
         return not_found(err=f"Hit {id} does not exist")
 
-    if f"howler.labels.{label_set}" not in record.flat_fields():
+    if f"howler.labels.{label_set}" not in model_registry.flat_fields(type(record)):
         return not_found(err=f"Label set {label_set} does not exist")
 
     label_data = request.json
@@ -852,7 +850,7 @@ def add_comment(id: str, user: User, record: Hit | None, server_version: str | N
             [
                 hit_helper.list_add(
                     "howler.comment",
-                    Comment({"user": user.uname, "value": comment_value}),
+                    Comment(user=user.uname, value=comment_value),
                     explanation=f"Added a comment:\n\n{comment_value}",
                     if_missing=True,
                 ),
@@ -860,7 +858,7 @@ def add_comment(id: str, user: User, record: Hit | None, server_version: str | N
             user.uname,
             version=server_version,
         )
-    except DataStoreException as e:
+    except (DataStoreException, HowlerException) as e:
         return bad_request(err=str(e))
 
     hit, version = hit_service.get_hit(id, as_odm=True, version=True)
@@ -912,7 +910,7 @@ def edit_comment(id: str, comment_id: str, user: User, record: Hit | None, serve
     if not comment:
         return not_found(err=f"Comment {comment_id} does not exist")
 
-    if comment.user != user["uname"]:
+    if comment.user != user.uname:
         return forbidden(err="Cannot edit comment that wasn't made by you.")
 
     new_comment = comment.as_primitives()
@@ -973,7 +971,7 @@ def delete_comments(id: str, user: User, record: Hit | None, server_version: str
         return bad_request(err="Supply at least one comment to delete.")
     comments = [comment for comment in record.howler.comment if comment.id in comment_ids]
 
-    if ("admin" not in user["type"]) and any(comment for comment in comments if comment.user != user["uname"]):
+    if ("admin" not in user.type) and any(comment for comment in comments if comment.user != user.uname):
         return forbidden(err="You cannot delete the comment of someone else.")
 
     if len(comments) != len(comment_ids):
@@ -1040,8 +1038,8 @@ def react_comment(id: str, comment_id: str, user: User, record: Hit | None, serv
 
     for comment in record.howler.comment:
         if comment.id == comment_id:
-            comment["reactions"] = {
-                **(comment.get("reactions") or {}),
+            comment.reactions = {
+                **(comment.reactions or {}),
                 user.uname: react_value,
             }
 
@@ -1074,9 +1072,9 @@ def remove_react_comment(id: str, comment_id: str, user: User, record: Hit | Non
 
     for comment in record.howler.comment:
         if comment.id == comment_id:
-            reactions = comment.get("reactions") or {}
-            reactions.pop(user["uname"], None)
-            comment["reactions"] = {**reactions}
+            reactions = comment.reactions or {}
+            reactions.pop(user.uname, None)
+            comment.reactions = {**reactions}
 
     new_hit, version = hit_service.save_hit(record, version=server_version)
 

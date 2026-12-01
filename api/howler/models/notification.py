@@ -1,0 +1,59 @@
+"""Notification model."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, TypeAlias
+
+from pydantic import Field
+
+from howler.models import (
+    UUID,
+    Boolean,
+    Date,
+    HowlerESModel,
+    Keyword,
+    Text,
+    export_model,
+    register_model,
+    validated_keyword,
+)
+from howler.models.fields import RELATIVE_PATH_REGEX
+from howler.utils.isotime import now_as_datetime
+from howler.utils.uid import get_random_id
+
+
+@register_model(
+    index=True,
+    store=True,
+    description="A notification delivered to a Howler user for analytics.",
+    id_field="notification_id",
+)
+class BaseNotification(HowlerESModel):
+    """A notification delivered to a Howler user for analytics."""
+
+    notification_id: UUID = Field(default_factory=get_random_id)
+    """A unique identifier for this notification."""
+    resource_type: Keyword
+    """The type of the event"""
+    recipient: Keyword
+    """The username of the notification recipient."""
+    resource_id: Keyword
+    """A unique identifier for the resource."""
+    sender: Keyword
+    """The username that triggered the notification."""
+    created: Date = Field(default_factory=now_as_datetime)
+    """The time the notification was created."""
+    resource_name: Keyword
+    """The display name of the referenced analytic."""
+    read: Boolean = False
+    """Whether the message has been read by recipient."""
+    message: Text
+    """The message displayed to the recipient."""
+    url_path: validated_keyword(RELATIVE_PATH_REGEX, optional=True)
+    """A UI path for the referenced resource. Must be a relative path, not a full URL."""
+
+
+if TYPE_CHECKING:
+    Notification: TypeAlias = BaseNotification
+else:
+    Notification = export_model(BaseNotification, index="notification")

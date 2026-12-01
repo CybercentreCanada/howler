@@ -1,12 +1,8 @@
-from typing import cast
-
 import pytest
 from flask import Flask
 
 import howler.api as api
-from howler.odm import Model
-from howler.odm.models.user import User
-from howler.odm.randomizer import random_model_obj
+from howler.models.action import Action as SchemaAction
 
 
 @pytest.fixture(scope="module")
@@ -89,11 +85,11 @@ def test_http_response_functions(request_context):
         assert service_unavailable_result.status_code == 503
 
 
-def test_internal_error_clips_traceback_to_innermost_frame(request_context):
-    """API error responses should expose only the original traceback frame."""
+def test_internal_error_exposes_message_without_traceback(request_context, caplog):
+    """API error responses should expose the exception message without a traceback."""
 
     def _inner_failure():
-        raise ValueError("boom")
+        raise ValueError("error text")
 
     def _outer_failure():
         _inner_failure()
@@ -106,17 +102,18 @@ def test_internal_error_clips_traceback_to_innermost_frame(request_context):
 
     message = response.json["api_error_message"]
 
+    assert message == "error text"
     assert "_outer_failure" not in message
-    assert "test_internal_error_clips_traceback_to_innermost_frame" not in message
-    assert "_inner_failure" in message
-    assert "ValueError: boom" in message
+    assert "_inner_failure" not in message
+    assert "Traceback" not in message
+    assert "_inner_failure" in caplog.text and "ValueError: error text" in caplog.text
 
 
-def test_format_api_error_message_clips_to_innermost_frame(request_context):
-    """The dedicated traceback formatter should keep only the innermost frame."""
+def test_format_api_error_message_returns_exception_text(request_context):
+    """The exception formatter should return only the exception message."""
 
     def _inner_failure():
-        raise RuntimeError("boom")
+        raise RuntimeError("error text")
 
     def _outer_failure():
         _inner_failure()
@@ -127,15 +124,35 @@ def test_format_api_error_message_clips_to_innermost_frame(request_context):
         except Exception as err:
             message = api._format_api_error_message(err)
 
-    assert "_outer_failure" not in message
-    assert "test_format_api_error_message_clips_to_innermost_frame" not in message
-    assert "_inner_failure" in message
-    assert "RuntimeError: boom" in message
+    assert message == "error text"
+
+
+def test_global_500_handler_returns_exception_message_without_traceback(caplog):
+    """Unhandled exceptions return the exception text while logging the traceback server-side."""
+    from howler.error import errors
+
+    app = Flask("test_error_handler")
+    app.config.update(TESTING=False, PROPAGATE_EXCEPTIONS=False, SECRET_KEY="test-only-secret")
+
+    @app.get("/unexpected")
+    def unexpected_failure():
+        raise ValueError("error text")
+
+    app.register_blueprint(errors)
+    response = app.test_client().get("/unexpected")
+    payload = response.get_json()
+
+    assert response.status_code == 500
+    assert payload is not None
+    assert payload["api_error_message"] == "error text"
+    assert "Traceback" not in payload["api_error_message"]
+    assert "unexpected_failure" not in payload["api_error_message"]
+    assert "ValueError: error text" in caplog.text and "unexpected_failure" in caplog.text
 
 
 def test_coerce_response_data_handles_model_instances():
     """Model instances should be converted to primitive dictionaries."""
-    user = random_model_obj(cast(Model, User))
+    user = SchemaAction(action_id="action-1", owner="user-1", name="Test", query="id:*")
 
     coerced = api._coerce_response_data(user)
 
@@ -143,8 +160,11 @@ def test_coerce_response_data_handles_model_instances():
 
 
 def test_coerce_response_data_handles_lists_of_models():
-    """Lists of ODM models should be converted element by element."""
-    users = [random_model_obj(cast(Model, User)), random_model_obj(cast(Model, User))]
+    """Lists of registered models should be converted element by element."""
+    users = [
+        SchemaAction(action_id=action_id, owner="user-1", name="Test", query="id:*")
+        for action_id in ("action-1", "action-2")
+    ]
 
     coerced = api._coerce_response_data(users)
 

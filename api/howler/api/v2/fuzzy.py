@@ -82,7 +82,7 @@ def fuzzy_search(**kwargs):  # noqa: C901
     audit(
         [],
         {**kwargs, "index": ",".join(indexes), "query": query},
-        user["uname"],
+        user.uname,
         user,
         fuzzy_search,
     )
@@ -101,7 +101,7 @@ def fuzzy_search(**kwargs):  # noqa: C901
     # Apply access control if indexes are access controlled
     access_control = None
     if has_access_control(indexes):
-        access_control = user["access_control"]
+        access_control = user.access_control
 
     logger.info("%s: %s", ", ".join(indexes), query)
 

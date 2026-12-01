@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -6,12 +6,11 @@ from mergedeep.mergedeep import merge
 
 from howler.common.exceptions import ForbiddenException, InvalidDataException, NotFoundException
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm import Model
-from howler.odm.helper import create_users_with_username, generate_useful_dossier
-from howler.odm.models.dossier import Dossier
-from howler.odm.models.hit import Hit
-from howler.odm.random_data import create_dossiers, wipe_dossiers
-from howler.odm.randomizer import random_model_obj
+from howler.models.dossier import Dossier
+from howler.models.hit import Hit
+from howler.sample_data.helper import create_users_with_username, generate_useful_dossier
+from howler.sample_data.random_data import create_dossiers, wipe_dossiers
+from howler.sample_data.randomizer import random_model_obj
 from howler.services import dossier_service
 
 
@@ -126,7 +125,7 @@ def test_update_dossier(datastore: HowlerDatastore):
 
 def test_update_dossier_allows_visibility_change_for_shared_dossier(datastore: HowlerDatastore):
     owner = datastore.user.search("uname:user")["items"][0]
-    dossier = Dossier(
+    dossier = Dossier.model_validate(
         {
             "title": "Shared visibility test",
             "query": "howler.hash:*",
@@ -163,10 +162,10 @@ def test_pivot_with_duplicates(datastore: HowlerDatastore):
 
 
 def _index_test_hit(datastore: HowlerDatastore, **overrides: Any) -> dict[str, Any]:
-    hit: Hit = random_model_obj(cast(Model, Hit))
+    hit: Hit = random_model_obj(Hit)
     data = hit.as_primitives()
     merge(data, overrides)
-    indexed_hit = Hit(data)
+    indexed_hit = Hit.model_validate(data)
     datastore.hit.save(indexed_hit.howler.id, indexed_hit)
     datastore.hit.commit()
     return indexed_hit.as_primitives()

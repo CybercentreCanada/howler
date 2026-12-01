@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import elasticsearch
-from elasticsearch import Elasticsearch
+from elasticsearch import Elasticsearch, dsl
 
 from howler.api.search_utils import (
     issue_scroll_token,
@@ -21,6 +21,7 @@ from howler.datastore.exceptions import (
     SearchRetryException,
     SensitiveUserFieldsException,
 )
+from howler.datastore.support.elastic import error_message, response_body, total_hits_value
 from howler.datastore.types import SearchResult
 from howler.datastore.utils import (
     field_paths_with_parents,
@@ -30,7 +31,9 @@ from howler.datastore.utils import (
     stored_field_paths,
 )
 from howler.helper.search import INDEX_MAP, get_collection, get_default_sort, has_access_control
-from howler.odm.models.user import User
+from howler.models import HowlerESModel
+from howler.models.registry import model_registry
+from howler.models.user import User
 from howler.services import case_service
 from howler.utils.indexes import get_logical_index_name, normalize_indexes
 
@@ -40,13 +43,13 @@ DEFAULT_SORT: list[dict[str, str]] = [{"_id": "asc"}]
 DEFAULT_SEARCH_FIELD = "__text__"
 SCROLL_TIMEOUT = "5m"
 
-USER_STORED_FIELDS: frozenset[str] = frozenset(stored_field_paths(User.flat_fields()))
+USER_STORED_FIELDS: frozenset[str] = frozenset(stored_field_paths(model_registry.flat_fields(User)))
 _USER_ALLOWED_FIELD_PATHS = frozenset(field_paths_with_parents(USER_STORED_FIELDS))
 
 logger = get_logger(__file__)
 
 
-def _resolve_search_collections(index_list: list[str], user: User | None) -> dict[str, ESCollection]:
+def _resolve_search_collections(index_list: list[str], user: User | None) -> dict[str, ESCollection[HowlerESModel]]:
     """Accept only the logical index names the caller may search.
 
     Physical names, aliases, and wildcards would bypass the per-index field rules and access-control filters.
@@ -54,7 +57,7 @@ def _resolve_search_collections(index_list: list[str], user: User | None) -> dic
     if not index_list:
         raise SearchException("No indexes were provided.")
 
-    collection_factories: dict[str, Callable[[], ESCollection]] = {}
+    collection_factories: dict[str, Callable[[], ESCollection[HowlerESModel]]] = {}
     for index in index_list:
         collection_factory = get_collection(index, user) if user else INDEX_MAP.get(index)
         if collection_factory is None:
@@ -219,34 +222,28 @@ def search(  # noqa: C901
     else:
         offset = int(offset)
 
-    params: dict[str, Any] = {}
+    scroll_params: dict[str, Any] = {}
     if deep_paging_id is not None:
-        params["scroll"] = scroll if scroll is not None else SCROLL_TIMEOUT
-    elif track_total_hits:
-        params["track_total_hits"] = True
+        scroll_params["scroll"] = scroll if scroll is not None else SCROLL_TIMEOUT
 
-    if timeout is not None and deep_paging_id in (None, "*"):
-        params["timeout"] = f"{timeout}ms"
-
-    query_body: dict[str, Any] = {
-        "query": {
-            "bool": {
-                "must": {"query_string": {"query": query, "default_field": DEFAULT_SEARCH_FIELD}},
-                "filter": [{"query_string": {"query": filter_query}} for filter_query in parsed_filters],
-            }
-        },
-        "from_": offset,
-        "size": rows,
-        "sort": parse_sort(sort),
-    }
+    search_request = (
+        dsl.Search()
+        .query(_build_bool_query(query, parsed_filters))
+        .sort(*cast(Any, parse_sort(sort) or []))
+        .extra(from_=offset, size=rows)
+    )
     if source_fields is not None:
-        query_body["_source"] = source_fields
+        search_request = search_request.source(cast(list[Any], source_fields))
+    if deep_paging_id is None and track_total_hits:
+        search_request = search_request.extra(track_total_hits=True)
+    if timeout is not None and deep_paging_id in (None, "*"):
+        search_request = search_request.extra(timeout=f"{timeout}ms")
 
     try:
         if deep_paging_id is not None and deep_paging_id != "*":
-            result = client.scroll(scroll_id=deep_paging_id, **params)
+            result = response_body(client.scroll(scroll_id=deep_paging_id, **scroll_params))
         else:
-            result = client.search(index=parsed_indexes, **params, **query_body)
+            result = response_body(client.search(index=parsed_indexes, **scroll_params, **search_request.to_dict()))
     except (elasticsearch.exceptions.ConnectionError, elasticsearch.exceptions.ConnectionTimeout) as error:
         if deep_paging_id not in (None, "*"):
             raise SearchRetryException("The scroll context could not be continued. Please retry.") from error
@@ -254,13 +251,13 @@ def search(  # noqa: C901
     except (elasticsearch.exceptions.TransportError, elasticsearch.exceptions.RequestError) as error:
         if deep_paging_id not in (None, "*"):
             raise SearchException("The scroll context could not be continued.") from error
-        raise SearchException(str(error)) from error
+        raise SearchException(error_message(error)) from error
     except Exception as error:
         if deep_paging_id not in (None, "*"):
             raise SearchException("The scroll context could not be continued.") from error
         raise SearchException(f"indexes: {parsed_indexes}, query: {query}, error: {str(error)}") from error
 
-    total = result.get("hits", {}).get("total", {}).get("value", 0)
+    total = total_hits_value(result.get("hits", {}).get("total", 0))
     hits = result.get("hits", {}).get("hits", [])
 
     items = _format_items(hits, user.classification if user else None, include_id=include_id)
@@ -315,7 +312,7 @@ def clear_scroll(scroll_id: str) -> dict[str, Any]:
 def clear_owned_scroll(user: User, scroll_token: Any) -> dict[str, Any]:
     """Clear the Elasticsearch scroll behind a token, but only for the user who opened it."""
     claims = read_scroll_token(scroll_token)
-    if claims["u"] != user["uname"]:
+    if claims["u"] != user.uname:
         raise InvalidScrollTokenException("Scroll token belongs to another user.")
 
     return clear_scroll(claims["s"])
@@ -382,33 +379,15 @@ def _resolve_facet_context(index_list: list[str], user: User | None) -> tuple[li
     return normalized_indexes, index_fields
 
 
-def _build_facet_aggregations(
-    valid_fields: list[str], rows: int, mincount: int
-) -> dict[str, dict[str, dict[str, Any]]]:
-    return {
-        field: {
-            "terms": {
-                "field": field,
-                "size": rows,
-                "min_doc_count": mincount,
-            }
-        }
-        for field in valid_fields
-    }
-
-
-def _build_facet_query(query: str, parsed_filters: list[str]) -> dict[str, dict[str, Any]]:
-    return {
-        "bool": {
-            "must": {
-                "query_string": {
-                    "query": query,
-                    "default_field": DEFAULT_SEARCH_FIELD,
-                }
-            },
-            "filter": [{"query_string": {"query": filter_query}} for filter_query in parsed_filters],
-        }
-    }
+def _build_bool_query(query: str, parsed_filters: list[str]) -> dsl.query.Query:
+    return cast(
+        dsl.query.Query,
+        dsl.Q(
+            "bool",
+            must=dsl.Q("query_string", query=query, default_field=DEFAULT_SEARCH_FIELD),
+            filter=[dsl.Q("query_string", query=filter_query) for filter_query in parsed_filters],
+        ),
+    )
 
 
 def _get_valid_facet_fields(fields: list[str], index_fields: list[set[str]]) -> list[str]:
@@ -473,19 +452,20 @@ def facet(
 
     effective_query = query or "id:*"
 
-    aggregations = _build_facet_aggregations(valid_fields, rows, mincount)
-    facet_query = _build_facet_query(effective_query, parsed_filters)
+    search_request = dsl.Search().query(_build_bool_query(effective_query, parsed_filters)).extra(size=0)
+    for field in valid_fields:
+        search_request.aggs.bucket(field, "terms", field=field, size=rows, min_doc_count=mincount)
 
     client: Elasticsearch = datastore().ds.client
 
     try:
-        result: Any = client.search(index=",".join(normalized_indexes), query=facet_query, aggs=aggregations, size=0)
+        result = response_body(client.search(index=",".join(normalized_indexes), **search_request.to_dict()))
     except (elasticsearch.exceptions.ConnectionError, elasticsearch.exceptions.ConnectionTimeout) as error:
         raise SearchRetryException(
             f"indexes: {','.join(normalized_indexes)}, query: {effective_query}, error: {str(error)}"
         ) from error
     except (elasticsearch.exceptions.TransportError, elasticsearch.exceptions.RequestError) as error:
-        raise SearchException(str(error)) from error
+        raise SearchException(error_message(error)) from error
     except Exception as error:
         raise SearchException(
             f"indexes: {','.join(normalized_indexes)}, query: {effective_query}, error: {str(error)}"
