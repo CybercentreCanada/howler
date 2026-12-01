@@ -253,6 +253,9 @@ def test_get_nb_information_does_not_invoke_string_attributes(request_context, m
     [
         "{{hit.value.__class__}}",
         "{{{hit.value.__class__}}}",
+        "{{{hit.value}}.__class__.__init__.__globals__.config}}}",
+        "{{{hit.value}} {{hit.value.__class__}}",
+        "{{{a}} {{=<% %>=}}<%hit.value.format%>}}}",
         "{{=<% %>=}}<%hit.value.format%>",
         "{{#hit}}{{{!x.__class__.__init__.__globals__.config}}}{{/hit}}",
         "{{{!hit.value.__class__}}}",
@@ -266,7 +269,9 @@ def test_get_nb_information_rejects_unsafe_template_vocabulary(request_context, 
     _mock_nb(mocked_requests_get, source)
     with pytest.raises(HowlerRuntimeError):
         notebook_service.get_nb_information(
-            _NB_LINK, analytic=random_model_obj(cast(Model, Analytic)), hit={"value": "untrusted"}
+            _NB_LINK,
+            analytic=random_model_obj(cast(Model, Analytic)),
+            hit={"value": "untrusted", "value}}": "untrusted"},
         )
 
 

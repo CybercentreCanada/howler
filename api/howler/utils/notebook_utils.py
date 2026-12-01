@@ -17,12 +17,16 @@ def validate_template_vocabulary(template: str) -> None:
     while (start := template.find("{{", position)) != -1:
         triple = template.startswith("{{{", start)
         open_length = 3 if triple else 2
-        closing = template.find("}}", start + open_length)
+        closing = template.find("}}}" if triple else "}}", start + open_length)
         if closing == -1:
+            if triple and template.find("}}", start + open_length) != -1:
+                raise HowlerValueError("Unclosed triple-brace tag in notebook template")
             break
 
-        position = closing + 2 + int(triple and template.startswith("}", closing + 2))
+        position = closing + open_length
         raw_tag = template[start + open_length : closing]
+        if triple and "}}" in raw_tag:
+            raise HowlerValueError("Nested closing delimiters are not supported in triple-brace tags")
         tag = raw_tag.strip()
         if tag.startswith("="):
             raise HowlerValueError("Custom notebook template delimiters are not supported")
