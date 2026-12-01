@@ -203,6 +203,7 @@ class TestAddEtagWithGetter:
             resp = endpoint(id="123")
 
         assert resp.status_code == 404
+        assert "ETag" not in resp.headers
 
     def test_passes_user_to_user_aware_getter(self, app):
         """Getters that opt in to classification filtering receive the authenticated user."""
@@ -319,6 +320,19 @@ class TestAddEtagNoGetter:
             resp = endpoint()
 
         assert resp.status_code == 409
+        assert "ETag" not in resp.headers
+
+    def test_no_etag_on_404_tuple(self, app):
+        """ETag is not set when the tuple response indicates a missing resource."""
+
+        @add_etag()
+        def endpoint(**kwargs):
+            return Response("not found", status=404), "create"
+
+        with app.test_request_context("/api/v2/ingest/hit/123/overwrite", method="PATCH"):
+            resp = endpoint()
+
+        assert resp.status_code == 404
         assert "ETag" not in resp.headers
 
     def test_no_etag_on_400_tuple(self, app):

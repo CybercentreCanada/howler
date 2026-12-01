@@ -117,13 +117,51 @@ describe('api root module', () => {
     expect(mockSetSessionStored).toHaveBeenCalledWith('etag', { 'hit/hit123': '"new-etag"' });
   });
 
+  it('does not persist or reuse an ETag from a 404 response', async () => {
+    let storedEtags: Record<string, string> = {};
+    mockGetSessionStored.mockImplementation(() => storedEtags);
+    mockSetSessionStored.mockImplementation((_key: string, etags: Record<string, string>) => {
+      storedEtags = etags;
+    });
+    mockClientFetch
+      .mockResolvedValueOnce([{ api_error_message: 'not found' }, 404, { etag: '"missing-etag"' }])
+      .mockResolvedValueOnce([{ api_response: { ok: true } }, 200, {}]);
+
+    await expect(hfetch('hit/hit123')).rejects.toThrow('not found');
+    await expect(hfetch('hit/hit123')).resolves.toEqual({ ok: true });
+
+    expect(mockSetSessionStored).not.toHaveBeenCalled();
+    expect(mockClientFetch.mock.calls[1][4]).not.toHaveProperty('If-Match');
+  });
+
+  it('evicts a cached ETag when the resource returns 404', async () => {
+    let storedEtags: Record<string, string> = {
+      'hit/hit123': '"old-etag"',
+      'hit/other': '"other-etag"'
+    };
+    mockGetSessionStored.mockImplementation(() => storedEtags);
+    mockSetSessionStored.mockImplementation((_key: string, etags: Record<string, string>) => {
+      storedEtags = etags;
+    });
+    mockClientFetch
+      .mockResolvedValueOnce([{ api_error_message: 'not found' }, 404, { etag: '"missing-etag"' }])
+      .mockResolvedValueOnce([{ api_response: { ok: true } }, 200, {}]);
+
+    await expect(hfetch('hit/hit123')).rejects.toThrow('not found');
+    await expect(hfetch('hit/hit123')).resolves.toEqual({ ok: true });
+
+    expect(storedEtags).toEqual({ 'hit/other': '"other-etag"' });
+    expect(mockClientFetch.mock.calls[1][4]).not.toHaveProperty('If-Match');
+  });
+
   it('returns undefined for empty payloads and accepts 304 responses', async () => {
     mockClientFetch
       .mockResolvedValueOnce([undefined, 204, {}])
-      .mockResolvedValueOnce([{ api_response: { unchanged: true } }, 304, {}]);
+      .mockResolvedValueOnce([{ api_response: { unchanged: true } }, 304, { etag: '"unchanged-etag"' }]);
 
     await expect(hfetch('/analytic/1')).resolves.toBeUndefined();
     await expect(hfetch('/analytic/1')).resolves.toEqual({ unchanged: true });
+    expect(mockSetSessionStored).toHaveBeenCalledWith('etag', { '/analytic/1': '"unchanged-etag"' });
   });
 
   it('refreshes credentials after a 401 when a refresh token is available', async () => {

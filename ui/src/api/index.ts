@@ -169,7 +169,8 @@ export const hfetch = async <R>(
   const authToken = getLocalStored<string>(StorageKey.APP_TOKEN);
   const xsrfToken = getXSRFCookie();
   const etags = getSessionStored<Record<string, string>>(StorageKey.ETAG) || {};
-  const currentObject = etags[getEtagUrl(_uri)] || null;
+  const etagUrl = getEtagUrl(_uri);
+  const currentObject = etags[etagUrl] || null;
 
   requestHeaders = {
     ...requestHeaders,
@@ -192,8 +193,12 @@ export const hfetch = async <R>(
     signal
   );
 
-  if (responseHeader.etag) {
-    setSessionStored(StorageKey.ETAG, { ...etags, [getEtagUrl(_uri)]: responseHeader.etag });
+  if (statusCode === 404 && currentObject) {
+    const updatedEtags = { ...etags };
+    delete updatedEtags[etagUrl];
+    setSessionStored(StorageKey.ETAG, updatedEtags);
+  } else if (responseHeader.etag && (statusCode < 300 || statusCode === 304)) {
+    setSessionStored(StorageKey.ETAG, { ...etags, [etagUrl]: responseHeader.etag });
   }
 
   if (!json) {
