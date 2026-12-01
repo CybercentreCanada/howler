@@ -1,0 +1,20 @@
+.agents/skills/compress-diff/SKILL.md
+  s_18774ef7759530::t_c668d5d460e9fd 1-78
+  s_18774ef7759530::t_12a96ecbb43083 79-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7aa1fb41fe4121cab29e80685296cfaf98a3730c",
+  "prompts": {},
+  "sessions": {
+    "s_18774ef7759530": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dcdc2b4cbffe1heAIZYrywgmaG",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
