@@ -1,0 +1,54 @@
+api/howler/utils/notebook_utils.py
+  s_89d626a8ee90a2::t_87154d3f480c7b 54-58
+  s_89d626a8ee90a2::t_d701b19d18247f 11-15,41-45
+  s_89d626a8ee90a2::t_7aad589a0afebc 1,3-10,16-18,21-22,27-30,33-36,38-40,46-47,51-53,62-70,72-74,77-78,86,88,90,92,94
+  s_89d626a8ee90a2::t_e6105debec2617 2
+  s_89d626a8ee90a2::t_76d6a57c33a4db 19-20
+  s_89d626a8ee90a2::t_e0f2bdaafd1d18 23-26
+  s_89d626a8ee90a2::t_d537986dc0d847 31-32
+  s_89d626a8ee90a2::t_44794936c82253 37
+  s_89d626a8ee90a2::t_2026ca5a9262d7 48-50
+  s_89d626a8ee90a2::t_99d3f1d3a6bcd7 59-61
+  s_89d626a8ee90a2::t_177a313655c7a5 71
+  s_89d626a8ee90a2::t_0265b41094e88c 75-76
+  s_89d626a8ee90a2::t_f39abd781ef1a9 79-81,83-85
+  s_89d626a8ee90a2::t_e4ee9f2cf6c3c1 87
+  s_89d626a8ee90a2::t_0fe6ded68e66e2 89
+  s_89d626a8ee90a2::t_d71e06512ff669 91
+  s_89d626a8ee90a2::t_47d76d980f2d92 93
+  s_89d626a8ee90a2::t_1952d74f9ef13c 95
+api/howler/services/notebook_service.py
+  s_89d626a8ee90a2::t_a004b537ba62bc 16,121,191,193
+api/test/unit/services/test_notebook_service.py
+  s_89d626a8ee90a2::t_a004b537ba62bc 297
+  s_2c8e587833c66d::t_53c5004f5f6bc4 285
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "1d187b45adf3db54b23809b09654ae8bfc5d00b3",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_2c8e587833c66d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dcd2421f4ffeSg4fEINOkTg7ts",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_89d626a8ee90a2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dcd24c93bffeO0zbJCdosIVsdq",
+        "model": "us.anthropic.claude-haiku-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
