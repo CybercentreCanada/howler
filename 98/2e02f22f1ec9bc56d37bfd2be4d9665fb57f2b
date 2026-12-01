@@ -1,0 +1,37 @@
+api/test/unit/services/test_notebook_service.py
+  s_3f99cacb9ad385::t_73e60dfaf9f9d9 155-168,201-202,204,216-217,219,227-228,230,234,239,244,246,249-260,263-265,268,272,275,277,280-282
+api/test/unit/services/test_user_service.py
+  s_3f99cacb9ad385::t_17e5e4621622c9 203-214,219,236,250,259
+  s_3f99cacb9ad385::t_c2225aeff26436 229-234
+api/howler/services/notebook_service.py
+  s_3f99cacb9ad385::t_d2b40b01f48d07 21-22,28-31,34,36,39-43,46-47,50,53,56,60,65,68,72,75,78,81,96,104,107,115,129-135,138-139,143-144,146-149,153,156,159
+api/test/unit/test_response_functions.py
+  s_3f99cacb9ad385::t_f5c5a25e842b63 88-89,92-110,112-113,117,119-120,123,125-128,161,178-179,189,196,201-202
+api/test/unit/models/test_validation_errors.py
+  s_3f99cacb9ad385::t_19a6742e654210 27-30,38-39,42,45,49,52-55
+api/test/unit/test_error_security.py
+  s_3f99cacb9ad385::t_7b02f364c6bc63 21-22,25-26
+api/test/unit/models/test_analytic_uuid.py
+  s_3f99cacb9ad385::t_1f11f976357b30 47,51-56,59,61,66
+api/test/unit/models/test_log.py
+  s_3f99cacb9ad385::t_caedafb8e69c8d 27,29-32,43,45,48-53
+api/test/unit/models/test_sample_data.py
+  s_3f99cacb9ad385::t_feb9b8548db0fb 35-37,41,45,50-52,54,56-57,69,74,76-77,80-83,86-88,103-106,111,125,127,130-131
+  s_3f99cacb9ad385::t_3bd17bee74990d 118-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "982e02f22f1ec9bc56d37bfd2be4d9665fb57f2b",
+  "prompts": {},
+  "sessions": {
+    "s_3f99cacb9ad385": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dcd90980cffe9SCIKbFOFHYUP1",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
