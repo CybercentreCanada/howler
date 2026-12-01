@@ -1,0 +1,42 @@
+ui/src/api/index.test.ts
+  s_5c74d9b30afe6a::t_581d6da61bd192 120-136
+  s_5c74d9b30afe6a::t_a41a6f6388da03 151
+  s_5c74d9b30afe6a::t_c3c4294dfffb26 137-150,152-156
+  s_5c74d9b30afe6a::t_1c49a8f571f37a 160,164
+ui/src/api/index.ts
+  s_5c74d9b30afe6a::t_7a959081feb8d9 172-173,196-201
+api/test/integration/api/test_etag.py
+  s_5c74d9b30afe6a::t_33dd676006dccf 325-337
+  s_5c74d9b30afe6a::t_5a7d7511c4d9b7 206
+api/howler/api/v1/utils/etag.py
+  s_5c74d9b30afe6a::t_e0c57309421fe4 94-95,102-103,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "9185ca37107e7d06cba47cf4d081632a66597244",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_5c74d9b30afe6a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dcdac1716ffet0JpdphCJiILpX",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_ecaba8cb8430cc": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd2375e2fffeb1SYewVpDDQPz0",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
