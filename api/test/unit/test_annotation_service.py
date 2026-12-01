@@ -1,8 +1,9 @@
 from typing import Any
 
 import pytest
-from howler.services.annotation_validation_service import (
-    AnnotationValidationError,
+
+from howler.common.exceptions import HowlerValueError
+from howler.services.annotation_service import (
     capture_value,
     is_stale,
     normalize_link,
@@ -68,9 +69,9 @@ def test_invalid_links_report_the_relevant_field(kwargs, field):
         kwargs: Link input passed to the normalizer.
         field: Expected field name on the validation error.
     """
-    with pytest.raises(AnnotationValidationError) as error:
+    with pytest.raises(HowlerValueError) as error:
         normalize_link(**kwargs)
-    assert error.value.field == field
+    assert error.value.message.startswith(field)
 
 
 def test_capture_resolves_list_indexes_and_uses_unicode_code_points():
@@ -100,9 +101,9 @@ def test_capture_reports_invalid_paths_and_ranges(ref, record, field):
         record: Target record containing the values to resolve.
         field: Expected field name on the validation error.
     """
-    with pytest.raises(AnnotationValidationError) as error:
+    with pytest.raises(HowlerValueError) as error:
         capture_value(normalize_link(ref=ref), record)
-    assert error.value.field == field
+    assert error.value.message.startswith(field)
 
 
 def test_staleness_detects_drift_and_clears_on_restoration():
@@ -175,9 +176,9 @@ def test_mitre_descriptors_use_existing_lookup_shapes():
         ]
         == "Custom"
     )
-    with pytest.raises(AnnotationValidationError) as error:
+    with pytest.raises(HowlerValueError) as error:
         validate_descriptor({"framework": "MITRE ATT&CK", "code": "T9999"}, lookups=lookups)
-    assert error.value.field == "descriptor.code"
+    assert error.value.message.startswith("descriptor.code")
 
     other = {"framework": "custom", "code": "not-in-mitre", "title": ""}
     assert validate_descriptor(other, lookups=lookups) == other

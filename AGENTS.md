@@ -31,6 +31,9 @@ poetry run test <specific_test_file_paths>
 
 ### API Code Organization And Compatibility
 
+- Prefer more general exceptions over specific ones. Exceptions should generally not be scoped to a single file, service or function.
+- Prefer guard clauses and early returns to keep control flow shallow rather than deeply nested.
+- Use Google-style docstrings describing every argument for public Python functions and methods. Private functions and methods need only a brief description.
 - Files that contain Flask routes should contain only route definitions; keep business logic and helper implementations out of route files.
 - Name Python modules in `api/howler/services/` with the `_service.py` suffix; `__init__.py` is the package-file exception.
 - Expose specific functionality that is used frequently through the relevant service files.
@@ -42,7 +45,6 @@ poetry run test <specific_test_file_paths>
 - Start local dependencies with `docker compose -f api/dev/docker-compose.yml up --build -d`; Elasticsearch, Redis, Kibana, and Keycloak are defined there. `poetry run python build_scripts/docker_health.py` checks their health.
 - Run the backend with `poetry run server`.
 - The test wrapper starts a temporary test API and forwards pytest arguments, so a focused test can use `poetry run test test/unit/services/test_case_service.py -k rule`.
-- `api/build_scripts/generate_classes.py` generates `ui/src/models/entities/generated/`; do not edit those files manually. Generation requires a running API at `localhost:5000` with suitable randomized data.
 
 ## UI Development And Validation
 
@@ -133,7 +135,6 @@ The Python workflows in `.github/workflows/` are the source of truth for CI. To 
 
 ## Cross-Cutting Workflow
 
-- Use Google-style docstrings describing every argument for public Python functions and methods. Private functions and methods need only a brief description.
 - Root pre-commit hooks cover Ruff, Actionlint, oxfmt, changed-file oxlint/TypeScript checks, Poetry lock integrity, translation/import checks, and commit messages. Install with `pre-commit install` and run all hooks with `pre-commit run --all-files`.
 - Commit messages use the Conventional Commit types configured in `.release-please-config.json` and the commit-message hook. Valid scopes are `api`, `client`, `ui`, `ci`, `demo`, `helm`, `mcp`, `evidence`, `sentinel`, `sync`, and `main` (for Release Please titles); the hook links issue-like branch names and lowercases the summary.
 - Commits must be GPG-signed: the repository's push rules reject commits without verified signatures. Commit normally so the configured signing applies; never bypass it (for example with `-c commit.gpgsign=false` or `--no-gpg-sign`) and do not change global or repository signing configuration. If signing fails, stop and report the failure instead of creating an unsigned commit.

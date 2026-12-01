@@ -5,46 +5,53 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from howler.common.exceptions import HowlerValueError
 
-class AnnotationValidationError(ValueError):
-    """Invalid annotation input, with the field a caller should report."""
+VALID_PATH_REGEX = r"[A-Za-z0-9_@-]+(?:\.[A-Za-z0-9_@-]+)*"
 
-    def __init__(self, field: str, message: str) -> None:
-        """Attach the offending field to the validation error."""
-        self.field = field
-        super().__init__(f"{field}: {message}")
+
+def _field_error(field: str, message: str, exc: Exception | None = None) -> HowlerValueError:
+    """Raise a HowlerValueError due to an invalid ref."""
+    return HowlerValueError(f"{field}: {message}")
 
 
 def _parse_ref(ref: str) -> dict[str, Any]:
     """Parse a link reference into structured fields."""
     parts = ref.split(":")
     if len(parts) < 2 or len(parts) > 4 or parts[0] not in ("$hit", "$event"):
-        raise AnnotationValidationError("link", "malformed reference")
+        raise _field_error("link", "malformed reference")
+
     result: dict[str, Any] = {"type": parts[0][1:], "id": parts[1]}
     if len(parts) >= 3:
         result["field"] = parts[2]
-    if len(parts) == 4:
-        if not parts[2]:
-            raise AnnotationValidationError("link.field", "a range requires a path")
-        match = re.fullmatch(r"([0-9]+)-([0-9]+)", parts[3])
-        if match is None:
-            raise AnnotationValidationError("link.range", "malformed range")
-        try:
-            result["start"], result["end"] = (int(value) for value in match.groups())
-        except ValueError as exc:
-            raise AnnotationValidationError("link.range", "range is too large") from exc
+
+    if len(parts) != 4:
+        return result
+
+    if not parts[2]:
+        raise _field_error("link.field", "a range requires a path")
+
+    match = re.fullmatch(r"([0-9]+)-([0-9]+)", parts[3])
+    if match is None:
+        raise _field_error("link.range", "malformed range")
+
+    try:
+        result["start"], result["end"] = (int(value) for value in match.groups())
+    except ValueError as exc:
+        raise _field_error("link.range", "range is too large") from exc
+
     return result
 
 
 def _validate_target(result: dict[str, Any]) -> None:
     """Validate the target type, ID and structured fields."""
     if set(result) - {"type", "id", "field", "start", "end"}:
-        raise AnnotationValidationError("link", "unexpected link fields or multiple link forms")
+        raise _field_error("link", "unexpected link fields or multiple link forms")
     if result.get("type") not in ("hit", "event"):
-        raise AnnotationValidationError("link.type", "must be hit or event")
+        raise _field_error("link.type", "must be hit or event")
     record_id = result.get("id")
     if not isinstance(record_id, str) or re.fullmatch(r"[A-Za-z0-9]+", record_id) is None:
-        raise AnnotationValidationError("link.id", "must be a base62 record ID")
+        raise _field_error("link.id", "must be a base62 record ID")
 
 
 def _validate_path_and_range(result: dict[str, Any]) -> None:
@@ -52,22 +59,27 @@ def _validate_path_and_range(result: dict[str, Any]) -> None:
     for key in ("field", "start", "end"):
         if result.get(key) is None:
             result.pop(key, None)
+
     field = result.get("field")
-    if field is not None and (
-        not isinstance(field, str) or re.fullmatch(r"[A-Za-z0-9_@-]+(?:\.[A-Za-z0-9_@-]+)*", field) is None
-    ):
-        raise AnnotationValidationError("link.field", "invalid path")
+    if field is not None and (not isinstance(field, str) or re.fullmatch(VALID_PATH_REGEX, field) is None):
+        raise _field_error("link.field", "invalid path")
+
     if ("start" in result or "end" in result) and field is None:
-        raise AnnotationValidationError("link.field", "a range requires a path")
+        raise _field_error("link.field", "a range requires a path")
+
     if ("start" in result) != ("end" in result):
         missing = "end" if "start" in result else "start"
-        raise AnnotationValidationError(f"link.{missing}", "both range bounds are required")
-    if "start" in result:
-        for key in ("start", "end"):
-            if type(result[key]) is not int or result[key] < 0:
-                raise AnnotationValidationError(f"link.{key}", "must be a non-negative integer")
-        if result["start"] >= result["end"]:
-            raise AnnotationValidationError("link.range", "start must be less than end")
+        raise _field_error(f"link.{missing}", "both range bounds are required")
+
+    if "start" not in result:
+        return
+
+    for key in ("start", "end"):
+        if type(result[key]) is not int or result[key] < 0:
+            raise _field_error(f"link.{key}", "must be a non-negative integer")
+
+    if result["start"] >= result["end"]:
+        raise _field_error("link.range", "start must be less than end")
 
 
 def normalize_link(*, ref: str | None = None, structured: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -85,11 +97,11 @@ def normalize_link(*, ref: str | None = None, structured: dict[str, Any] | None 
         AnnotationValidationError: If the input forms or link fields are invalid.
     """
     if (ref is None) == (structured is None):
-        raise AnnotationValidationError("link", "provide exactly one link form")
+        raise _field_error("link", "provide exactly one link form")
     if ref is not None and not isinstance(ref, str):
-        raise AnnotationValidationError("link", "reference must be a string")
+        raise _field_error("link", "reference must be a string")
     if structured is not None and not isinstance(structured, dict):
-        raise AnnotationValidationError("link", "structured link must be an object")
+        raise _field_error("link", "structured link must be an object")
     result = _parse_ref(ref) if ref is not None else dict(structured or {})
     _validate_target(result)
     _validate_path_and_range(result)
@@ -110,11 +122,11 @@ def _resolve_path(field: str, record: dict[str, Any]) -> Any:
             try:
                 value = value[int(segment)]
             except (IndexError, ValueError) as exc:
-                raise AnnotationValidationError("link.field", "path does not resolve") from exc
+                raise _field_error("link.field", "path does not resolve") from exc
         elif not segment.isdigit() and isinstance(value, Mapping) and segment in value:
             value = value[segment]
         else:
-            raise AnnotationValidationError("link.field", "path does not resolve")
+            raise _field_error("link.field", "path does not resolve")
     return value
 
 
@@ -138,18 +150,23 @@ def capture_value(link: dict[str, Any], record: dict[str, Any]) -> str | None:
     """
     if "field" not in link:
         return None
+
     value = _resolve_path(link["field"], record)
     if "start" not in link:
         if isinstance(value, str):
             return value
+
         try:
             return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
         except (TypeError, ValueError) as exc:
-            raise AnnotationValidationError("link.field", "value is not JSON serializable") from exc
+            raise _field_error("link.field", "value is not JSON serializable") from exc
+
     if not isinstance(value, str):
-        raise AnnotationValidationError("link.range", "range requires a string value")
+        raise _field_error("link.range", "range requires a string value")
+
     if link["end"] > len(value):
-        raise AnnotationValidationError("link.range", "range is out of bounds")
+        raise _field_error("link.range", "range is out of bounds")
+
     return value[link["start"] : link["end"]]
 
 
@@ -167,9 +184,10 @@ def is_stale(link: dict[str, Any], captured: str | None, record: dict[str, Any])
     """
     if "field" not in link:
         return False
+
     try:
         return capture_value(link, record) != captured
-    except AnnotationValidationError:
+    except HowlerValueError:
         return True
 
 
@@ -204,4 +222,5 @@ def validate_descriptor(descriptor: dict[str, Any], *, lookups: dict[str, Any] |
             if not result.get("title"):
                 result["title"] = entries[code]["name"]
             return result
-    raise AnnotationValidationError("descriptor.code", "unknown MITRE ATT&CK code")
+
+    raise _field_error("descriptor.code", "unknown MITRE ATT&CK code")
