@@ -1,0 +1,45 @@
+AGENTS.md
+  s_ecaba8cb8430cc::t_7c3ca9e811f94a 35
+  s_ecaba8cb8430cc::t_b9c94bf345e111 136
+api/howler/services/annotation_service.py
+  s_617489878bb5c1::t_57a8e92a9f3ace 1,13,19,40,51,74-86,106,127-137,157-167,177-190
+api/test/unit/test_annotation_service.py
+  s_883e5954d9fb0f::t_62fc2d447c7987 4,14,30-34,40,65-70,77,96-102,109,122,138,145,156,187-192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e0566da92904ff0abdfa489a4dafd3f4c364feb9",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_617489878bb5c1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd2187e1affenIDG7ddWpZcgES",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_883e5954d9fb0f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd2c62763ffeUwuMx3u5HHYFuX",
+        "model": "unknown"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_ecaba8cb8430cc": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd2375e2fffeb1SYewVpDDQPz0",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
