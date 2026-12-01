@@ -3,7 +3,7 @@ from urllib.parse import SplitResult, urlsplit
 
 from howler.common.exceptions import HowlerValueError
 
-NOTEBOOK_PATH = re.compile(r"/notebooks/(?P<id>[0-9]+)(?:-[A-Za-z0-9][A-Za-z0-9_-]*)?")
+NOTEBOOK_PATH = re.compile(r"/notebooks/(?P<id>[0-9]+)(?:-[A-Za-z0-9_-]*)?")
 HOST_LABEL = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?")
 
 

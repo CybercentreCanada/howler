@@ -119,7 +119,18 @@ def test_get_user_envs_error(request_context, mocked_requests_get):
         notebook_service.get_user_envs()
 
 
-@pytest.mark.parametrize("link", ["/notebooks/12-notebook", "https://nbgallery.example.com/notebooks/12-notebook"])
+@pytest.mark.parametrize(
+    "link",
+    [
+        "/notebooks/12",
+        "/notebooks/12-",
+        "/notebooks/12-_analysis",
+        "/notebooks/12-notebook",
+        "https://nbgallery.example.com/notebooks/12-",
+        "https://nbgallery.example.com/notebooks/12-_analysis",
+        "https://nbgallery.example.com/notebooks/12-notebook",
+    ],
+)
 def test_get_nb_information(request_context, mocked_requests_get, link):
     notebook = {
         "metadata": {"gallery": {"title": "notebook_title"}},
