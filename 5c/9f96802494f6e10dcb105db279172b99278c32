@@ -1,0 +1,26 @@
+api/test/unit/services/test_notebook_service.py
+  s_37436b126e3c08::t_d4c8f03530bd35 242-250,266
+api/howler/services/notebook_service.py
+  s_37436b126e3c08::t_26b28596af581c 110-111,114-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "5c9f96802494f6e10dcb105db279172b99278c32",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_37436b126e3c08": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dcd418a55ffewA3zlKTratZix9",
+        "model": "us.anthropic.claude-haiku-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
