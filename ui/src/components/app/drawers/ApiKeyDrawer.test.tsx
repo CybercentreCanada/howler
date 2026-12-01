@@ -153,7 +153,7 @@ describe('ApiKeyDrawer', () => {
       )
     );
     expect(onCreated).toHaveBeenCalledWith('demo-key', ['R'], '2027-01-01T00:00:00.000Z', 'demo-key:secret');
-    expect(screen.getByDisplayValue('demo-key:secret')).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('demo-key:secret')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('button.copy'));
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith('demo-key:secret'));
