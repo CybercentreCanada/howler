@@ -91,16 +91,16 @@ def add_etag(
                 # Handle different return value formats from the decorated function
                 # If there is only one return, it's just the response
                 if isinstance(values, Response):
-                    # Only add ETag header for successful responses (not 409 Conflict or 400 Bad Request)
-                    if values.status_code != 409 and values.status_code != 400:
+                    # Do not advertise a cache validator on client or server errors.
+                    if values.status_code < 400:
                         values.headers["ETag"] = version
                     return values
 
                 # If there are two returns, it's the response and the new version
                 # This happens when the function modifies the resource and returns an updated version
                 else:
-                    if values[0].status_code != 409 and values[0].status_code != 400:
-                        # Add the new ETag version to successful responses
+                    if values[0].status_code < 400:
+                        # Add the new ETag version to non-error responses
                         values[0].headers["ETag"] = values[1]
                     return values[0]
 
@@ -110,7 +110,7 @@ def add_etag(
             if isinstance(values, Response):
                 return values
 
-            if values[0].status_code != 409 and values[0].status_code != 400:
+            if values[0].status_code < 400:
                 values[0].headers["ETag"] = values[1]
             return values[0]
 
