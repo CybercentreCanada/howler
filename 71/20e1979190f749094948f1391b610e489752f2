@@ -1,0 +1,24 @@
+ui/src/components/app/drawers/ApiKeyDrawer.test.tsx
+  s_5c74d9b30afe6a::t_2cbd67adb6f702 156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7120e1979190f749094948f1391b610e489752f2",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_5c74d9b30afe6a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dcdac1716ffet0JpdphCJiILpX",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
