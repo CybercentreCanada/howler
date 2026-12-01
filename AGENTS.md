@@ -32,6 +32,7 @@ poetry run test <specific_test_file_paths>
 ### API Code Organization And Compatibility
 
 - Files that contain Flask routes should contain only route definitions; keep business logic and helper implementations out of route files.
+- Name Python modules in `api/howler/services/` with the `_service.py` suffix; `__init__.py` is the package-file exception.
 - Expose specific functionality that is used frequently through the relevant service files.
 - Put reusable code that is not specific to a particular service or domain in a utility file.
 - API endpoints are the only compatibility contract that must be maintained. Internal function signatures may change freely.
@@ -132,6 +133,7 @@ The Python workflows in `.github/workflows/` are the source of truth for CI. To 
 
 ## Cross-Cutting Workflow
 
+- Use Google-style docstrings describing every argument for public Python functions and methods. Private functions and methods need only a brief description.
 - Root pre-commit hooks cover Ruff, Actionlint, oxfmt, changed-file oxlint/TypeScript checks, Poetry lock integrity, translation/import checks, and commit messages. Install with `pre-commit install` and run all hooks with `pre-commit run --all-files`.
 - Commit messages use the Conventional Commit types configured in `.release-please-config.json` and the commit-message hook. Valid scopes are `api`, `client`, `ui`, `ci`, `demo`, `helm`, `mcp`, `evidence`, `sentinel`, `sync`, and `main` (for Release Please titles); the hook links issue-like branch names and lowercases the summary.
 - Commits must be GPG-signed: the repository's push rules reject commits without verified signatures. Commit normally so the configured signing applies; never bypass it (for example with `-c commit.gpgsign=false` or `--no-gpg-sign`) and do not change global or repository signing configuration. If signing fails, stop and report the failure instead of creating an unsigned commit.

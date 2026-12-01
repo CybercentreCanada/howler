@@ -1,8 +1,7 @@
 from typing import Any
 
 import pytest
-
-from howler.services.annotation_validation import (
+from howler.services.annotation_validation_service import (
     AnnotationValidationError,
     capture_value,
     is_stale,
@@ -12,6 +11,7 @@ from howler.services.annotation_validation import (
 
 
 def test_link_string_and_structured_forms_round_trip():
+    """Both input forms produce the same canonical link."""
     expected = {
         "type": "event",
         "id": "Ab123",
@@ -27,11 +27,17 @@ def test_link_string_and_structured_forms_round_trip():
 
 @pytest.mark.parametrize("ref", ["$hit:X", "$event:X:source.ip", "$hit:X:items.00.name"])
 def test_links_without_ranges_round_trip(ref):
+    """Links without ranges round-trip through the structured form.
+
+    Args:
+        ref: A valid whole-record or whole-field link reference.
+    """
     link = normalize_link(ref=ref)
     assert normalize_link(structured={key: value for key, value in link.items() if key != "ref"}) == link
 
 
 def test_range_bounds_are_serialized_canonically():
+    """Range bounds are normalized when deriving the reference."""
     assert normalize_link(ref="$hit:X:value:001-003")["ref"] == "$hit:X:value:1-3"
 
 
@@ -56,12 +62,19 @@ def test_range_bounds_are_serialized_canonically():
     ],
 )
 def test_invalid_links_report_the_relevant_field(kwargs, field):
+    """Invalid links report the field responsible for the error.
+
+    Args:
+        kwargs: Link input passed to the normalizer.
+        field: Expected field name on the validation error.
+    """
     with pytest.raises(AnnotationValidationError) as error:
         normalize_link(**kwargs)
     assert error.value.field == field
 
 
 def test_capture_resolves_list_indexes_and_uses_unicode_code_points():
+    """Capture resolves list elements and slices by Unicode code point."""
     link = normalize_link(ref="$event:Ab123:threat.indicator.1.ip:1-3")
     record = {"threat": {"indicator": [{"ip": "other"}, {"ip": "a😀éb"}]}}
 
@@ -80,12 +93,20 @@ def test_capture_resolves_list_indexes_and_uses_unicode_code_points():
     ],
 )
 def test_capture_reports_invalid_paths_and_ranges(ref, record, field):
+    """Invalid target paths and ranges report the relevant field.
+
+    Args:
+        ref: Link reference to capture.
+        record: Target record containing the values to resolve.
+        field: Expected field name on the validation error.
+    """
     with pytest.raises(AnnotationValidationError) as error:
         capture_value(normalize_link(ref=ref), record)
     assert error.value.field == field
 
 
 def test_staleness_detects_drift_and_clears_on_restoration():
+    """Staleness follows changes to a ranged capture and clears when restored."""
     link = normalize_link(ref="$hit:X:items.0:1-3")
     captured = capture_value(link, {"items": ["a😀bc"]})
 
@@ -98,6 +119,7 @@ def test_staleness_detects_drift_and_clears_on_restoration():
 
 
 def test_staleness_handles_whole_records_and_mutable_whole_fields():
+    """Whole-record links stay fresh and whole-field captures detect mutations."""
     whole_record = normalize_link(ref="$event:X")
     assert capture_value(whole_record, {"foo": "bar"}) is None
     assert not is_stale(whole_record, None, {})
@@ -113,12 +135,14 @@ def test_staleness_handles_whole_records_and_mutable_whole_fields():
 
 
 def test_staleness_detects_changes_to_serialized_list_values():
+    """Staleness compares captured list values after serialization."""
     link = normalize_link(ref="$hit:X:value")
     captured = capture_value(link, {"value": [True]})
     assert is_stale(link, captured, {"value": [1]})
 
 
 def test_whole_field_keyword_capture_uses_deterministic_json_for_non_strings():
+    """Non-string field captures use deterministic JSON text."""
     link = normalize_link(ref="$hit:X:value")
     assert capture_value(link, {"value": {"b": True, "a": "😀"}}) == '{"a":"😀","b":true}'
     assert not is_stale(link, '{"a":"😀","b":true}', {"value": {"b": True, "a": "😀"}})
@@ -129,6 +153,7 @@ def test_whole_field_keyword_capture_uses_deterministic_json_for_non_strings():
 
 
 def test_mitre_descriptors_use_existing_lookup_shapes():
+    """MITRE descriptors use tactic and technique lookups; other frameworks do not."""
     lookups = {
         "tactics": {"TA0001": {"key": "TA0001", "name": "Initial Access"}},
         "techniques": {"T1059.001": {"key": "T1059.001", "name": "PowerShell"}},
@@ -159,6 +184,12 @@ def test_mitre_descriptors_use_existing_lookup_shapes():
 
 
 def test_mitre_descriptors_load_configured_lookups_by_default(tmp_path, monkeypatch):
+    """MITRE validation loads configured lookups when none are supplied.
+
+    Args:
+        tmp_path: Temporary directory holding a generated lookup file.
+        monkeypatch: Fixture redirecting the configured loader to that directory.
+    """
     from howler.common import loader
 
     (tmp_path / "techniques.yml").write_text("T1001:\n  name: Data Obfuscation\n  key: T1001\n")

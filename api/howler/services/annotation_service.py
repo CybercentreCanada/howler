@@ -1,4 +1,4 @@
-"""Standalone validation of annotation links and descriptors."""
+"""Standalone annotation link and descriptor validation."""
 
 import json
 import re
@@ -10,11 +10,13 @@ class AnnotationValidationError(ValueError):
     """Invalid annotation input, with the field a caller should report."""
 
     def __init__(self, field: str, message: str) -> None:
+        """Attach the offending field to the validation error."""
         self.field = field
         super().__init__(f"{field}: {message}")
 
 
 def _parse_ref(ref: str) -> dict[str, Any]:
+    """Parse a link reference into structured fields."""
     parts = ref.split(":")
     if len(parts) < 2 or len(parts) > 4 or parts[0] not in ("$hit", "$event"):
         raise AnnotationValidationError("link", "malformed reference")
@@ -35,6 +37,7 @@ def _parse_ref(ref: str) -> dict[str, Any]:
 
 
 def _validate_target(result: dict[str, Any]) -> None:
+    """Validate the target type, ID and structured fields."""
     if set(result) - {"type", "id", "field", "start", "end"}:
         raise AnnotationValidationError("link", "unexpected link fields or multiple link forms")
     if result.get("type") not in ("hit", "event"):
@@ -45,6 +48,7 @@ def _validate_target(result: dict[str, Any]) -> None:
 
 
 def _validate_path_and_range(result: dict[str, Any]) -> None:
+    """Validate the path and range, removing optional null fields."""
     for key in ("field", "start", "end"):
         if result.get(key) is None:
             result.pop(key, None)
@@ -67,7 +71,19 @@ def _validate_path_and_range(result: dict[str, Any]) -> None:
 
 
 def normalize_link(*, ref: str | None = None, structured: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Validate exactly one input form and return a structured link with canonical ref."""
+    """Validate an annotation link and derive its canonical reference.
+
+    Args:
+        ref: A link in string form, such as ``$hit:id:field:0-2``.
+        structured: A link object with ``type``, ``id`` and optional ``field``,
+            ``start`` and ``end``. Supply exactly one of this and ``ref``.
+
+    Returns:
+        A structured link with its derived ``ref``.
+
+    Raises:
+        AnnotationValidationError: If the input forms or link fields are invalid.
+    """
     if (ref is None) == (structured is None):
         raise AnnotationValidationError("link", "provide exactly one link form")
     if ref is not None and not isinstance(ref, str):
@@ -87,6 +103,7 @@ def normalize_link(*, ref: str | None = None, structured: dict[str, Any] | None 
 
 
 def _resolve_path(field: str, record: dict[str, Any]) -> Any:
+    """Resolve a dotted path, treating all-digit segments as list indexes."""
     value: Any = record
     for segment in field.split("."):
         if segment.isdigit() and isinstance(value, list):
@@ -107,6 +124,17 @@ def capture_value(link: dict[str, Any], record: dict[str, Any]) -> str | None:
     Strings are kept as-is; other JSON values use deterministic JSON. Different types
     can produce the same text, so a change of type alone is not always detectable.
     Whole-record links have no captured value; their snapshot is handled separately.
+
+    Args:
+        link: A structured link returned by ``normalize_link``.
+        record: The target hit or event as a nested object.
+
+    Returns:
+        The captured text, or None for a whole-record link.
+
+    Raises:
+        AnnotationValidationError: If the path cannot be resolved, the value cannot
+            be serialized as JSON, or the range is invalid for the current value.
     """
     if "field" not in link:
         return None
@@ -126,7 +154,17 @@ def capture_value(link: dict[str, Any], record: dict[str, Any]) -> str | None:
 
 
 def is_stale(link: dict[str, Any], captured: str | None, record: dict[str, Any]) -> bool:
-    """Report whether a captured value no longer matches the target record."""
+    """Report whether a captured value no longer matches the target record.
+
+    Args:
+        link: A structured link returned by ``normalize_link``.
+        captured: The text captured when the annotation was created or recaptured.
+        record: The current target hit or event as a nested object.
+
+    Returns:
+        True if the path or range is invalid or its current capture differs;
+        whole-record links are never stale.
+    """
     if "field" not in link:
         return False
     try:
@@ -136,7 +174,20 @@ def is_stale(link: dict[str, Any], captured: str | None, record: dict[str, Any])
 
 
 def validate_descriptor(descriptor: dict[str, Any], *, lookups: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Normalize MITRE ATT&CK descriptors against the configured tactic and technique lookups."""
+    """Validate and normalize a descriptor, checking MITRE codes against lookups.
+
+    Args:
+        descriptor: A descriptor object containing a framework, code and optional title.
+        lookups: Optional tactic and technique lookup mappings; when omitted, load
+            the configured Howler lookups.
+
+    Returns:
+        A copy of the descriptor, with the MITRE framework normalized and its title
+        filled from the lookup when empty. Other frameworks are left unchanged.
+
+    Raises:
+        AnnotationValidationError: If a MITRE code is missing or unknown.
+    """
     result = dict(descriptor)
     framework = result.get("framework")
     if not isinstance(framework, str) or framework.casefold() != "mitre att&ck".casefold():
