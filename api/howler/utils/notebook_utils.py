@@ -1,10 +1,94 @@
 import re
+from collections.abc import Mapping, Sequence
+from enum import Enum
+from typing import Any
 from urllib.parse import SplitResult, urlsplit
 
+from pydantic import BaseModel
+
 from howler.common.exceptions import HowlerValueError
+from howler.odm.base import Model
 
 NOTEBOOK_PATH = re.compile(r"/notebooks/(?P<id>[0-9]+)(?:-[A-Za-z0-9_-]*)?")
 HOST_LABEL = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?")
+
+_raw = object.__getattribute__
+
+
+class _SafeTemplateScope:
+    """Expose safe mapping/sequence protocols, but no Python attributes to templates."""
+
+    __slots__ = ("_value",)  # pyright: ignore[reportUninitializedInstanceVariable, reportUnannotatedClassAttribute]
+
+    def __init__(self, value: Any) -> None:
+        object.__setattr__(self, "_value", value)
+
+    def __getattribute__(self, name: str) -> Any:
+        # Chevron's Callable ABC check reads __class__; dunder names are rejected before rendering.
+        if name == "__class__":
+            return _raw(self, name)
+        raise AttributeError(name)
+
+    def __str__(self) -> str:
+        return str(_raw(self, "_value"))
+
+    def __repr__(self) -> str:
+        return repr(_raw(self, "_value"))
+
+
+class _SafeTemplateMapping(_SafeTemplateScope, Mapping[str, Any]):
+    __slots__ = ()
+
+    def __getitem__(self, key: str) -> Any:
+        return _raw(self, "_value")[key]
+
+    def __iter__(self):
+        return iter(_raw(self, "_value"))
+
+    def __len__(self) -> int:
+        return len(_raw(self, "_value"))
+
+
+class _SafeTemplateSequence(_SafeTemplateScope, Sequence[Any]):
+    __slots__ = ()
+
+    def __getitem__(self, index: int | slice) -> Any:
+        if not isinstance(index, (int, slice)):
+            raise TypeError(index)
+        return _raw(self, "_value")[index]
+
+    def __len__(self) -> int:
+        return len(_raw(self, "_value"))
+
+
+class _SafeTemplateScalar(_SafeTemplateScope):
+    __slots__ = ()
+
+    def __getitem__(self, key: Any) -> Any:
+        raise IndexError(key) if isinstance(key, int) else TypeError(key)
+
+    def __bool__(self) -> bool:
+        return bool(_raw(self, "_value"))
+
+    def __eq__(self, other: object) -> bool:
+        return _raw(self, "_value") == other
+
+
+def safe_template_value(value: Any) -> Any:
+    """Convert data to mapping-only scopes that cannot expose callables or attributes."""
+    if isinstance(value, Model):
+        value = value.as_primitives()
+    elif isinstance(value, BaseModel):
+        value = value.model_dump(mode="python")
+    if isinstance(value, Mapping):
+        return _SafeTemplateMapping(
+            {key: safe_template_value(item) for key, item in value.items() if isinstance(key, str)}
+        )
+    if isinstance(value, (list, tuple)):
+        return _SafeTemplateSequence([safe_template_value(item) for item in value])
+    if isinstance(value, Enum):
+        return safe_template_value(value.value)
+    return _SafeTemplateScalar(value if value is None or type(value) in {str, bool, int, float} else str(value))
 
 
 def validate_template_vocabulary(template: str) -> None:
