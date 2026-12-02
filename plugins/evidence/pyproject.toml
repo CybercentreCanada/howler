@@ -164,7 +164,7 @@ python-dotenv = "^1.2.4"
 
 
 [tool.poetry.group.types.dependencies]
-types-mock = "^5.2.0.20260518"
+types-mock = "^5.2.0.20261122"
 
 
 [tool.poetry.dependencies]
