@@ -151,7 +151,7 @@ packages = [{ include = "sync" }]
 
 
 [tool.poetry.dependencies]
-pyspark = "3.5.9"
+pyspark = "3.5.10"
 
 
 [tool.poetry.group.dev.dependencies]
@@ -172,7 +172,7 @@ rpds-py = [
 
 
 [tool.poetry.group.types.dependencies]
-types-mock = "^5.2.0.20260518"
+types-mock = "^5.2.0.20261122"
 
 
 [build-system]
