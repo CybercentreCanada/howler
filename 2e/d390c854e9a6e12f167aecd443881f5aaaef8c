@@ -1,0 +1,16 @@
+api/howler/services/notebook_service.py
+  h_f221159cc9f457 1,12-17,25,45,75,119
+api/howler/utils/notebook_utils.py
+  h_f221159cc9f457 2-4,7-8,10,15-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "2ed390c854e9a6e12f167aecd443881f5aaaef8c",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

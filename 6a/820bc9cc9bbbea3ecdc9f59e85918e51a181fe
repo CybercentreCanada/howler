@@ -1,0 +1,59 @@
+api/howler/services/notebook_service.py
+  s_eef8f59b9cc941::t_f5a299981445f2 28-29,32
+  s_eef8f59b9cc941::t_b5fe2f46a805d2 11
+api/howler/app.py
+  s_eef8f59b9cc941::t_bd91bc8864e3d2 7
+  s_eef8f59b9cc941::t_13cd598ab4d9a2 185
+  s_eef8f59b9cc941::t_9e4570d07b0c14 24
+api/howler/sample_data/random_data.py
+  s_eef8f59b9cc941::t_98f65aeba9ccdc 8
+  s_eef8f59b9cc941::t_b7bce10c187a08 70
+api/howler/plugins/config.py
+  s_eef8f59b9cc941::t_c525f71276e286 4-5,158-159,161-162,164,176-177,181-182,184-185,187-188,191-192,194,196-198,200-203,205-206,208-215,229,234-235,237,240-241,243,245,251,254,257,263,265,272
+  s_eef8f59b9cc941::t_bf24cbce322223 143-157,160,163,165-175,178-180,183,186,189-190,193,195,199,204,207,216-228,230-233,236,238-239,242,246-250,252-253,255-256,258-262,264,266-271,273-276,289,309-310
+  s_eef8f59b9cc941::t_d799b19935248b 387-391
+  s_eef8f59b9cc941::t_5587f016b5f90d 308
+  s_eef8f59b9cc941::t_5c8a6d61c8a9f2 244
+  s_eef8f59b9cc941::t_4c22c801c63642 7,14-15
+  s_562d14fb05f924::t_8acf804aa58927 16
+api/test/unit/models/test_model_exports.py
+  s_eef8f59b9cc941::t_c8b8bbcc2ab3ce 270-274
+api/howler/actions/__init__.py
+  s_eef8f59b9cc941::t_1370476e890221 16
+  s_eef8f59b9cc941::t_4d0ce1d0f45ca7 118,274
+api/test/unit/test_config.py
+  s_eef8f59b9cc941::t_90f18631387a17 115,138,142,144-148,155,164
+  s_eef8f59b9cc941::t_6f805c8207f01b 102-108,110-114,130-136,151,153
+api/howler/plugins/__init__.py
+  s_eef8f59b9cc941::t_8ed339b464c527 2,6
+api/howler/api/v1/clue.py
+  s_eef8f59b9cc941::t_948c26ad827086 34-35
+  s_eef8f59b9cc941::t_1376cc0d21da37 12
+api/howler/sample_data/helper.py
+  s_eef8f59b9cc941::t_103f2cde3ad87a 299
+  s_eef8f59b9cc941::t_522554b6f2900d 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6a820bc9cc9bbbea3ecdc9f59e85918e51a181fe",
+  "prompts": {},
+  "sessions": {
+    "s_562d14fb05f924": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dccefee9fffe38pJ5GZ4LmfKXI",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_eef8f59b9cc941": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dcca694daffe0QPOE1HR9vtP9l",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
