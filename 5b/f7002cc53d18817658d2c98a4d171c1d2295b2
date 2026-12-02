@@ -1,0 +1,111 @@
+api/test/unit/services/test_post_write_hook.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 1,3,7,13-125,127-147,153,216,218,220,230-232,234,243-245,247,258-260,262-263,273,290,292-293,302,304-305,321,324-325,335-339,347,355-390,392-505,536,538-539,549-551,553,569-571,573-574,583-589,594-595,601-603,615-617,623-634,637-638,640-641,645-646,648-649,716,718-719
+api/test/unit/services/test_event_service.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 11,256,269,271,285,305,323,341,356-358,360
+api/howler/utils/write_context.py
+  h_f221159cc9f457 1-30
+api/howler/api/v2/ingest.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 10,18,25,103-108,110-115,117,333
+  h_f221159cc9f457 2,45,130,272,351
+plugins/sentinel/test/unit/test_ingest.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 7,19,38-63,441-445,527-528,532-535,553-557,569,572-573,589-594,741-744,790,839
+api/howler/datastore/collection.py
+  h_f221159cc9f457 1517,1613,1849
+  h_f221159cc9f457 45
+api/howler/services/hit_service.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 5,7,19,446,449,458,463,471-472,476-478,483-485,487,500-501,509-510,517,529,544,548-550,552,563-564,569-574,582,590-592,599-604,606-607,614,617,627,630,688,694,765-769,781,783-784,786-797,799-808,814
+  h_f221159cc9f457 448,486,551,824
+api/howler/services/permission_service.py
+  h_f221159cc9f457 2,66,122
+  h_f221159cc9f457 8
+api/howler/services/user_service.py
+  h_f221159cc9f457 317,325
+  h_f221159cc9f457 11
+api/howler/services/ai_service.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 19,374-379
+api/test/integration/test_hit_mixin.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 20,140,151,163,177,189,194,209,222
+api/howler/services/bundle_compat_service.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 22,95-101
+  h_f221159cc9f457 12,61,152,207
+  h_f221159cc9f457 18
+api/test/unit/services/test_case_service.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 20,848-851,881-884,935-938,1054-1058,1097-1100,1445-1448,1475-1478,2850-2853,2880-2883
+api/howler/services/case_service.py
+  h_f221159cc9f457 124,178,238,372,754,845,1207,1264,1310
+  s_e25081b2f4c515::t_a51b97ac37ce61 33,815-818,877-880,882-886,968-971
+  h_f221159cc9f457 25
+api/test/integration/service/test_hit_service.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 19,285,339,353,374
+api/howler/api/v1/hit.py
+  h_f221159cc9f457 34,43,64,162,305,375,451,593,660,721,1106,1162,1216
+  s_e25081b2f4c515::t_a51b97ac37ce61 42,142-147,353-358,433-437,639,701,864,941,998,1052,1085
+  h_f221159cc9f457 3
+api/howler/services/correlation_service.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 468-480
+api/howler/api/v2/case.py
+  h_f221159cc9f457 17,34,104,137,170,219,298,371,448,494,523
+api/howler/security/system_user.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 1-14
+api/howler/services/dossier_service.py
+  h_f221159cc9f457 118,184
+  h_f221159cc9f457 22
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 11-12,234-238,384-387,694-697,703-706
+api/howler/datastore/types.py
+  h_f221159cc9f457 1,18,20
+  h_f221159cc9f457 19
+api/test/unit/services/test_enqueue_action.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 13,201-229
+  s_e25081b2f4c515::t_a641483d578fa8 230
+api/test/unit/endpoints/test_classification_access_control.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 658
+api/howler/services/action_service.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 24,275-276
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 70,79,93-100,105,114,128-135,195,206,224,246-247,249,257,272-393,721,726,730-731,741,752-758,763-764,772,783-787,791-792,809
+api/howler/api/v1/tool.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 7,16,214-219,224,234-239,241-246
+api/test/unit/services/test_bundle_compat_service.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 5,29-58
+api/howler/services/analytic_service.py
+  h_f221159cc9f457 110,116
+  h_f221159cc9f457 7
+api/howler/services/event_service.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 2,4,13,204,208,217,221,229-230,234-236,241-243,245,258-261,269-270
+  h_f221159cc9f457 206,244
+api/howler/services/ingest_service.py
+  h_f221159cc9f457 2,18
+  s_e25081b2f4c515::t_a51b97ac37ce61 1,7-8,17,35-36
+  h_f221159cc9f457 5
+api/howler/services/post_write_service.py
+  h_f221159cc9f457 27-28
+  s_e25081b2f4c515::t_a51b97ac37ce61 1,3-13,23-26,33,36,39-41,44-45,47-51,53-54,56-58,60-63,65-66,68-74,76,79-80,82-83,90-93,95-96,99,101-104,106,108-110
+GLOSSARY.md
+  s_e25081b2f4c515::t_a51b97ac37ce61 30-37
+api/howler/odm/mixins.py
+  s_e25081b2f4c515::t_a51b97ac37ce61 11,22-26,101-102,119-129,135-140
+  h_f221159cc9f457 13,99
+  h_f221159cc9f457 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "5bf7002cc53d18817658d2c98a4d171c1d2295b2",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_e25081b2f4c515": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dccfe1317ffeXS7BDF67gg39R0",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
