@@ -17,6 +17,7 @@ from howler.datastore.collection import ESCollection
 from howler.datastore.howler_store import HowlerDatastore
 from howler.odm.helper import generate_useful_hit
 from howler.odm.models.hit import Hit
+from howler.services.post_write_service import WriteContext
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -136,7 +137,7 @@ class TestSaveMethod:
         hit = _make_hit(lookups, usernames)
         hit_id = hit.howler.id
         try:
-            result = hit.save()
+            result = hit.save(context=WriteContext(cause="update", records=(hit,)))
             datastore.hit.commit()
             assert result is True
         finally:
@@ -147,7 +148,7 @@ class TestSaveMethod:
         hit = _make_hit(lookups, usernames)
         hit_id = hit.howler.id
         try:
-            hit.save()
+            hit.save(context=WriteContext(cause="update", records=(hit,)))
             datastore.hit.commit()
             assert datastore.hit.exists(hit_id)
         finally:
@@ -159,7 +160,7 @@ class TestSaveMethod:
         hit_id = hit.howler.id
         analytic = hit.howler.analytic
         try:
-            hit.save()
+            hit.save(context=WriteContext(cause="update", records=(hit,)))
             datastore.hit.commit()
             retrieved = datastore.hit.get(hit_id)
             assert retrieved is not None
@@ -173,7 +174,7 @@ class TestSaveMethod:
         hit = _make_hit(lookups, usernames)
         expected_id = hit.howler.id
         try:
-            hit.save()
+            hit.save(context=WriteContext(cause="update", records=(hit,)))
             datastore.hit.commit()
             # Verify the document was indexed under the exact ID from the dotted path.
             assert datastore.hit.exists(expected_id)
@@ -185,12 +186,12 @@ class TestSaveMethod:
         hit = _make_hit(lookups, usernames)
         hit_id = hit.howler.id
         try:
-            hit.save()
+            hit.save(context=WriteContext(cause="update", records=(hit,)))
             datastore.hit.commit()
 
             updated_analytic = f"{hit.howler.analytic}-updated"
             hit.howler.analytic = updated_analytic
-            hit.save()
+            hit.save(context=WriteContext(cause="update", records=(hit,)))
             datastore.hit.commit()
 
             retrieved = datastore.hit.get(hit_id)
@@ -205,7 +206,7 @@ class TestSaveMethod:
         hit_ids = [h.howler.id for h in hits]
         try:
             for h in hits:
-                h.save()
+                h.save(context=WriteContext(cause="update", records=(h,)))
             datastore.hit.commit()
             for hit_id in hit_ids:
                 assert datastore.hit.exists(hit_id)
@@ -218,7 +219,7 @@ class TestSaveMethod:
         hit = _make_hit(lookups, usernames)
         hit_id = hit.howler.id
         try:
-            hit.save()
+            hit.save(context=WriteContext(cause="update", records=(hit,)))
             datastore.hit.commit()
             result = Hit.store.search(f"howler.id:{hit_id}", rows=1)
             assert result["total"] == 1

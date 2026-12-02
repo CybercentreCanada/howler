@@ -465,7 +465,18 @@ def process_batch(record_ids: list[str], rule_id: str | None = None) -> int:  # 
             )
 
     for item_type, bulk_plan in backing_bulk_plans.items():
-        if not post_write_service.bulk_write(item_type, ds[item_type], bulk_plan):
+        backing_records = [
+            backing_obj
+            for dirty_type, record_id in dirty_backing_keys
+            if dirty_type == item_type and (backing_obj := backing_cache[(item_type, record_id)][0])
+        ]
+        success, _ = post_write_service.bulk_write(
+            item_type,
+            ds[item_type],
+            bulk_plan,
+            post_write_service.WriteContext(cause="link", records=backing_records),
+        )
+        if not success:
             raise HowlerRuntimeError("Bulk backing record update reported errors while flushing correlation batch")
 
     # Cases are only considered modified when an item was actually appended;

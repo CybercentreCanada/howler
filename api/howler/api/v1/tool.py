@@ -1,10 +1,10 @@
-from typing import Any
+from typing import Any, Literal
 
 from flask import request
 
 from howler.api import bad_request, created, make_subapi_blueprint
 from howler.api.v1.utils.params import parse_parameters, parse_refresh
-from howler.common.exceptions import HowlerException, HowlerRuntimeError
+from howler.common.exceptions import HowlerException
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
@@ -13,7 +13,7 @@ from howler.odm.base import _Field
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import action_service, analytic_service, correlation_service, hit_service
+from howler.services import hit_service, post_write_service
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.dict_utils import flatten
 from howler.utils.isotime import now_as_iso
@@ -203,6 +203,7 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
     if any([obj["error"] for obj in out]):
         return bad_request(out, warnings=warnings, err="No valid hits were provided")
 
+    bundle_created = False
     if bundle_id is not None:
         # Route through bundle compat service -> creates a case
         from howler.services import bundle_compat_service
@@ -210,13 +211,33 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
         bundle_odm = next((odm for odm in odms if odm.howler.id == bundle_id), None)
         if bundle_odm is not None:
             child_odms = [odm for odm in odms if odm.howler.id != bundle_id]
+            child_refresh: Literal["true", "false", "wait_for"] | None = "true" if DEBUG_FORCE_REFRESH else refresh
+            written_child_ids: list[str] = []
 
-            hit_service.create_hits(child_odms, user=user.uname, refresh="true" if DEBUG_FORCE_REFRESH else refresh)
-            analytic_service.save_from_hits(odms, user, refresh=refresh)
+            if child_odms:
+                hit_service.create_hits(
+                    child_odms,
+                    post_write_service.WriteContext(
+                        cause="create", user=user, records=child_odms, refresh=child_refresh
+                    ),
+                    refresh=child_refresh,
+                    defer_post_write=True,
+                    written_ids=written_child_ids,
+                )
 
-            child_ids = [odm.howler.id for odm in child_odms]
+            written_child_id_set = set(written_child_ids)
+            written_child_odms = [odm for odm in child_odms if odm.howler.id in written_child_id_set]
+            child_ids = [odm.howler.id for odm in written_child_odms]
             bundle_data = bundle_odm.as_primitives()
-            result = bundle_compat_service.create_bundle(bundle_data, child_ids, user=user, refresh="wait_for")
+            result = bundle_compat_service.create_bundle(
+                bundle_data,
+                child_ids,
+                user=user,
+                refresh="wait_for",
+                additional_records=written_child_odms,
+                additional_refresh=child_refresh,
+            )
+            warnings.extend(result.get("_warnings", []))
             warnings.append(bundle_compat_service.DEPRECATION_MESSAGE)
 
             # Replace the bundle entry in the output with the created bundle id
@@ -224,21 +245,14 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
                 if entry.get("id") == bundle_id:
                     entry["id"] = result["howler"]["id"]
                     entry["_case_id"] = result.get("_case_id")
-        else:
-            # The bundle hit may have been dropped by de-duplication; ingest remaining hits directly.
-            hit_service.create_hits(odms, user=user.uname, refresh="true" if DEBUG_FORCE_REFRESH else refresh)
-            analytic_service.save_from_hits(odms, user, refresh=refresh)
-    else:
-        hit_service.create_hits(odms, user=user.uname, refresh="true" if DEBUG_FORCE_REFRESH else refresh)
-        analytic_service.save_from_hits(odms, user, refresh=refresh)
+            bundle_created = True
 
-    ids = [entry["id"] for entry in out]
-    action_service.enqueue_action_execution(ids, trigger="create", user=user)
-    try:
-        correlation_service.enqueue_for_correlation(ids)
-    except HowlerRuntimeError:
-        # The hits have already been persisted, so return the successful ingest
-        # with a warning rather than prompting callers to retry it.
-        warnings.append("Correlation processing could not be scheduled.")
+    if not bundle_created:
+        _success, write_warnings = hit_service.create_hits(
+            odms,
+            post_write_service.WriteContext(cause="create", user=user, records=odms, refresh=refresh),
+            refresh="true" if DEBUG_FORCE_REFRESH else refresh,
+        )
+        warnings.extend(write_warnings)
 
     return created(out, warnings=warnings)

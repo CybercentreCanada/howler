@@ -27,6 +27,14 @@ _Avoid_: Case
 **Bundle**:
 A deprecated legacy grouping of a parent Hit and child Hits, retained only for backward-compatibility translation into Cases.
 _Avoid_: Case
+
+**Write context**:
+The metadata passed through a hit or event write path describing its cause, acting user, and any in-memory records available to post-write processing.
+_Avoid_: Write trigger
+
+**Write cause**:
+The reason a hit or event was written (`create`, `update`, `add_label`, `remove_label`, `promote`, `demote`, or `link`), used to select post-write side effects.
+_Avoid_: Action trigger (that is limited to action execution)
 =======
 Howler is a triage and investigation platform for security alerts (hits), events and cases.
 

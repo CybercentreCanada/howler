@@ -8,6 +8,7 @@ from howler.common.exceptions import HowlerTypeError, HowlerValueError, Resource
 from howler.odm.constants import UTC_TZ
 from howler.odm.models.event import Event
 from howler.services import event_service
+from howler.services.post_write_service import WriteContext
 
 # ========================
 # convert_event tests
@@ -252,7 +253,7 @@ def test_create_event_already_exists(mock_exists):
     event = Event(SAMPLE_EVENT_DATA)
 
     with pytest.raises(ResourceExists, match="already exists"):
-        event_service.create_event("some_id", event)
+        event_service.create_event("some_id", event, WriteContext(cause="update"))
 
 
 @patch("howler.services.event_service.datastore")
@@ -265,9 +266,9 @@ def test_create_event_success(mock_exists, mock_datastore):
 
     event = Event(SAMPLE_EVENT_DATA)
 
-    result = event_service.create_event("test_id", event)
+    result = event_service.create_event("test_id", event, WriteContext(cause="update"))
 
-    assert result is True
+    assert result == (True, [])
     mock_event_collection.save.assert_called_once_with("test_id", event, refresh=None)
 
 
@@ -281,7 +282,7 @@ def test_create_event_with_user(mock_exists, mock_datastore):
 
     event = Event(SAMPLE_EVENT_DATA)
 
-    event_service.create_event("test_id", event, user="test_user")
+    event_service.create_event("test_id", event, WriteContext(cause="update", user=MagicMock(uname="test_user")))
 
     # Verify log was added
     assert len(event.howler.log) == 1
@@ -301,7 +302,7 @@ def test_create_event_without_user(mock_exists, mock_datastore):
 
     event = Event(SAMPLE_EVENT_DATA)
 
-    event_service.create_event("test_id", event)
+    event_service.create_event("test_id", event, WriteContext(cause="update"))
 
     # Verify no log was added
     assert len(event.howler.log) == 0
@@ -319,7 +320,7 @@ def test_create_event_skip_exists(mock_exists, mock_datastore):
 
     event = Event(SAMPLE_EVENT_DATA)
 
-    event_service.create_event("test_id", event, skip_exists=True)
+    event_service.create_event("test_id", event, WriteContext(cause="update"), skip_exists=True)
 
     # exists should NOT have been called
     mock_exists.assert_not_called()
@@ -337,7 +338,7 @@ def test_create_event_increments_counter(mock_exists, mock_datastore):
     event = Event(SAMPLE_EVENT_DATA)
 
     before = event_service.CREATED_EVENTS._value.get()
-    event_service.create_event("test_id", event)
+    event_service.create_event("test_id", event, WriteContext(cause="update"))
     after = event_service.CREATED_EVENTS._value.get()
 
     assert after == before + 1
@@ -352,9 +353,11 @@ def test_create_events_uses_event_collection(mock_datastore):
     bulk_plan = storage.event.get_bulk_plan.return_value
     event = Event(SAMPLE_EVENT_DATA)
 
-    result = event_service.create_events([event], user="test_user", refresh="wait_for")
+    result = event_service.create_events(
+        [event], WriteContext(cause="update", user=MagicMock(uname="test_user")), refresh="wait_for"
+    )
 
-    assert result is True
+    assert result == (True, [])
     storage.event.exists.assert_called_once_with(event.howler.id)
     bulk_plan.add_insert_operation.assert_called_once_with(event.howler.id, event)
     storage.event.bulk.assert_called_once_with(bulk_plan, refresh="wait_for")

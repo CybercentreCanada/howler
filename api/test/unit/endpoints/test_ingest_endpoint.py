@@ -11,6 +11,7 @@ from howler.common.loader import datastore
 from howler.odm import Model
 from howler.odm.models.user import User
 from howler.odm.randomizer import random_model_obj
+from howler.services.post_write_service import WriteContext
 
 
 @pytest.fixture(scope="module")
@@ -64,13 +65,10 @@ def _sample_event() -> dict:
 class TestCreateEndpoint:
     """Tests for the POST create endpoint."""
 
-    @patch("howler.api.v2.ingest.correlation_service._get_ingestion_queue")
     @patch("howler.api.v2.ingest.event_service")
     @patch("howler.api.v2.ingest.hit_service")
     @patch("howler.security.login.auth_service")
-    def test_create_hit_success(
-        self, mock_auth_service, mock_hit_svc, mock_obs_svc, mock_queue_fn, request_context: Flask
-    ):
+    def test_create_hit_success(self, mock_auth_service, mock_hit_svc, mock_obs_svc, request_context: Flask):
         """Returns 201 with IDs when hits are created successfully."""
         user = _build_user()
         _mock_auth(mock_auth_service, user)
@@ -79,6 +77,7 @@ class TestCreateEndpoint:
         mock_hit.howler.id = "hit-001"
         mock_hit.classification = None
         mock_hit_svc.convert_hit.return_value = (mock_hit, [])
+        mock_hit_svc.create_hits.return_value = (True, [])
 
         with request_context.test_request_context(
             method="POST",
@@ -92,16 +91,14 @@ class TestCreateEndpoint:
             assert result.status_code == 201
             body = result.get_json()
             assert body["api_response"] == ["hit-001"]
-            mock_hit_svc.create_hits.assert_called_once_with([mock_hit], user.uname, overwrite=False, refresh=None)
-            mock_queue_fn.return_value.push.assert_called_once_with({"id": "hit-001", "rule_id": None})
+            mock_hit_svc.create_hits.assert_called_once_with(
+                [mock_hit], WriteContext(cause="create", user=user, records=[mock_hit]), overwrite=False, refresh=None
+            )
 
-    @patch("howler.api.v2.ingest.correlation_service._get_ingestion_queue")
     @patch("howler.api.v2.ingest.event_service")
     @patch("howler.api.v2.ingest.hit_service")
     @patch("howler.security.login.auth_service")
-    def test_create_event_success(
-        self, mock_auth_service, mock_hit_svc, mock_obs_svc, mock_queue_fn, request_context: Flask
-    ):
+    def test_create_event_success(self, mock_auth_service, mock_hit_svc, mock_obs_svc, request_context: Flask):
         """Returns 201 with IDs when events are created successfully."""
         user = _build_user()
         _mock_auth(mock_auth_service, user)
@@ -110,6 +107,7 @@ class TestCreateEndpoint:
         mock_obs.howler.id = "event-001"
         mock_obs.classification = None
         mock_obs_svc.convert_event.return_value = (mock_obs, [])
+        mock_obs_svc.create_events.return_value = (True, [])
 
         with request_context.test_request_context(
             method="POST",
@@ -123,7 +121,9 @@ class TestCreateEndpoint:
             assert result.status_code == 201
             body = result.get_json()
             assert body["api_response"] == ["event-001"]
-            mock_obs_svc.create_events.assert_called_once_with([mock_obs], user.uname, overwrite=False, refresh=None)
+            mock_obs_svc.create_events.assert_called_once_with(
+                [mock_obs], WriteContext(cause="create", user=user, records=[mock_obs]), overwrite=False, refresh=None
+            )
             mock_hit_svc.convert_hit.assert_not_called()
 
     @patch("howler.api.v2.ingest.hit_service")
@@ -199,10 +199,9 @@ class TestCreateEndpoint:
             assert result.status_code == 400
             mock_hit_svc.convert_hit.assert_not_called()
 
-    @patch("howler.api.v2.ingest.correlation_service._get_ingestion_queue")
     @patch("howler.api.v2.ingest.hit_service")
     @patch("howler.security.login.auth_service")
-    def test_create_multiple_hits(self, mock_auth_service, mock_hit_svc, mock_queue_fn, request_context: Flask):
+    def test_create_multiple_hits(self, mock_auth_service, mock_hit_svc, request_context: Flask):
         """Returns 201 with multiple IDs when multiple hits are created."""
         user = _build_user()
         _mock_auth(mock_auth_service, user)
@@ -213,6 +212,7 @@ class TestCreateEndpoint:
         hit1.classification = None
         hit2.classification = None
         mock_hit_svc.convert_hit.side_effect = [(hit1, []), (hit2, ["warning1"])]
+        mock_hit_svc.create_hits.return_value = (True, [])
 
         with request_context.test_request_context(
             method="POST",
@@ -227,17 +227,10 @@ class TestCreateEndpoint:
             body = result.get_json()
             assert body["api_response"] == ["hit-001", "hit-002"]
             assert "warning1" in body["api_warning"]
-            mock_queue_fn.return_value.push.assert_called_once_with(
-                {"id": "hit-001", "rule_id": None},
-                {"id": "hit-002", "rule_id": None},
-            )
 
-    @patch("howler.api.v2.ingest.correlation_service._get_ingestion_queue")
     @patch("howler.api.v2.ingest.hit_service")
     @patch("howler.security.login.auth_service")
-    def test_create_conversion_failure_returns_400(
-        self, mock_auth_service, mock_hit_svc, mock_queue_fn, request_context: Flask
-    ):
+    def test_create_conversion_failure_returns_400(self, mock_auth_service, mock_hit_svc, request_context: Flask):
         """Returns 400 when hit conversion raises HowlerException."""
         from howler.common.exceptions import HowlerValueError
 
@@ -256,14 +249,10 @@ class TestCreateEndpoint:
             result: Response = create(index="hit")
 
             assert result.status_code == 400
-            mock_queue_fn.return_value.push.assert_not_called()
 
-    @patch("howler.api.v2.ingest.correlation_service._get_ingestion_queue")
     @patch("howler.api.v2.ingest.hit_service")
     @patch("howler.security.login.auth_service")
-    def test_create_queue_failure_still_returns_201(
-        self, mock_auth_service, mock_hit_svc, mock_queue_fn, request_context: Flask
-    ):
+    def test_create_queue_failure_still_returns_201(self, mock_auth_service, mock_hit_svc, request_context: Flask):
         """Returns 201 even when enqueuing to correlation queue fails."""
         user = _build_user()
         _mock_auth(mock_auth_service, user)
@@ -272,7 +261,7 @@ class TestCreateEndpoint:
         mock_hit.howler.id = "hit-001"
         mock_hit.classification = None
         mock_hit_svc.convert_hit.return_value = (mock_hit, [])
-        mock_queue_fn.return_value.push.side_effect = Exception("Redis down")
+        mock_hit_svc.create_hits.return_value = (True, ["Correlation processing could not be scheduled."])
 
         with request_context.test_request_context(
             method="POST",
@@ -287,7 +276,136 @@ class TestCreateEndpoint:
             body = result.get_json()
             assert body["api_response"] == ["hit-001"]
             assert "Correlation processing could not be scheduled." in body["api_warning"]
-            mock_hit_svc.create_hits.assert_called_once_with([mock_hit], user.uname, overwrite=False, refresh=None)
+            mock_hit_svc.create_hits.assert_called_once()
+
+
+class TestV1WriteContextAndWarnings:
+    """v1 hit/tool endpoints propagate post-write warnings, label causes, and invalid assessment errors."""
+
+    @pytest.mark.parametrize("endpoint_name", ["hit", "tool"])
+    @patch("howler.api.v1.tool.datastore")
+    @patch("howler.api.v1.tool.hit_service")
+    @patch("howler.api.v1.hit.hit_service")
+    @patch("howler.security.login.auth_service")
+    def test_v1_create_returns_correlation_warning(
+        self, mock_auth_service, mock_hit_svc, mock_tool_hit_svc, mock_datastore, request_context: Flask, endpoint_name
+    ):
+        from howler.api.v1.hit import create_hits
+        from howler.api.v1.tool import create_one_or_many_hits
+        from howler.odm.models.hit import Hit
+
+        user, warning = _build_user(), "Correlation processing could not be scheduled."
+        _mock_auth(mock_auth_service, user)
+        if endpoint_name == "hit":
+            hit: Hit = random_model_obj(cast(Model, Hit))
+            hit.howler.id = "hit-v1"
+            mock_hit_svc.convert_hit.return_value = (hit, [])
+            mock_hit_svc.create_hits.return_value = (True, [warning])
+            payload = [_sample_hit()]
+        else:
+            mock_tool_hit_svc.convert_hit.return_value = (
+                MagicMock(howler=MagicMock(id="hit-tool", hash="hash-tool")),
+                [],
+            )
+            mock_tool_hit_svc.create_hits.return_value = (True, [warning])
+            mock_datastore.return_value.hit.facet.return_value = {}
+            payload = {"map": {}, "hits": [{}]}
+
+        with request_context.test_request_context(method="POST", json=payload, headers={"Authorization": "Bearer ."}):
+            result: Response = (
+                create_hits(user=user) if endpoint_name == "hit" else create_one_or_many_hits("test-tool", user=user)
+            )
+
+        assert result.status_code == 201
+        assert warning in result.get_json()["api_warning"]
+
+    @patch("howler.services.bundle_compat_service.create_bundle")
+    @patch("howler.api.v1.tool.datastore")
+    @patch("howler.api.v1.tool.hit_service")
+    @patch("howler.security.login.auth_service")
+    def test_v1_tool_bundle_excludes_failed_child_writes_from_combined_hook(
+        self, mock_auth_service, mock_tool_hit_svc, mock_datastore, mock_create_bundle, request_context: Flask
+    ):
+        from howler.api.v1.tool import create_one_or_many_hits
+
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        root_odm = MagicMock(howler=MagicMock(id="bundle-root", hash="hash-root"))
+        root_odm.as_primitives.return_value = {"howler": {"id": "bundle-root"}}
+        child_ok = MagicMock(howler=MagicMock(id="child-ok", hash="hash-ok"))
+        child_fail = MagicMock(howler=MagicMock(id="child-fail", hash="hash-fail"))
+        mock_tool_hit_svc.convert_hit.side_effect = [(root_odm, []), (child_ok, []), (child_fail, [])]
+        mock_datastore.return_value.hit.facet.return_value = {}
+        mock_tool_hit_svc.create_hits.side_effect = lambda _h, _c, *, written_ids=None, **_kw: (
+            written_ids.append("child-ok") if written_ids is not None else None,
+            (False, []),
+        )[1]
+        mock_create_bundle.return_value = {"howler": {"id": "bundle-root"}, "_case_id": "case-1", "_warnings": []}
+
+        payload = {"map": {"is_bundle": ["howler.is_bundle"]}, "hits": [{"is_bundle": True}, {}, {}]}
+        with request_context.test_request_context(method="POST", json=payload, headers={"Authorization": "Bearer ."}):
+            result: Response = create_one_or_many_hits("test-tool", user=user)
+
+        assert result.status_code == 201
+        mock_create_bundle.assert_called_once_with(
+            {"howler": {"id": "bundle-root"}},
+            ["child-ok"],
+            user=user,
+            refresh="wait_for",
+            additional_records=[child_ok],
+            additional_refresh="true",
+        )
+
+    @pytest.mark.parametrize(
+        ("method", "value", "cause"),
+        [("PUT", ["new-label"], "add_label"), ("DELETE", ["old-label"], "remove_label")],
+    )
+    @patch("howler.api.v1.hit.hit_service")
+    @patch("howler.security.login.auth_service")
+    def test_label_endpoint_passes_cause_to_update(
+        self, mock_auth_service, mock_hit_svc, request_context: Flask, method, value, cause
+    ):
+        from howler.api.v1.hit import add_label, remove_labels
+        from howler.odm.models.hit import Hit
+
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        hit: Hit = random_model_obj(cast(Model, Hit))
+        hit.howler.id = "hit-label"
+        hit.howler.labels.generic = ["old-label"] if method == "DELETE" else []
+        mock_hit_svc.get_hit.return_value = ({"howler": {"id": "hit-label"}}, "v2")
+
+        with request_context.test_request_context(
+            method=method, json={"value": value}, headers={"Authorization": "Bearer ."}
+        ):
+            (add_label if method == "PUT" else remove_labels)(
+                "hit-label", "generic", user=user, record=hit, server_version="v1"
+            )
+
+        context = mock_hit_svc.update_hit.call_args.args[2]
+        assert context.cause == cause and context.user is user
+
+    @patch("howler.api.v1.hit.hit_service")
+    @patch("howler.security.login.auth_service")
+    def test_invalid_assessment_returns_bad_request(self, mock_auth_service, mock_hit_svc, request_context: Flask):
+        from howler.api.v1.hit import transition
+        from howler.common.exceptions import InvalidDataException
+        from howler.odm.models.hit import Hit
+
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        hit: Hit = random_model_obj(cast(Model, Hit))
+        mock_hit_svc.transition_hit.side_effect = InvalidDataException("Must set assessment to a valid value.")
+
+        with request_context.test_request_context(
+            method="POST",
+            json={"transition": "assess", "data": {"assessment": "not-valid"}},
+            headers={"Authorization": "Bearer ."},
+        ):
+            result: Response = transition(hit.howler.id, user=user, record=hit, server_version="v1")
+
+        assert result.status_code == 400
+        assert "Must set assessment" in result.get_json()["api_error_message"]
 
 
 # ---------------------------------------------------------------------------
@@ -612,10 +730,9 @@ class TestValidateEndpoint:
 class TestIngestionQueueing:
     """Tests that the create endpoint enqueues IDs for the correlation worker."""
 
-    @patch("howler.api.v2.ingest.correlation_service._get_ingestion_queue")
     @patch("howler.api.v2.ingest.hit_service")
     @patch("howler.security.login.auth_service")
-    def test_enqueues_hit_ids(self, mock_auth_service, mock_hit_svc, mock_queue_fn, request_context: Flask):
+    def test_enqueues_hit_ids(self, mock_auth_service, mock_hit_svc, request_context: Flask):
         """All newly created hit IDs are pushed to the ingestion queue."""
         user = _build_user()
         _mock_auth(mock_auth_service, user)
@@ -626,6 +743,7 @@ class TestIngestionQueueing:
         hit1.classification = None
         hit2.classification = None
         mock_hit_svc.convert_hit.side_effect = [(hit1, []), (hit2, [])]
+        mock_hit_svc.create_hits.return_value = (True, [])
 
         with request_context.test_request_context(
             method="POST",
@@ -636,15 +754,16 @@ class TestIngestionQueueing:
 
             create(index="hit")
 
-            mock_queue_fn.return_value.push.assert_called_once_with(
-                {"id": "hit-a", "rule_id": None},
-                {"id": "hit-b", "rule_id": None},
+            mock_hit_svc.create_hits.assert_called_once_with(
+                [hit1, hit2],
+                WriteContext(cause="create", user=user, records=[hit1, hit2]),
+                overwrite=False,
+                refresh=None,
             )
 
-    @patch("howler.api.v2.ingest.correlation_service._get_ingestion_queue")
     @patch("howler.api.v2.ingest.event_service")
     @patch("howler.security.login.auth_service")
-    def test_enqueues_event_ids(self, mock_auth_service, mock_obs_svc, mock_queue_fn, request_context: Flask):
+    def test_enqueues_event_ids(self, mock_auth_service, mock_obs_svc, request_context: Flask):
         """Event IDs are also enqueued for correlation."""
         user = _build_user()
         _mock_auth(mock_auth_service, user)
@@ -653,6 +772,7 @@ class TestIngestionQueueing:
         obs.howler.id = "event-a"
         obs.classification = None
         mock_obs_svc.convert_event.return_value = (obs, [])
+        mock_obs_svc.create_events.return_value = (True, [])
 
         with request_context.test_request_context(
             method="POST",
@@ -663,12 +783,13 @@ class TestIngestionQueueing:
 
             create(index="event")
 
-            mock_queue_fn.return_value.push.assert_called_once_with({"id": "event-a", "rule_id": None})
+            mock_obs_svc.create_events.assert_called_once_with(
+                [obs], WriteContext(cause="create", user=user, records=[obs]), overwrite=False, refresh=None
+            )
 
-    @patch("howler.api.v2.ingest.correlation_service._get_ingestion_queue")
     @patch("howler.api.v2.ingest.hit_service")
     @patch("howler.security.login.auth_service")
-    def test_no_enqueue_when_all_fail(self, mock_auth_service, mock_hit_svc, mock_queue_fn, request_context: Flask):
+    def test_no_enqueue_when_all_fail(self, mock_auth_service, mock_hit_svc, request_context: Flask):
         """Queue push is not called when every record fails conversion."""
         from howler.common.exceptions import HowlerValueError
 
@@ -686,7 +807,7 @@ class TestIngestionQueueing:
 
             create(index="hit")
 
-            mock_queue_fn.return_value.push.assert_not_called()
+            mock_hit_svc.create_hits.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

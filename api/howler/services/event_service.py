@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from hashlib import sha256
 from typing import Any, Literal, cast, overload
 
@@ -199,11 +200,11 @@ CREATED_EVENTS = Counter(
 def create_event(
     id: str,
     event: Event,
-    user: str | None = None,
+    context: post_write_service.WriteContext,
     skip_exists: bool = False,
     refresh: Literal["true", "false", "wait_for"] | None = None,
     **kwargs: Any,
-) -> bool:
+) -> tuple[bool, list[str]]:
     """Create a new event in the database.
 
     This function saves an event to the datastore, optionally adding a creation
@@ -212,11 +213,11 @@ def create_event(
     Args:
         id: The unique identifier for the event
         event: The Event ODM object to save
-        user: Optional username to record in the creation log
+        context: Cause, acting user, records and refresh strategy for post-write processing
         skip_exists: Whether to skip the existence check
 
     Returns:
-        bool: True if the event was successfully created
+        Tuple of whether the event was saved and post-write warnings.
 
     Raises:
         ResourceExists: If an event with the same ID already exists and skip_exists=False
@@ -224,19 +225,23 @@ def create_event(
     if not skip_exists and exists(id):
         raise ResourceExists(f"Event {id} already exists in datastore")
 
-    if user:
-        event.howler.log = [EventLog({"timestamp": "NOW", "explanation": "Created event", "user": user})]
+    if context.user is not None:
+        event.howler.log = [EventLog({"timestamp": "NOW", "explanation": "Created event", "user": context.user.uname})]
 
     CREATED_EVENTS.inc()
     result = datastore().event.save(id, event, refresh=refresh)
-    post_write_service.record_written({"type": "event", "id": id})
-    return result
+    write_context = replace(context, records=context.records or (event,), refresh=refresh)
+    warnings = post_write_service.record_written({"type": "event", "id": id}, write_context)
+    return result, warnings
 
 
 @tracer.start_as_current_span(f"{__name__}.create_events")
 def create_events(
-    events: list[Event], user: str | None = None, overwrite: bool = False, refresh: str | None = None
-) -> bool:
+    events: list[Event],
+    context: post_write_service.WriteContext,
+    overwrite: bool = False,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[bool, list[str]]:
     """Bulk create multiple events in the database.
 
     Similar to create_event for batch.
@@ -249,8 +254,10 @@ def create_events(
         if not overwrite and storage.event.exists(event.howler.id):
             raise ResourceExists(f"Event {event.howler.id} already exists in datastore")
 
-        if user:
-            event.howler.log = [EventLog({"timestamp": "NOW", "explanation": "Created event", "user": user})]
+        if context.user is not None:
+            event.howler.log = [
+                EventLog({"timestamp": "NOW", "explanation": "Created event", "user": context.user.uname})
+            ]
 
         CREATED_EVENTS.inc()
         if overwrite:
@@ -258,4 +265,5 @@ def create_events(
         else:
             bulk_plan.add_insert_operation(event.howler.id, event)
 
-    return post_write_service.bulk_write("event", storage.event, bulk_plan, refresh=refresh)
+    write_context = replace(context, records=context.records or tuple(events), refresh=refresh)
+    return post_write_service.bulk_write("event", storage.event, bulk_plan, write_context, refresh=refresh)

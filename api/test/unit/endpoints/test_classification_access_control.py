@@ -637,9 +637,6 @@ class TestCreateHitsClassification:
             )
             mock_hit_service.create_hits.assert_not_called()
 
-    @patch("howler.api.v1.hit.correlation_service")
-    @patch("howler.api.v1.hit.action_service")
-    @patch("howler.api.v1.hit.analytic_service")
     @patch("howler.api.v1.hit.hit_service")
     @patch("howler.api.v1.hit.is_classification_accessible", return_value=True)
     @patch("howler.security.login.auth_service")
@@ -648,9 +645,6 @@ class TestCreateHitsClassification:
         mock_auth_service,
         mock_is_classification_accessible,
         mock_hit_service,
-        mock_analytic_service,
-        mock_action_service,
-        mock_correlation_service,
         stub_classification,
         request_context: Flask,
     ):
@@ -661,7 +655,7 @@ class TestCreateHitsClassification:
         accessible_hit.classification = "RESTRICTED"
         accessible_hit.event = None
         mock_hit_service.convert_hit.return_value = (accessible_hit, [])
-        mock_hit_service.create_hits.return_value = True
+        mock_hit_service.create_hits.return_value = (True, [])
 
         with request_context.test_request_context(
             method="POST",

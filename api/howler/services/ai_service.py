@@ -16,7 +16,7 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.lead import Lead
 from howler.odm.models.user import User
 from howler.remote.datatypes.queues.named import NamedQueue
-from howler.services import auth_service, hit_service
+from howler.services import auth_service, hit_service, post_write_service
 from howler.utils.dict_utils import remove_path
 
 LEAD_OWNER = "howler.ai_triage"
@@ -371,7 +371,12 @@ def save_ai_lead(hit_id: str, user: User, content: str) -> bool:
         hit.howler.dossier = preserved
 
         try:
-            hit_service.save_hit(hit, version=version, refresh="wait_for")
+            hit_service.save_hit(
+                hit,
+                post_write_service.WriteContext(cause="update", user=user, records=(hit,)),
+                version=version,
+                refresh="wait_for",
+            )
         except VersionConflictException:
             continue
 

@@ -21,6 +21,7 @@ from howler.config import config
 from howler.odm.models.action import VALID_TRIGGERS, Action
 from howler.odm.models.user import User
 from howler.remote.datatypes.queues.named import NamedQueue
+from howler.security.system_user import SYSTEM_USER
 from howler.services import auth_service
 from howler.utils.constants import TESTING
 from howler.utils.str_utils import sanitize_lucene_query
@@ -178,7 +179,27 @@ def get_action_queue(trigger: str) -> NamedQueue[TriggeredAction]:
     return _action_queues[trigger]
 
 
-def enqueue_action_execution(hit_ids: str | list[str], trigger: str = "create", user: User | None = None) -> None:
+def _execute_actions_directly(
+    hit_ids: list[str],
+    trigger: str,
+    user: User | None,
+    auth_token: str | None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> None:
+    """Run query-based actions synchronously, ensuring newly written hits are searchable first."""
+    if refresh not in ("true", "wait_for"):
+        datastore().hit.commit()
+
+    query = f"howler.id:({' OR '.join(sanitize_lucene_query(h) for h in hit_ids)})"
+    bulk_execute_on_query(query, trigger=trigger, user=user, auth_token=auth_token)
+
+
+def enqueue_action_execution(
+    hit_ids: str | list[str],
+    trigger: str = "create",
+    user: User | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> None:
     """Buffer action execution by pushing to a Redis queue.
 
     When the action queue is disabled in configuration, falls back to
@@ -188,6 +209,9 @@ def enqueue_action_execution(hit_ids: str | list[str], trigger: str = "create", 
         hit_ids: List of hit IDs to execute actions against.
         trigger: The trigger type (create, promote, demote, add_label, remove_label).
         user: The user initiating the action.
+        refresh: Refresh policy already applied by the caller's write. When not
+            ``"true"`` or ``"wait_for"``, synchronous execution refreshes the hit
+            index once before searching.
     """
     if not hit_ids:
         return
@@ -208,8 +232,7 @@ def enqueue_action_execution(hit_ids: str | list[str], trigger: str = "create", 
             user.uname if user else "NO_USER",
         )
 
-        query = f"howler.id:({' OR '.join(sanitize_lucene_query(h) for h in hit_ids)})"
-        bulk_execute_on_query(query, trigger=trigger, user=user, auth_token=auth_token)
+        _execute_actions_directly(hit_ids, trigger=trigger, user=user, auth_token=auth_token, refresh=refresh)
         return
 
     try:
@@ -228,8 +251,7 @@ def enqueue_action_execution(hit_ids: str | list[str], trigger: str = "create", 
         )
     except Exception:
         logger.exception("Failed to enqueue action execution, falling back to direct execution")
-        query = f"howler.id:({' OR '.join(sanitize_lucene_query(h) for h in hit_ids)})"
-        bulk_execute_on_query(query, trigger=trigger, user=user, auth_token=auth_token)
+        _execute_actions_directly(hit_ids, trigger=trigger, user=user, auth_token=auth_token, refresh=refresh)
 
 
 def process_action_batch(trigger: str, items: list[TriggeredAction]) -> None:
@@ -271,6 +293,8 @@ def process_action_batch(trigger: str, items: list[TriggeredAction]) -> None:
 
         try:
             user = datastore().user.get(uname)
+            if user is None and uname == SYSTEM_USER.uname:
+                user = SYSTEM_USER
             bulk_execute_on_query(query, trigger=trigger, user=user, auth_token=auth_token)
         except Exception:
             logger.exception("Error processing action batch for trigger=%s user=%s", trigger, uname)

@@ -2,6 +2,7 @@ import functools
 import json
 import re
 import typing
+from dataclasses import replace
 from hashlib import sha256
 from typing import Any, Literal, cast, overload
 
@@ -34,7 +35,6 @@ from howler.odm.models.log import Log, LogOperationType
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
 from howler.services import (
-    action_service,
     analytic_service,
     dossier_service,
     overview_service,
@@ -443,10 +443,11 @@ CREATED_HITS = Counter(
 def create_hit(
     id: str,
     hit: Hit,
-    user: str | None = None,
+    context: post_write_service.WriteContext,
     skip_exists: bool = False,
     refresh: Literal["true", "false", "wait_for"] | None = None,
-) -> bool:
+    defer_post_write: bool = False,
+) -> tuple[bool, list[str]]:
     """Create a new hit in the database.
 
     This function saves a hit to the datastore, optionally adding a creation log entry
@@ -455,12 +456,13 @@ def create_hit(
     Args:
         id: The unique identifier for the hit
         hit: The Hit ODM object to save
-        user: Optional username to record in the creation log
+        context: Cause, acting user, records and refresh strategy for post-write processing
         skip_exists: Whether to check for an existing record
         refresh: Optional datastore refresh strategy ("true", "false", "wait_for")
+        defer_post_write: Defer the post-write hook so a caller can batch or establish invariants first.
 
     Returns:
-        bool: True if the hit was successfully created
+        Tuple of whether the hit was saved and post-write warnings.
 
     Raises:
         ResourceExists: If a hit with the same ID already exists and overwrite=False
@@ -468,17 +470,27 @@ def create_hit(
     if not skip_exists and exists(id):
         raise ResourceExists(f"Hit {id} already exists in datastore")
 
-    if user:
-        hit.howler.log = [Log({"timestamp": "NOW", "explanation": "Created hit", "user": user})]
+    if context.user is not None:
+        hit.howler.log = [Log({"timestamp": "NOW", "explanation": "Created hit", "user": context.user.uname})]
 
     CREATED_HITS.labels(hit.howler.analytic).inc()
     result = datastore().hit.save(id, hit, refresh=refresh)
-    post_write_service.record_written({"type": "hit", "id": id})
-    return result
+    if defer_post_write:
+        return result, []
+    write_context = replace(context, records=context.records or (hit,), refresh=refresh)
+    warnings = post_write_service.record_written({"type": "hit", "id": id}, write_context)
+    return result, warnings
 
 
 @tracer.start_as_current_span(f"{__name__}.create_hits")
-def create_hits(hits: list[Hit], user: str | None = None, overwrite: bool = False, refresh: str | None = None) -> bool:
+def create_hits(
+    hits: list[Hit],
+    context: post_write_service.WriteContext,
+    overwrite: bool = False,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+    defer_post_write: bool = False,
+    written_ids: list[str] | None = None,
+) -> tuple[bool, list[str]]:
     """Bulk create multiple hits in the database.
 
     Similar to create_hit for batch.
@@ -491,8 +503,8 @@ def create_hits(hits: list[Hit], user: str | None = None, overwrite: bool = Fals
         if not overwrite and storage.hit.exists(hit.howler.id):
             raise ResourceExists(f"Hit {hit.howler.id} already exists in datastore")
 
-        if user:
-            hit.howler.log = [Log({"timestamp": "NOW", "explanation": "Created hit", "user": user})]
+        if context.user is not None:
+            hit.howler.log = [Log({"timestamp": "NOW", "explanation": "Created hit", "user": context.user.uname})]
 
         CREATED_HITS.labels(hit.howler.analytic).inc()
         if overwrite:
@@ -500,14 +512,23 @@ def create_hits(hits: list[Hit], user: str | None = None, overwrite: bool = Fals
         else:
             bulk_plan.add_insert_operation(hit.howler.id, hit)
 
-    return post_write_service.bulk_write("hit", storage.hit, bulk_plan, refresh=refresh)
+    write_context = replace(context, records=context.records or tuple(hits))
+    return post_write_service.bulk_write(
+        "hit",
+        storage.hit,
+        bulk_plan,
+        write_context,
+        refresh=refresh,
+        defer_post_write=defer_post_write,
+        written_ids=written_ids,
+    )
 
 
 @tracer.start_as_current_span(f"{__name__}.update_hit")
 def update_hit(
     hit_id: str,
     operations: list[OdmUpdateOperation],
-    user: str | None = None,
+    context: post_write_service.WriteContext,
     version: str | None = None,
     refresh: str | None = None,
 ):
@@ -519,7 +540,7 @@ def update_hit(
     Args:
         hit_id: The unique identifier of the hit to update
         operations: List of ODM update operations to apply
-        user: Optional username to record in the update log
+        context: Cause and acting user for the write
         version: Optional version string for optimistic locking
 
     Returns:
@@ -534,11 +555,15 @@ def update_hit(
             "Status of a Hit cannot be modified like other properties. Please use a transition to do so."
         )
 
-    return _update_hit(hit_id, operations, user, version=version, refresh=refresh)
+    return _update_hit(hit_id, operations, context, version=version, refresh=refresh)
 
 
 @tracer.start_as_current_span(f"{__name__}.overwrite_hits")
-def overwrite_hits(hits: list[Hit], refresh: str | None = None) -> bool:
+def overwrite_hits(
+    hits: list[Hit],
+    context: post_write_service.WriteContext,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[bool, list[str]]:
     """Bulk save multiple hits to the datastore.
 
     Similar to save_hit for batch without versioning. Will overwrite existing hits with the same ID.
@@ -549,12 +574,18 @@ def overwrite_hits(hits: list[Hit], refresh: str | None = None) -> bool:
     for hit in hits:
         bulk_plan.add_index_operation(hit.howler.id, hit)
 
-    return post_write_service.bulk_write("hit", storage.hit, bulk_plan, refresh=refresh)
+    write_context = replace(context, records=context.records or tuple(hits))
+    return post_write_service.bulk_write("hit", storage.hit, bulk_plan, write_context, refresh=refresh)
 
 
 @typing.no_type_check
 @tracer.start_as_current_span(f"{__name__}.save_hit")
-def save_hit(hit: Hit, version: str | None = None, refresh: str | None = None) -> tuple[Hit, str]:
+def save_hit(
+    hit: Hit,
+    context: post_write_service.WriteContext,
+    version: str | None = None,
+    refresh: str | None = None,
+) -> tuple[Hit, str]:
     """Save a hit to the datastore and emit an event notification.
 
     This function persists a hit object to the database and emits an event
@@ -562,6 +593,7 @@ def save_hit(hit: Hit, version: str | None = None, refresh: str | None = None) -
 
     Args:
         hit: The Hit ODM object to save
+        context: Cause and acting user for the write
         version: Optional version string for optimistic locking
         refresh: Optional refresh parameter for the datastore
 
@@ -569,26 +601,34 @@ def save_hit(hit: Hit, version: str | None = None, refresh: str | None = None) -
         Tuple of (hit_data_dict, version_string)
     """
     datastore().hit.save(hit.howler.id, hit, version=version, refresh=refresh)
-    post_write_service.record_written({"type": "hit", "id": hit.howler.id})
+    post_write_service.record_written(
+        {"type": "hit", "id": hit.howler.id}, replace(context, records=context.records or (hit,), refresh=refresh)
+    )
     data, _version = datastore().hit.get(hit.howler.id, as_obj=False, version=True)
     comms_service.emit("hits", {"hit": data, "version": _version})
 
     return data, _version
 
 
-def _record_updated(hit_id: str, update_result: tuple[bool, str] | bool) -> None:
+def _record_updated(
+    hit_id: str,
+    update_result: tuple[bool, str] | bool,
+    context: post_write_service.WriteContext,
+    defer_post_write: bool = False,
+) -> None:
     """Call the post-write hook if a partial update changed the hit."""
-    if isinstance(update_result, tuple) and update_result[0]:
-        post_write_service.record_written({"type": "hit", "id": hit_id})
+    if not defer_post_write and isinstance(update_result, tuple) and update_result[0]:
+        post_write_service.record_written({"type": "hit", "id": hit_id}, context)
 
 
 @tracer.start_as_current_span(f"{__name__}._update_hit")
 def _update_hit(
     hit_id: str,
     operations: list[OdmUpdateOperation],
-    user: str | None = None,
+    context: post_write_service.WriteContext,
     version: str | None = None,
     refresh: str | None = None,
+    defer_post_write: bool = False,
 ) -> tuple[Hit | None, str | None]:
     """Internal function to update a hit with proper logging and event emission.
 
@@ -598,20 +638,16 @@ def _update_hit(
     Args:
         hit_id: The unique identifier of the hit to update
         operations: List of ODM update operations to apply
-        user: Optional username to record in operation logs
+        context: Cause and acting user for the write
         version: Optional version string for optimistic locking
         refresh: Optional refresh parameter for the datastore
+        defer_post_write: Defer the hook until a caller completes a visibility barrier.
 
     Returns:
         Tuple of (updated_hit_data, new_version)
 
-    Raises:
-        HowlerValueError: If user parameter is provided but not a string
     """
     final_operations = []
-
-    if user and not isinstance(user, str):
-        raise HowlerValueError("User must be of type string")
 
     if version is None:
         fetched_hit, version = datastore().hit.get(hit_id, as_obj=True, version=True)
@@ -663,13 +699,13 @@ def _update_hit(
                         "new_value": operation.value or "None",
                         "previous_value": previous_value or "None",
                         "type": operation_type,
-                        "user": user if user else "Unknown",
+                        "user": context.user.uname if context.user else "Unknown",
                     },
                 )
             )
 
     update_result = datastore().hit.update(hit_id, final_operations, version, refresh=refresh)
-    _record_updated(hit_id, update_result)
+    _record_updated(hit_id, update_result, context, defer_post_write=defer_post_write)
     # Need to fetch the new data of the hit for the comms_service
     data, _version = datastore().hit.get(hit_id, as_obj=True, version=True) or (None, None)
     if data and _version:
@@ -735,11 +771,6 @@ def transition_hit(
     updates = workflow.transition(hit_status, transition, user=user, hit=hit, **kwargs)
     new_version = version
 
-    # Apply updates if any were generated by the workflow
-    updated_hit: Hit | None = None
-    if updates:
-        updated_hit, new_version = _update_hit(hit_id, updates, user.uname, version=version, refresh=refresh)
-
     # Execute bulk actions for transitions that require them
     # These transitions need additional processing beyond the workflow
     transitions_requiring_bulk_actions = [
@@ -749,10 +780,9 @@ def transition_hit(
         HitStatusTransition.RE_EVALUATE,
     ]
 
+    trigger: Literal["promote", "demote"] | None = None
     if transition in transitions_requiring_bulk_actions:
         # Determine the trigger action (promote/demote) based on transition type
-        trigger: Literal["promote"] | Literal["demote"]
-
         if transition == HitStatusTransition.ASSESS:
             # For assessments, determine promotion/demotion based on escalation level
             new_escalation = AssessmentEscalationMap[kwargs["assessment"]]  # pyright: ignore[reportInvalidTypeArguments]
@@ -762,21 +792,30 @@ def transition_hit(
             trigger = "promote"
         else:
             # For direct PROMOTE/DEMOTE transitions, use the transition name
-            trigger = cast(Literal["promote"] | Literal["demote"], transition)
+            trigger = cast(Literal["promote", "demote"], transition)
 
-        # Commit database changes before executing bulk actions
+    context = post_write_service.WriteContext(cause=trigger or "update", user=user)
+
+    # Apply updates if any were generated by the workflow; defer the hook for
+    # promote/demote until after the visibility commit.
+    updated_hit: Hit | None = None
+    if updates:
+        updated_hit, new_version = _update_hit(
+            hit_id, updates, context, version=version, refresh=refresh, defer_post_write=trigger is not None
+        )
+
+    if trigger is not None:
         datastore().hit.commit()
 
-        # Enqueue action execution for all hits
-        action_service.enqueue_action_execution(hit_id, trigger=trigger, user=user)
-
-        # Emit events for processed hit to notify other systems
+        updated_hit, new_version = datastore().hit.get(hit_id, as_obj=True, version=True)
+        post_write_service.record_written(
+            {"type": "hit", "id": hit_id},
+            replace(context, records=(updated_hit,) if updated_hit else (), refresh="true"),
+        )
         updated_hit, new_version = datastore().hit.get(hit_id, as_obj=True, version=True)
         comms_service.emit(
             "hits", {"hit": updated_hit.as_primitives() if updated_hit else None, "version": new_version}
         )
-
-        updated_hit, new_version = datastore().hit.get(hit_id, as_obj=True, version=True)
     else:
         logger.debug("Transition %s does not require executing bulk actions", transition)
 

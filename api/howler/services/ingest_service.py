@@ -1,7 +1,10 @@
+from dataclasses import replace
 from typing import Any, Literal
 
 from howler.common.loader import datastore
 from howler.odm.base import Model
+from howler.odm.models.event import Event
+from howler.odm.models.hit import Hit
 from howler.services import post_write_service
 
 
@@ -10,6 +13,7 @@ def overwrite_record(
     id: str,
     record: Model | dict[str, Any],
     version: str | None,
+    context: post_write_service.WriteContext,
     refresh: Literal["true", "false", "wait_for"] | None = None,
 ) -> bool:
     """Replace a record in an index, guarded by its version.
@@ -27,6 +31,7 @@ def overwrite_record(
         bool: True if the record was saved.
     """
     result = datastore()[index].save(id, record, version=version, refresh=refresh)
-    post_write_service.record_saved(index, id)
+    records = context.records or ((record,) if isinstance(record, (Hit, Event)) else ())
+    post_write_service.record_saved(index, id, replace(context, records=records, refresh=refresh))
 
     return result

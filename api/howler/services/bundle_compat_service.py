@@ -9,6 +9,7 @@ continue to work without modification.
     in a future release.
 """
 
+from collections.abc import Sequence
 from typing import Any, Literal
 
 from howler.common.exceptions import HowlerException, InvalidDataException, NotFoundException
@@ -18,7 +19,7 @@ from howler.datastore.exceptions import DataStoreException
 from howler.odm.models.case import Case, CaseItemTypes
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
-from howler.services import analytic_service, case_service, comms_service, hit_service
+from howler.services import case_service, comms_service, hit_service, post_write_service
 
 
 class BundleConflictException(HowlerException):
@@ -58,6 +59,8 @@ def create_bundle(
     child_hit_ids: list[str],
     user: User,
     refresh: Literal["true", "false", "wait_for"] | None = "wait_for",
+    additional_records: Sequence[Hit] = (),
+    additional_refresh: Literal["true", "false", "wait_for"] | None = None,
 ) -> dict[str, Any]:
     """Create a hit + case that together represent a legacy bundle.
 
@@ -65,6 +68,10 @@ def create_bundle(
     2. Create a case titled ``{analytic} - {detection}``.
     3. Append the root hit at path ``""`` (root).
     4. Append each child hit under ``hits/``.
+
+    When *additional_records* are supplied (such as child hits created in the
+    same tool-ingest request with deferred post-write hooks), their post-write
+    processing is combined with the root hit into a single batch dispatch.
 
     Returns a synthesized legacy bundle response.
     """
@@ -79,63 +86,95 @@ def create_bundle(
         bundle_hit_data["howler"].pop("bundle_size", None)
         bundle_hit_data["howler"].pop("bundles", None)
 
-    # Validate children before creating anything
-    for child_id in child_hit_ids:
-        child_hit = hit_service.get_hit(child_id, as_odm=True)
-        if child_hit is None:
-            logger.warning("Child hit %s does not exist, skipping", child_id)
-            continue
-        if find_case_for_bundle(child_id) is not None:
-            raise InvalidDataException(
-                f"You cannot specify a bundle as a child of another bundle - {child_id} is a bundle."
+    root_odm: Hit | None = None
+    warnings: list[str] = []
+    write_warnings: list[str] = []
+    try:
+        # Validate children before creating anything
+        for child_id in child_hit_ids:
+            child_hit = hit_service.get_hit(child_id, as_odm=True)
+            if child_hit is None:
+                logger.warning("Child hit %s does not exist, skipping", child_id)
+                continue
+            if find_case_for_bundle(child_id) is not None:
+                raise InvalidDataException(
+                    f"You cannot specify a bundle as a child of another bundle - {child_id} is a bundle."
+                )
+
+        odm, warnings = hit_service.convert_hit(bundle_hit_data, unique=True, ignore_extra_values=True)
+        root_created, _ = hit_service.create_hit(
+            odm.howler.id,
+            odm,
+            post_write_service.WriteContext(cause="create", user=user, records=(odm,)),
+            refresh=refresh,
+            defer_post_write=True,
+        )
+        if root_created:
+            root_odm = odm
+
+        analytic = odm.howler.analytic or "Unknown"
+        detection = odm.howler.detection or "Alert"
+        case_title = f"{analytic} - {detection}"
+
+        case = case_service.create_case(
+            {
+                "title": case_title,
+                "summary": f"Auto-created case for bundle {odm.howler.id}",
+                "classification": odm.classification,
+            },
+            user=user,
+        )
+
+        # Root hit
+        case_service.append_case_item(
+            case,
+            item_type="hit",
+            item_value=odm.howler.id,
+            item_name=f"{odm.howler.analytic} ({odm.howler.id})",
+            user=user,
+        )
+
+        folder = case_service.get_parent_from_path(case, "hits", create_if_missing=True)
+
+        for child_id in child_hit_ids:
+            child_hit = hit_service.get_hit(child_id, as_odm=True)
+            if child_hit is None:
+                continue
+
+            try:
+                case_service.append_case_item(
+                    case,
+                    item_type="hit",
+                    item_value=child_id,
+                    item_name=f"{child_hit.howler.analytic} ({child_hit.howler.id})",
+                    item_parent=folder.id if folder else None,
+                )
+            except (InvalidDataException, NotFoundException, DataStoreException) as exc:  # pragma: no cover
+                logger.warning("Could not add child hit %s to case: %s", child_id, exc)
+
+        case.save()
+        # append_case_item persists howler.related back-references with refresh=None;
+        # make both the case and hit back-references visible before running create hooks.
+        datastore().hit.commit()
+        comms_service.emit("cases", {"case": case.as_primitives()})
+    finally:
+        batch = (*additional_records, root_odm) if root_odm is not None else tuple(additional_records)
+        if batch:
+            effective_refresh = (
+                refresh
+                if not additional_records
+                else (
+                    refresh
+                    if root_odm is not None and additional_refresh in ("true", "wait_for")
+                    else additional_refresh
+                )
             )
-
-    odm, warnings = hit_service.convert_hit(bundle_hit_data, unique=True, ignore_extra_values=True)
-    hit_service.create_hit(odm.howler.id, odm, user=user.uname, refresh=refresh)
-    analytic_service.save_from_hits(odm, user, refresh)
-
-    analytic = odm.howler.analytic or "Unknown"
-    detection = odm.howler.detection or "Alert"
-    case_title = f"{analytic} - {detection}"
-
-    case = case_service.create_case(
-        {
-            "title": case_title,
-            "summary": f"Auto-created case for bundle {odm.howler.id}",
-            "classification": odm.classification,
-        },
-        user=user,
-    )
-
-    # Root hit
-    case_service.append_case_item(
-        case,
-        item_type="hit",
-        item_value=odm.howler.id,
-        item_name=f"{odm.howler.analytic} ({odm.howler.id})",
-        user=user,
-    )
-
-    folder = case_service.get_parent_from_path(case, "hits", create_if_missing=True)
-
-    for child_id in child_hit_ids:
-        child_hit = hit_service.get_hit(child_id, as_odm=True)
-        if child_hit is None:
-            continue
-
-        try:
-            case_service.append_case_item(
-                case,
-                item_type="hit",
-                item_value=child_id,
-                item_name=f"{child_hit.howler.analytic} ({child_hit.howler.id})",
-                item_parent=folder.id if folder else None,
+            write_warnings = post_write_service.records_written(
+                "hit",
+                [record.howler.id for record in batch],
+                post_write_service.WriteContext(cause="create", user=user, records=batch, refresh=effective_refresh),
             )
-        except (InvalidDataException, NotFoundException, DataStoreException) as exc:  # pragma: no cover
-            logger.warning("Could not add child hit %s to case: %s", child_id, exc)
-
-    case.save()
-    comms_service.emit("cases", {"case": case.as_primitives()})
+    warnings.extend(write_warnings)
 
     return synthesize_bundle_response(case, odm, warnings=warnings, user=user)
 
