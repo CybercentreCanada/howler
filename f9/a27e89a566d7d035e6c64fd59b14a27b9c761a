@@ -1,0 +1,39 @@
+api/test/unit/services/test_notebook_service.py
+  s_3f99cacb9ad385::t_539ddc7fa4594c 3-4
+  s_3f99cacb9ad385::t_8fd870c9eeef6a 57,122-123,145,156-241,251-265,267-298
+  s_3f99cacb9ad385::t_a8017a81fec452 299-300
+  s_37436b126e3c08::t_d4c8f03530bd35 242-250,266
+api/howler/services/notebook_service.py
+  s_3f99cacb9ad385::t_0ed425d40adeb0 183,191-197
+  s_3f99cacb9ad385::t_344cd51101c80b 1-2,8,13,16,20-97
+  s_3f99cacb9ad385::t_972904017ff95a 136,140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f9a27e89a566d7d035e6c64fd59b14a27b9c761a",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_37436b126e3c08": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dcd418a55ffewA3zlKTratZix9",
+        "model": "us.anthropic.claude-haiku-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_3f99cacb9ad385": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dcd90980cffe9SCIKbFOFHYUP1",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

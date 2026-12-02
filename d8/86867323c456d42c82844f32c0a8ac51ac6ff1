@@ -1,0 +1,21 @@
+api/test/unit/services/test_notebook_service.py
+  s_6eb60091da48b0::t_7295c78397bce6 256-258,272-274
+api/howler/utils/notebook_utils.py
+  s_6eb60091da48b0::t_4dda2eafdd7eb6 20,22-23,26,28-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "d886867323c456d42c82844f32c0a8ac51ac6ff1",
+  "prompts": {},
+  "sessions": {
+    "s_6eb60091da48b0": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dccd4f72dffe9E8ElbcdeRvrG7",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
