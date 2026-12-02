@@ -3402,14 +3402,14 @@ files = [
 
 [[package]]
 name = "types-mock"
-version = "5.2.0.20260518"
+version = "5.2.0.20261122"
 description = "Typing stubs for mock"
 optional = false
 python-versions = ">=3.10"
 groups = ["types"]
 files = [
-    {file = "types_mock-5.2.0.20260518-py3-none-any.whl", hash = "sha256:3c511875b6f37d30c70add3e72265d1c21202b8544751361e3ca94f7a757a03d"},
-    {file = "types_mock-5.2.0.20260518.tar.gz", hash = "sha256:49af9c18aac4caa90e0e1e8437e2160cd8b3f126053dae6453d65b393590fcf9"},
+    {file = "types_mock-5.2.0.20261122-py3-none-any.whl", hash = "sha256:c8d6c94a5ce72704c1d443eadd08a694b671fd74d869a0812d127ff2c3e71f5d"},
+    {file = "types_mock-5.2.0.20261122.tar.gz", hash = "sha256:c20a51c143181444b5f415d0648de8774e0ab0ac217c42dc9cf4c6ca6f11333d"},
 ]
 
 [[package]]
@@ -3721,4 +3721,4 @@ testing = ["coverage[toml]", "zope.event", "zope.testing"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10, <4.0"
-content-hash = "a5302076686622f3fdbfe0a913ce161df74502596b3fd63d92b036a3fde383d7"
+content-hash = "13e3f17d590768039cf7b50c3987ef74832b5320cc8fa36c8baa5ac90a9d49f1"
