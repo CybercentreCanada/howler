@@ -1,4 +1,4 @@
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 import chevron
 import requests
@@ -9,6 +9,12 @@ from howler.common.logging import get_logger
 from howler.config import cache, config
 from howler.odm.models.analytic import Analytic
 from howler.plugins import get_plugins
+from howler.utils.notebook_utils import (
+    get_notebook_id,
+    get_template_source,
+    safe_template_value,
+    validate_template_vocabulary,
+)
 
 logger = get_logger(__file__)
 
@@ -16,7 +22,7 @@ logger = get_logger(__file__)
 @cache.memoize(15 * 60)
 def get_token(access_token: str) -> str:
     """Get a notebook token based on the current howler token"""
-    get_notebook_token: Optional[Callable[[str], str]] = None
+    get_notebook_token: Callable[[str], str] | None = None
 
     for plugin in get_plugins():
         if get_notebook_token := plugin.modules.token_functions.get("notebook", None):
@@ -35,10 +41,8 @@ def get_token(access_token: str) -> str:
 
 def get_nbgallery_nb(link: str):
     """Get a notebook from a given nbgallery link"""
-    # /notebooks/1-example-nb
-    # get the id (1)
-    nb_id = link.rsplit("/", 1)[-1].rsplit("-")[0]
-    auth_data: Optional[str] = request.headers.get("Authorization", None, type=str)
+    nb_id = get_notebook_id(link)
+    auth_data: str | None = request.headers.get("Authorization", None, type=str)
 
     if not auth_data:
         raise AuthenticationException("No Authorization header present")
@@ -52,10 +56,11 @@ def get_nbgallery_nb(link: str):
             "accept": "application/json",
             "Authorization": f"Bearer {access_token}",
         },
+        allow_redirects=False,
         timeout=5,
     )
 
-    if notebook_req.ok:
+    if 200 <= notebook_req.status_code < 300:
         notebook: dict[str, Any] = notebook_req.json()
 
         name = notebook["metadata"]["gallery"]["title"]
@@ -67,7 +72,7 @@ def get_nbgallery_nb(link: str):
 
 def get_user_envs():
     """Get a user's environments from nbgallery"""
-    auth_data: Optional[str] = request.headers.get("Authorization", None, type=str)
+    auth_data: str | None = request.headers.get("Authorization", None, type=str)
 
     if not auth_data:
         raise AuthenticationException("No Authorization header present")
@@ -98,10 +103,7 @@ def get_nb_information(nb_link: str, analytic: Analytic, hit: dict[str, Any]):
     """Get a information about a notebook from nbgallery"""
     # get notebook
     # only from nbgallery for now
-    if "nbgallery" in nb_link:
-        json_content, name = get_nbgallery_nb(nb_link)
-    else:
-        raise HowlerValueError("Invalid notebook source")
+    json_content, name = get_nbgallery_nb(nb_link)
 
     if not json_content or not name:
         raise HowlerRuntimeError("An error occurred when retrieving the notebook")
@@ -109,8 +111,13 @@ def get_nb_information(nb_link: str, analytic: Analytic, hit: dict[str, Any]):
     try:
         # patch first node containing code with hit/analytic info
         cell_to_template = next(filter(lambda cell: cell["cell_type"] == "code", json_content["cells"]))
-        # goal: support any field from a hit/analytic object
-        cell_to_template["source"] = chevron.render(cell_to_template["source"], {"hit": hit, "analytic": analytic})
+        source = get_template_source(cell_to_template["source"])
+
+        validate_template_vocabulary(source)
+
+        # Support fields from hit/analytic mappings without allowing Python attribute access.
+        template_data = safe_template_value({"hit": hit, "analytic": analytic})
+        cell_to_template["source"] = chevron.render(source, template_data, partials_path=None)
     except StopIteration as e:
         raise HowlerValueError("Notebook doesn't contain a cell with code.", e)
     except Exception as e:
