@@ -5,8 +5,6 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Literal
 
-from howler.api import Union
-
 
 def try_parse_date(date: str) -> datetime | None:
     "Try and parse an ISO-formatted string into a date. Returns None if string is invalid."
@@ -39,7 +37,7 @@ def try_parse_number(number: str | int | float | None) -> int | float | None:
             return None
 
 
-def try_parse_ip(ip: str) -> Union[ipaddress.IPv4Address, ipaddress.IPv6Address] | None:
+def try_parse_ip(ip: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     "Try and parse an ipv4/ipv6 string into a date. Returns None if string is invalid."
     try:
         # Check if the value is an IP address
@@ -48,7 +46,7 @@ def try_parse_ip(ip: str) -> Union[ipaddress.IPv4Address, ipaddress.IPv6Address]
         return None
 
 
-def coerce(value: Union[list[Any], Any], fn: Callable[[Any], Any]) -> Any:
+def coerce(value: list[Any] | Any, fn: Callable[[Any], Any]) -> Any:
     """Coerce a value of list of values using a given function or class.
 
     Will return an empty list if all results are None.
@@ -60,9 +58,7 @@ def coerce(value: Union[list[Any], Any], fn: Callable[[Any], Any]) -> Any:
     return fn(value)
 
 
-def normalize_phrase(
-    value: str, type: Union[Literal["phrase"], Literal["word"]], *, case_insensitive: bool = False
-) -> list[str]:
+def normalize_phrase(value: str, type: Literal["phrase", "word"], *, case_insensitive: bool = False) -> list[str]:
     "Normalize a phrase or word for validation"
     target_value = value.lower() if case_insensitive else value
     if re.match(r"^[a-zA-Z0-9]+$", target_value):
