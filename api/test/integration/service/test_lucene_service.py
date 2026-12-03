@@ -211,10 +211,19 @@ def test_lucene_case_sensitivity_and_negative_ranges(datastore: HowlerDatastore)
         assert lucene_service.match(query, data) == es_result, f"Mismatch for query: {query}"
 
 
-def test_validation_error_reports_elasticsearch_explanations(datastore: HowlerDatastore):
-    assert lucene_service.validation_error('howler.analytic:"Some Analytic" AND howler.status:open') is None
+@pytest.mark.parametrize(
+    ("query", "error"),
+    [
+        ('howler.analytic:"Some Analytic" AND howler.status:open', None),
+        ('source.ip:"2001:db8::1" OR source.ip:"10.0.0.1"', None),
+        ('source.ip:"not-an-ip"', "'not-an-ip' is not an IP string literal"),
+        (
+            'howler.analytic:"Some Analytic" AND howler.status:(open AND',
+            'Cannot parse \'howler.analytic:"Some Analytic"',
+        ),
+    ],
+)
+def test_validation_error_checks_the_query_as_searched(datastore: HowlerDatastore, query, error):
+    result = lucene_service.validation_error(query, timeout=10)
 
-    error = lucene_service.validation_error('howler.analytic:"Some Analytic" AND howler.status:(open AND', timeout=10)
-    assert error is not None
-    assert "Cannot parse" in error
-    assert '"Some Analytic"' in error
+    assert result is None if error is None else error in result

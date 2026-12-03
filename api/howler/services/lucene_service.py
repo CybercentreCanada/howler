@@ -291,23 +291,26 @@ def try_reinsert_lucene_phrase(match: re.Match[str]) -> str:
 def validation_error(lucene: str, timeout: float | None = None) -> str | None:
     """Return why Elasticsearch rejects a hit query, or ``None`` when the query is valid.
 
+    The query is validated as written, with the same default field as hit searches, so values such as IPv6
+    addresses are checked exactly as a search would read them.
+
     Args:
         lucene: The Lucene query to validate against the hit index.
         timeout: Optional Elasticsearch request timeout in seconds.
     """
-    escaped_lucene = re.sub(r'((:\()?(".+?")(\)?))', replace_lucene_phrase, lucene)
-
-    client = datastore().hit.datastore.client
+    collection = datastore().hit
+    client = collection.datastore.client
     if timeout is not None:
         client = client.options(request_timeout=timeout)
 
-    result = IndicesClient(client).validate_query(q=escaped_lucene, explain=True, index=datastore().hit.index_name)
+    result = IndicesClient(client).validate_query(
+        q=lucene, explain=True, index=collection.index_name, df=collection.DEFAULT_SEARCH_FIELD
+    )
     if result["valid"]:
         return None
 
     errors = "; ".join(explanation["error"] for explanation in result["explanations"] if explanation.get("error"))
-    # Put back the phrases replaced with their hash before validation
-    return re.sub(r"([0-9a-f]{64})", try_reinsert_lucene_phrase, errors or "invalid query")
+    return errors or "invalid query"
 
 
 def match(lucene: str, obj: dict[str, Any]):
