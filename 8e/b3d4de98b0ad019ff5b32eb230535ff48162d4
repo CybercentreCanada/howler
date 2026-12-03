@@ -1,0 +1,105 @@
+ui/src/components/routes/home/index.tsx
+  s_f3c5151b5c8dc3::t_beb0010501cd0c 46,67,215-220,239
+ui/src/components/app/providers/SocketProvider.tsx
+  s_f3c5151b5c8dc3::t_beb0010501cd0c 273
+ui/src/components/routes/home/index.test.tsx
+  s_f3c5151b5c8dc3::t_0db003783a40ed 2-3,113,195-212,239,260,306,319,330,347,359,368-425
+  s_f3c5151b5c8dc3::t_06ba98e1c82c65 426
+api/howler/api/v2/ingest.py
+  h_f221159cc9f457 45
+api/howler/api/v2/notification.py
+  s_0feb2d97cbbde1::t_31ec6d31fb2828 20-21,31-36,41,44,47-50,57,59-62,65-68
+  s_29dad98d78521a::t_4471be3c6cce9d 58,63,69,72-73,76
+  s_29dad98d78521a::t_3a5f1f12be0075 125
+  s_29dad98d78521a::t_ac3f32103b009c 5,7
+  s_05ca7dfbf81c34::t_9caefae5d3c78b 77
+api/howler/services/analytic_service.py
+  s_29dad98d78521a::t_e3f9630b5c9575 80-106
+  s_29dad98d78521a::t_a5676357262883 10,12
+api/test/unit/endpoints/test_notification_endpoint.py
+  s_29dad98d78521a::t_2fbf4636ebf8fe 9
+  s_29dad98d78521a::t_c2d11aa15839aa 390,398-408,430-437,440,473,515
+  s_29dad98d78521a::t_b82ac2c325fa00 172,187,219,249,284
+  s_0feb2d97cbbde1::t_8d14176b696ebd 357-389,391-397,409-429,438-439,441-472,474-514
+ui/src/api/v2/notification/index.ts
+  s_29dad98d78521a::t_f7eacb9dc80af1 1,17-20,54-55
+  s_0feb2d97cbbde1::t_61f0c9e792004a 50-51
+  s_0feb2d97cbbde1::t_be18d5fd5634f1 8
+  s_29dad98d78521a::t_6bfb291091cc37 21,52-53
+ui/src/api/v2/notification/index.test.ts
+  s_29dad98d78521a::t_f7eacb9dc80af1 6,13,21,27,31,55-58
+  s_0feb2d97cbbde1::t_66165b67054411 67-77,79
+  s_29dad98d78521a::t_caa7e577d8ec0f 59-60
+api/howler/api/v1/analytic.py
+  s_29dad98d78521a::t_c3dcf2fae87880 192
+  s_0feb2d97cbbde1::t_7ae7845dace851 193
+api/test/unit/services/test_analytic_service.py
+  s_29dad98d78521a::t_c33514314d2a57 1-50
+ui/src/components/routes/analytics/AnalyticComments.test.tsx
+  s_0feb2d97cbbde1::t_d88474e6df3df0 106
+ui/src/components/routes/analytics/AnalyticComments.tsx
+  s_0feb2d97cbbde1::t_9980fa14289d4a 62
+api/test/unit/services/test_notification_service.py
+  s_29dad98d78521a::t_c80df335f0b18c 16,23,189,199,201,203
+  s_0feb2d97cbbde1::t_517b5c4244df22 9,13-15,17-22,24-26,28-31
+  s_0feb2d97cbbde1::t_4bd53cdd91b201 148,172
+  s_0feb2d97cbbde1::t_5547ca710738c4 105-106,108,110-112,117-120,122-123,128-129,131,133-135,140-141,143,145-146,152,156,165-166,168,170,176,183-184,188,191,197
+  s_29dad98d78521a::t_acd67d3af235c1 27
+  s_0feb2d97cbbde1::t_9313ae2bc5b08c 32-33
+  s_0feb2d97cbbde1::t_6a0dbf1e9ae0f1 147
+  s_29dad98d78521a::t_c05b05d741305e 204-205
+ui/src/components/routes/home/NotificationCard.test.tsx
+  s_29dad98d78521a::t_f7eacb9dc80af1 21
+ui/src/components/routes/home/NotificationCard.tsx
+  s_29dad98d78521a::t_f7eacb9dc80af1 57
+api/howler/services/notification_service.py
+  s_29dad98d78521a::t_430e9b7766a826 14-16
+  s_0feb2d97cbbde1::t_b3485209ac8760 42,47,49-50,56,59,62-63,65
+api/howler/odm/models/notification.py
+  h_f221159cc9f457 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8eb3d4de98b0ad019ff5b32eb230535ff48162d4",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_05ca7dfbf81c34": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc3287923ffeFat0KEoJUvqNbr",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_0feb2d97cbbde1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc33229abffe2eVfvprsCHpSng",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_29dad98d78521a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc327ebcdffeybQBlE0IkZm1Zo",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_f3c5151b5c8dc3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e103c7c01ffeKBDQBDjbDy3M7A",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
