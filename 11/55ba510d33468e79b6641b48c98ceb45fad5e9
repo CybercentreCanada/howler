@@ -1,0 +1,59 @@
+api/howler/datastore/utils.py
+  s_05ca7dfbf81c34::t_88055af3b486ed 107,109-110
+  s_05ca7dfbf81c34::t_79bdb37ea52620 6
+  s_05ca7dfbf81c34::t_36518ce5421f2d 88-106
+  s_05ca7dfbf81c34::t_ea352a25470f10 108,111-114
+api/howler/api/v1/search.py
+  s_05ca7dfbf81c34::t_26b8e6c9ca121e 153
+  s_05ca7dfbf81c34::t_52e67f7a455426 138,146-147
+  s_05ca7dfbf81c34::t_bfe760f508ed9c 14
+  s_05ca7dfbf81c34::t_5a52b2daf3f248 140-141
+  s_29dad98d78521a::t_d8164f332788d9 154
+api/howler/services/lucene_service.py
+  s_05ca7dfbf81c34::t_d875c84cad1595 135
+  s_05ca7dfbf81c34::t_6ebdb4a7fc6353 2
+  s_05ca7dfbf81c34::t_9028d41d88142f 14-35,98-134,136-140,147,181,210,231,256
+api/howler/api/v2/search.py
+  s_05ca7dfbf81c34::t_9d1b0fffa4733f 35
+  s_05ca7dfbf81c34::t_697208a8aec631 106
+  s_05ca7dfbf81c34::t_19e33b040465ce 13
+  s_05ca7dfbf81c34::t_5e7f5fcea2688c 120,127-130
+  s_05ca7dfbf81c34::t_f08aad9a22e3b9 121-122
+  s_05ca7dfbf81c34::t_f461cbf46b31fb 131
+api/howler/services/dossier_service.py
+  s_05ca7dfbf81c34::t_d6fd6bd24bad86 300,306-309
+  s_05ca7dfbf81c34::t_ea4935fa1d183f 310
+api/howler/services/search_service.py
+  s_05ca7dfbf81c34::t_58b37d5c8c41df 325-329,345
+  s_05ca7dfbf81c34::t_be2d94f1a40431 339
+api/test/unit/services/test_lucene_service_unit.py
+  s_05ca7dfbf81c34::t_edf1cb40393c78 26-30,110,145,161-237
+  s_05ca7dfbf81c34::t_a02f8073b48e4e 134-137
+  s_05ca7dfbf81c34::t_1bbbac088118b8 238-239
+api/test/unit/endpoints/test_search_endpoint.py
+  s_05ca7dfbf81c34::t_0b07c1ef3b65f6 1438-1573
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1155ba510d33468e79b6641b48c98ceb45fad5e9",
+  "prompts": {},
+  "sessions": {
+    "s_05ca7dfbf81c34": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc3287923ffeFat0KEoJUvqNbr",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_29dad98d78521a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc327ebcdffeybQBlE0IkZm1Zo",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

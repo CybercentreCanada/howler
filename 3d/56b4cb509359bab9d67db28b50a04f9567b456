@@ -1,0 +1,41 @@
+api/howler/services/hit_service.py
+  s_424023921feebf::t_c60b78bc90ea39 1006-1008
+api/test/unit/endpoints/test_search_endpoint.py
+  s_424023921feebf::t_4ec912b183e3ed 702,721,728,730,732-736
+api/test/integration/service/test_dossier_service.py
+  s_424023921feebf::t_ceff58092eaab7 1,9,12,14
+  s_424023921feebf::t_b42445a008b349 165-174,177-182,218-220,222-223,225-233,266-272,302-303,305-313,347-351,371-372,374-379,381-384,397-398,403-404,407-410,436-439
+api/howler/services/lucene_service.py
+  s_424023921feebf::t_d58fac8d9277fc 129
+  s_424023921feebf::t_3ab9a46927aa98 1-4,8,12-13,16-21,24-35,39-76,78-109,111-128,130-192,194
+api/howler/api/v1/search.py
+  s_424023921feebf::t_5af6b958467fe6 205
+api/howler/services/dossier_service.py
+  s_424023921feebf::t_485d08fc1f4456 8,299-352,355,358,362,365,373
+api/test/integration/service/test_lucene_service.py
+  s_424023921feebf::t_c9946bb2e7198c 34,63-67,77-79,83,91-93,97-100,102-103,105,109,128-131,135,137-139,155-174,176-194
+api/test/integration/service/test_hit_service.py
+  s_424023921feebf::t_3ced5d053a1a63 460-461,482,487,501-503,511,513,552,573-575
+api/howler/api/v2/search.py
+  s_424023921feebf::t_30764e5e86abe2 222
+api/poetry.lock
+  s_424023921feebf::t_1206dc9e8899be 3944
+api/test/unit/services/test_lucene_service_unit.py
+  s_424023921feebf::t_142eb43abdd5bd 2,4,6-8,12-16,19-28,31-73,75-120,123-142,144-146,148-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3d56b4cb509359bab9d67db28b50a04f9567b456",
+  "prompts": {},
+  "sessions": {
+    "s_424023921feebf": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc34a146effeuv7BpQ3IPys1KF",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
