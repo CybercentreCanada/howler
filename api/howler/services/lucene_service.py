@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, NoReturn
 
 import elasticsearch
 
@@ -11,6 +11,28 @@ logger = get_logger(__file__)
 
 MAX_QUERIES_PER_SEARCH = 50
 MAX_HITS_PER_SEARCH = 1000
+RETRYABLE_HTTP_STATUSES = frozenset({408, 429, 503, 504})
+RETRYABLE_ES_ERROR_TYPES = frozenset(
+    {
+        "es_rejected_execution_exception",
+        "unavailable_shards_exception",
+        "no_shard_available_action_exception",
+        "timeout_exception",
+        "circuit_breaking_exception",
+    }
+)
+QUERY_VALIDATION_ES_ERROR_TYPES = frozenset(
+    {
+        "parsing_exception",
+        "parse_exception",
+        "query_shard_exception",
+        "x_content_parse_exception",
+        "number_format_exception",
+        "illegal_argument_exception",
+        "too_many_nested_clauses",
+        "too_many_clauses",
+    }
+)
 
 
 def _response_body(response: Any) -> dict[str, Any]:
@@ -73,13 +95,56 @@ def _collect_single_query_matches(key: str, response: Mapping[str, Any], matches
             matches[hit_id].add(key)
 
 
+def _extract_error_types(error: Any) -> set[str]:
+    """Collect Elasticsearch error types from an error payload, its root causes, and failed shards."""
+    types: set[str] = set()
+    if not isinstance(error, Mapping):
+        return types
+    if isinstance(error_type := error.get("type"), str):
+        types.add(error_type)
+    for root_cause in error.get("root_cause", ()):
+        if isinstance(root_cause, Mapping) and isinstance(rc_type := root_cause.get("type"), str):
+            types.add(rc_type)
+    for shard in error.get("failed_shards", ()):
+        if isinstance(shard, Mapping):
+            reason = shard.get("reason")
+            if isinstance(reason, Mapping):
+                if isinstance(r_type := reason.get("type"), str):
+                    types.add(r_type)
+                caused_by = reason.get("caused_by")
+                if isinstance(caused_by, Mapping) and isinstance(cb_type := caused_by.get("type"), str):
+                    types.add(cb_type)
+    return types
+
+
+def _raise_for_non_validation_msearch_error(item_response: Mapping[str, Any]) -> None:
+    """Propagate operational msearch item errors and allow only query-validation failures to be skipped."""
+    error = item_response.get("error")
+    status = item_response.get("status")
+    error_types = _extract_error_types(error)
+
+    if status in RETRYABLE_HTTP_STATUSES or bool(error_types & RETRYABLE_ES_ERROR_TYPES):
+        raise SearchRetryException(f"Unable to evaluate Lucene queries: {error}")
+
+    if status == 400 or (status is None and bool(error_types & QUERY_VALIDATION_ES_ERROR_TYPES)):
+        return
+
+    raise SearchException(f"Unable to evaluate Lucene queries: {error}")
+
+
+def _raise_for_transport_error(error: elasticsearch.exceptions.TransportError) -> NoReturn:
+    if getattr(error, "status_code", None) in RETRYABLE_HTTP_STATUSES:
+        raise SearchRetryException(f"Unable to evaluate Lucene queries: {error}") from error
+    raise SearchException(str(error)) from error
+
+
 def _execute_msearch(client: Any, searches: list[dict[str, Any]]) -> dict[str, Any]:
     try:
         return _response_body(client.msearch(searches=searches))
     except (elasticsearch.exceptions.ConnectionError, elasticsearch.exceptions.ConnectionTimeout) as error:
         raise SearchRetryException(f"Unable to evaluate Lucene queries: {error}") from error
     except elasticsearch.exceptions.TransportError as error:
-        raise SearchException(str(error)) from error
+        _raise_for_transport_error(error)
     except Exception as error:
         raise SearchException(f"Unable to evaluate Lucene queries: {error}") from error
 
@@ -113,6 +178,7 @@ def _match_queries_individually(
         if not isinstance(item_response, Mapping):
             continue
         if "error" in item_response:
+            _raise_for_non_validation_msearch_error(item_response)
             logger.error("Invalid lucene query %r:\n%s", query, item_response["error"])
             continue
         _collect_single_query_matches(key, item_response, matches)
@@ -141,7 +207,7 @@ def _match_single_batch(
         _match_queries_individually(client, index_name, hit_ids, query_items, matches)
         return
     except elasticsearch.exceptions.TransportError as error:
-        raise SearchException(str(error)) from error
+        _raise_for_transport_error(error)
     except Exception as error:
         raise SearchException(f"Unable to evaluate Lucene queries: {error}") from error
 
@@ -162,7 +228,7 @@ def match_queries(hit_ids: Sequence[str], queries: Mapping[str, str]) -> dict[st
 
     hit_collection = datastore().hit
     client = hit_collection.datastore.client
-    index_name = hit_collection.index_name
+    index_name = hit_collection.name
 
     batches: list[tuple[list[str], list[tuple[str, str]]]] = [
         (
@@ -187,6 +253,7 @@ def match_queries(hit_ids: Sequence[str], queries: Mapping[str, str]) -> dict[st
         if not isinstance(batch_response, Mapping):
             continue
         if "error" in batch_response:
+            _raise_for_non_validation_msearch_error(batch_response)
             _match_queries_individually(client, index_name, batch_hit_ids, batch_queries, matches)
         else:
             _collect_named_matches(batch_response, matches)

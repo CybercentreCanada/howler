@@ -297,11 +297,16 @@ def get_pivot_groups(prefix: str, username: str) -> list[str]:
 
 
 def _extract_hit_id(hit: Mapping[str, Any]) -> str | None:
-    """Extract the Elasticsearch document ID (howler.id) from a hit dictionary."""
+    """Extract the Elasticsearch document ID from a hit dictionary."""
     howler = hit.get("howler")
     if isinstance(howler, Mapping) and (hit_id := howler.get("id")):
         return str(hit_id)
     if hit_id := hit.get("howler.id"):
+        return str(hit_id)
+    hit_id = hit.get("id")
+    if isinstance(hit_id, list):
+        return str(hit_id[0]) if len(hit_id) == 1 and hit_id[0] else None
+    if hit_id:
         return str(hit_id)
     return None
 

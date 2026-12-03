@@ -10,6 +10,7 @@ from howler.common.logging import get_logger
 from howler.common.logging.audit import audit
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import SearchException, SearchRetryException, SensitiveUserFieldsException
+from howler.datastore.utils import needs_internal_id_for_dossiers, strip_id_field
 from howler.helper.search import get_collection, has_access_control
 from howler.odm.models.user import User
 from howler.security.login import api_login
@@ -31,7 +32,7 @@ def _audit_request(user: User, func: Callable[..., Any], **fields):
 @generate_swagger_docs()
 @search_api.route("/<indexes>", methods=["GET", "POST"])
 @api_login(required_priv=["R"])
-def search(indexes: str, user: User, **kwargs):
+def search(indexes: str, user: User, **kwargs):  # noqa: C901
     """Search through specified index for a given query. Uses lucene search syntax for query.
 
     Variables:
@@ -102,7 +103,7 @@ def search(indexes: str, user: User, **kwargs):
     )
 
     if params.get("sort"):
-        params["sort"] = [entry for entry in params["sort"].split(",") if entry]
+        params["sort"] = list(filter(None, params["sort"].split(",")))
     else:
         params.pop("sort", None)
 
@@ -116,10 +117,18 @@ def search(indexes: str, user: User, **kwargs):
     scroll = params.pop("scroll", None)
 
     try:
+        strip_internal_id = "hit" in index_list and needs_internal_id_for_dossiers(params.get("fl"), metadata)
+        if strip_internal_id:
+            params["include_id"] = True
         if params.get("deep_paging_id") is not None:
             result = search_service.scroll_search(indexes, query, user, params, scroll)
         else:
             result = search_service.search(indexes, query, user=user, **params)
+
+        if metadata and "hit" in index_list:
+            hit_service.augment_metadata(result["items"], metadata, user)
+
+        strip_id_field(result["items"], enabled=strip_internal_id)
     except SensitiveUserFieldsException as e:
         return forbidden(err=e.message)
     except InvalidScrollTokenException:
@@ -132,9 +141,6 @@ def search(indexes: str, user: User, **kwargs):
     except Exception as e:
         logger.exception(f"Exception on search with query {query}")
         return internal_error(f"Exception on search with query {query}: {e}")
-
-    if metadata and "hit" in index_list:
-        hit_service.augment_metadata(result["items"], metadata, user)
 
     return ok(result)
 

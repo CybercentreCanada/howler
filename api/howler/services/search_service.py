@@ -322,7 +322,11 @@ def clear_owned_scroll(user: User, scroll_token: Any) -> dict[str, Any]:
 
 
 def scroll_search(
-    indexes: str, query: str, user: User, params: dict[str, Any], scroll: str | None
+    indexes: str,
+    query: str,
+    user: User,
+    params: dict[str, Any],
+    scroll: str | None,
 ) -> SearchResult[dict[str, Any]]:
     """Open or continue a deep-paging scroll with user-bound tokens and stored-field projection."""
     if not isinstance(query, str):
@@ -332,12 +336,13 @@ def scroll_search(
     search_params = params.copy()
     search_params["deep_paging_id"] = resolve_deep_paging_id(user, indexes, params["deep_paging_id"], query)
     requested_fields = normalize_field_list(params.get("fl"))
+    effective_include_id = bool(search_params.pop("include_id", not requested_fields or "*" in requested_fields))
     result = search(
         indexes,
         query,
         user=user,
         scroll=keep_alive,
-        include_id=not requested_fields or "*" in requested_fields,
+        include_id=effective_include_id,
         **search_params,
     )
     next_scroll_id = result.get("next_deep_paging_id")

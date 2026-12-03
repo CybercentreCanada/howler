@@ -11,6 +11,7 @@ from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import InvalidScrollTokenException, SearchException, SearchRetryException
+from howler.datastore.utils import append_id_field, needs_internal_id_for_dossiers, strip_id_field
 from howler.helper.search import get_collection, get_default_sort, has_access_control, list_all_fields
 from howler.odm.models.user import User
 from howler.security.login import api_login
@@ -134,15 +135,22 @@ def search(index: str, user: User, **kwargs):  # noqa: C901
 
     try:
         metadata = params.pop("metadata", [])
+        strip_internal_id = index == "hit" and needs_internal_id_for_dossiers(params.get("fl"), metadata)
         if params.get("deep_paging_id") is not None:
+            if strip_internal_id:
+                params["include_id"] = True
             result = search_service.scroll_search(index, query, user, params, scroll)
         else:
             if has_access_control(index):
                 params.update({"access_control": user.access_control})
+            if strip_internal_id:
+                params["fl"] = append_id_field(params["fl"])
             result = collection().search(query, as_obj=False, **params)
 
         if index == "hit" and len(metadata) > 0:
             hit_service.augment_metadata(result["items"], metadata, user)
+
+        strip_id_field(result["items"], enabled=strip_internal_id)
 
         return ok(result)
     except SensitiveUserFieldsException as e:

@@ -23,7 +23,11 @@ def mock_es_client(monkeypatch):
         msearch=MagicMock(),
         indices=SimpleNamespace(validate_query=MagicMock()),
     )
-    hit_collection = SimpleNamespace(index_name="hit", datastore=SimpleNamespace(client=client))
+    hit_collection = SimpleNamespace(
+        name="hit",
+        index_name="hit-000002",
+        datastore=SimpleNamespace(client=client),
+    )
     monkeypatch.setattr(lucene_service, "datastore", lambda: SimpleNamespace(hit=hit_collection))
     return client
 
@@ -103,7 +107,7 @@ def test_match_queries_bad_request_falls_back_to_individual_msearch(mock_es_clie
         {
             "responses": [
                 {"hits": {"hits": [{"_id": "hit-1"}]}},
-                {"error": {"type": "search_phase_execution_exception", "reason": "syntax error"}},
+                {"status": 400, "error": {"type": "search_phase_execution_exception", "reason": "syntax error"}},
                 {"hits": {"hits": []}},
             ]
         }
@@ -127,7 +131,10 @@ def test_match_queries_chunks_into_msearch_and_isolates_failed_batch(mock_es_cli
             {
                 "responses": [
                     {"hits": {"hits": [{"_id": "hit-1", "matched_queries": ["q0"]}]}},
-                    {"error": {"reason": "parse error in second batch"}},
+                    {
+                        "status": 400,
+                        "error": {"type": "query_shard_exception", "reason": "parse error in second batch"},
+                    },
                 ]
             }
         ),
@@ -135,7 +142,7 @@ def test_match_queries_chunks_into_msearch_and_isolates_failed_batch(mock_es_cli
             {
                 "responses": [
                     {"hits": {"hits": [{"_id": "hit-1"}]}},
-                    {"error": {"reason": "broken query"}},
+                    {"status": 400, "error": {"type": "query_shard_exception", "reason": "broken query"}},
                 ]
             }
         ),
@@ -149,6 +156,85 @@ def test_match_queries_chunks_into_msearch_and_isolates_failed_batch(mock_es_cli
     assert result == {"hit-1": {"q0", "q2"}}
     mock_es_client.search.assert_not_called()
     assert mock_es_client.msearch.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("error_response", "expected_exception"),
+    [
+        (
+            {"status": 429, "error": {"type": "es_rejected_execution_exception", "reason": "rejected"}},
+            SearchRetryException,
+        ),
+        (
+            {"status": 503, "error": {"type": "unavailable_shards_exception", "reason": "shards unavailable"}},
+            SearchRetryException,
+        ),
+        (
+            {"status": 500, "error": {"type": "search_phase_execution_exception", "reason": "internal error"}},
+            SearchException,
+        ),
+        (
+            {"status": 404, "error": {"type": "index_not_found_exception", "reason": "no such index"}},
+            SearchException,
+        ),
+    ],
+)
+def test_match_queries_individual_msearch_propagates_operational_errors(
+    mock_es_client, error_response, expected_exception
+):
+    bad_request = elasticsearch.exceptions.BadRequestError(
+        "query_shard_exception",
+        ApiResponseMeta(status=400, http_version="1.1", headers={}, duration=0.0, node=SimpleNamespace()),
+        {"error": {"reason": "Failed to parse query"}},
+    )
+    mock_es_client.search.side_effect = bad_request
+    mock_es_client.msearch.return_value = _make_response(
+        {
+            "responses": [
+                {"hits": {"hits": [{"_id": "hit-1"}]}},
+                error_response,
+            ]
+        }
+    )
+
+    with pytest.raises(expected_exception):
+        lucene_service.match_queries(["hit-1"], {"good": "howler.status:open", "other": "howler.status:closed"})
+
+
+@pytest.mark.parametrize(
+    ("error_response", "expected_exception"),
+    [
+        (
+            {"status": 429, "error": {"type": "es_rejected_execution_exception", "reason": "rejected"}},
+            SearchRetryException,
+        ),
+        (
+            {"status": 503, "error": {"type": "unavailable_shards_exception", "reason": "shards unavailable"}},
+            SearchRetryException,
+        ),
+        (
+            {"status": 500, "error": {"type": "search_phase_execution_exception", "reason": "internal error"}},
+            SearchException,
+        ),
+    ],
+)
+def test_match_queries_batch_msearch_propagates_operational_errors_without_fallback(
+    mock_es_client, monkeypatch, error_response, expected_exception
+):
+    monkeypatch.setattr(lucene_service, "MAX_QUERIES_PER_SEARCH", 1)
+    mock_es_client.msearch.return_value = _make_response(
+        {
+            "responses": [
+                {"hits": {"hits": [{"_id": "hit-1", "matched_queries": ["q0"]}]}},
+                error_response,
+            ]
+        }
+    )
+
+    with pytest.raises(expected_exception):
+        lucene_service.match_queries(["hit-1"], {"q0": "a:1", "q1": "b:2"})
+
+    assert mock_es_client.msearch.call_count == 1
 
 
 def test_match_queries_connection_timeout_raises_retry(mock_es_client):

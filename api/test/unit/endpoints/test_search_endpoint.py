@@ -1435,3 +1435,139 @@ class TestCredentialGuards:
 
         assert result.status_code == 403
         collection.return_value.grouped_search.assert_not_called()
+
+
+class TestDossierProjectionHitIdPreservation:
+    """Tests that dossier metadata matching works when fl omits howler.id."""
+
+    @patch("howler.services.dossier_service.lucene_service.match_queries")
+    def test_dossier_matching_accepts_synthetic_id_formats(self, mock_match_queries):
+        from howler.services import dossier_service
+
+        mock_match_queries.return_value = {"hit-1": {"0"}, "hit-2": {"0"}, "hit-3": set()}
+        dossiers = [{"dossier_id": "d1", "query": "howler.status:open"}]
+
+        result = dossier_service.get_matching_dossiers_for_hits(
+            [
+                {"id": "hit-1", "howler": {"status": "open"}},
+                {"id": ["hit-2"], "howler": {"status": "open"}},
+                {"howler": {"id": "hit-3", "status": "closed"}},
+            ],
+            dossiers=dossiers,
+        )
+
+        mock_match_queries.assert_called_once_with(["hit-1", "hit-2", "hit-3"], {"0": "howler.status:open"})
+        assert result == [dossiers, dossiers, []]
+
+    @patch("howler.api.v2.search.hit_service")
+    @patch("howler.api.v2.search.search_service")
+    @patch("howler.security.login.auth_service")
+    def test_v2_search_preserves_and_strips_internal_id_for_dossier_projection(
+        self, mock_auth_service, mock_search_svc, mock_hit_svc, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+
+        seen_items: list[dict] = []
+
+        def fake_augment(items, metadata, augment_user):
+            seen_items.extend(item.copy() for item in items)
+            for item in items:
+                item["__dossiers"] = [{"dossier_id": "d1"}]
+
+        mock_hit_svc.augment_metadata.side_effect = fake_augment
+        mock_search_svc.search.return_value = {
+            "total": 1,
+            "offset": 0,
+            "rows": 1,
+            "items": [{"id": "hit-1", "__index": "hit", "howler": {"status": "open"}}],
+        }
+
+        with request_context.test_request_context(
+            method="POST",
+            json={"query": "howler.id:*", "fl": "howler.status", "metadata": ["dossiers"]},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v2.search import search
+
+            result: Response = search(indexes="hit", user=user)
+
+        assert result.status_code == 200
+        assert mock_search_svc.search.call_args.kwargs["include_id"] is True
+        assert seen_items == [{"id": "hit-1", "__index": "hit", "howler": {"status": "open"}}]
+        body = result.get_json()
+        assert body["api_response"]["items"] == [
+            {"__index": "hit", "howler": {"status": "open"}, "__dossiers": [{"dossier_id": "d1"}]}
+        ]
+
+    @patch("howler.api.v2.search.hit_service")
+    @patch("howler.api.v2.search.search_service")
+    @patch("howler.security.login.auth_service")
+    def test_v2_search_keeps_id_when_explicitly_requested_with_dossiers(
+        self, mock_auth_service, mock_search_svc, mock_hit_svc, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+
+        mock_search_svc.search.return_value = {
+            "total": 1,
+            "offset": 0,
+            "rows": 1,
+            "items": [{"id": "hit-1", "__index": "hit", "howler": {"status": "open"}}],
+        }
+
+        with request_context.test_request_context(
+            method="POST",
+            json={"query": "howler.id:*", "fl": "id,howler.status", "metadata": ["dossiers"]},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v2.search import search
+
+            result: Response = search(indexes="hit", user=user)
+
+        assert result.status_code == 200
+        assert "include_id" not in mock_search_svc.search.call_args.kwargs
+        body = result.get_json()
+        assert body["api_response"]["items"] == [{"id": "hit-1", "__index": "hit", "howler": {"status": "open"}}]
+
+    @patch("howler.api.v1.search.hit_service")
+    @patch("howler.api.v1.search.get_default_sort", return_value="event.created desc")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    def test_v1_search_preserves_and_strips_internal_id_for_dossier_projection(
+        self, mock_auth_service, mock_get_collection, mock_default_sort, mock_hit_svc, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+
+        seen_items: list[dict] = []
+
+        def fake_augment(items, metadata, augment_user):
+            seen_items.extend(item.copy() for item in items)
+            for item in items:
+                item["__dossiers"] = [{"dossier_id": "d1"}]
+
+        mock_hit_svc.augment_metadata.side_effect = fake_augment
+        collection = MagicMock()
+        collection.return_value.search.return_value = {
+            "total": 1,
+            "offset": 0,
+            "rows": 1,
+            "items": [{"id": ["hit-1"], "howler": {"status": "open"}}],
+        }
+        mock_get_collection.return_value = collection
+
+        with request_context.test_request_context(
+            method="POST",
+            json={"query": "howler.id:*", "fl": "howler.status", "metadata": ["dossiers"]},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v1.search import search
+
+            result: Response = search(index="hit", user=user)
+
+        assert result.status_code == 200
+        assert collection.return_value.search.call_args.kwargs["fl"] == "howler.status,id"
+        assert seen_items == [{"id": ["hit-1"], "howler": {"status": "open"}}]
+        body = result.get_json()
+        assert body["api_response"]["items"] == [{"howler": {"status": "open"}, "__dossiers": [{"dossier_id": "d1"}]}]
