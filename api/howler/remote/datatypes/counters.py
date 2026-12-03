@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 
 from redis.exceptions import ConnectionError
 
@@ -11,7 +11,7 @@ class Counters(object):
         self.c: Any = get_client(host, port, False)
         self.prefix = prefix
         if track_counters:
-            self.tracker: Optional[Hash] = Hash("c-tracker-%s" % prefix, host=host, port=port)
+            self.tracker: Hash | None = Hash("c-tracker-%s" % prefix, host=host, port=port)
         else:
             self.tracker = None
 

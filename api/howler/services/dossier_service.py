@@ -5,7 +5,7 @@ dossiers - collections of security alerts and investigation data organized by an
 Dossiers can be personal (private to the creator) or global (shared with the team).
 """
 
-from typing import Any, Literal, Optional, cast, overload
+from typing import Any, Literal, cast, overload
 
 from mergedeep.mergedeep import merge
 
@@ -112,7 +112,7 @@ def get_dossier(
 
 
 def create_dossier(  # noqa: C901
-    dossier_data: Optional[Any],
+    dossier_data: Any | None,
     username: str,
     refresh: Literal["true", "false", "wait_for"] | None = None,
 ) -> Dossier:

@@ -1,5 +1,3 @@
-from typing import Optional
-
 from howler import odm
 
 
@@ -13,9 +11,9 @@ from howler import odm
     ),
 )
 class Interface(odm.Model):
-    id: Optional[int] = odm.Integer(
+    id: int | None = odm.Integer(
         description="Interface ID as reported by an observer (typically SNMP interface ID).", optional=True
     )
-    name: Optional[str] = odm.Optional(
+    name: str | None = odm.Optional(
         odm.Keyword(description="Name of interface"),
     )

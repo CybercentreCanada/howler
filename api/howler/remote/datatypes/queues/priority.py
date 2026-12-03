@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Generic, Optional, TypeVar, Union, cast
+from typing import Any, Generic, TypeVar, Union, cast
 
 from howler.common.exceptions import HowlerTypeError
 from howler.remote.datatypes import RedisScriptClient, decode, get_client, retry_call
@@ -109,7 +109,7 @@ class PriorityQueue(Generic[T]):
     def remove(self, raw_value):
         return retry_call(self.c.zrem, self.name, raw_value)
 
-    def unpush(self, num=None) -> Union[list[T], Optional[T]]:
+    def unpush(self, num=None) -> Union[list[T], T | None]:
         if num is not None and num <= 0:
             return []
 

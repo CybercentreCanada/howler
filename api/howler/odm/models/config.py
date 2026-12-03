@@ -2,7 +2,7 @@
 import logging
 import os
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict, YamlConfigSettingsSource
@@ -28,9 +28,9 @@ class RedisServer(BaseModel):
 
     host: str = Field(description="Hostname of Redis instance")
     port: int = Field(description="Port of Redis instance")
-    password: Optional[str] = Field(description="Password for Redis instance", default=None)
+    password: str | None = Field(description="Password for Redis instance", default=None)
     tls_enabled: bool = Field(default=False, description="Enable TLS for Redis connection")
-    tls_ca_cert: Optional[str] = Field(
+    tls_ca_cert: str | None = Field(
         description="Path to CA Certificate (PEM) to validate Redis instance certificate when using TLS", default=None
     )
     tls_disable_check_hostname: bool = Field(default=False, description="Disable TLS hostname check")
@@ -64,11 +64,11 @@ class Host(BaseModel):
     """
 
     name: str = Field(description="Name of the host")
-    username: Optional[str] = Field(description="Username to login with", default=None)
-    password: Optional[str] = Field(description="Password to login with", default=None)
-    apikey_id: Optional[str] = Field(description="ID of the API Key to use when connecting", default=None)
-    apikey_secret: Optional[str] = Field(description="Secret data of the API Key to use when connecting", default=None)
-    scheme: Optional[str] = Field(description="Scheme to use when connecting", default="http")
+    username: str | None = Field(description="Username to login with", default=None)
+    password: str | None = Field(description="Password to login with", default=None)
+    apikey_id: str | None = Field(description="ID of the API Key to use when connecting", default=None)
+    apikey_secret: str | None = Field(description="Secret data of the API Key to use when connecting", default=None)
+    scheme: str | None = Field(description="Scheme to use when connecting", default="http")
     host: str = Field(description="URL to connect to")
     fingerprint: str | None = Field(
         description="Optional certificate fingerprint to validate against when connecting to datastore", default=None
@@ -102,16 +102,16 @@ class ILMIndexConfig(BaseModel):
     """
 
     enabled: bool = Field(default=True, description="Enable ILM for this index")
-    warm: Optional[str] = Field(
+    warm: str | None = Field(
         default=None,
         description="Min age before the index enters the warm phase (e.g. '30d'). None to skip.",
     )
-    warm_forcemerge_segments: Optional[int] = Field(
+    warm_forcemerge_segments: int | None = Field(
         default=3,
         description="Max segments after forcemerge in warm phase. Use 2-3 if writes still occur. "
         "None to skip forcemerge.",
     )
-    cold: Optional[str] = Field(
+    cold: str | None = Field(
         default=None,
         description="Min age before the index enters the cold phase (e.g. '90d'). None to skip.",
     )
@@ -167,8 +167,8 @@ class Datastore(BaseModel):
         default_factory=ILMConfig,
         description="Index Lifecycle Management configuration",
     )
-    max_request_size: Optional[int] = Field(description="Maximum request size in bytes", default=100_000_000)  # 100MB
-    request_batch_size: Optional[int] = Field(description="Default number of operations for bulk requests", default=500)
+    max_request_size: int | None = Field(description="Maximum request size in bytes", default=100_000_000)  # 100MB
+    request_batch_size: int | None = Field(description="Default number of operations for bulk requests", default=500)
 
 
 class Logging(BaseModel):
@@ -270,24 +270,24 @@ class OAuthProvider(BaseModel):
         default="-",
         description="What is the delimiter used by the random name generator?",
     )
-    uid_regex: Optional[str] = Field(
+    uid_regex: str | None = Field(
         default=None,
         description="Regex used to parse an email address and capture parts to create a user ID out of it",
     )
-    uid_format: Optional[str] = Field(
+    uid_format: str | None = Field(
         default=None,
         description="Format of the user ID based on the captured parts from the regex",
     )
-    client_id: Optional[str] = Field(
+    client_id: str | None = Field(
         default=None,
         description="ID of your application to authenticate to the OAuth provider",
     )
-    client_secret: Optional[str] = Field(
+    client_secret: str | None = Field(
         default=None,
         description="Password to your application to authenticate to the OAuth provider",
     )
-    request_token_url: Optional[str] = Field(default=None, description="URL to request token")
-    request_token_params: Optional[str] = Field(default=None, description="Parameters to request token")
+    request_token_url: str | None = Field(default=None, description="URL to request token")
+    request_token_params: str | None = Field(default=None, description="Parameters to request token")
     required_groups: list[str] = Field(
         default=[],
         description="The groups the JWT must contain in order to allow access",
@@ -296,30 +296,28 @@ class OAuthProvider(BaseModel):
         default={},
         description="A mapping of OAuth groups to howler roles",
     )
-    access_token_url: Optional[str] = Field(default=None, description="URL to get access token")
-    access_token_params: Optional[str] = Field(default=None, description="Parameters to get access token")
-    authorize_url: Optional[str] = Field(default=None, description="URL used to authorize access to a resource")
-    authorize_params: Optional[str] = Field(
-        default=None, description="Parameters used to authorize access to a resource"
-    )
-    api_base_url: Optional[str] = Field(default=None, description="Base URL for downloading the user's and groups info")
-    audience: Optional[str] = Field(
+    access_token_url: str | None = Field(default=None, description="URL to get access token")
+    access_token_params: str | None = Field(default=None, description="Parameters to get access token")
+    authorize_url: str | None = Field(default=None, description="URL used to authorize access to a resource")
+    authorize_params: str | None = Field(default=None, description="Parameters used to authorize access to a resource")
+    api_base_url: str | None = Field(default=None, description="Base URL for downloading the user's and groups info")
+    audience: str | None = Field(
         default=None,
         description="The audience to validate against. Only must be set if audience is different than the client id.",
     )
     scope: str = Field(description="The scope to validate against")
-    picture_url: Optional[str] = Field(default=None, description="URL for downloading the user's profile")
-    groups_url: Optional[str] = Field(
+    picture_url: str | None = Field(default=None, description="URL for downloading the user's profile")
+    groups_url: str | None = Field(
         default=None,
         description="URL for accessing additional data about the user's groups",
     )
-    groups_key: Optional[str] = Field(
+    groups_key: str | None = Field(
         default=None,
         description="Path to the list of groups in the response returned from groups_url",
     )
-    iss: Optional[str] = Field(default=None, description="Optional issuer field for JWT validation")
+    iss: str | None = Field(default=None, description="Optional issuer field for JWT validation")
     jwks_uri: str = Field(description="URL used to verify if a returned JWKS token is valid")
-    user_get: Optional[str] = Field(default=None, description="Path from the base_url to fetch the user info")
+    user_get: str | None = Field(default=None, description="Path from the base_url to fetch the user info")
 
 
 class OAuth(BaseModel):
@@ -356,10 +354,10 @@ class Auth(BaseModel):
         default=os.environ.get("HMAC_SECRET_KEY", "changeme"),
         description="HMAC secret used in auth hash operations. Change this in production!",
     )
-    max_apikey_duration_amount: Optional[int] = Field(
+    max_apikey_duration_amount: int | None = Field(
         default=None, description="Amount of unit of maximum duration for API keys"
     )
-    max_apikey_duration_unit: Optional[Literal["seconds", "minutes", "hours", "days", "weeks"]] = Field(
+    max_apikey_duration_unit: Literal["seconds", "minutes", "hours", "days", "weeks"] | None = Field(
         default=None,
         description="Unit of maximum duration for API keys",
     )
@@ -508,11 +506,11 @@ class UI(BaseModel):
 
     audit: bool = Field(description="Should API calls be audited and saved to a separate log file?", default=True)
     debug: bool = Field(default=False, description="Enable debugging?")
-    static_folder: Optional[str] = Field(
+    static_folder: str | None = Field(
         default=os.path.dirname(__file__) + "/../../../static",
         description="The directory where static assets are stored.",
     )
-    discover_url: Optional[str] = Field(default=None, description="Discovery URL")
+    discover_url: str | None = Field(default=None, description="Discovery URL")
     enforce_quota: bool = Field(default=True, description="Enforce the user's quotas?")
     secret_key: str = Field(
         default=os.environ.get("FLASK_SECRET_KEY", "This is the default flask secret key... you should change this!"),
@@ -524,7 +522,7 @@ class UI(BaseModel):
     validate_session_useragent: bool = Field(
         default=True, description="Validate if the session useragent matches the useragent the session was created with"
     )
-    websocket_url: Optional[str] = Field(
+    websocket_url: str | None = Field(
         default=None,
         description="The url to hit when emitting websocket events on the cluster",
     )
@@ -561,7 +559,7 @@ class Notebook(BaseModel):
 
     enabled: bool = Field(default=False, description="Should nbgallery notebook integration be enabled?")
 
-    scope: Optional[str] = Field(default=None, description="The scope expected by nbgallery for JWTs")
+    scope: str | None = Field(default=None, description="The scope expected by nbgallery for JWTs")
 
     url: str = Field(
         default="http://nbgallery.nbgallery.svc.cluster.local:3000", description="The url to connect to nbgallery at"
@@ -594,7 +592,7 @@ class Discovery(BaseModel):
     in distributed deployments.
     """
 
-    url: Optional[str] = Field(default=None, description="Discovery URL")
+    url: str | None = Field(default=None, description="Discovery URL")
     enabled: bool = Field(default=False, description="Should discovery be enabled?")
 
 

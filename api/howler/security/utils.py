@@ -1,7 +1,7 @@
 import base64
 import os
 import re
-from typing import TYPE_CHECKING, Any, Iterable, List, Optional
+from typing import TYPE_CHECKING, Any, Iterable, List
 from urllib.parse import urlparse
 
 from opentelemetry import trace
@@ -127,7 +127,7 @@ def generate_random_secret(length: int = 25) -> str:
     return base64.b32encode(os.urandom(length)).decode("UTF-8")
 
 
-def get_password_hash(password: Optional[str]) -> Optional[str]:
+def get_password_hash(password: str | None) -> str | None:
     """Get a bcrypt hash of the password
 
     Args:
@@ -238,7 +238,7 @@ def check_password_requirements(
     return True
 
 
-def get_random_password(alphabet: Optional[List] = None, length: int = 24) -> str:
+def get_random_password(alphabet: List | None = None, length: int = 24) -> str:
     """Get a random password
 
     Args:
@@ -261,7 +261,7 @@ def get_random_password(alphabet: Optional[List] = None, length: int = 24) -> st
     return "".join(a_list)
 
 
-def get_disco_url(host_url: Optional[str]):
+def get_disco_url(host_url: str | None):
     """Get the discovery URL based on the current host"""
     if type(host_url) is str and "localhost" not in host_url:
         if not host_url.startswith("http"):

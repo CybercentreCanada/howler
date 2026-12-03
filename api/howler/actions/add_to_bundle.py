@@ -1,7 +1,5 @@
 """Deprecated add_to_bundle action — delegates to add_to_case via bundle_compat_service."""
 
-from typing import Optional
-
 from howler.actions import check_hit_limit
 from howler.actions.models import ActionArguments, ActionDescription, ActionSpecification, ActionStep, NonEmptyStr
 from howler.common.exceptions import NotFoundException
@@ -24,7 +22,7 @@ class AddToBundleArguments(ActionArguments):
     bundle_id: NonEmptyStr
 
 
-def execute(query: str, bundle_id: Optional[str] = None, user: Optional[User] = None, **kwargs):  # noqa: C901
+def execute(query: str, bundle_id: str | None = None, user: User | None = None, **kwargs):  # noqa: C901
     """Add a set of hits matching the query to the specified bundle (deprecated — uses cases).
 
     Args:

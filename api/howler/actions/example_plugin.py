@@ -1,4 +1,4 @@
-from typing import Annotated, Optional
+from typing import Annotated
 
 from pydantic import model_validator
 
@@ -24,7 +24,7 @@ class ExamplePluginArguments(ActionArguments):
 
     # one_of restricts the value to a list. The list must match the options offered in the specification.
     arg1: Annotated[str, one_of("arg1", ["a", "b", "c"])]
-    arg2: Annotated[Optional[str], EmptyToNone] = None
+    arg2: Annotated[str | None, EmptyToNone] = None
 
     # Use model validators for rules spanning several arguments
     @model_validator(mode="after")
@@ -35,7 +35,7 @@ class ExamplePluginArguments(ActionArguments):
         return self
 
 
-def execute(query: str, arg1: str, arg2: Optional[str] = None, **kwargs):
+def execute(query: str, arg1: str, arg2: str | None = None, **kwargs):
     """This function is called either when triggered manually or any of the accepted triggers are met.
 
     Args:

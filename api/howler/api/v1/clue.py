@@ -1,5 +1,5 @@
 import time
-from typing import Callable, Optional
+from typing import Callable
 
 import requests
 from flask import request
@@ -28,7 +28,7 @@ def skip_cache(*args):
 @cache.memoize(15 * 60, unless=skip_cache)
 def get_token(access_token: str) -> str:
     """Get a clue token based on the current howler token"""
-    get_clue_token: Optional[Callable[[str], str]] = None
+    get_clue_token: Callable[[str], str] | None = None
 
     for plugin in get_plugins():
         if get_clue_token := plugin.modules.token_functions.get("clue", None):
@@ -63,7 +63,7 @@ def proxy_to_clue(path, **kwargs):
     """
     logger.info("Proxying clue request to path %s/%s?%s", config.core.clue.url, path, request.query_string.decode())
 
-    auth_data: Optional[str] = request.headers.get("Authorization", None, type=str)
+    auth_data: str | None = request.headers.get("Authorization", None, type=str)
 
     if not auth_data:
         raise AuthenticationException("No Authorization header present")

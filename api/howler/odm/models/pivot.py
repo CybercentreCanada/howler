@@ -1,5 +1,5 @@
 # mypy: ignore-errors
-from typing import Any, Optional
+from typing import Any
 
 from howler import odm
 from howler.common.exceptions import HowlerValueError
@@ -16,7 +16,7 @@ class Mapping(odm.Model):
         description="The key to inject the given field as. Exact behaviour depends on the implementation type."
     )
     field: str = odm.Keyword(description="The field in the hit to associate with the given key.")
-    custom_value: Optional[str] = odm.Keyword(
+    custom_value: str | None = odm.Keyword(
         description="An optional custom value to use if the value is not dependent on the alert we are pivoting on",
         optional=True,
     )

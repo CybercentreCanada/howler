@@ -1,6 +1,6 @@
 import json
 from collections.abc import Callable, Iterable, Mapping
-from typing import Annotated, Any, Literal, Optional
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
@@ -142,14 +142,14 @@ class ActionDescription(BaseModel):
     """The descriptions of an operation shown to users."""
 
     short: str = Field(description="A one line summary of the operation.")
-    long: Optional[str] = Field(default=None, description="A detailed description of the operation.")
+    long: str | None = Field(default=None, description="A detailed description of the operation.")
 
 
 class StepValidationRule(BaseModel):
     """A query the UI runs to warn about or block an operation before executing it."""
 
     query: str = Field(description="The query to check. $<argument> is replaced by the value of that argument.")
-    message: Optional[str] = Field(default=None, description="The message to show when the query matches.")
+    message: str | None = Field(default=None, description="The message to show when the query matches.")
 
 
 class ActionStep(BaseModel):
@@ -161,14 +161,14 @@ class ActionStep(BaseModel):
         default_factory=dict,
         description="Argument names, each mapped to the 'argument:value' conditions under which it is shown.",
     )
-    optional_args: Optional[list[str]] = Field(
+    optional_args: list[str] | None = Field(
         default=None, description="Argument names that are displayed but not required by the UI."
     )
     options: dict[str, list[str] | dict[str, list[str]]] = Field(
         default_factory=dict,
         description="Allowed values per argument, either as a list or keyed by an 'argument:value' condition.",
     )
-    validation: Optional[dict[Literal["warn", "error"], StepValidationRule]] = Field(
+    validation: dict[Literal["warn", "error"], StepValidationRule] | None = Field(
         default=None, description="Queries the UI uses to warn about or block execution."
     )
 
@@ -232,8 +232,8 @@ class ActionSpecification(BaseModel):
 
     id: str = Field(min_length=1, description="The ID of the operation.")
     title: str = Field(min_length=1, description="The title to show when no localization is available.")
-    priority: Optional[int] = Field(default=None, description="The ordering priority of the operation in the UI.")
-    i18n_key: Optional[str] = Field(
+    priority: int | None = Field(default=None, description="The ordering priority of the operation in the UI.")
+    i18n_key: str | None = Field(
         default=None,
         validation_alias="i18nKey",
         serialization_alias="i18nKey",
@@ -241,7 +241,7 @@ class ActionSpecification(BaseModel):
     )
     description: ActionDescription = Field(description="The descriptions of the operation.")
     roles: list[str] = Field(min_length=1, description="The roles allowed to run the operation.")
-    requires_auth_token: Optional[bool] = Field(
+    requires_auth_token: bool | None = Field(
         default=None, description="Whether the operation receives the caller's bearer token."
     )
     steps: list[ActionStep] = Field(default_factory=list, description="The arguments to ask for, grouped in steps.")

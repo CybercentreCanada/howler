@@ -1,5 +1,3 @@
-from typing import Optional
-
 from howler import odm
 from howler.odm.models.ecs.file import File
 
@@ -10,7 +8,7 @@ from howler.odm.models.ecs.file import File
     description="Information about the subtechnique used by this threat.",
 )
 class Email(odm.Model):
-    address: Optional[str] = odm.Optional(
+    address: str | None = odm.Optional(
         odm.Keyword(),
         description="Identifies a threat indicator as an email address (irrespective of direction).",
     )
@@ -176,19 +174,19 @@ class Indicator(odm.Model):
         description="Number of times this indicator was observed conducting threat activity.", optional=True
     )
 
-    ip: Optional[str] = odm.Optional(
+    ip: str | None = odm.Optional(
         odm.IP(description="Identifies a threat indicator as an IP address (irrespective of direction).")
     )
-    type: Optional[str] = odm.Optional(
+    type: str | None = odm.Optional(
         odm.Keyword(description="Type of indicator as represented by Cyber Observable in STIX 2.0.")
     )
-    first_seen: Optional[str] = odm.Optional(
+    first_seen: str | None = odm.Optional(
         odm.Date(description="The date and time when intelligence source first reported sighting this indicator.")
     )
-    last_seen: Optional[str] = odm.Optional(
+    last_seen: str | None = odm.Optional(
         odm.Date(description="The date and time when intelligence source last reported sighting this indicator.")
     )
-    port: Optional[int] = odm.Integer(description="Identifies a threat indicator as a port number", optional=True)
+    port: int | None = odm.Integer(description="Identifies a threat indicator as a port number", optional=True)
 
 
 @odm.model(
@@ -196,7 +194,7 @@ class Indicator(odm.Model):
     store=True,
 )
 class Matched(odm.Model):
-    atomic: Optional[str] = odm.Optional(
+    atomic: str | None = odm.Optional(
         odm.Keyword(
             description="Identifies the atomic indicator value that matched a extended local envirnment endpoint or network event"  # noqa: E501
         )

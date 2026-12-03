@@ -1,6 +1,6 @@
 from collections import defaultdict
 from collections.abc import Callable, Mapping
-from typing import Any, Literal, Optional, TypedDict, overload
+from typing import Any, Literal, TypedDict, overload
 
 from cryptography.exceptions import InvalidTag
 from flask import Response
@@ -178,7 +178,7 @@ def get_action_queue(trigger: str) -> NamedQueue[TriggeredAction]:
     return _action_queues[trigger]
 
 
-def enqueue_action_execution(hit_ids: str | list[str], trigger: str = "create", user: Optional[User] = None) -> None:
+def enqueue_action_execution(hit_ids: str | list[str], trigger: str = "create", user: User | None = None) -> None:
     """Buffer action execution by pushing to a Redis queue.
 
     When the action queue is disabled in configuration, falls back to
@@ -276,7 +276,7 @@ def process_action_batch(trigger: str, items: list[TriggeredAction]) -> None:
             logger.exception("Error processing action batch for trigger=%s user=%s", trigger, uname)
 
 
-def _validate_operations_list(operations: Any, *, scope: str) -> Optional[Response]:
+def _validate_operations_list(operations: Any, *, scope: str) -> Response | None:
     if not isinstance(operations, list):
         return bad_request(
             err="'operations' must be a list of operations."
@@ -301,7 +301,7 @@ def _validate_operations_list(operations: Any, *, scope: str) -> Optional[Respon
     return None
 
 
-def validate_execute_request(execute_req: Any) -> Optional[Response]:
+def validate_execute_request(execute_req: Any) -> Response | None:
     """Validate a direct operation execution request payload."""
     if not isinstance(execute_req, dict):
         return bad_request(err="Incorrect data structure!")
@@ -316,7 +316,7 @@ def validate_execute_request(execute_req: Any) -> Optional[Response]:
     return None
 
 
-def validate_action(new_action: Any) -> Optional[Response]:  # noqa: C901
+def validate_action(new_action: Any) -> Response | None:  # noqa: C901
     """Validate a new action"""
     if not isinstance(new_action, dict):
         return bad_request(err="Incorrect data structure!")
@@ -364,7 +364,7 @@ def _execute_bulk_operation(
     action: Action,
     operation: Any,
     intersected_query: str,
-    user: Optional[User],
+    user: User | None,
     auth_token: str | None,
 ) -> None:
     parsed_data, invalid_report = _parse_and_audit_operation(
@@ -401,9 +401,7 @@ def _execute_bulk_operation(
         logger.debug("\t%s", entry["query"])
 
 
-def bulk_execute_on_query(
-    query: str, trigger: str = "create", user: Optional[User] = None, auth_token: str | None = None
-):
+def bulk_execute_on_query(query: str, trigger: str = "create", user: User | None = None, auth_token: str | None = None):
     """Execute the operations specified in registered actions on the given query"""
     storage = datastore()
 

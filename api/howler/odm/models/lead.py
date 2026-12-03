@@ -1,5 +1,4 @@
 # mypy: ignore-errors
-from typing import Optional
 
 from howler import odm
 from howler.odm.models.localized_label import LocalizedLabel
@@ -11,7 +10,7 @@ from howler.odm.models.localized_label import LocalizedLabel
     description="The dossier object stores individual tabs/fields for a given alert.",
 )
 class Lead(odm.Model):
-    icon: Optional[str] = odm.Text(
+    icon: str | None = odm.Text(
         description="An optional icon to use in the tab display for this dossier.", optional=True
     )
     label: LocalizedLabel = odm.Compound(LocalizedLabel, description="Labels for the lead in the UI.")
@@ -19,6 +18,6 @@ class Lead(odm.Model):
     content: str = odm.Text(
         description="The data for the content. Could be a link, raw markdown text, or other valid lead format.",
     )
-    metadata: Optional[str] = odm.Json(
+    metadata: str | None = odm.Json(
         optional=True, description="Metadata associated with this dossier. Use varies based on format."
     )

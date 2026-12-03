@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import Optional
 
 
 def modulepath(modulename: str) -> str:
@@ -16,7 +15,7 @@ def modulepath(modulename: str) -> str:
     return os.path.dirname(os.path.abspath(f))
 
 
-def splitpath(path: str, sep: Optional[str] = None) -> list:
+def splitpath(path: str, sep: str | None = None) -> list:
     """Split the path into a list of items"""
     return list(filter(len, path.split(sep or os.path.sep)))
 

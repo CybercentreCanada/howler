@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import os
 from datetime import datetime
-from typing import Optional, Union
+from typing import Union
 
 import jwt
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -215,7 +215,7 @@ def create_token(user: str, priv: list[str]) -> str:
     return token
 
 
-def check_token(user: str, token: str) -> Optional[list[str]]:
+def check_token(user: str, token: str) -> list[str] | None:
     """Check if a token exists, and return its list of privileges
 
     Args:
@@ -234,7 +234,7 @@ def check_token(user: str, token: str) -> Optional[list[str]]:
     return None
 
 
-def validate_token(username: str, token: str) -> Optional[list[str]]:
+def validate_token(username: str, token: str) -> list[str] | None:
     """This function identifies the user via the internal token functionality
 
     Args:
@@ -274,9 +274,7 @@ def get_token() -> str | None:
 
 
 @tracer.start_as_current_span("bearer_auth")
-def bearer_auth(
-    data: str, skip_jwt: bool = False, skip_internal: bool = False
-) -> tuple[Optional[User], Optional[list[str]]]:
+def bearer_auth(data: str, skip_jwt: bool = False, skip_internal: bool = False) -> tuple[User | None, list[str] | None]:
     """This function handles Bearer type Authorization headers.
 
     Args:
@@ -319,8 +317,8 @@ def bearer_auth(
 
 @tracer.start_as_current_span("validate_apikey")
 def validate_apikey(  # noqa: C901
-    username: str, apikey: str, impersonator: Optional[User] = None
-) -> tuple[Optional[User], Optional[list[str]]]:
+    username: str, apikey: str, impersonator: User | None = None
+) -> tuple[User | None, list[str] | None]:
     """This function identifies the user via the internal API key functionality.
 
     Args:
@@ -382,7 +380,7 @@ def validate_apikey(  # noqa: C901
 
 
 @tracer.start_as_current_span("validate_userpass")
-def validate_userpass(username: str, password: str) -> tuple[Optional[User], Optional[list[str]]]:
+def validate_userpass(username: str, password: str) -> tuple[User | None, list[str] | None]:
     """This function identifies the user via the user/pass functionality
 
     Args:

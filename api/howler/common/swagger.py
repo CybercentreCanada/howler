@@ -2,15 +2,15 @@ import inspect
 import re
 import types
 from functools import wraps
-from typing import Any, Callable, Optional, cast
+from typing import Any, Callable, cast
 
 from flasgger import utils
 
 
 def monkey_patched_parse(obj, process_doc, endpoint=None, verb=None):
     """We monkey patch flasgger's built-in parse-docstring to work better with our format"""
-    short_desc: Optional[str] = None
-    long_desc: Optional[str] = None
+    short_desc: str | None = None
+    long_desc: str | None = None
 
     doc = inspect.getdoc(obj)
 
@@ -113,7 +113,7 @@ def generate_swagger_docs(responses: dict[int, str] = {}):  # noqa: C901
     return decorator
 
 
-def _get_query_parameters(func_signature: inspect.Signature, func_doc: Optional[str]) -> list[dict[str, Any]]:
+def _get_query_parameters(func_signature: inspect.Signature, func_doc: str | None) -> list[dict[str, Any]]:
     query_params = [
         {"name": param_name, "in": "query", **_get_annotated_classname(param)}
         for param_name, param in func_signature.parameters.items()

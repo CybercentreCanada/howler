@@ -1,7 +1,7 @@
 import base64
 import hashlib
 import re
-from typing import Any, Optional
+from typing import Any
 
 import requests
 from authlib.integrations.flask_client import OAuth
@@ -21,7 +21,7 @@ VALID_CHARS = [str(x) for x in range(10)] + [chr(x + 65) for x in range(26)] + [
 logger = get_logger(__file__)
 
 
-def reorder_name(name: Optional[str]) -> Optional[str]:
+def reorder_name(name: str | None) -> str | None:
     """Reorder the name from Doe, John to John Doe"""
     if name is None:
         return name
@@ -172,7 +172,7 @@ def parse_profile(profile: dict[str, Any], provider_config: OAuthProvider) -> di
 
 
 def fetch_avatar(  # noqa: C901
-    url: str, provider: OAuth, oauth_provider: str, access_token: Optional[str] = None
+    url: str, provider: OAuth, oauth_provider: str, access_token: str | None = None
 ):
     """Fetch a user's avatar form the oauth provider"""
     provider_config = config.auth.oauth.providers[oauth_provider]

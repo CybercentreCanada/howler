@@ -1,4 +1,4 @@
-from typing import Iterable, Optional
+from typing import Iterable
 
 from elasticsearch.helpers.errors import ScanError
 
@@ -45,5 +45,5 @@ class MultiKeyError(HowlerKeyError):
 
 
 class HowlerScanError(HowlerException, ScanError):
-    def __init__(self, message: str = "Something went wrong", cause: Optional[Exception] = None) -> None:
+    def __init__(self, message: str = "Something went wrong", cause: Exception | None = None) -> None:
         HowlerException.__init__(self, message, cause if cause is not None else ScanError(message))

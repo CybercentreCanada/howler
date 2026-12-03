@@ -3,7 +3,7 @@ import json
 import re
 import typing
 from hashlib import sha256
-from typing import Any, Literal, Optional, Union, cast, overload
+from typing import Any, Literal, Union, cast, overload
 
 from opentelemetry import trace
 from prometheus_client import Counter
@@ -443,7 +443,7 @@ CREATED_HITS = Counter(
 def create_hit(
     id: str,
     hit: Hit,
-    user: Optional[str] = None,
+    user: str | None = None,
     skip_exists: bool = False,
     refresh: Literal["true", "false", "wait_for"] | None = None,
 ) -> bool:
@@ -478,9 +478,7 @@ def create_hit(
 
 
 @tracer.start_as_current_span(f"{__name__}.create_hits")
-def create_hits(
-    hits: list[Hit], user: Optional[str] = None, overwrite: bool = False, refresh: str | None = None
-) -> bool:
+def create_hits(hits: list[Hit], user: str | None = None, overwrite: bool = False, refresh: str | None = None) -> bool:
     """Bulk create multiple hits in the database.
 
     Similar to create_hit for batch.
@@ -509,8 +507,8 @@ def create_hits(
 def update_hit(
     hit_id: str,
     operations: list[OdmUpdateOperation],
-    user: Optional[str] = None,
-    version: Optional[str] = None,
+    user: str | None = None,
+    version: str | None = None,
     refresh: str | None = None,
 ):
     """Update one or more properties of a hit in the database.
@@ -556,7 +554,7 @@ def overwrite_hits(hits: list[Hit], refresh: str | None = None) -> bool:
 
 @typing.no_type_check
 @tracer.start_as_current_span(f"{__name__}.save_hit")
-def save_hit(hit: Hit, version: Optional[str] = None, refresh: str | None = None) -> tuple[Hit, str]:
+def save_hit(hit: Hit, version: str | None = None, refresh: str | None = None) -> tuple[Hit, str]:
     """Save a hit to the datastore and emit an event notification.
 
     This function persists a hit object to the database and emits an event
@@ -588,8 +586,8 @@ def _record_updated(hit_id: str, update_result: tuple[bool, str] | bool) -> None
 def _update_hit(
     hit_id: str,
     operations: list[OdmUpdateOperation],
-    user: Optional[str] = None,
-    version: Optional[str] = None,
+    user: str | None = None,
+    version: str | None = None,
     refresh: str | None = None,
 ) -> tuple[Hit | None, str | None]:
     """Internal function to update a hit with proper logging and event emission.
@@ -697,7 +695,7 @@ def transition_hit(
     id: str,
     transition: HitStatusTransition,
     user: User,
-    version: Optional[str] = None,
+    version: str | None = None,
     refresh: str | None = None,
     **kwargs,
 ) -> tuple[Hit | None, str | None]:
@@ -818,8 +816,8 @@ def search(
     query: str,
     as_obj: Literal[True],
     offset: int = 0,
-    rows: Optional[int] = None,
-    sort: Optional[Any] = None,
+    rows: int | None = None,
+    sort: Any | None = None,
     fl: str | None = None,
     timeout: int | None = None,
     deep_paging_id: str | None = None,
@@ -833,8 +831,8 @@ def search(
     query: str,
     as_obj: Literal[False],
     offset: int = 0,
-    rows: Optional[int] = None,
-    sort: Optional[Any] = None,
+    rows: int | None = None,
+    sort: Any | None = None,
     fl: str | None = None,
     timeout: int | None = None,
     deep_paging_id: str | None = None,
@@ -910,7 +908,7 @@ def __compare_metadata(object_a: dict[str, Any], object_b: dict[str, Any]) -> in
     return 0
 
 
-def __match_metadata(candidates: list[dict[str, Any]], hit: dict[str, Any]) -> Optional[dict[str, Any]]:
+def __match_metadata(candidates: list[dict[str, Any]], hit: dict[str, Any]) -> dict[str, Any] | None:
     matching_candidates: list[dict[str, Any]] = []
 
     for candidate in candidates:

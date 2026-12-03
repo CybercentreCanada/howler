@@ -1,4 +1,4 @@
-from typing import Callable, Optional, TypedDict, Union
+from typing import Callable, TypedDict, Union
 
 from howler.common.exceptions import HowlerException
 from howler.datastore.collection import ESCollection
@@ -12,9 +12,9 @@ class WorkflowException(HowlerException):
 class Transition(TypedDict):
     """Typed Dict outlining the propertyies of a valid transition object"""
 
-    source: Optional[Union[str, list[str]]]
+    source: Union[str, list[str]] | None
     transition: str
-    dest: Optional[str]
+    dest: str | None
     actions: list[Callable[..., list[OdmUpdateOperation]]]
 
 
@@ -62,7 +62,7 @@ class Workflow:
 
     def transition(self, current_status: str, transition: str, **kwargs) -> list[OdmUpdateOperation]:
         "Generate a list of ODM updates based on the current status and a given transition step"
-        _transition: Optional[Transition] = self.transitions.get(
+        _transition: Transition | None = self.transitions.get(
             f"{current_status}{transition}", self.transitions.get(transition, None)
         )
         if not _transition:

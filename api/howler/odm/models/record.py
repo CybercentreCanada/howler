@@ -1,5 +1,5 @@
 # mypy: ignore-errors
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from howler import odm
 from howler.common.logging import get_logger
@@ -80,7 +80,7 @@ class Record(odm.Model):
         reference="https://www.elastic.co/guide/en/ecs/8.5/ecs-base.html",
     )
 
-    assemblyline: Optional[AssemblyLine] = odm.Optional(
+    assemblyline: AssemblyLine | None = odm.Optional(
         odm.Compound(
             AssemblyLine,
             description="AssemblyLine metadata associated with this alert.",

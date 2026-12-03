@@ -1,5 +1,3 @@
-from typing import Optional
-
 from howler import odm
 from howler.odm.models.ecs.code_signature import CodeSignature
 from howler.odm.models.ecs.hash import Hashes
@@ -25,13 +23,13 @@ class TTY(odm.Model):
 
 @odm.model(index=True, store=True, description="Thread Information.")
 class Thread(odm.Model):
-    id: Optional[int] = odm.Optional(odm.Integer(description="Thread ID."))
-    name: Optional[str] = odm.Optional(odm.Keyword(description="Thread name."))
+    id: int | None = odm.Optional(odm.Integer(description="Thread ID."))
+    name: str | None = odm.Optional(odm.Keyword(description="Thread name."))
 
 
 @odm.model(index=True, store=True, description="Entry Meta-Information.")
 class EntryMeta(odm.Model):
-    type: Optional[str] = odm.Keyword(description="SESSIONNAME from Process Environment Variable", optional=True)
+    type: str | None = odm.Keyword(description="SESSIONNAME from Process Environment Variable", optional=True)
 
 
 @odm.model(
@@ -59,7 +57,7 @@ class ParentParentProcess(odm.Model):
     )
     end = odm.Optional(odm.Date(description="The time the process ended."))
     entity_id = odm.Optional(odm.Keyword(description="OID Hash of the process."))
-    entry_meta: Optional[EntryMeta] = odm.Optional(
+    entry_meta: EntryMeta | None = odm.Optional(
         odm.Compound(EntryMeta),
         description="Process Meta Information.",
     )
@@ -117,7 +115,7 @@ class ParentProcess(odm.Model):
     )
     end = odm.Optional(odm.Date(description="The time the process ended."))
     entity_id = odm.Optional(odm.Keyword(description="OID Hash of the process."))
-    entry_meta: Optional[EntryMeta] = odm.Optional(
+    entry_meta: EntryMeta | None = odm.Optional(
         odm.Compound(EntryMeta),
         description="Process Meta Information.",
     )
@@ -179,7 +177,7 @@ class Process(odm.Model):
     )
     end = odm.Optional(odm.Date(description="The time the process ended."))
     entity_id = odm.Optional(odm.Keyword(description="OID Hash of the process."))
-    entry_meta: Optional[EntryMeta] = odm.Optional(
+    entry_meta: EntryMeta | None = odm.Optional(
         odm.Compound(EntryMeta),
         description="Process Meta Information.",
     )

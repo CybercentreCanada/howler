@@ -1,5 +1,4 @@
 # mypy: ignore-errors
-from typing import Optional
 
 from howler import odm
 from howler.odm.models.ownership import Ownership
@@ -10,7 +9,7 @@ VALID_TRIGGERS = ["create", "demote", "promote", "add_label", "remove_label"]
 @odm.model(index=True, store=True, description="Model of action operations")
 class Operation(odm.Model):
     operation_id: str = odm.Keyword(description="The ID of the action.")
-    data_json: Optional[str] = odm.Keyword(
+    data_json: str | None = odm.Keyword(
         optional=True,
         description="The data necessary to execute the action, in raw JSON format.",
     )

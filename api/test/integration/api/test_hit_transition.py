@@ -1,6 +1,6 @@
 import datetime
 import json
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 import pytest
 
@@ -52,7 +52,7 @@ def transition_data(datastore: HowlerDatastore) -> list[dict[str, Any]]:
 
         return check
 
-    def check_assessment(assessment: Optional[str]):
+    def check_assessment(assessment: str | None):
         def check():
             assert datastore.hit.get(HIT_ID).howler.assessment == assessment
 

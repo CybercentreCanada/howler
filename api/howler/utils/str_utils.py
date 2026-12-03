@@ -1,7 +1,7 @@
 import os
 import re
 from copy import copy
-from typing import Any, Optional, Union
+from typing import Any, Union
 
 import chardet
 
@@ -187,9 +187,7 @@ def truncate(data: Union[bytes, str], length: int = 100) -> str:
     return string
 
 
-def default_string_value(
-    *values: Optional[str], env_name: Optional[str] = None, default: Optional[str] = None
-) -> Optional[str]:
+def default_string_value(*values: str | None, env_name: str | None = None, default: str | None = None) -> str | None:
     """Return a string value based on a list of potential values, an environmnet variable, or a default string"""
     return next(
         (val for val in values if val), (os.getenv(env_name, default or "") or default) if env_name else default

@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 
 from flask import request
 
@@ -130,7 +130,7 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
                 for target in targets:
                     _val = val
                     try:
-                        field_data: Optional[_Field] = hit_fields[target]
+                        field_data: _Field | None = hit_fields[target]
                     except KeyError:
                         logger.debug("`%s` not in hit fields", target)
                         field_data = next(

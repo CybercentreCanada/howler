@@ -1,4 +1,4 @@
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from howler import odm
 from howler.common.exceptions import HowlerValueError
@@ -76,18 +76,18 @@ class CaseLog(odm.Model):
 @odm.model(index=True, store=True, description="An item included in a case.")
 class CaseItem(odm.Model):
     id: str = odm.UUID(description="Unique identifier for this item.")
-    parent: Optional[str] = odm.Optional(
+    parent: str | None = odm.Optional(
         odm.Keyword(description="ID of the parent folder item, or null for root-level items."),
         default=None,
     )
-    name: Optional[str] = odm.Optional(
+    name: str | None = odm.Optional(
         odm.Text(description="Display name for the item. Optional; the UI falls back to value when absent."),
         default=None,
     )
     type: str = odm.Enum(values=CaseItemTypes, description="Type of case item.")
     value: str = odm.Text(description="String reference value for the item (ID, URL, or token), or markdown.")
     visible: bool = odm.Boolean(default=True, description="Whether the item is visible/accessible in the frontend.")
-    classification: Optional[str] = odm.Optional(
+    classification: str | None = odm.Optional(
         odm.Classification(
             is_user_classification=False,
             copyto="__text__",
@@ -119,7 +119,7 @@ class CaseRule(odm.Model):
         default="NOW",
         description="Timestamp when the rule was created.",
     )
-    timeframe: Optional[int] = odm.Optional(
+    timeframe: int | None = odm.Optional(
         odm.Integer(min=1, description="Number of days the rule stays active. Null means no expiry."),
         default=None,
     )
@@ -181,15 +181,15 @@ class Case(DatastoreMixin["Case"], odm.Model):
     status: str = odm.Enum(values=Status, default=Status.OPEN, description="Status of the case.")
     created: str = odm.Optional(odm.Date(default="NOW", description="Date/time when the case was created."))
     visible: bool = odm.Boolean(default=True, description="Whether the case is visible/accessible in the frontend.")
-    updated: Optional[str] = odm.Optional(
+    updated: str | None = odm.Optional(
         odm.Date(description="Date/time when the case was last updated."),
         default=None,
     )
-    start: Optional[str] = odm.Optional(
+    start: str | None = odm.Optional(
         odm.Date(description="Date/time when telemetry/alerts in this case started."),
         default=None,
     )
-    end: Optional[str] = odm.Optional(
+    end: str | None = odm.Optional(
         odm.Date(description="Date/time when telemetry/alerts in this case ended."),
         default=None,
     )

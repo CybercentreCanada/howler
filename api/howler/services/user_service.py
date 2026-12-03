@@ -1,4 +1,4 @@
-from typing import Any, Literal, Optional, overload
+from typing import Any, Literal, overload
 
 from authlib.integrations.flask_client import OAuth
 from flask import current_app, request
@@ -108,7 +108,7 @@ def parse_user_data(  # noqa: C901
     data: dict,
     oauth_provider: str,
     skip_setup: bool = True,
-    access_token: Optional[str] = None,
+    access_token: str | None = None,
 ) -> User:
     """Convert a JSON Web Token into a Howler User.
 
@@ -162,7 +162,7 @@ def parse_user_data(  # noqa: C901
 
     has_access = user_data.pop("access", False)
     storage = datastore()
-    current_user: Optional[dict[str, Any]] = None
+    current_user: dict[str, Any] | None = None
     if has_access and user_data["email"] is not None:
         # Find if user already exists
         users: list[dict[str, Any]] = storage.user.search(f"email:{user_data['email']}", fl="*", as_obj=False)["items"]

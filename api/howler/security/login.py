@@ -1,5 +1,4 @@
 import functools
-from typing import Optional
 
 import requests
 from flask import request
@@ -46,11 +45,11 @@ XSRF_ENABLED = True
 class api_login(object):  # noqa: D101, N801
     def __init__(
         self,
-        required_type: Optional[list[str]] = None,
+        required_type: list[str] | None = None,
         username_key: str = "username",
         audit: bool = True,
-        required_priv: Optional[list[str]] = None,
-        required_method: Optional[list[str]] = None,
+        required_priv: list[str] | None = None,
+        required_method: list[str] | None = None,
         check_xsrf_token: bool = XSRF_ENABLED,
         enforce_quota: bool = True,
     ):

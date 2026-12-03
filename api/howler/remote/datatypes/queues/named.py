@@ -1,6 +1,6 @@
 import json
 import time
-from typing import Generic, Optional, TypeVar
+from typing import Generic, TypeVar
 
 import redis
 from pydantic import BaseModel, TypeAdapter
@@ -55,7 +55,7 @@ class NamedQueue(Generic[T]):
     def length(self):
         return retry_call(self.c.llen, self.name)
 
-    def peek_next(self) -> Optional[T]:
+    def peek_next(self) -> T | None:
         response = retry_call(self.c.lrange, self.name, 0, 0)
 
         if response:
@@ -70,7 +70,7 @@ class NamedQueue(Generic[T]):
 
         return [self._deserialize(message) for message in response]
 
-    def pop(self, blocking: bool = True, timeout: int = 0) -> Optional[T]:
+    def pop(self, blocking: bool = True, timeout: int = 0) -> T | None:
         if blocking:
             response = retry_call(self.c.blpop, self.name, timeout)
         else:

@@ -4,7 +4,6 @@ import os
 import random
 import time
 from typing import Any as _Any
-from typing import Optional as _Optional
 
 from howler import odm
 from howler.common.exceptions import HowlerValueError
@@ -363,7 +362,7 @@ def get_random_lat_lng():
     return (round(cf * rad_lat, 5), round(cf * rad_lon, 5))
 
 
-def get_random_iso_date(epoch: _Optional[float] = None) -> str:
+def get_random_iso_date(epoch: float | None = None) -> str:
     """Get a random ISO formatted date"""
     if epoch is None:
         epoch = time.time() + random.randint(-3000000, 0)

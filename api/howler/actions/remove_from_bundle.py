@@ -1,7 +1,5 @@
 """Deprecated remove_from_bundle action — delegates to case_service for item removal."""
 
-from typing import Optional
-
 from howler.actions import check_hit_limit
 from howler.actions.models import ActionArguments, ActionDescription, ActionSpecification, ActionStep, NonEmptyStr
 from howler.common.exceptions import NotFoundException
@@ -23,7 +21,7 @@ class RemoveFromBundleArguments(ActionArguments):
     bundle_id: NonEmptyStr
 
 
-def execute(query: str, bundle_id: Optional[str] = None, user: Optional[User] = None, **kwargs):  # noqa: C901
+def execute(query: str, bundle_id: str | None = None, user: User | None = None, **kwargs):  # noqa: C901
     """Remove a set of hits matching the query from the specified bundle (deprecated — uses cases).
 
     Args:

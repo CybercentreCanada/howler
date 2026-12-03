@@ -1,5 +1,3 @@
-from typing import Optional
-
 from howler import odm
 
 
@@ -12,8 +10,8 @@ from howler import odm
     ),
 )
 class Server(odm.Model):
-    ip: Optional[str] = odm.Optional(odm.IP(description="IP address of the server (IPv4 or IPv6)."))
-    address: Optional[str] = odm.Optional(
+    ip: str | None = odm.Optional(odm.IP(description="IP address of the server (IPv4 or IPv6)."))
+    address: str | None = odm.Optional(
         odm.Keyword(
             description=(
                 "Some event server addresses are defined ambiguously. The event will sometimes list an IP, a "
@@ -21,4 +19,4 @@ class Server(odm.Model):
             )
         )
     )
-    domain: Optional[str] = odm.Optional(odm.Keyword(description="The domain name of the server system."))
+    domain: str | None = odm.Optional(odm.Keyword(description="The domain name of the server system."))

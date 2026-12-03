@@ -1,11 +1,9 @@
-from typing import Optional
-
 from howler.odm.models.action import VALID_TRIGGERS
 
 OPERATION_ID = "test-plugin-execute"
 
 
-def execute(query: str, category: str = "generic", label: Optional[str] = None, **kwargs):
+def execute(query: str, category: str = "generic", label: str | None = None, **kwargs):
     "Example Action"
 
     return [

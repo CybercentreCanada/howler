@@ -1,4 +1,4 @@
-from typing import Annotated, Optional
+from typing import Annotated
 
 from pydantic import model_validator
 
@@ -41,8 +41,8 @@ class DemoteArguments(ActionArguments):
     """Arguments of the demote operation."""
 
     escalation: Annotated[str, one_of("escalation", ESCALATIONS)] = Escalation.HIT.value
-    assessment: Annotated[Optional[str], EmptyToNone, one_of("assessment", Assessment.list)] = None
-    rationale: Annotated[Optional[str], EmptyToNone] = None
+    assessment: Annotated[str | None, EmptyToNone, one_of("assessment", Assessment.list)] = None
+    rationale: Annotated[str | None, EmptyToNone] = None
 
     @model_validator(mode="after")
     def _validate_assessment(self) -> "DemoteArguments":
@@ -63,9 +63,9 @@ class DemoteArguments(ActionArguments):
 def execute(
     query: str,
     escalation: Escalation = Escalation.HIT,
-    assessment: Optional[str] = None,
-    rationale: Optional[str] = None,
-    user: Optional[User] = None,
+    assessment: str | None = None,
+    rationale: str | None = None,
+    user: User | None = None,
     **kwargs,
 ):
     """Demote a hit.
