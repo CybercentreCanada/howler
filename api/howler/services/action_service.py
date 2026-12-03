@@ -1,6 +1,6 @@
 from collections import defaultdict
 from collections.abc import Callable, Mapping
-from typing import Any, Literal, TypedDict, overload
+from typing import Any, Literal, overload
 
 from cryptography.exceptions import InvalidTag
 from flask import Response
@@ -23,6 +23,7 @@ from howler.odm.models.user import User
 from howler.remote.datatypes.queues.named import NamedQueue
 from howler.security.system_user import SYSTEM_USER
 from howler.services import auth_service
+from howler.utils.compat import NotRequired, TypedDict
 from howler.utils.constants import TESTING
 from howler.utils.str_utils import sanitize_lucene_query
 
@@ -35,6 +36,7 @@ class TriggeredAction(TypedDict):
     hit_ids: list[str]
     uname: str | None
     auth_token: str | None
+    is_system: NotRequired[bool]
 
 
 # Per-trigger persistent queues for buffering action execution requests.
@@ -247,6 +249,7 @@ def enqueue_action_execution(
                 "hit_ids": hit_ids,
                 "uname": user.uname if user else None,
                 "auth_token": auth_service.encrypt_token(auth_token),
+                "is_system": user is SYSTEM_USER,
             }
         )
     except Exception:
@@ -267,13 +270,13 @@ def process_action_batch(trigger: str, items: list[TriggeredAction]) -> None:
     if not items:
         return
 
-    groups: dict[tuple[str | None, str | None], list[str]] = defaultdict(list)
+    groups: dict[tuple[str | None, str | None, bool], list[str]] = defaultdict(list)
 
     for item in items:
         uname = item.get("uname")
-        groups[(uname, item.get("auth_token"))].extend(item["hit_ids"])
+        groups[(uname, item.get("auth_token"), bool(item.get("is_system")))].extend(item["hit_ids"])
 
-    for (uname, encrypted_auth_token), hit_ids in groups.items():
+    for (uname, encrypted_auth_token, is_system), hit_ids in groups.items():
         # Deduplicate IDs within a batch group
         unique_ids = list(dict.fromkeys(hit_ids))
         query = f"howler.id:({' OR '.join(sanitize_lucene_query(h) for h in unique_ids)})"
@@ -292,9 +295,7 @@ def process_action_batch(trigger: str, items: list[TriggeredAction]) -> None:
             auth_token = None
 
         try:
-            user = datastore().user.get(uname)
-            if user is None and uname == SYSTEM_USER.uname:
-                user = SYSTEM_USER
+            user = SYSTEM_USER if is_system else datastore().user.get(uname)
             bulk_execute_on_query(query, trigger=trigger, user=user, auth_token=auth_token)
         except Exception:
             logger.exception("Error processing action batch for trigger=%s user=%s", trigger, uname)

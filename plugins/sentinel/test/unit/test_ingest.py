@@ -678,8 +678,7 @@ def _sync_action(monkeypatch, query: str, *, data: dict | None = None, record_qu
 
 
 def _fail_once(monkeypatch, target, attr: str, events: list | None = None):
-    original = getattr(target, attr)
-    failed = False
+    original, failed = getattr(target, attr), False
 
     def wrapper(*args, **kwargs):
         nonlocal failed
@@ -715,15 +714,13 @@ def test_replay_and_conflict_retry_refresh_backlinks_before_synchronous_action_d
 
     base_incident = _incident(f"sync-backlink-refresh-{uuid4().hex}")
     initial_alerts, base_incident["alerts"] = base_incident["alerts"], []
-
     first_response = _post(client, base_incident)
     assert first_response.status_code == 201
     case_id = _api_response(first_response)["case_id"]
 
     query = f"howler.related:{sanitize_lucene_query(case_id)} AND sentinel.record_type:alert"
     with _sync_action(monkeypatch, query, data={"label": "linked"}) as matched_queries:
-        replay_payload = copy.deepcopy(base_incident)
-        replay_payload["alerts"] = [copy.deepcopy(initial_alerts[0])]
+        replay_payload = {**copy.deepcopy(base_incident), "alerts": [copy.deepcopy(initial_alerts[0])]}
         replay_response = _post(client, replay_payload)
         assert replay_response.status_code == 200
         assert len(matched_queries) == 1
@@ -734,30 +731,35 @@ def test_replay_and_conflict_retry_refresh_backlinks_before_synchronous_action_d
             "id": f"{initial_alerts[0]['id']}-conflict-retry",
             "evidence": [],
         }
-        original_save, original_reconcile = Case.save, ingest_service._reconcile_alerts
+        orig_save, orig_reconcile = Case.save, ingest_service._reconcile_alerts
         conflict_raised, reconcile_calls = False, 0
 
-        def reconcile_with_extra_alert_on_retry(case, alerts, tenant_id, incident_identity, root_hit, alert_mapper):
+        def reconcile_with_retry_alert(case, alerts, tenant_id, incident_identity, root_hit, alert_mapper):
             nonlocal reconcile_calls
             reconcile_calls += 1
-            effective = [*alerts, retry_alert] if reconcile_calls == 2 else alerts
-            return original_reconcile(case, effective, tenant_id, incident_identity, root_hit, alert_mapper)
+            return orig_reconcile(
+                case,
+                [*alerts, retry_alert] if reconcile_calls == 2 else alerts,
+                tenant_id,
+                incident_identity,
+                root_hit,
+                alert_mapper,
+            )
 
         def save_with_one_conflict(self, *args, **kwargs):
             nonlocal conflict_raised
             if self.case_id == case_id and not conflict_raised:
                 conflict_raised = True
                 raise VersionConflictException("simulated case conflict")
-            return original_save(self, *args, **kwargs)
+            return orig_save(self, *args, **kwargs)
 
-        monkeypatch.setattr(ingest_service, "_reconcile_alerts", reconcile_with_extra_alert_on_retry)
+        monkeypatch.setattr(ingest_service, "_reconcile_alerts", reconcile_with_retry_alert)
         monkeypatch.setattr(Case, "save", save_with_one_conflict)
 
         retry_payload = copy.deepcopy(replay_payload)
         retry_payload["alerts"].append({**copy.deepcopy(initial_alerts[0]), "id": f"{initial_alerts[0]['id']}-second"})
         assert _post(client, retry_payload).status_code == 200
-        assert conflict_raised is True
-        assert len(matched_queries) == 3
+        assert conflict_raised is True and len(matched_queries) == 2
         retry_alert_hit_id = ingest_service._stable_hit_id(
             retry_payload["tenantId"], base_incident["id"], "alert", retry_alert["id"]
         )

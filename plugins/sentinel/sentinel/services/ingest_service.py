@@ -686,7 +686,7 @@ def _save_reconciled_case(
     tenant_id: str,
     incident_identity: str,
     tenant_mapping: dict[str, str],
-) -> tuple[Case, bool]:
+) -> tuple[Case, bool, list[Any]]:
     """Persist updates to an existing case using its loaded datastore version.
 
     Both first-delivery ingestion, after case creation, and ordinary replays
@@ -699,7 +699,7 @@ def _save_reconciled_case(
     """
     try:
         case.save(version=case_version)
-        return case, True
+        return case, True, []
     except VersionConflictException:
         case, case_version = datastore().case.get(case.case_id, as_obj=True, version=True)
         if case is None or case_version is None:
@@ -713,6 +713,7 @@ def _save_reconciled_case(
                 item_name=root_hit.howler.analytic or "Sentinel",
                 user=SYSTEM_USER,
             )
+        retry_created_hits: list[Any] = []
         if isinstance(alerts, list):
             _, _, retry_created_hits = _reconcile_alerts(
                 case,
@@ -722,11 +723,10 @@ def _save_reconciled_case(
                 root_hit,
                 XDRAlert(tid_mapping=tenant_mapping),
             )
-            _dispatch_created_hits(root_hit.howler.id, retry_created_hits)
         changed = _case_item_membership(case) != case_items_before
         if changed:
             case.save(version=case_version)
-        return case, changed
+        return case, changed, retry_created_hits
 
 
 def _update_existing_incident(
@@ -761,13 +761,12 @@ def _update_existing_incident(
         )
         created_count = len(created_hits)
         case_reconciliation_needed = case_reconciliation_needed or _case_item_membership(case) != case_items_before
-    _dispatch_created_hits(existing_hit.howler.id, created_hits)
 
     # Finish case version reconciliation before loading managed descendants. In
     # the conflict path the returned case is the latest persisted membership,
     # including items added by a concurrent analyst or writer.
     if case_reconciliation_needed:
-        case, _case_saved = _save_reconciled_case(
+        case, _case_saved, retry_created_hits = _save_reconciled_case(
             case,
             case_version,
             existing_hit,
@@ -776,6 +775,7 @@ def _update_existing_incident(
             incident_identity,
             tenant_mapping,
         )
+        created_hits.extend(retry_created_hits)
         # A conflict may mean the competing writer already saved all items, but
         # that final case still needs a visibility barrier and completion event.
         ds.case.commit()
@@ -789,12 +789,6 @@ def _update_existing_incident(
     updated_count = 0
     if new_status:
         status = incident_mapper.map_sentinel_status_to_howler(new_status)
-        # Reload the root hit after post-write dispatch so synchronous create
-        # actions (e.g. labels added on replay recovery) are not overwritten.
-        reloaded_root = ds.hit.get(existing_hit.howler.id, as_obj=True)
-        if reloaded_root is None:
-            raise ValueError("Sentinel incident hit disappeared before status update")
-        existing_hit = reloaded_root
         existing_hit.howler.status = status
         existing_hit.save(
             refresh="false",
@@ -811,6 +805,8 @@ def _update_existing_incident(
             )
             updated_count += 1
         _refresh_hit_alias()
+
+    _dispatch_created_hits(existing_hit.howler.id, created_hits)
 
     alert_ids, evidence_ids = _case_record_ids(descendants)
 
@@ -861,9 +857,7 @@ def _create_new_incident(
         root_hit,
         XDRAlert(tid_mapping=tenant_mapping),
     )
-    _dispatch_created_hits(root_hit_id, [root_hit, *child_created_hits])
-
-    case, _ = _save_reconciled_case(
+    case, _, retry_created_hits = _save_reconciled_case(
         case,
         case_version,
         root_hit,
@@ -875,6 +869,7 @@ def _create_new_incident(
     ds = datastore()
     ds.case.commit()
 
+    _dispatch_created_hits(root_hit_id, [root_hit, *child_created_hits, *retry_created_hits])
     _refresh_hit_alias()
     descendants = _case_descendants(case, tenant_id, incident_identity)
     alert_ids, evidence_ids = _case_record_ids(descendants)

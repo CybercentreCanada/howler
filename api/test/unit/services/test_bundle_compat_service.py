@@ -1,5 +1,8 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
+
+from howler.common.exceptions import InvalidDataException
 from howler.odm.models.case import CaseItemTypes
 from howler.services import bundle_compat_service
 from howler.services.post_write_service import WriteContext
@@ -35,13 +38,17 @@ def _mock_hit(hit_id: str) -> MagicMock:
     return odm
 
 
-def test_create_bundle_post_write_batching_and_warnings():
-    warning = "Correlation processing could not be scheduled."
-    user = MagicMock(uname="analyst")
+@pytest.mark.parametrize(
+    ("with_children", "expected_ids", "expected_refresh"),
+    [
+        (False, ["root-hit"], "wait_for"),
+        (True, ["child-hit", "root-hit"], None),
+    ],
+)
+def test_create_bundle_post_write_batching_and_warnings(with_children, expected_ids, expected_refresh):
+    warning, user = "Correlation processing could not be scheduled.", MagicMock(uname="analyst")
     root_odm, child_odm = _mock_hit("root-hit"), _mock_hit("child-hit")
-    case = MagicMock(case_id="case-001", items=[])
-    mock_ds = MagicMock()
-    manager = MagicMock()
+    case, mock_ds, manager = MagicMock(case_id="case-001", items=[]), MagicMock(), MagicMock()
     manager.attach_mock(case.save, "case_save")
     manager.attach_mock(mock_ds.hit.commit, "hit_commit")
 
@@ -59,84 +66,44 @@ def test_create_bundle_post_write_batching_and_warnings():
     ):
         manager.attach_mock(create_hit, "create_hit")
         manager.attach_mock(written, "records_written")
-
-        result = bundle_compat_service.create_bundle({}, [], user)
-        create_hit.assert_called_once_with(
-            "root-hit",
-            root_odm,
-            WriteContext(cause="create", user=user, records=(root_odm,)),
-            refresh="wait_for",
-            defer_post_write=True,
+        extra = (
+            {"additional_records": [child_odm], "additional_refresh": None, "refresh": "wait_for"}
+            if with_children
+            else {}
         )
-        written.assert_called_once_with(
-            "hit",
-            ["root-hit"],
-            WriteContext(cause="create", user=user, records=(root_odm,), refresh="wait_for"),
-        )
-        assert [name for name, _, _ in manager.mock_calls] == [
-            "create_hit",
-            "case_save",
-            "hit_commit",
-            "records_written",
-        ]
-        assert warning in result["_warnings"]
+        result = bundle_compat_service.create_bundle({}, ["child-hit"] if with_children else [], user, **extra)
 
-        manager.reset_mock()
-        result = bundle_compat_service.create_bundle(
-            {}, ["child-hit"], user, refresh="wait_for", additional_records=[child_odm], additional_refresh=None
-        )
-        create_hit.assert_called_once_with(
-            "root-hit",
-            root_odm,
-            WriteContext(cause="create", user=user, records=(root_odm,)),
-            refresh="wait_for",
-            defer_post_write=True,
-        )
-        written.assert_called_once_with(
-            "hit",
-            ["child-hit", "root-hit"],
-            WriteContext(cause="create", user=user, records=(child_odm, root_odm), refresh=None),
-        )
-        assert [name for name, _, _ in manager.mock_calls] == [
-            "create_hit",
-            "case_save",
-            "hit_commit",
-            "records_written",
-        ]
-        assert warning in result["_warnings"]
-
-
-def test_create_bundle_flushes_additional_records_if_validation_fails():
-    import pytest
-
-    from howler.common.exceptions import InvalidDataException
-
-    user, child_odm = MagicMock(uname="analyst"), _mock_hit("child-hit")
-    with (
-        patch.object(bundle_compat_service.hit_service, "get_hit", return_value=child_odm),
-        patch.object(bundle_compat_service, "find_case_for_bundle", return_value=MagicMock()),
-        patch.object(bundle_compat_service.post_write_service, "records_written") as records_written,
-        pytest.raises(InvalidDataException),
-    ):
-        bundle_compat_service.create_bundle(
-            {}, ["child-hit"], user, refresh="wait_for", additional_records=[child_odm], additional_refresh="false"
-        )
-
-    records_written.assert_called_once_with(
-        "hit", ["child-hit"], WriteContext(cause="create", user=user, records=(child_odm,), refresh="false")
+    create_hit.assert_called_once_with(
+        "root-hit",
+        root_odm,
+        WriteContext(cause="create", user=user, records=(root_odm,)),
+        refresh="wait_for",
+        defer_post_write=True,
     )
+    expected_records = (child_odm, root_odm) if with_children else (root_odm,)
+    written.assert_called_once_with(
+        "hit",
+        expected_ids,
+        WriteContext(cause="create", user=user, records=expected_records, refresh=expected_refresh),
+    )
+    assert [name for name, _, _ in manager.mock_calls] == ["create_hit", "case_save", "hit_commit", "records_written"]
+    assert warning in result["_warnings"]
 
 
-def test_create_bundle_flushes_written_hits_if_case_creation_fails():
-    import pytest
-
-    from howler.common.exceptions import InvalidDataException
-
-    user = MagicMock(uname="analyst")
-    root_odm, child_odm = _mock_hit("root-hit"), _mock_hit("child-hit")
+@pytest.mark.parametrize(
+    ("existing_bundle", "additional_refresh", "expected_ids", "expected_refresh"),
+    [
+        (MagicMock(), "false", ["child-hit"], "false"),
+        (None, "true", ["child-hit", "root-hit"], "wait_for"),
+    ],
+)
+def test_create_bundle_flushes_written_records_on_failure(
+    existing_bundle, additional_refresh, expected_ids, expected_refresh
+):
+    user, root_odm, child_odm = MagicMock(uname="analyst"), _mock_hit("root-hit"), _mock_hit("child-hit")
     with (
         patch.object(bundle_compat_service.hit_service, "get_hit", return_value=child_odm),
-        patch.object(bundle_compat_service, "find_case_for_bundle", return_value=None),
+        patch.object(bundle_compat_service, "find_case_for_bundle", return_value=existing_bundle),
         patch.object(bundle_compat_service.hit_service, "convert_hit", return_value=(root_odm, [])),
         patch.object(bundle_compat_service.hit_service, "create_hit", return_value=(True, [])),
         patch.object(bundle_compat_service.case_service, "create_case", side_effect=InvalidDataException("boom")),
@@ -144,11 +111,17 @@ def test_create_bundle_flushes_written_hits_if_case_creation_fails():
         pytest.raises(InvalidDataException),
     ):
         bundle_compat_service.create_bundle(
-            {}, ["child-hit"], user, refresh="wait_for", additional_records=[child_odm], additional_refresh="true"
+            {},
+            ["child-hit"],
+            user,
+            refresh="wait_for",
+            additional_records=[child_odm],
+            additional_refresh=additional_refresh,
         )
 
+    expected_records = (child_odm,) if existing_bundle else (child_odm, root_odm)
     records_written.assert_called_once_with(
         "hit",
-        ["child-hit", "root-hit"],
-        WriteContext(cause="create", user=user, records=(child_odm, root_odm), refresh="wait_for"),
+        expected_ids,
+        WriteContext(cause="create", user=user, records=expected_records, refresh=expected_refresh),
     )

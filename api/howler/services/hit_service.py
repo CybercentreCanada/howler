@@ -530,7 +530,7 @@ def update_hit(
     operations: list[OdmUpdateOperation],
     context: post_write_service.WriteContext,
     version: str | None = None,
-    refresh: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
 ):
     """Update one or more properties of a hit in the database.
 
@@ -627,7 +627,7 @@ def _update_hit(
     operations: list[OdmUpdateOperation],
     context: post_write_service.WriteContext,
     version: str | None = None,
-    refresh: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
     defer_post_write: bool = False,
 ) -> tuple[Hit | None, str | None]:
     """Internal function to update a hit with proper logging and event emission.
@@ -705,7 +705,8 @@ def _update_hit(
             )
 
     update_result = datastore().hit.update(hit_id, final_operations, version, refresh=refresh)
-    _record_updated(hit_id, update_result, context, defer_post_write=defer_post_write)
+    hook_context = replace(context, refresh=refresh) if context.refresh is None and refresh is not None else context
+    _record_updated(hit_id, update_result, hook_context, defer_post_write=defer_post_write)
     # Need to fetch the new data of the hit for the comms_service
     data, _version = datastore().hit.get(hit_id, as_obj=True, version=True) or (None, None)
     if data and _version:
@@ -732,7 +733,7 @@ def transition_hit(
     transition: HitStatusTransition,
     user: User,
     version: str | None = None,
-    refresh: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
     **kwargs,
 ) -> tuple[Hit | None, str | None]:
     """Transition a hit from one status to another while updating related properties.

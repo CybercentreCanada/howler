@@ -303,10 +303,7 @@ class TestV1WriteContextAndWarnings:
             mock_hit_svc.create_hits.return_value = (True, [warning])
             payload = [_sample_hit()]
         else:
-            mock_tool_hit_svc.convert_hit.return_value = (
-                MagicMock(howler=MagicMock(id="hit-tool", hash="hash-tool")),
-                [],
-            )
+            mock_tool_hit_svc.convert_hit.return_value = (MagicMock(howler=MagicMock(id="hit-tool", hash="hash")), [])
             mock_tool_hit_svc.create_hits.return_value = (True, [warning])
             mock_datastore.return_value.hit.facet.return_value = {}
             payload = {"map": {}, "hits": [{}]}
@@ -315,9 +312,7 @@ class TestV1WriteContextAndWarnings:
             result: Response = (
                 create_hits(user=user) if endpoint_name == "hit" else create_one_or_many_hits("test-tool", user=user)
             )
-
-        assert result.status_code == 201
-        assert warning in result.get_json()["api_warning"]
+        assert result.status_code == 201 and warning in result.get_json()["api_warning"]
 
     @patch("howler.services.bundle_compat_service.create_bundle")
     @patch("howler.api.v1.tool.datastore")
@@ -332,8 +327,10 @@ class TestV1WriteContextAndWarnings:
         _mock_auth(mock_auth_service, user)
         root_odm = MagicMock(howler=MagicMock(id="bundle-root", hash="hash-root"))
         root_odm.as_primitives.return_value = {"howler": {"id": "bundle-root"}}
-        child_ok = MagicMock(howler=MagicMock(id="child-ok", hash="hash-ok"))
-        child_fail = MagicMock(howler=MagicMock(id="child-fail", hash="hash-fail"))
+        child_ok, child_fail = (
+            MagicMock(howler=MagicMock(id="child-ok", hash="h1")),
+            MagicMock(howler=MagicMock(id="child-fail", hash="h2")),
+        )
         mock_tool_hit_svc.convert_hit.side_effect = [(root_odm, []), (child_ok, []), (child_fail, [])]
         mock_datastore.return_value.hit.facet.return_value = {}
         mock_tool_hit_svc.create_hits.side_effect = lambda _h, _c, *, written_ids=None, **_kw: (
@@ -371,8 +368,7 @@ class TestV1WriteContextAndWarnings:
         user = _build_user()
         _mock_auth(mock_auth_service, user)
         hit: Hit = random_model_obj(cast(Model, Hit))
-        hit.howler.id = "hit-label"
-        hit.howler.labels.generic = ["old-label"] if method == "DELETE" else []
+        hit.howler.id, hit.howler.labels.generic = "hit-label", (["old-label"] if method == "DELETE" else [])
         mock_hit_svc.get_hit.return_value = ({"howler": {"id": "hit-label"}}, "v2")
 
         with request_context.test_request_context(
@@ -404,8 +400,7 @@ class TestV1WriteContextAndWarnings:
         ):
             result: Response = transition(hit.howler.id, user=user, record=hit, server_version="v1")
 
-        assert result.status_code == 400
-        assert "Must set assessment" in result.get_json()["api_error_message"]
+        assert result.status_code == 400 and "Must set assessment" in result.get_json()["api_error_message"]
 
 
 # ---------------------------------------------------------------------------

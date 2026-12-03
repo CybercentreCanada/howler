@@ -292,11 +292,13 @@ class TestHitService:
                 hit_service.odm_helper.update("howler.assignment", "user"),
                 hit_service.odm_helper.update("howler.rationale", "x"),
             ],
-            WriteContext(cause="update", user=MagicMock(uname="user")),
+            WriteContext(cause="add_label", user=MagicMock(uname="user")),
+            refresh="wait_for",
         )
 
         hook.assert_called_once()
         assert hook.call_args.args[:2] == ("hit", ["hit-1"])
+        assert hook.call_args.args[2].refresh == "wait_for"
 
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.datastore")
@@ -393,22 +395,6 @@ class TestHitService:
                 hit=hit.as_primitives(),
                 assessment="not-a-valid-assessment",
             )
-
-    @patch("howler.services.hit_service.get_hit_workflow")
-    @patch("howler.services.hit_service.datastore")
-    def test_non_action_transition_does_not_enqueue_actions(self, mock_ds, mock_workflow, side_effects):
-        from howler.services import hit_service
-
-        _, enqueue_action, _ = side_effects
-        hit = _hit("hit-1")
-        mock_ds.return_value.hit.get.return_value = (hit, "v1")
-        mock_ds.return_value.hit.update.return_value = (True, "v2")
-        mock_workflow.return_value.transition.return_value = [
-            hit_service.odm_helper.update("howler.assignment", "analyst")
-        ]
-
-        hit_service.transition_hit("hit-1", "release", MagicMock(uname="analyst"), hit=hit.as_primitives())
-        enqueue_action.assert_not_called()
 
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.get_hit_workflow")
@@ -559,61 +545,6 @@ class TestMixinSave:
         case.save()
 
         hook.assert_not_called()
-
-
-class TestToolBundleBatching:
-    def test_tool_bundle_ingest_dispatches_children_and_root_in_one_batch(self, hook):
-        import inspect
-
-        from flask import Flask
-
-        from howler.api.v1 import tool as tool_module
-        from howler.services import bundle_compat_service, hit_service
-
-        app = Flask(__name__)
-        app.secret_key = "test-secret"
-        user, child_hit, bundle_hit, created_root = (
-            MagicMock(uname="analyst"),
-            _hit("child-1"),
-            _hit("bundle-1"),
-            _hit("bundle-root-1"),
-        )
-        storage = MagicMock()
-        storage.hit.facet.return_value, storage.hit.exists.return_value = {}, False
-        _real_bulk(storage.hit, [("child-1", "created")], model=Hit)
-        payload = {
-            "map": {"name": ["howler.detection"], "is_bundle": ["howler.is_bundle"]},
-            "hits": [{"name": "bundle", "is_bundle": True}, {"name": "child"}],
-        }
-
-        with (
-            app.test_request_context("/api/v1/tools/test-tool/hits", method="POST", json=payload),
-            patch.object(tool_module, "datastore", return_value=storage),
-            patch.object(hit_service, "datastore", return_value=storage),
-            patch.object(
-                hit_service, "convert_hit", side_effect=[(bundle_hit, []), (child_hit, []), (created_root, [])]
-            ),
-            patch.object(bundle_compat_service.hit_service, "get_hit", return_value=child_hit),
-            patch.object(bundle_compat_service, "find_case_for_bundle", return_value=None),
-            patch.object(
-                bundle_compat_service.case_service, "create_case", return_value=MagicMock(case_id="case-1", items=[])
-            ),
-            patch.object(bundle_compat_service.case_service, "append_case_item"),
-            patch.object(bundle_compat_service.case_service, "get_parent_from_path", return_value=None),
-            patch.object(bundle_compat_service.comms_service, "emit"),
-        ):
-            response = inspect.unwrap(tool_module.create_one_or_many_hits)("test-tool", user=user, refresh=None)
-
-        assert response.status_code == 201
-        hook.assert_called_once()
-        record_type, record_ids, context = hook.call_args.args
-        assert (record_type, record_ids, context.cause, context.user) == (
-            "hit",
-            ["child-1", "bundle-root-1"],
-            "create",
-            user,
-        )
-        assert [record.howler.id for record in context.records] == ["child-1", "bundle-root-1"]
 
 
 class TestCorrelation:

@@ -223,22 +223,26 @@ class TestProcessActionBatch:
         assert mock_bulk.call_args.kwargs["user"] is user
 
     @pytest.mark.parametrize(
-        ("uname", "has_stored", "expected"),
+        ("uname", "is_system", "has_stored", "expected"),
         [
-            (SYSTEM_USER.uname, False, "system"),
-            (SYSTEM_USER.uname, True, "stored"),
-            ("missing-user", False, None),
+            (SYSTEM_USER.uname, True, False, "system"),
+            (SYSTEM_USER.uname, False, False, None),
+            (SYSTEM_USER.uname, False, True, "stored"),
+            ("missing-user", False, False, None),
         ],
     )
     @patch.object(action_service, "datastore")
     @patch.object(action_service, "bulk_execute_on_query")
-    def test_process_batch_resolves_user(self, mock_bulk, mock_datastore, uname, has_stored, expected):
+    def test_process_batch_resolves_user(self, mock_bulk, mock_datastore, uname, is_system, has_stored, expected):
         stored = MagicMock(uname=uname) if has_stored else None
         mock_datastore.return_value.user.get.return_value = stored
 
-        action_service.process_action_batch("create", [{"hit_ids": ["id1"], "uname": uname}])
+        action_service.process_action_batch("create", [{"hit_ids": ["id1"], "uname": uname, "is_system": is_system}])
 
-        mock_datastore.return_value.user.get.assert_called_once_with(uname)
+        if is_system:
+            mock_datastore.return_value.user.get.assert_not_called()
+        else:
+            mock_datastore.return_value.user.get.assert_called_once_with(uname)
         expected_user = {"system": SYSTEM_USER, "stored": stored, None: None}[expected]
         assert mock_bulk.call_args.kwargs["user"] is expected_user
 
