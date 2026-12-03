@@ -135,8 +135,11 @@ def search(index: str, user: User, **kwargs):  # noqa: C901
 
     try:
         metadata = params.pop("metadata", [])
-        strip_internal_id = index == "hit" and needs_internal_id_for_dossiers(params.get("fl"), metadata)
-        if params.get("deep_paging_id") is not None:
+        is_scroll = params.get("deep_paging_id") is not None
+        strip_internal_id = index == "hit" and needs_internal_id_for_dossiers(
+            params.get("fl"), metadata, allow_id_wildcard=is_scroll
+        )
+        if is_scroll:
             if strip_internal_id:
                 params["include_id"] = True
             result = search_service.scroll_search(index, query, user, params, scroll)

@@ -83,9 +83,9 @@ def test_match_queries_single_batch_named_queries(mock_es_client):
             "bool": {
                 "filter": [{"ids": {"values": ["hit-1", "hit-2", "hit-3"]}}],
                 "should": [
-                    {"query_string": {"query": "howler.status:open", "_name": "d0"}},
-                    {"query_string": {"query": "howler.score:[80 TO *]", "_name": "d1"}},
-                    {"query_string": {"query": "tags:network", "_name": "d2"}},
+                    {"query_string": {"query": "howler.status:open", "default_field": "__text__", "_name": "d0"}},
+                    {"query_string": {"query": "howler.score:[80 TO *]", "default_field": "__text__", "_name": "d1"}},
+                    {"query_string": {"query": "tags:network", "default_field": "__text__", "_name": "d2"}},
                 ],
                 "minimum_should_match": 1,
             }
@@ -122,6 +122,9 @@ def test_match_queries_bad_request_falls_back_to_individual_msearch(mock_es_clie
     mock_es_client.msearch.assert_called_once()
     searches = mock_es_client.msearch.call_args.kwargs["searches"]
     assert len(searches) == 6  # 3 queries * (header + body)
+    assert searches[1]["query"]["bool"]["must"] == [
+        {"query_string": {"query": "howler.status:open", "default_field": "__text__"}}
+    ]
 
 
 def test_match_queries_chunks_into_msearch_and_isolates_failed_batch(mock_es_client, monkeypatch):
@@ -248,4 +251,104 @@ def test_match_queries_transport_error_raises_search_exception(mock_es_client):
     mock_es_client.search.side_effect = elasticsearch.exceptions.TransportError("boom")
 
     with pytest.raises(SearchException):
+        lucene_service.match_queries(["hit-1"], {"q0": "howler.status:open"})
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected_exception"),
+    [
+        (429, {"error": {"type": "es_rejected_execution_exception", "reason": "rejected"}}, SearchRetryException),
+        (503, {"error": {"type": "unavailable_shards_exception", "reason": "unavailable"}}, SearchRetryException),
+        (500, {"error": {"type": "exception", "reason": "internal error"}}, SearchException),
+        (404, {"error": {"type": "index_not_found_exception", "reason": "missing"}}, SearchException),
+    ],
+)
+def test_match_queries_single_batch_classifies_api_error(mock_es_client, status, body, expected_exception):
+    mock_es_client.search.side_effect = elasticsearch.exceptions.ApiError(
+        "api error",
+        ApiResponseMeta(status=status, http_version="1.1", headers={}, duration=0.0, node=SimpleNamespace()),
+        body,
+    )
+
+    with pytest.raises(expected_exception):
+        lucene_service.match_queries(["hit-1"], {"q0": "howler.status:open"})
+
+    mock_es_client.msearch.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected_exception"),
+    [
+        (429, {"error": {"type": "es_rejected_execution_exception", "reason": "rejected"}}, SearchRetryException),
+        (503, {"error": {"type": "unavailable_shards_exception", "reason": "unavailable"}}, SearchRetryException),
+        (500, {"error": {"type": "exception", "reason": "internal error"}}, SearchException),
+    ],
+)
+def test_match_queries_msearch_classifies_api_error(mock_es_client, monkeypatch, status, body, expected_exception):
+    monkeypatch.setattr(lucene_service, "MAX_QUERIES_PER_SEARCH", 1)
+    mock_es_client.msearch.side_effect = elasticsearch.exceptions.ApiError(
+        "api error",
+        ApiResponseMeta(status=status, http_version="1.1", headers={}, duration=0.0, node=SimpleNamespace()),
+        body,
+    )
+
+    with pytest.raises(expected_exception):
+        lucene_service.match_queries(["hit-1"], {"q0": "a:1", "q1": "b:2"})
+
+
+def test_match_queries_rejects_timed_out_single_batch_response(mock_es_client):
+    mock_es_client.search.return_value = _make_response(
+        {"timed_out": True, "_shards": {"total": 1, "successful": 1, "failed": 0}, "hits": {"hits": []}}
+    )
+
+    with pytest.raises(SearchRetryException):
+        lucene_service.match_queries(["hit-1"], {"q0": "howler.status:open"})
+
+
+def test_match_queries_rejects_timed_out_individual_msearch_response(mock_es_client):
+    bad_request = elasticsearch.exceptions.BadRequestError(
+        "query_shard_exception",
+        ApiResponseMeta(status=400, http_version="1.1", headers={}, duration=0.0, node=SimpleNamespace()),
+        {"error": {"reason": "Failed to parse query"}},
+    )
+    mock_es_client.search.side_effect = bad_request
+    mock_es_client.msearch.return_value = _make_response(
+        {
+            "responses": [
+                {"timed_out": True, "_shards": {"total": 1, "successful": 1, "failed": 0}, "hits": {"hits": []}},
+            ]
+        }
+    )
+
+    with pytest.raises(SearchRetryException):
+        lucene_service.match_queries(["hit-1"], {"q0": "howler.status:open"})
+
+
+def test_match_queries_rejects_shard_failures_in_single_batch(mock_es_client):
+    mock_es_client.search.return_value = _make_response(
+        {"timed_out": False, "_shards": {"total": 2, "successful": 1, "failed": 1}, "hits": {"hits": []}}
+    )
+
+    with pytest.raises(SearchRetryException):
+        lucene_service.match_queries(["hit-1"], {"q0": "howler.status:open"})
+
+    mock_es_client.msearch.assert_not_called()
+
+
+def test_match_queries_rejects_shard_failures_in_individual_msearch(mock_es_client):
+    bad_request = elasticsearch.exceptions.BadRequestError(
+        "query_shard_exception",
+        ApiResponseMeta(status=400, http_version="1.1", headers={}, duration=0.0, node=SimpleNamespace()),
+        {"error": {"reason": "Failed to parse query"}},
+    )
+    mock_es_client.search.side_effect = bad_request
+    mock_es_client.msearch.return_value = _make_response(
+        {
+            "responses": [
+                {"_shards": {"total": 2, "successful": 1, "failed": 1}, "hits": {"hits": []}},
+            ]
+        }
+    )
+
+    with pytest.raises(SearchRetryException):
         lucene_service.match_queries(["hit-1"], {"q0": "howler.status:open"})

@@ -1571,3 +1571,36 @@ class TestDossierProjectionHitIdPreservation:
         assert seen_items == [{"id": ["hit-1"], "howler": {"status": "open"}}]
         body = result.get_json()
         assert body["api_response"]["items"] == [{"howler": {"status": "open"}, "__dossiers": [{"dossier_id": "d1"}]}]
+
+    @patch("howler.api.v1.search.hit_service")
+    @patch("howler.api.v1.search.get_default_sort", return_value="event.created desc")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    def test_v1_search_appends_and_strips_id_for_wildcard_matching_id_prefix(
+        self, mock_auth_service, mock_get_collection, mock_default_sort, mock_hit_svc, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+
+        collection = MagicMock()
+        collection.return_value.search.return_value = {
+            "total": 1,
+            "offset": 0,
+            "rows": 1,
+            "items": [{"id": ["hit-1"], "howler": {"status": "open"}}],
+        }
+        mock_get_collection.return_value = collection
+
+        with request_context.test_request_context(
+            method="POST",
+            json={"query": "howler.id:*", "fl": "i*", "metadata": ["dossiers"]},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v1.search import search
+
+            result: Response = search(index="hit", user=user)
+
+        assert result.status_code == 200
+        assert collection.return_value.search.call_args.kwargs["fl"] == "i*,id"
+        body = result.get_json()
+        assert body["api_response"]["items"] == [{"howler": {"status": "open"}}]

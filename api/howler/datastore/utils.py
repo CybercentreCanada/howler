@@ -85,7 +85,7 @@ def normalize_field_list(fields: Any) -> list[str]:
     return [field.strip() for entry in entries for field in entry.split(",") if field.strip()]
 
 
-def needs_internal_id_for_dossiers(fl: Any, metadata: Sequence[str]) -> bool:
+def needs_internal_id_for_dossiers(fl: Any, metadata: Sequence[str], *, allow_id_wildcard: bool = True) -> bool:
     """Return True when dossier metadata needs a temporary synthetic document ID for hit matching."""
     if "dossiers" not in metadata or fl is None:
         return False
@@ -93,7 +93,10 @@ def needs_internal_id_for_dossiers(fl: Any, metadata: Sequence[str]) -> bool:
     if not requested_fields or "*" in requested_fields:
         return False
     return not any(
-        field == "howler" or fnmatchcase("id", field) or fnmatchcase("howler.id", field) for field in requested_fields
+        field == "howler"
+        or (fnmatchcase("id", field) if allow_id_wildcard else field == "id")
+        or fnmatchcase("howler.id", field)
+        for field in requested_fields
     )
 
 
