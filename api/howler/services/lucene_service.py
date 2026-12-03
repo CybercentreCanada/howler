@@ -5,7 +5,7 @@ import struct
 import sys
 from datetime import datetime, timedelta
 from hashlib import sha256
-from typing import Any, Literal, Union, cast
+from typing import Any, Literal, cast
 
 from elasticsearch._sync.client.indices import IndicesClient
 from luqum.parser import parser
@@ -215,12 +215,12 @@ class LuceneProcessor(TreeVisitor):
 
     @staticmethod
     def __build_candidates(
-        value: Any, type: Union[Literal["phrase"], Literal["word"]], *, case_insensitive: bool = False
+        value: Any, type: Literal["phrase"] | Literal["word"], *, case_insensitive: bool = False
     ) -> list[str]:
         entries = value if isinstance(value, list) else [value]
         return [c for entry in entries for c in normalize_phrase(str(entry), type, case_insensitive=case_insensitive)]
 
-    def __handle_word_or_phrase(self, node: Union[Phrase, Word], context: dict[str, Any]):
+    def __handle_word_or_phrase(self, node: Phrase | Word, context: dict[str, Any]):
         if "field" not in context:
             sanitized_value = self.__sanitize_value(node.value)
             yield any(value == sanitized_value for value in context["hit"].values())

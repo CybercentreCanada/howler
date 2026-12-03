@@ -1,4 +1,4 @@
-from typing import Any, Literal, Union, overload
+from typing import Any, Literal, overload
 
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
@@ -75,7 +75,7 @@ def update_analytic(
     return result
 
 
-def get_matching_analytics(hits: Union[list[Hit], list[dict[str, Any]]]) -> list[Analytic]:
+def get_matching_analytics(hits: list[Hit] | list[dict[str, Any]]) -> list[Analytic]:
     """Get a list of matching analytics for the given list of hits.
 
     Args:

@@ -2,7 +2,7 @@ import logging
 import os
 from pathlib import Path
 from string import Template
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING
 
 import yaml
 
@@ -31,7 +31,7 @@ def env_substitute(buffer):
     return Template(buffer).safe_substitute(os.environ, idpattern=None, bracedidpattern="(?a:[_a-z][_a-z0-9]*)")
 
 
-_CLASSIFICATIONS: dict[Union[str, Path], "Classification"] = {}
+_CLASSIFICATIONS: dict[str | Path, "Classification"] = {}
 
 
 def get_classification(yml_config: str | None = None) -> "Classification":  # noqa: C901

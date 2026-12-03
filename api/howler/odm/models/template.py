@@ -1,5 +1,5 @@
 # mypy: ignore-errors
-from typing import Literal, Union
+from typing import Literal
 
 from howler import odm
 
@@ -11,7 +11,7 @@ class Template(odm.Model):
     detection: str | None = odm.CaseInsensitiveKeyword(
         description="The detection which this template applies to.", optional=True
     )
-    type: Union[Literal["personal"], Literal["global"]] = odm.Enum(
+    type: Literal["personal"] | Literal["global"] = odm.Enum(
         values=["personal", "global"],
         description="The type of template - personal or global?",
     )

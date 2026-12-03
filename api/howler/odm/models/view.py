@@ -1,5 +1,5 @@
 # mypy: ignore-errors
-from typing import Literal, Union
+from typing import Literal
 
 from howler import odm
 from howler.odm.models.ownership import Ownership
@@ -16,7 +16,7 @@ class Settings(odm.Model):
     advance_on_triage: bool = odm.Boolean(
         description="Should the user advance to the next alert when triage is complete?", default=False
     )
-    display: Union[Literal["list"], Literal["grid"]] | None = odm.Optional(
+    display: Literal["list"] | Literal["grid"] | None = odm.Optional(
         odm.Enum(
             values=["list", "grid"],
             description="The layout to use when opening this view",
@@ -45,7 +45,7 @@ class View(Ownership):
         description="The time span to use by default when opening this view",
         optional=True,
     )
-    type: Union[Literal["personal"], Literal["global"], Literal["readonly"]] = odm.Enum(
+    type: Literal["personal"] | Literal["global"] | Literal["readonly"] = odm.Enum(
         values=["personal", "global", "readonly"],
         description="The type of view",
     )

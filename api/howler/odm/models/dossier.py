@@ -1,4 +1,4 @@
-from typing import Literal, Union
+from typing import Literal
 
 from howler import odm
 from howler.odm.models.lead import Lead
@@ -28,7 +28,7 @@ class Dossier(Ownership):
     query: str | None = odm.CaseInsensitiveKeyword(
         description="The query that controls when this dossier should be shown in the UI.", optional=True, default=None
     )
-    type: Union[Literal["personal"], Literal["global"]] = odm.Enum(
+    type: Literal["personal"] | Literal["global"] = odm.Enum(
         values=["personal", "global"],
         description="The type of dossier - personal or global.",
     )

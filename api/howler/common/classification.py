@@ -1,7 +1,7 @@
 import itertools
 import logging
 from copy import copy
-from typing import TYPE_CHECKING, Any, Dict, KeysView, List, Set, Tuple, Union, cast
+from typing import TYPE_CHECKING, Any, Dict, KeysView, List, Set, Tuple, cast
 
 from howler.common.exceptions import (
     HowlerKeyError,
@@ -695,21 +695,21 @@ class Classification(object):
             else:
                 raise
 
-    def get_access_control_req(self) -> Union[KeysView, List]:
+    def get_access_control_req(self) -> KeysView | List:
         """Returns a list of the different possible REQUIRED parts"""
         if not self.enforce or self.invalid_mode:
             return []
 
         return self.access_req_map_stl.keys()
 
-    def get_access_control_groups(self) -> Union[KeysView, List]:
+    def get_access_control_groups(self) -> KeysView | List:
         """Returns a list of the different possible GROUPS"""
         if not self.enforce or self.invalid_mode:
             return []
 
         return self.groups_map_stl.keys()
 
-    def get_access_control_subgroups(self) -> Union[KeysView, List]:
+    def get_access_control_subgroups(self) -> KeysView | List:
         """Returns a list of the different possible SUBGROUPS"""
         if not self.enforce or self.invalid_mode:
             return []

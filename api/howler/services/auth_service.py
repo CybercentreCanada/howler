@@ -3,7 +3,6 @@ import hashlib
 import hmac
 import os
 from datetime import datetime
-from typing import Union
 
 import jwt
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -30,7 +29,7 @@ from howler.security.utils import encryption_key, generate_random_secret, verify
 logger = get_logger(__file__)
 tracer = trace.get_tracer(__name__)
 
-nonpersistent_config: dict[str, Union[str, int]] = {
+nonpersistent_config: dict[str, str | int] = {
     "host": config.core.redis.nonpersistent.host,
     "port": config.core.redis.nonpersistent.port,
     "ttl": config.auth.internal.failure_ttl,

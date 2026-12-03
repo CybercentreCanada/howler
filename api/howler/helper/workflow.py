@@ -1,4 +1,4 @@
-from typing import Callable, TypedDict, Union
+from typing import Callable, TypedDict
 
 from howler.common.exceptions import HowlerException
 from howler.datastore.collection import ESCollection
@@ -12,7 +12,7 @@ class WorkflowException(HowlerException):
 class Transition(TypedDict):
     """Typed Dict outlining the propertyies of a valid transition object"""
 
-    source: Union[str, list[str]] | None
+    source: str | list[str] | None
     transition: str
     dest: str | None
     actions: list[Callable[..., list[OdmUpdateOperation]]]
