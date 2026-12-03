@@ -126,10 +126,7 @@ class DatastoreMixin(Generic[ModelType]):
             from howler.services import post_write_service
 
             write_context = post_write_service.WriteContext(
-                cause=cause,
-                user=user,
-                records=(cast("Hit | Event", self),),
-                refresh=refresh,
+                cause=cause, user=user, records=(cast("Hit | Event", self),), refresh=refresh
             )
             post_write_service.record_saved(index_name, current_id, write_context)
 

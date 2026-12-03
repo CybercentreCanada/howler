@@ -73,18 +73,10 @@ def test_create_bundle_post_write_batching_and_warnings(with_children, expected_
         )
         result = bundle_compat_service.create_bundle({}, ["child-hit"] if with_children else [], user, **extra)
 
-    create_hit.assert_called_once_with(
-        "root-hit",
-        root_odm,
-        user=user,
-        refresh="wait_for",
-        defer_post_write=True,
-    )
+    create_hit.assert_called_once_with("root-hit", root_odm, user=user, refresh="wait_for", defer_post_write=True)
     expected_records = (child_odm, root_odm) if with_children else (root_odm,)
     written.assert_called_once_with(
-        "hit",
-        expected_ids,
-        WriteContext(cause="create", user=user, records=expected_records, refresh=expected_refresh),
+        "hit", expected_ids, WriteContext(cause="create", user=user, records=expected_records, refresh=expected_refresh)
     )
     assert [name for name, _, _ in manager.mock_calls] == ["create_hit", "case_save", "hit_commit", "records_written"]
     assert warning in result["_warnings"]
@@ -121,7 +113,5 @@ def test_create_bundle_flushes_written_records_on_failure(
 
     expected_records = (child_odm,) if existing_bundle else (child_odm, root_odm)
     records_written.assert_called_once_with(
-        "hit",
-        expected_ids,
-        WriteContext(cause="create", user=user, records=expected_records, refresh=expected_refresh),
+        "hit", expected_ids, WriteContext(cause="create", user=user, records=expected_records, refresh=expected_refresh)
     )

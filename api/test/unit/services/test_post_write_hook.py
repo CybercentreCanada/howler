@@ -1,6 +1,6 @@
 """Hit and event write paths reach the cause-aware hook once per batch."""
 
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import ANY, MagicMock, call, patch
 
 import pytest
 
@@ -183,10 +183,7 @@ class TestHitService:
 
         hook.assert_called_once_with("hit", ["hit-1"], WriteContext(cause="create", records=(hit,)))
 
-    @pytest.mark.parametrize(
-        ("overwrite", "refresh"),
-        [(False, None), (True, None), (False, "true")],
-    )
+    @pytest.mark.parametrize(("overwrite", "refresh"), [(False, None), (True, None), (False, "true")])
     @patch("howler.services.hit_service.datastore")
     def test_create_hits(self, mock_ds, hook, overwrite, refresh):
         from howler.services import hit_service
@@ -231,8 +228,7 @@ class TestHitService:
         with pytest.raises(HowlerRuntimeError):
             hit_service.create_hits([_hit("hit-1"), _hit("hit-2")])
 
-        hook.assert_called_once()
-        assert hook.call_args.args[:2] == ("hit", ["hit-1"])
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
 
     @patch("howler.services.hit_service.datastore")
     def test_create_hits_rejected_batch_does_not_reach_hook(self, mock_ds, hook):
@@ -261,8 +257,7 @@ class TestHitService:
         with pytest.raises(HowlerRuntimeError):
             hit_service.overwrite_hits([_hit("hit-1"), _hit("hit-2"), _hit("hit-3")])
 
-        hook.assert_called_once()
-        assert hook.call_args.args[:2] == ("hit", ["hit-1"])
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
 
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.datastore")
@@ -273,8 +268,7 @@ class TestHitService:
 
         hit_service.save_hit(_hit("hit-1"), version="v1")
 
-        hook.assert_called_once()
-        assert hook.call_args.args[:2] == ("hit", ["hit-1"])
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
 
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.datastore")
@@ -295,8 +289,7 @@ class TestHitService:
             cause="add_label",
         )
 
-        hook.assert_called_once()
-        assert hook.call_args.args[:2] == ("hit", ["hit-1"])
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
         assert hook.call_args.args[2].cause == "add_label"
         assert hook.call_args.args[2].refresh == "wait_for"
 
@@ -427,8 +420,7 @@ class TestEventService:
 
         event_service.create_event("event-1", _event("event-1"))
 
-        hook.assert_called_once()
-        assert hook.call_args.args[:2] == ("event", ["event-1"])
+        hook.assert_called_once_with("event", ["event-1"], ANY)
 
     @pytest.mark.parametrize("overwrite", [False, True])
     @patch("howler.services.event_service.datastore")
@@ -461,8 +453,7 @@ class TestEventService:
         with pytest.raises(HowlerRuntimeError):
             event_service.create_events([_event("event-1"), _event("event-2"), _event("event-3")])
 
-        hook.assert_called_once()
-        assert hook.call_args.args[:2] == ("event", ["event-2"])
+        hook.assert_called_once_with("event", ["event-2"], ANY)
 
 
 class TestIngestOverwrite:
@@ -471,18 +462,12 @@ class TestIngestOverwrite:
     def test_overwrite_record(self, mock_ds, hook, index):
         from howler.services import ingest_service
 
-        ingest_service.overwrite_record(
-            index,
-            "record-1",
-            {"howler.id": "record-1"},
-            version="v1",
-        )
+        ingest_service.overwrite_record(index, "record-1", {"howler.id": "record-1"}, version="v1")
 
         mock_ds.return_value[index].save.assert_called_once_with(
             "record-1", {"howler.id": "record-1"}, version="v1", refresh=None
         )
-        hook.assert_called_once()
-        assert hook.call_args.args[:2] == (index, ["record-1"])
+        hook.assert_called_once_with(index, ["record-1"], ANY)
 
     @patch("howler.services.ingest_service.datastore")
     def test_overwrite_other_index_does_not_reach_hook(self, mock_ds, hook):
@@ -520,16 +505,14 @@ class TestMixinSave:
         hit = _hit("hit-1")
         hit.save(version="v1", cause="link")
 
-        hook.assert_called_once()
-        assert hook.call_args.args[:2] == ("hit", ["hit-1"])
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
 
     @patch("howler.odm.mixins.datastore")
     def test_event_save(self, mock_ds, hook):
         event = _event("event-1")
         event.save(version="v1", cause="link")
 
-        hook.assert_called_once()
-        assert hook.call_args.args[:2] == ("event", ["event-1"])
+        hook.assert_called_once_with("event", ["event-1"], ANY)
 
     @patch("howler.odm.mixins.datastore")
     def test_case_save_does_not_reach_hook(self, mock_ds, hook):

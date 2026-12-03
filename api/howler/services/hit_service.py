@@ -562,9 +562,7 @@ def update_hit(
 
 @tracer.start_as_current_span(f"{__name__}.overwrite_hits")
 def overwrite_hits(
-    hits: list[Hit],
-    user: User | None = None,
-    refresh: Literal["true", "false", "wait_for"] | None = None,
+    hits: list[Hit], user: User | None = None, refresh: Literal["true", "false", "wait_for"] | None = None
 ) -> tuple[bool, list[str]]:
     """Bulk save multiple hits to the datastore.
 

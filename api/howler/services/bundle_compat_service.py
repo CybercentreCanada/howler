@@ -127,13 +127,7 @@ def _create_bundle_case(
             )
 
     odm, warnings = hit_service.convert_hit(bundle_hit_data, unique=True, ignore_extra_values=True)
-    root_created, _ = hit_service.create_hit(
-        odm.howler.id,
-        odm,
-        user=user,
-        refresh=refresh,
-        defer_post_write=True,
-    )
+    root_created, _ = hit_service.create_hit(odm.howler.id, odm, user=user, refresh=refresh, defer_post_write=True)
     if root_created:
         written.append(odm)
 

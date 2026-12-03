@@ -744,12 +744,7 @@ class TestIngestionQueueing:
 
             create(index="hit")
 
-            mock_hit_svc.create_hits.assert_called_once_with(
-                [hit1, hit2],
-                user=user,
-                overwrite=False,
-                refresh=None,
-            )
+            mock_hit_svc.create_hits.assert_called_once_with([hit1, hit2], user=user, overwrite=False, refresh=None)
 
     @patch("howler.api.v2.ingest.event_service")
     @patch("howler.security.login.auth_service")

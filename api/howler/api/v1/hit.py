@@ -138,9 +138,7 @@ def create_hits(user: User, refresh: Literal["true", "false", "wait_for"] | None
                     odm.event.id = odm.howler.id
 
             _success, write_warnings = hit_service.create_hits(
-                odms,
-                user=user,
-                refresh="true" if DEBUG_FORCE_REFRESH else refresh,
+                odms, user=user, refresh="true" if DEBUG_FORCE_REFRESH else refresh
             )
             warnings.extend(write_warnings)
 
@@ -348,12 +346,7 @@ def overwrite_hit(
         if not is_classification_accessible(user, new_hit.get("classification")):
             return bad_request(err=f"Cannot set classification to {new_hit.get('classification')}")
 
-        new_hit, new_version = hit_service.save_hit(
-            Hit(new_hit),
-            server_version,
-            refresh=refresh,
-            user=user,
-        )
+        new_hit, new_version = hit_service.save_hit(Hit(new_hit), server_version, refresh=refresh, user=user)
 
         return ok(new_hit), new_version
     except HowlerValueError as e:
@@ -428,11 +421,7 @@ def update_hit(
         )
 
         new_hit, new_version = hit_service.update_hit(
-            record.howler.id,
-            operations,
-            user=user,
-            version=server_version,
-            refresh=refresh,
+            record.howler.id, operations, user, server_version, refresh=refresh
         )
 
         comms_service.emit("hits", {"hit": new_hit, "version": new_version})

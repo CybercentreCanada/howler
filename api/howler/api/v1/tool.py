@@ -216,11 +216,7 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
 
             if child_odms:
                 hit_service.create_hits(
-                    child_odms,
-                    user=user,
-                    refresh=child_refresh,
-                    defer_post_write=True,
-                    written_ids=written_child_ids,
+                    child_odms, user=user, refresh=child_refresh, defer_post_write=True, written_ids=written_child_ids
                 )
 
             written_child_id_set = set(written_child_ids)
@@ -247,9 +243,7 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
 
     if not bundle_created:
         _success, write_warnings = hit_service.create_hits(
-            odms,
-            user=user,
-            refresh="true" if DEBUG_FORCE_REFRESH else refresh,
+            odms, user=user, refresh="true" if DEBUG_FORCE_REFRESH else refresh
         )
         warnings.extend(write_warnings)
 
