@@ -1,0 +1,14 @@
+api/howler/odm/models/notification.py
+  h_f221159cc9f457 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9bb80c3a0ec053d108158d96d1cf0545ab021bdf",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
