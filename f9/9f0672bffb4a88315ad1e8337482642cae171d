@@ -1,0 +1,35 @@
+api/test/integration/service/test_search_service.py
+  s_54adc7bcee9d5f::t_1b2859dd090e8a 347,539
+  s_54adc7bcee9d5f::t_f8c232dfe1a8f8 747
+api/howler/services/search_service.py
+  s_54adc7bcee9d5f::t_fdd2919edc38e4 231,377-385
+  s_54adc7bcee9d5f::t_3ee40fa415de0a 225,227,229-230,232-234,237-240,244,246
+  s_54adc7bcee9d5f::t_6fc2281d414c86 450-452,457
+api/howler/external/check_duplicates.py
+  s_54adc7bcee9d5f::t_70a78bc2a4e907 9,17-19,21-23,25,27-31
+  s_54adc7bcee9d5f::t_4346e62c4fe696 7,20
+  s_54adc7bcee9d5f::t_96ac6ab76e44f8 8
+api/howler/services/fuzzy_service.py
+  s_54adc7bcee9d5f::t_eab5c2462b0f10 5,330
+  s_54adc7bcee9d5f::t_3042006d716b3a 8,181,183,188-189
+  s_54adc7bcee9d5f::t_61064c8bd644e4 244,249,255,327-329,331-332,334,337
+  s_54adc7bcee9d5f::t_db055cc7800d7c 232,242,245,250,254,256,261-267,271,273,276-281,284
+api/howler/services/user_service.py
+  s_54adc7bcee9d5f::t_fe26b816882904 95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f99f0672bffb4a88315ad1e8337482642cae171d",
+  "prompts": {},
+  "sessions": {
+    "s_54adc7bcee9d5f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc35e554affebBSZDMkyVN495c",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
