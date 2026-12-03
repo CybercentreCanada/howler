@@ -39,11 +39,35 @@ api/howler/utils/notebook_utils.py
       },
       "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
     },
+    "s_617489878bb5c1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd2187e1affenIDG7ddWpZcgES",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
     "s_6eb60091da48b0": {
       "agent_id": {
         "tool": "opencode",
         "id": "ses_dccd4f72dffe9E8ElbcdeRvrG7",
         "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_883e5954d9fb0f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd2c62763ffeUwuMx3u5HHYFuX",
+        "model": "unknown"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_ecaba8cb8430cc": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd2375e2fffeb1SYewVpDDQPz0",
+        "model": "gpt-6.1-terra"
       },
       "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
     }
