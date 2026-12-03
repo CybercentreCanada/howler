@@ -657,7 +657,7 @@ class TestILMVersionedOperations:
         col, client, index = ilm_document
         if not found:
             client.search.return_value = {"hits": {"hits": []}}
-        data, version = col.get_if_exists("document-id", as_obj=False, version=True)
+        data, version = col.get("document-id", as_obj=False, version=True)
         assert (data, version) == (({"value": "original"}, f"{index}---5---2") if found else (None, "create"))
         if found:
             client.search.assert_called_once_with(
@@ -713,7 +713,7 @@ class TestILMVersionedOperations:
         client.update.return_value = {"_index": newer, "_seq_no": 5, "_primary_term": 1, "result": "updated"}
         client.delete.return_value = {"result": "deleted"}
 
-        data, version = col.get_if_exists("dup", as_obj=False, version=True)
+        data, version = col.get("dup", as_obj=False, version=True)
         assert data == {"value": "new"}
         client.get.assert_called_once_with(index=newer, id="dup")
         ok, updated_version = col.update("dup", [(col.UPDATE_SET, "value", "changed")], version=version)

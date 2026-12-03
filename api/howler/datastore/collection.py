@@ -1551,91 +1551,52 @@ class ESCollection(Generic[ModelType]):
 
     @overload
     def get(
-        self: Self, key, as_obj: Literal[True], version: Literal[True]
+        self: Self, key, as_obj: Literal[True], version: Literal[True], *, retry: bool = True
     ) -> tuple[ModelType | None, str]: ...  # codeql[py/ineffectual-statement]
 
     @overload
     def get(
-        self: Self, key, as_obj: Literal[True], version: Literal[False]
+        self: Self, key, as_obj: Literal[True], version: Literal[False], *, retry: bool = True
     ) -> ModelType | None: ...  # codeql[py/ineffectual-statement]
 
     @overload
-    def get(self: Self, key, as_obj: Literal[True]) -> ModelType | None: ...  # codeql[py/ineffectual-statement]
+    def get(
+        self: Self, key, as_obj: Literal[True], *, retry: bool = True
+    ) -> ModelType | None: ...  # codeql[py/ineffectual-statement]
 
     @overload
-    def get(self: Self, key) -> ModelType | None: ...  # codeql[py/ineffectual-statement]
+    def get(self: Self, key, *, retry: bool = True) -> ModelType | None: ...  # codeql[py/ineffectual-statement]
 
     @overload
     def get(
-        self: Self, key, as_obj: Literal[False], version: Literal[True]
+        self: Self, key, as_obj: Literal[False], version: Literal[True], *, retry: bool = True
     ) -> tuple[dict[str, Any] | None, str]: ...  # codeql[py/ineffectual-statement]
 
     @overload
     def get(
-        self: Self, key, as_obj: Literal[False], version: Literal[False]
+        self: Self, key, as_obj: Literal[False], version: Literal[False], *, retry: bool = True
     ) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
 
     @overload
-    def get(self: Self, key, as_obj: Literal[False]) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
+    def get(
+        self: Self, key, as_obj: Literal[False], *, retry: bool = True
+    ) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
 
-    def get(self: Self, key, as_obj=True, version=False):
-        """Get a document from the datastore, retry a few times if not found and normalize the
+    def get(self: Self, key, as_obj=True, version=False, *, retry=True):
+        """Get a document from the datastore, retry once if not found and normalize the
         document with the model provided with the collection.
 
-        This is the normal way to get data of the system.
+        This is the normal way to get data of the system. Pass retry=False when a missing document is an
+        expected answer on a performance-sensitive path, to skip the retry delay.
 
         :param archive_access: Temporary sets access value to archive during this call
         :param as_obj: Should the data be returned as an ODM object
         :param key: key of the document to get from the datastore
+        :param retry: Should a missing document be retried once after a short delay
         :param version: should the version number be returned by the call
         :return: an instance of the model class loaded with the document data
         """
-        return self._get_normalized(key, self.RETRY_NORMAL, as_obj, version)
-
-    @overload
-    def get_if_exists(
-        self: Self, key: str, as_obj: Literal[True], version: Literal[True]
-    ) -> tuple[ModelType, str]: ...  # codeql[py/ineffectual-statement]
-
-    @overload
-    def get_if_exists(
-        self: Self, key: str, as_obj: Literal[True], version: Literal[False]
-    ) -> ModelType: ...  # codeql[py/ineffectual-statement]
-
-    @overload
-    def get_if_exists(self: Self, key: str, as_obj: Literal[True]) -> ModelType: ...  # codeql[py/ineffectual-statement]
-
-    @overload
-    def get_if_exists(self: Self, key: str) -> ModelType: ...  # codeql[py/ineffectual-statement]
-
-    @overload
-    def get_if_exists(
-        self: Self, key: str, as_obj: Literal[False], version: Literal[True]
-    ) -> tuple[dict[str, Any], str]: ...  # codeql[py/ineffectual-statement]
-
-    @overload
-    def get_if_exists(
-        self: Self, key: str, as_obj: Literal[False], version: Literal[False]
-    ) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
-
-    @overload
-    def get_if_exists(
-        self: Self, key: str, as_obj: Literal[False]
-    ) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
-
-    def get_if_exists(self: Self, key: str, as_obj=True, version=False):
-        """Get a document from the datastore but do not retry if not found.
-
-        Use this more in caching scenarios because eventually consistent database may lead
-        to have document reported as missing even if they exist.
-
-        :param archive_access: Temporary sets access value to archive during this call
-        :param as_obj: Should the data be returned as an ODM object
-        :param key: key of the document to get from the datastore
-        :param version: should the version number be returned by the call
-        :return: an instance of the model class loaded with the document data
-        """
-        return self._get_normalized(key, self.RETRY_NONE, as_obj, version)
+        return self._get_normalized(key, self.RETRY_NORMAL if retry else self.RETRY_NONE, as_obj, version)
 
     def require(self: Self, key, as_obj=True, version=False) -> tuple[dict[str, Any] | ModelType | None, str] | (
         dict[str, Any] | ModelType | None
@@ -1685,7 +1646,7 @@ class ESCollection(Generic[ModelType]):
         primary_term = None
 
         if version is None and self.ilm_config:
-            _, version = self.get_if_exists(key, as_obj=False, version=True)
+            _, version = self.get(key, as_obj=False, version=True, retry=False)
 
         if version == CREATE_TOKEN:
             operation = "create"
@@ -1722,7 +1683,7 @@ class ESCollection(Generic[ModelType]):
         It should return true if the document was in fact properly deleted.
 
         :param key: id of the document to delete
-        :param version: version token returned by ``get_if_exists(..., version=True)`` for an atomic delete
+        :param version: version token returned by ``get(..., version=True)`` for an atomic delete
         :return: True is delete successful
         """
         if version:
@@ -1930,7 +1891,7 @@ class ESCollection(Generic[ModelType]):
         primary_term = None
 
         if version is None and self.ilm_config:
-            _, version = self.get_if_exists(key, as_obj=False, version=True)
+            _, version = self.get(key, as_obj=False, version=True, retry=False)
 
         if version == CREATE_TOKEN:
             return False

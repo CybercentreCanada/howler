@@ -99,7 +99,7 @@ class TestAccessValidation:
         )
 
         assert result is None
-        mock_ds_fn.return_value.case.get.assert_called_once_with(key="case-001", as_obj=True, version=False)
+        mock_ds_fn.return_value.case.get.assert_called_once_with(key="case-001", as_obj=True, version=False, retry=True)
 
     @patch("howler.services.case_service.is_classification_accessible", return_value=False)
     @patch("howler.services.case_service.datastore")
@@ -522,7 +522,7 @@ class TestHideCases:
         case_service.hide_cases({"case-001"}, user=user)
 
         mock_ds.case.stream_search.assert_called_once_with("items.value:(case-001)", access_control=user.access_control)
-        mock_ds.case.get.assert_called_once_with(key="case-001", as_obj=True, version=True)
+        mock_ds.case.get.assert_called_once_with(key="case-001", as_obj=True, version=True, retry=False)
         assert case_obj.visible is False
         case_obj.save.assert_called_once_with(refresh=None, version="case-version")
 
@@ -605,7 +605,7 @@ class TestHideCases:
 
         # stream_search returned "case-001" but the loop must have skipped it (continue).
         # The only get call should be from the direct hide loop that runs afterwards.
-        mock_ds.case.get.assert_called_once_with(key="case-001", as_obj=True, version=True)
+        mock_ds.case.get.assert_called_once_with(key="case-001", as_obj=True, version=True, retry=False)
 
     @patch("howler.services.case_service.logger")
     @patch("howler.services.case_service.datastore")
@@ -3161,7 +3161,7 @@ class TestGetParentFromPath:
 
         result = case_service.get_parent_from_path("case-001", "/")
 
-        mock_ds.case.get.assert_called_once_with(key="case-001", as_obj=True, version=False)
+        mock_ds.case.get.assert_called_once_with(key="case-001", as_obj=True, version=False, retry=True)
         assert result is None  # "/" returns None (root path)
 
     @patch.object(SchemaCase, "save")
@@ -3184,7 +3184,7 @@ class TestGetParentFromPath:
 
         assert result is not None
         assert result.name == "child"
-        mock_ds.case.get.assert_called_once_with(key="case-001", as_obj=True, version=False)
+        mock_ds.case.get.assert_called_once_with(key="case-001", as_obj=True, version=False, retry=True)
         mock_save.assert_not_called()
 
     def test_slash_only_path_returns_none(self):

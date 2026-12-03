@@ -78,7 +78,7 @@ def get_action(id: str, as_odm: Literal[False]) -> dict[str, Any]: ...  # codeql
 
 def get_action(id: str, as_odm=False, version=False, user: User | None = None):
     """Retrieve an action from the datastore as an ODM object or dictionary."""
-    return datastore().action.get_if_exists(key=id, as_obj=as_odm, version=version)
+    return datastore().action.get(key=id, as_obj=as_odm, version=version)
 
 
 def _parse_and_audit_operation(

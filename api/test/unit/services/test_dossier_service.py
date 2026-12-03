@@ -27,7 +27,7 @@ def test_dossier_extension_survives_permitted_update(monkeypatch):
     assert isinstance(created, extended_dossier)
     ds.dossier.save.assert_called_once_with(created.dossier_id, created, refresh=None)
     ds.dossier.exists.return_value = True
-    ds.dossier.get_if_exists.return_value = created, "v1"
+    ds.dossier.get.return_value = created, "v1"
 
     with pytest.raises(InvalidDataException, match="can be updated"):
         dossier_service.update_dossier(created.dossier_id, {"plugin": "change"}, owner)

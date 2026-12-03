@@ -74,11 +74,12 @@ def add_apikey(**kwargs):  # noqa: C901
     """
     user = kwargs["user"]
     storage = datastore()
-    user_data = storage.user.get_if_exists(user.uname)
+    user_data = storage.user.get(user.uname)
     apikey_data = request.json
     if not isinstance(apikey_data, dict):
         return bad_request(err="Invalid data format")
 
+    assert user_data is not None  # noqa: S101
     if apikey_data["name"] in user_data.apikeys:
         return bad_request(err=f"APIKey '{apikey_data['name']}' already exists")
 
@@ -168,7 +169,8 @@ def delete_apikey(name, **kwargs):
     """
     user = kwargs["user"]
     storage = datastore()
-    user_data = storage.user.get_if_exists(user.uname)
+    user_data = storage.user.get(user.uname)
+    assert user_data is not None  # noqa: S101
 
     if name not in user_data.apikeys:
         return not_found("Api key does not exist")

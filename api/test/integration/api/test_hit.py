@@ -617,7 +617,7 @@ def test_create_with_howler_data_field(datastore: HowlerDatastore, login_session
     assert len(response["valid"]) == 2
 
     for new_hit in response["valid"]:
-        stored_hit = datastore.hit.get_if_exists(new_hit["howler"]["id"])
+        stored_hit = datastore.hit.get(new_hit["howler"]["id"])
         assert stored_hit is not None
         for entry in stored_hit.howler.data:
             assert isinstance(entry, str)

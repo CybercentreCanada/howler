@@ -232,24 +232,6 @@ def _test_require(c: ESCollection):
     assert test_map.get("int") == c.require("int")
 
 
-def _test_get_if_exists(c: ESCollection):
-    """
-    Test the get_if_exists() method for all expected keys.
-
-    This method should return documents if they exist, or None if they don't.
-    Since all test documents should exist, validates that the method returns
-    the correct data matching test_map.
-    """
-    # Test GET
-    assert test_map.get("test1") == c.get_if_exists("test1")
-    assert test_map.get("test2") == c.get_if_exists("test2")
-    assert test_map.get("test3") == c.get_if_exists("test3")
-    assert test_map.get("test4") == c.get_if_exists("test4")
-    assert test_map.get("string") == c.get_if_exists("string")
-    assert test_map.get("list") == c.get_if_exists("list")
-    assert test_map.get("int") == c.get_if_exists("int")
-
-
 def _test_multiget(c: ESCollection):
     """
     Test multi-get functionality for both list and dictionary return types.
@@ -635,7 +617,6 @@ TEST_FUNCTIONS = [
     (_test_exists, "exists"),
     (_test_get, "get"),
     (_test_require, "require"),
-    (_test_get_if_exists, "get_if_exists"),
     (_test_multiget, "multiget"),
     (_test_keys, "keys"),
     (_test_update, "update"),
@@ -713,7 +694,7 @@ def test_atomic_save(es_connection: ESCollection):
     data = {"id": unique_id, "cats": "good"}
 
     # Verify the document is new
-    no_data, version = es_connection.get_if_exists(unique_id, as_obj=False, version=True)
+    no_data, version = es_connection.get(unique_id, as_obj=False, version=True)
     assert no_data is None
     assert version is not None
 
@@ -725,7 +706,7 @@ def test_atomic_save(es_connection: ESCollection):
         es_connection.save(unique_id, data, version=version)
 
     # Get the data, which exists now
-    new_data, version = es_connection.get_if_exists(unique_id, as_obj=False, version=True)
+    new_data, version = es_connection.get(unique_id, as_obj=False, version=True)
     assert new_data is not None
 
     # Overwrite with real version

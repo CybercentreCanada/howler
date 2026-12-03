@@ -59,7 +59,7 @@ def get_user(
     user: User | None = None,
 ):
     """Return a user as a model or dictionary."""
-    return datastore().user.get_if_exists(key=id, as_obj=as_odm, version=version)
+    return datastore().user.get(key=id, as_obj=as_odm, version=version)
 
 
 def convert_user(user: User) -> dict[str, Any]:
@@ -92,12 +92,14 @@ def convert_user(user: User) -> dict[str, Any]:
         ]
     }
 
+    stored_user = datastore().user.get(model_user.uname)
+    assert stored_user is not None  # noqa: S101
     user_data["apikeys"] = [
         (key, value.acl, format_datetime(value.expiry_date) if value.expiry_date else None)
-        for key, value in datastore().user.get_if_exists(model_user.uname).apikeys.items()
+        for key, value in stored_user.apikeys.items()
     ]
 
-    user_data["avatar"] = datastore().user_avatar.get_if_exists(model_user.uname)
+    user_data["avatar"] = datastore().user_avatar.get(model_user.uname, retry=False)
     user_data["username"] = user_data.pop("uname")
     user_data["is_admin"] = "admin" in user_data["type"]
     user_data["roles"] = list(set(user_data.pop("type")))
@@ -356,7 +358,7 @@ def save_user_account(
         raise AccessDeniedException("You are not allowed to change another user than yourself.")
 
     storage = datastore()
-    current = storage.user.get_if_exists(username, as_obj=False)
+    current = storage.user.get(username, as_obj=False)
     if current:
         if "admin" not in user_types:
             for key in current.keys():

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Any, cast
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 from uuid import uuid4
 
 import pytest
@@ -362,8 +362,7 @@ def test_update_hit_preserves_provided_version():
     hit = construct_partial(Hit, {"howler": {"id": "test-hit", "labels": {"generic": []}}})
     version = "hit-index---2---3"
     storage = MagicMock()
-    storage.hit.get.return_value = (hit, "hit-index---2---4")
-    storage.hit.get_if_exists.return_value = hit
+    storage.hit.get.side_effect = [hit, (hit, "hit-index---2---4")]
 
     with patch("howler.services.hit_service.datastore", return_value=storage):
         updated, new_version = hit_service._update_hit(
@@ -374,7 +373,10 @@ def test_update_hit_preserves_provided_version():
 
     assert updated is hit
     assert new_version == "hit-index---2---4"
-    storage.hit.get.assert_called_once_with(hit.howler.id, as_obj=True, version=True)
+    assert storage.hit.get.call_args_list == [
+        call(key=hit.howler.id, as_obj=True, version=False, retry=True),
+        call(hit.howler.id, as_obj=True, version=True),
+    ]
     storage.hit.update.assert_called_once()
     assert storage.hit.update.call_args.args[2] == version
 

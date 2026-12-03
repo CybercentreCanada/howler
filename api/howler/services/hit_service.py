@@ -371,37 +371,47 @@ def exists(id: str) -> bool:
 
 
 @overload
-def get_hit(id: str, as_odm: Literal[True], version: Literal[True], user: User | None = None) -> tuple[Hit, str]:
-    pass
-
-
-@overload
-def get_hit(id: str, as_odm: Literal[True], version: Literal[False] = False, user: User | None = None) -> Hit:
+def get_hit(
+    id: str, as_odm: Literal[True], version: Literal[True], user: User | None = None, *, retry: bool = True
+) -> tuple[Hit, str]:
     pass
 
 
 @overload
 def get_hit(
-    id: str, as_odm: Literal[False], version: Literal[True], user: User | None = None
+    id: str, as_odm: Literal[True], version: Literal[False] = False, user: User | None = None, *, retry: bool = True
+) -> Hit:
+    pass
+
+
+@overload
+def get_hit(
+    id: str, as_odm: Literal[False], version: Literal[True], user: User | None = None, *, retry: bool = True
 ) -> tuple[dict[str, Any], str]:
     pass
 
 
 @overload
 def get_hit(
-    id: str, as_odm: Literal[False] = False, version: Literal[False] = False, user: User | None = None
+    id: str,
+    as_odm: Literal[False] = False,
+    version: Literal[False] = False,
+    user: User | None = None,
+    *,
+    retry: bool = True,
 ) -> dict[str, Any]:
     pass
 
 
 @tracer.start_as_current_span(f"{__name__}.get_hit")
-def get_hit(id: str, as_odm=False, version=False, user: User | None = None):
+def get_hit(id: str, as_odm=False, version=False, user: User | None = None, *, retry=True):
     """Retrieve a hit from the datastore.
 
     Args:
         id: The unique identifier of the hit to retrieve
         as_odm: Whether to return the hit as an ODM object (True) or dictionary (False)
         version: Whether to include version information in the response
+        retry: Whether a missing hit is retried once; pass False in per-item loops where misses are expected
 
     Returns:
         Hit object (if as_odm=True) or dictionary representation of the hit.
@@ -410,7 +420,7 @@ def get_hit(id: str, as_odm=False, version=False, user: User | None = None):
     hit_version: str | None = None
     obj: Hit | dict[str, Any] | None = None
 
-    hit = datastore().hit.get_if_exists(key=id, as_obj=as_odm, version=version)
+    hit = datastore().hit.get(key=id, as_obj=as_odm, version=version, retry=retry)
     if user is None:
         return hit
 
@@ -1038,5 +1048,6 @@ def filter_accessible_hits(user: User, hit_ids: list[str]) -> list[str]:
     return [
         hit_id
         for hit_id in hit_ids
-        if (hit := get_hit(hit_id, as_odm=True)) is not None and is_classification_accessible(user, hit.classification)
+        if (hit := get_hit(hit_id, as_odm=True, retry=False)) is not None
+        and is_classification_accessible(user, hit.classification)
     ]

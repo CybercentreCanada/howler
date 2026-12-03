@@ -333,7 +333,7 @@ def validate_apikey(  # noqa: C901
         tuple[Optional[User], Optional[list[str]]]: The user odm object and privileges, if validated
     """
     if config.auth.allow_apikeys and apikey:
-        user_data = datastore().user.get_if_exists(username)
+        user_data = datastore().user.get(username, retry=False)
         if user_data:
             try:
                 # Get the name and secret data of the api key we are validating

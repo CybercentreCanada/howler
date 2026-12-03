@@ -87,7 +87,7 @@ def get_event(id: str, as_odm=False, version=False, user: User | None = None):
     event_version: str | None = None
     obj: Event | dict[str, Any] | None = None
 
-    event = datastore().event.get_if_exists(key=id, as_obj=as_odm, version=version)
+    event = datastore().event.get(key=id, as_obj=as_odm, version=version)
     if user is None:
         return event
 

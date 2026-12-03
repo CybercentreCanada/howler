@@ -159,7 +159,7 @@ def test_get_action_success(
     request_context: Flask,
 ):
     action = _build_action()
-    mock_datastore.return_value.action.get_if_exists.return_value = (action, "v1")
+    mock_datastore.return_value.action.get.return_value = (action, "v1")
     _configure_auth(mock_auth_service, mock_quota_tracker)
 
     with request_context.test_request_context(
@@ -173,7 +173,7 @@ def test_get_action_success(
     assert result.status_code == 200
     assert result.headers["ETag"] == "v1"
     assert result.get_json()["api_response"]["action_id"] == action.action_id
-    mock_datastore.return_value.action.get_if_exists.assert_called_once_with(
+    mock_datastore.return_value.action.get.assert_called_once_with(
         key=action.action_id,
         as_obj=True,
         version=True,
@@ -191,7 +191,7 @@ def test_get_action_not_found(
     mock_audit,
     request_context: Flask,
 ):
-    mock_datastore.return_value.action.get_if_exists.return_value = (None, "create")
+    mock_datastore.return_value.action.get.return_value = (None, "create")
     _configure_auth(mock_auth_service, mock_quota_tracker)
 
     with request_context.test_request_context(

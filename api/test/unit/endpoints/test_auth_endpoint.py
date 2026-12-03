@@ -115,7 +115,7 @@ def test_add_apikey_saves_the_generated_key_on_the_user(request_context: Flask):
 
     user = User.model_validate({"uname": "user-1", "name": "User One", "password": "hash", "apikeys": {}})
     storage = MagicMock()
-    storage.user.get_if_exists.return_value = user
+    storage.user.get.return_value = user
 
     with (
         request_context.test_request_context(json={"name": "automation", "priv": "RW"}),

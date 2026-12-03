@@ -306,9 +306,9 @@ class TestILMDataOperations:
         # Wait for deletion to take effect
         time.sleep(1)
 
-        assert ilm_collection.get_if_exists("del1") is None
-        assert ilm_collection.get_if_exists("del2") is None
-        assert ilm_collection.get_if_exists("keep1") is not None
+        assert ilm_collection.get("del1") is None
+        assert ilm_collection.get("del2") is None
+        assert ilm_collection.get("keep1") is not None
 
     def test_update(self, ilm_collection: ESCollection):
         """Update operations should work on ILM-managed indices."""

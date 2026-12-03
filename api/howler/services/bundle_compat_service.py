@@ -32,19 +32,19 @@ DEPRECATION_MESSAGE = (
 )
 
 
-def find_case_for_bundle(bundle_hit_id: str) -> Case | None:
+def find_case_for_bundle(bundle_hit_id: str, *, retry: bool = True) -> Case | None:
     """Return the case_id of the case that contains *bundle_hit_id* at its root.
 
     The lookup relies on the ``howler.related`` back-reference that
     ``case_service.append_case_item`` automatically sets on the hit.
     """
-    hit = hit_service.get_hit(bundle_hit_id, as_odm=True)
+    hit = hit_service.get_hit(bundle_hit_id, as_odm=True, retry=retry)
     if hit is None:
         return None
 
     ds = datastore()
     for related_id in hit.howler.related:
-        case = ds.case.get(related_id)
+        case = ds.case.get(related_id, retry=retry)
         if case is not None:
             # Confirm the bundle hit is present and at root level (no parent)
             if any(item.value == bundle_hit_id and item.parent is None for item in case.items):
@@ -81,11 +81,11 @@ def create_bundle(
 
     # Validate children before creating anything
     for child_id in child_hit_ids:
-        child_hit = hit_service.get_hit(child_id, as_odm=True)
+        child_hit = hit_service.get_hit(child_id, as_odm=True, retry=False)
         if child_hit is None:
             logger.warning("Child hit %s does not exist, skipping", child_id)
             continue
-        if find_case_for_bundle(child_id) is not None:
+        if find_case_for_bundle(child_id, retry=False) is not None:
             raise InvalidDataException(
                 f"You cannot specify a bundle as a child of another bundle - {child_id} is a bundle."
             )
@@ -122,7 +122,7 @@ def create_bundle(
     folder = case_service.get_parent_from_path(case, "hits", create_if_missing=True)
 
     for child_id in child_hit_ids:
-        child_hit = hit_service.get_hit(child_id, as_odm=True)
+        child_hit = hit_service.get_hit(child_id, as_odm=True, retry=False)
         if child_hit is None:
             continue
 
@@ -182,13 +182,13 @@ def add_to_bundle(
     for hit_id in hit_ids:
         if hit_id in existing_values:
             raise BundleConflictException(f"The hit {hit_id} is already in the bundle {bundle_id}.")
-        if find_case_for_bundle(hit_id) is not None:
+        if find_case_for_bundle(hit_id, retry=False) is not None:
             raise InvalidDataException(
                 f"You cannot specify a bundle as a child of another bundle - {hit_id} is a bundle."
             )
 
     for hit_id in hit_ids:
-        child_hit = hit_service.get_hit(hit_id, as_odm=True)
+        child_hit = hit_service.get_hit(hit_id, as_odm=True, retry=False)
         if child_hit is None:  # pragma: no cover
             logger.warning("Hit %s does not exist, skipping", hit_id)
             continue

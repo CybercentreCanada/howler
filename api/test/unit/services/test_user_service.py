@@ -190,7 +190,7 @@ def test_convert_user_preserves_public_apikey_expiry_shape():
         }
     )
     storage = MagicMock()
-    storage.user.get_if_exists.return_value = user
+    storage.user.get.return_value = user
     with patch.object(user_service, "datastore", return_value=storage):
         response = user_service.convert_user(user)
     assert ("no-expiry", ["R"], None) in response["apikeys"]
@@ -213,7 +213,7 @@ def test_set_user_account_protects_server_managed_fields():
         }
     ).as_primitives()
     storage = MagicMock()
-    storage.user.get_if_exists.return_value = current
+    storage.user.get.return_value = current
     storage.user.save.return_value = True
     payload = {
         **{k: v for k, v in current.items() if k not in ("password", "type")},

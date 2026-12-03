@@ -54,53 +54,58 @@ def _apply_case_rule_patch(rule: CaseRule, patch: dict[str, Any]) -> tuple[CaseR
 
 @overload
 def get_case(
-    id: str, as_odm: Literal[True], version: Literal[True], user: User | None = None
+    id: str, as_odm: Literal[True], version: Literal[True], user: User | None = None, *, retry: bool = True
 ) -> tuple[Case | None, str]: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
 def get_case(
-    id: str, as_odm: Literal[True], version: Literal[False]
+    id: str, as_odm: Literal[True], version: Literal[False], *, retry: bool = True
 ) -> Case | None: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
 def get_case(
-    id: str, as_odm: Literal[True], version: Literal[False], user: User | None = None
+    id: str, as_odm: Literal[True], version: Literal[False], user: User | None = None, *, retry: bool = True
 ) -> Case | None: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
-def get_case(id: str, as_odm: Literal[True]) -> Case | None: ...  # codeql[py/ineffectual-statement]
+def get_case(
+    id: str, as_odm: Literal[True], *, retry: bool = True
+) -> Case | None: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
-def get_case(id: str) -> Case | None: ...  # codeql[py/ineffectual-statement]
+def get_case(id: str, *, retry: bool = True) -> Case | None: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
 def get_case(
-    id: str, as_odm: Literal[False], version: Literal[True]
+    id: str, as_odm: Literal[False], version: Literal[True], *, retry: bool = True
 ) -> tuple[dict[str, Any] | None, str]: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
 def get_case(
-    id: str, as_odm: Literal[False], version: Literal[False]
+    id: str, as_odm: Literal[False], version: Literal[False], *, retry: bool = True
 ) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
-def get_case(id: str, as_odm: Literal[False]) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
+def get_case(
+    id: str, as_odm: Literal[False], *, retry: bool = True
+) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
 
 
-def get_case(id: str, as_odm=False, version=False, user: User | None = None):
+def get_case(id: str, as_odm=False, version=False, user: User | None = None, *, retry=True):
     """Retrieve a case from the datastore.
 
     Args:
         id: The unique identifier of the case to retrieve
         as_odm: Whether to return the case as an ODM object (True) or dictionary (False)
         version: Whether to include version information in the response
+        retry: Whether a missing case is retried once; pass False in per-item loops where misses are expected
 
     Returns:
         Case object (if as_odm=True) or dictionary representation of the case.
@@ -109,7 +114,7 @@ def get_case(id: str, as_odm=False, version=False, user: User | None = None):
     case_version: str | None = None
     obj: Case | dict[str, Any] | None = None
 
-    case = datastore().case.get(key=id, as_obj=as_odm, version=version)
+    case = datastore().case.get(key=id, as_obj=as_odm, version=version, retry=retry)
     if user is None:
         return case
 
@@ -236,7 +241,7 @@ def hide_cases(case_ids: set[str], user: User, refresh: Literal["true", "false",
 
     # Second pass: mark each target case itself as not visible.
     for case_id in case_ids:
-        case, version = get_case(case_id, as_odm=True, version=True, user=user)
+        case, version = get_case(case_id, as_odm=True, version=True, user=user, retry=False)
         if not case:
             logger.warning("Case %s not found, skipping hide", case_id)
             continue

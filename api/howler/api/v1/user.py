@@ -116,7 +116,7 @@ def add_user_account(username, **kwargs):
         return bad_request(err="You can't use '{}' in the username")
 
     storage = datastore()
-    if storage.user.get_if_exists(username):
+    if storage.user.get(username):
         return bad_request(err="The username you are trying to add already exists.")
 
     new_pass = data.pop("new_pass", None)
@@ -274,7 +274,7 @@ def set_user_account(username: str, user: User, **kwargs):  # noqa: C901
             return bad_request(err="Invalid data format")
 
         storage = datastore()
-        if not (old_user := storage.user.get_if_exists(username, as_obj=False)):
+        if not (old_user := storage.user.get(username, as_obj=False)):
             return not_found(err=f"User {username} does not exist")
 
         data = {**old_user, **new_data}

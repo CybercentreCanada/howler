@@ -453,7 +453,7 @@ def test_metadata_case_insensitive_migration_preserves_documents_and_enables_wil
         assert datastore_store.validate is True
         assert set(datastore_store._collections) == {"migration"}
         assert reindexed_collections == [f"{prefix}-{name}" for name in COLLECTION_NAMES]
-        migration_record = migration_collection.get_if_exists("metadata-case-insensitive-search", as_obj=False)
+        migration_record = migration_collection.get("metadata-case-insensitive-search", as_obj=False)
         assert migration_record["status"] == "applied"
         assert migration_record["affected_documents"] == len(COLLECTION_NAMES)
 
@@ -591,9 +591,9 @@ def test_default_migration_batch_preflights_action_orphan_before_lazy_collection
         assert store.client.get(index=temporary_index, id="only-copy")["_id"] == "only-copy"
 
         # Batch preflight failed before either selected migration acquired a claim or ran.
-        assert datastore.migration.get_if_exists("action-owner-id-to-owner", as_obj=False) is None
-        assert datastore.migration.get_if_exists("metadata-case-insensitive-search", as_obj=False) is None
-        assert datastore.migration.get_if_exists("action-operation-arguments", as_obj=False) is None
+        assert datastore.migration.get("action-owner-id-to-owner", as_obj=False) is None
+        assert datastore.migration.get("metadata-case-insensitive-search", as_obj=False) is None
+        assert datastore.migration.get("action-operation-arguments", as_obj=False) is None
     finally:
         _delete_isolated_prefix_indexes(store, prefix)
         store.close()

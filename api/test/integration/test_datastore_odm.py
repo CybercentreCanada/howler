@@ -273,15 +273,13 @@ def _test_exists(col, _):
 
 def _test_get(col, as_obj):
     assert col.get("not-a-key", as_obj=as_obj) is None
-    assert col.get_if_exists("not-a-key", as_obj=as_obj) is None
+    assert col.get("not-a-key", as_obj=as_obj) is None
 
     for x in range(1, 4):
         assert document_data(get_obj(test_map, f"test{x}", as_obj)) == document_data(col.get(f"test{x}", as_obj=as_obj))
 
     for x in range(1, 4):
-        assert document_data(get_obj(test_map, f"dict{x}", as_obj)) == document_data(
-            col.get_if_exists(f"dict{x}", as_obj=as_obj)
-        )
+        assert document_data(get_obj(test_map, f"dict{x}", as_obj)) == document_data(col.get(f"dict{x}", as_obj=as_obj))
 
     for x in range(1, 4):
         assert document_data(get_obj(test_map, f"extra{x}", as_obj)) == document_data(

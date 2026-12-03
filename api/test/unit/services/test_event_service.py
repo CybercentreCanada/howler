@@ -33,13 +33,13 @@ def test_get_event_uses_event_collection(mock_datastore):
     """Event lookup reads from the event collection rather than the hit collection."""
     event = MagicMock()
     storage = mock_datastore.return_value
-    storage.event.get_if_exists.return_value = event
+    storage.event.get.return_value = event
 
     result = event_service.get_event("event-001", as_odm=True)
 
     assert result is event
-    storage.event.get_if_exists.assert_called_once_with(key="event-001", as_obj=True, version=False)
-    storage.hit.get_if_exists.assert_not_called()
+    storage.event.get.assert_called_once_with(key="event-001", as_obj=True, version=False)
+    storage.hit.get.assert_not_called()
 
 
 def test_convert_event_basic():

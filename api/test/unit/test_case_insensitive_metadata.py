@@ -207,7 +207,7 @@ class FakeMigrationRecords:
         self.records: dict[str, dict] = {}
         self.versions: dict[str, int] = {}
 
-    def get_if_exists(self, key, as_obj=True, version=False):
+    def get(self, key, as_obj=True, version=False):
         record = self.records.get(key)
         if version:
             if record is None:
@@ -374,7 +374,7 @@ def test_runner_waits_for_active_metadata_claim_before_preflight():
     datastore, _, indices = _make_datastore()
     datastore.migration = records
     pending_migration = RecordingMigration("pending-migration", [])
-    original_get = records.get_if_exists
+    original_get = records.get
     record_reads = 0
 
     def complete_active_claim(key, as_obj=True, version=False):
@@ -391,7 +391,7 @@ def test_runner_waits_for_active_metadata_claim_before_preflight():
                 )
         return original_get(key, as_obj=as_obj, version=version)
 
-    records.get_if_exists = complete_active_claim
+    records.get = complete_active_claim
     preflight_statuses = []
 
     def find_reindex(index, **_kwargs):

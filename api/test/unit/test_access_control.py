@@ -181,7 +181,7 @@ class TestHitGetterAccessControl:
     @patch("howler.services.hit_service.datastore")
     def test_get_hit_returns_none_for_inaccessible_user(self, mock_datastore):
         hit = MagicMock(classification="RESTRICTED")
-        mock_datastore.return_value.hit.get_if_exists.return_value = (hit, "version-1")
+        mock_datastore.return_value.hit.get.return_value = (hit, "version-1")
 
         with patch("howler.services.hit_service.is_classification_accessible", return_value=False):
             result = hit_service.get_hit("hit-001", as_odm=True, version=True, user={"type": ["user"]})
@@ -191,7 +191,7 @@ class TestHitGetterAccessControl:
     @patch("howler.services.hit_service.datastore")
     def test_get_hit_returns_accessible_hit(self, mock_datastore):
         hit = MagicMock(classification="UNRESTRICTED")
-        mock_datastore.return_value.hit.get_if_exists.return_value = (hit, "version-1")
+        mock_datastore.return_value.hit.get.return_value = (hit, "version-1")
 
         with patch("howler.services.hit_service.is_classification_accessible", return_value=True):
             result = hit_service.get_hit("hit-001", as_odm=True, version=True, user={"type": ["user"]})

@@ -62,7 +62,7 @@ def get_analytic(
     version=False,
 ):
     """Return an analytic as a model or dictionary."""
-    return datastore().analytic.get_if_exists(key=id, as_obj=as_odm, version=version)
+    return datastore().analytic.get(key=id, as_obj=as_odm, version=version)
 
 
 def update_analytic(

@@ -1,0 +1,41 @@
+"""Unit tests for the retry flag on ESCollection.get."""
+
+from unittest.mock import MagicMock, patch
+
+import elasticsearch
+
+from howler.datastore.collection import CREATE_TOKEN, ESCollection
+
+
+def _make_collection() -> ESCollection:
+    with (
+        patch.object(ESCollection, "_ensure_collection"),
+        patch.object(ESCollection, "_check_fields"),
+    ):
+        return ESCollection(MagicMock(), "test")
+
+
+def _not_found() -> elasticsearch.exceptions.NotFoundError:
+    return elasticsearch.exceptions.NotFoundError("document missing", MagicMock(status=404), {})
+
+
+def test_get_retries_missing_document_once_by_default():
+    collection = _make_collection()
+    collection.datastore.client.get.side_effect = _not_found()
+
+    with patch("howler.datastore.collection.time.sleep") as sleep:
+        assert collection.get("missing") is None
+
+    assert collection.datastore.client.get.call_count == 2
+    sleep.assert_called_once()
+
+
+def test_get_without_retry_makes_a_single_attempt():
+    collection = _make_collection()
+    collection.datastore.client.get.side_effect = _not_found()
+
+    with patch("howler.datastore.collection.time.sleep") as sleep:
+        assert collection.get("missing", as_obj=False, version=True, retry=False) == (None, CREATE_TOKEN)
+
+    assert collection.datastore.client.get.call_count == 1
+    sleep.assert_not_called()

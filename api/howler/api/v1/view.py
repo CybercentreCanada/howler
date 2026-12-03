@@ -105,7 +105,8 @@ def create_view(user: User, **kwargs):
         view = View.model_validate(view_data)
 
         if view.type == "personal":
-            current_user = storage.user.get_if_exists(user.uname)
+            current_user = storage.user.get(user.uname)
+            assert current_user is not None  # noqa: S101
 
             current_user.favourite_views.append(view.view_id)
 
@@ -145,7 +146,7 @@ def delete_view(view_id: str, user: User, **kwargs):
 
     storage = datastore()
 
-    existing_view = storage.view.get_if_exists(view_id)
+    existing_view = storage.view.get(view_id)
     if not existing_view:
         return not_found(err="This view does not exist")
 
@@ -199,7 +200,7 @@ def update_view(view_id: str, user: User, **kwargs):  # noqa: C901
     if set(new_data) & {"owner", "admins", "members"}:
         return bad_request(err="You cannot change permissions using this endpoint.")
 
-    existing_view = storage.view.get_if_exists(view_id)
+    existing_view = storage.view.get(view_id)
     if not existing_view:
         return not_found(err="This view does not exist")
 
@@ -247,7 +248,7 @@ def set_as_favourite(view_id: str, user: User, **kwargs):
     """
     storage = datastore()
 
-    existing_view = storage.view.get_if_exists(view_id)
+    existing_view = storage.view.get(view_id)
     if not existing_view:
         return not_found(err="This view does not exist")
 
@@ -259,7 +260,8 @@ def set_as_favourite(view_id: str, user: User, **kwargs):
         return forbidden(err="You can only favourite global views, or views you have permission to use.")
 
     try:
-        current_user = storage.user.get_if_exists(user.uname)
+        current_user = storage.user.get(user.uname)
+        assert current_user is not None  # noqa: S101
 
         current_user.favourite_views = list(set(current_user.favourite_views + [view_id]))
 
@@ -290,7 +292,8 @@ def remove_as_favourite(view_id: str, user: User, **kwargs):
     storage = datastore()
 
     try:
-        current_user = storage.user.get_if_exists(user.uname)
+        current_user = storage.user.get(user.uname)
+        assert current_user is not None  # noqa: S101
 
         current_favourites: list[str] = current_user.favourite_views
 
