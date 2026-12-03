@@ -1,0 +1,19 @@
+.github/codeql/codeql-config.yml
+  s_baf96e17a56f9d::t_c1b3ea3344748f 16-19,23-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "4826b16c8db108a7c5282798a591d62b2eda2c77",
+  "prompts": {},
+  "sessions": {
+    "s_baf96e17a56f9d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc3ef2be5ffekdt7FLB2SmtPR4",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": null
+    }
+  }
+}
