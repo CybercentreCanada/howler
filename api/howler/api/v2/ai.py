@@ -1,7 +1,8 @@
 from flask import request
 
-from howler.api import bad_gateway, bad_request, make_subapi_blueprint, stream_event_response, too_many_requests
+from howler.api import bad_gateway, bad_request, make_subapi_blueprint, ok
 from howler.common.swagger import generate_swagger_docs
+from howler.config import config
 from howler.security.login import api_login
 from howler.services import ai_lucene_service, auth_service
 from howler.services.ai_service import AITransportError
@@ -15,11 +16,10 @@ ai_api._doc = "Use the configured AI provider to assist analysts"  # type: ignor
 @ai_api.route("/lucene", methods=["POST"])
 @api_login(required_priv=["R"])
 def generate_lucene(**kwargs):
-    """Stream a Lucene hit query generated from a natural-language request.
+    """Generate a validated Lucene hit query from a natural-language request.
 
-    The response is a text/event-stream. Each default event contains the query generated so far,
-    "status" events report agent progress, and a single "done" event with the cleaned query and the
-    provider's full markdown response, including its explanation, or an "error" event ends the stream.
+    The AI provider's answer is validated, and any error is sent back to it for correction, up to
+    core.ai.lucene.max_attempts times.
 
     Variables:
     None
@@ -34,15 +34,10 @@ def generate_lucene(**kwargs):
     }
 
     Result Example:
-    event: status
-    data: {"status": "Looking up hit fields"}
-
-    data: {"text": "howler.status:open AND "}
-
-    event: done
-    data: {"query": "howler.status:open AND howler.escalation:alert", "response": "```lucene\\n...```\\nI used..."}
-
-    The "done" event also contains a "warning" when the query is not valid Lucene.
+    {
+        "query": "howler.status:open AND howler.escalation:alert AND timestamp:[now-1d TO now]",
+        "explanation": "howler.escalation:alert keeps only hits escalated to alert..."
+    }
     """
     if not ai_lucene_service.is_available():
         return bad_request(err="AI query generation is not enabled.")
@@ -51,20 +46,25 @@ def generate_lucene(**kwargs):
     if not isinstance(req_data, dict):
         return bad_request(err="Request body must be a JSON object.")
 
-    prompt = req_data.get("prompt", "")
+    prompt = req_data.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip():
+        return bad_request(err="A natural-language prompt is required.")
+
+    max_prompt_chars = config.core.ai.lucene.max_prompt_chars
+    if len(prompt) > max_prompt_chars:
+        return bad_request(err=f"The prompt cannot exceed {max_prompt_chars} characters.")
+
     query = req_data.get("query")
-    if error := ai_lucene_service.validate_request(prompt, query):
-        return bad_request(err=error)
+    if query is not None and not isinstance(query, str):
+        return bad_request(err="The current query must be a string.")
 
     token = auth_service.get_token()
-    if error := ai_lucene_service.credential_error(token, impersonating="X-Impersonating" in request.headers):
-        return bad_request(err=error)
+    if not ai_lucene_service.has_credential(token):
+        return bad_request(err="AI query generation requires a Bearer authorization token.")
 
     try:
-        events = ai_lucene_service.start_generation(prompt, query, token)
-    except ai_lucene_service.GenerationBusyError:
-        return too_many_requests(err="Too many AI query generations are running. Please retry shortly.")
+        return ok(ai_lucene_service.generate_query(prompt, query, kwargs["user"], token))
+    except ai_lucene_service.InvalidQueryError as exc:
+        return bad_request(err=str(exc))
     except AITransportError as exc:
         return bad_gateway(err=exc.reason)
-
-    return stream_event_response(events)

@@ -1,0 +1,201 @@
+import copy
+import re
+from unittest.mock import Mock
+
+import pytest
+
+from howler.config import config
+from howler.odm.models.config import AITriage
+from howler.odm.models.hit import Hit
+from howler.odm.models.user import User
+from howler.services import ai_lucene_service, ai_service
+
+# The real function, before the autouse fixture replaces it
+hit_fields = ai_lucene_service._hit_fields
+
+FIELDS = (
+    {
+        "howler.status": "enum[open|resolved]",
+        "howler.assignment": "keyword",
+        "howler.votes.benign": "keyword",
+        "timestamp": "date",
+        "labels": "keyword",
+    },
+    frozenset({"labels"}),
+)
+USERS = [
+    {"uname": "goose", "name": "Mister Goose", "email": "goose@howler.invalid"},
+    {"uname": "user", "name": "Dwight Schrute", "email": "user@howler.invalid"},
+]
+ANALYST = User(
+    {"uname": "goose", "name": "Mister Goose", "email": "goose@howler.invalid", "password": "x", "type": ["user"]}
+)
+VALID = "```lucene howler.status:open```\nOpen hits use howler.status."
+
+
+@pytest.fixture(autouse=True)
+def hit_index(monkeypatch):
+    monkeypatch.setattr(ai_lucene_service, "_hit_fields", lambda: FIELDS)
+    validate = Mock(return_value=Mock(body={"valid": True}))
+    monkeypatch.setattr(ai_lucene_service, "IndicesClient", lambda _client: Mock(validate_query=validate))
+
+    def search_users(query, **_):
+        if query.startswith("__text__:"):
+            # Stand in for Elasticsearch's fuzzy match with a substring match on the username and name
+            words = re.findall(r"(\w+)(?:~\d)?", query.removeprefix("__text__:"))
+            items = [u for u in USERS if any(w in f"{u['uname']} {u['name']}".lower() for w in words)]
+            return {"total": len(items), "items": items[:1]}
+
+        attribute, _, value = query.partition(":")
+        return {"total": sum(user[attribute] == value.strip('"') for user in USERS)}
+
+    store = Mock()
+    store.user.search = Mock(side_effect=search_users)
+    monkeypatch.setattr(ai_lucene_service, "datastore", lambda: store)
+    return validate
+
+
+def use_settings(monkeypatch, **lucene):
+    settings = AITriage(
+        endpoint="https://ai.invalid/chat",
+        model="triage-model",
+        lucene={"enabled": True, "model": "query-model", **lucene},
+    )
+    monkeypatch.setattr(config.core, "ai", settings)
+
+
+@pytest.fixture
+def provider(monkeypatch):
+    """Answer with each reply in turn, recording the settings, prompt, and a copy of the data of each call."""
+    calls: list[tuple[AITriage, str, dict]] = []
+    replies: list[str] = []
+
+    def generate(settings, token, system_prompt, data):
+        assert token == "token"
+        calls.append((settings, system_prompt, copy.deepcopy(data)))
+        return replies[min(len(calls), len(replies)) - 1]
+
+    use_settings(monkeypatch)
+    monkeypatch.setattr(ai_service, "generate", generate)
+    return calls, replies
+
+
+def test_generate_query_sends_the_request_context_and_instructions(monkeypatch, provider):
+    calls, replies = provider
+    replies.append(VALID)
+    use_settings(monkeypatch, instructions=" Prefer event.created. ")
+
+    assert ai_lucene_service.generate_query(" open hits ", "timestamp:[now-1d TO now]", ANALYST, "token") == {
+        "query": "howler.status:open",
+        "explanation": "Open hits use howler.status.",
+    }
+
+    ((settings, system, data),) = calls
+    assert (settings.model, settings.timeout_seconds) == ("query-model", 60)
+    assert "(top level): labels.*, timestamp (date)\nhowler: assignment, status (enum[open|resolved])" in system
+    assert system.endswith("\n\nAdditional instructions:\nPrefer event.created.")
+    assert data == {
+        "request": "open hits",
+        "current_user": {"username": "goose", "name": "Mister Goose", "email": "goose@howler.invalid"},
+        "current_query": "timestamp:[now-1d TO now]",
+    }
+
+
+def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(provider):
+    calls, replies = provider
+    replies += ["No code block", "```lucene\nhowler.made_up:x\n```", VALID]
+
+    assert ai_lucene_service.generate_query("open hits", "*:*", ANALYST, "token")["query"] == "howler.status:open"
+
+    no_block = {"query": "", "error": "The answer did not contain a query in a ```lucene code block."}
+    made_up = {
+        "query": "howler.made_up:x",
+        "error": "The query uses fields that don't exist: howler.made_up. Use only the listed fields.",
+    }
+    assert [data.get("rejected_attempts") for _, _, data in calls] == [None, [no_block], [no_block, made_up]]
+    assert "current_query" not in calls[0][2]
+
+
+@pytest.mark.parametrize(
+    ("settings", "clock", "error", "timeouts"),
+    [
+        ({"max_attempts": 2, "max_error_chars": 20}, None, "after 2 attempts", [60, 60]),
+        ({"timeout_seconds": 30}, [100.0, 100.0, 120.5, 131.0], "within 30 seconds", [30, 10]),
+    ],
+)
+def test_generate_query_gives_up_after_the_configured_attempts_or_time(
+    monkeypatch, provider, settings, clock, error, timeouts
+):
+    calls, replies = provider
+    replies.append("```lucene\nhowler.status:(open AND\n```")
+    use_settings(monkeypatch, **settings)
+    if clock:
+        monkeypatch.setattr(ai_lucene_service.time, "monotonic", iter(clock).__next__)
+
+    with pytest.raises(ai_lucene_service.InvalidQueryError, match=f"{error}. Try rephrasing"):
+        ai_lucene_service.generate_query("open hits", None, ANALYST, "token")
+
+    assert [settings.timeout_seconds for settings, _, _ in calls] == timeouts
+    if not clock:
+        assert calls[1][2]["rejected_attempts"][0]["error"] == "The query is not val"
+
+
+@pytest.mark.parametrize(
+    ("query", "error"),
+    [
+        ('howler.status:open AND labels.generic:"a b" AND _exists_:timestamp', None),
+        ("*:*", None),
+        ("", "The answer did not contain a query"),
+        ("howler.status:(open AND", "The query is not valid Lucene syntax"),
+        ("howler.status:open AND foo:bar AND label.x:y", "The query uses fields that don't exist: foo, label.x."),
+        ("howler.assignment:(goose OR unassigned OR us*) AND howler.votes.benign:user@howler.invalid", None),
+        (
+            'howler.assignment:goos OR howler.votes.benign:"me"',
+            "These users don't exist: goos in howler.assignment (the most similar user is goose); "
+            "me in howler.votes.benign (no similar user exists).",
+        ),
+    ],
+)
+def test_validate_query_checks_syntax_fields_and_users(query, error):
+    result = ai_lucene_service.validate_query(query)
+
+    assert result is None if error is None else result.startswith(error)
+
+
+def test_similar_user_only_sends_words_to_the_user_search():
+    assert ai_lucene_service._similar_user('a") OR *:* dwight-schrute', "uname") == "user"
+    assert ai_lucene_service.datastore().user.search.call_args.args[0] == "__text__:(a OR or OR dwight~2 OR schrute~2)"
+
+
+def test_validate_query_reports_elasticsearch_rejections_and_tolerates_outages(hit_index):
+    hit_index.return_value = Mock(body={"valid": False, "error": "failed to parse date field [yesterday]"})
+    assert ai_lucene_service.validate_query("timestamp:yesterday") == (
+        "Elasticsearch rejected the query: failed to parse date field [yesterday]"
+    )
+
+    ai_lucene_service.datastore().user.search.side_effect = ConnectionError("cluster unavailable")
+    hit_index.side_effect = ConnectionError("cluster unavailable")
+    assert ai_lucene_service.validate_query("howler.assignment:goos") is None
+
+
+def test_lucene_generation_can_be_enabled_without_ai_triage():
+    assert not AITriage(endpoint="https://ai.invalid/chat", model="m", lucene={"enabled": True}).enabled
+
+    with pytest.raises(ValueError, match="endpoint is required"):
+        AITriage(lucene={"enabled": True})
+
+
+def test_hit_fields_lists_indexed_fields_namespaces_and_enum_values(monkeypatch):
+    fields = {
+        "howler.status": {"indexed": True, "type": "keyword", "values": ["resolved", "open"]},
+        "howler.dossier.content": {"indexed": False, "type": "keyword", "values": None},
+        "labels": {"indexed": True, "type": "keyword", "values": None},
+    }
+    monkeypatch.setattr(
+        ai_lucene_service, "datastore", lambda: Mock(hit=Mock(model_class=Hit, fields=lambda **_: fields))
+    )
+
+    assert hit_fields.__wrapped__() == (
+        {"howler.status": "enum[open|resolved]", "labels": "keyword"},
+        frozenset({"labels"}),
+    )
