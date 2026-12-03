@@ -191,6 +191,8 @@ api/howler/models/fields.py
   s_03c66e4c5aee2e::t_f74e892df691d4 535-537
   s_7dcb1935aaf88e::t_4108a0f3fbf33b 867-869
   h_f221159cc9f457 1,3,318-320,323-326,340-343,430-432,438-461,466-472,477-479,484-487,492-496,501-514,523-526,531-532,539-543,545-560,562-563,845,870,872-877
+  s_d334d89a64ef13::t_b9b18976de0e53 8,14
+  s_d334d89a64ef13::t_a99ee621ee4d4a 59
 api/howler/api/v1/hit.py
   s_50ded30ca60a10::t_7c5cae3c423482 611,680
   s_7dcb1935aaf88e::t_66ce304b606174 42-49,347-353,355
@@ -520,6 +522,7 @@ api/howler/datastore/howler_store.py
   s_8e09592144aaf0::t_ff89bcb9bb7a58 5
   s_b23410104fb27d::t_f9c891ac8de6c9 11-13
   h_f221159cc9f457 14,16-19
+  s_d334d89a64ef13::t_46fa6a677083af 15
 api/test/unit/services/test_enqueue_action.py
   s_ab11e778bcb438::t_64a12c56515e55 363-364,440,450
   s_23cd07e9f28821::t_20550ab267d643 12,190-191,435-439,441-449,451-460,462-463
@@ -670,6 +673,7 @@ client/README.fr.md
   s_883e5954d9fb0f::t_aef2a435fa866e 280
 api/howler/common/classification.py
   s_95fc61e316a0ac::t_a638994e82b2ae 759-760
+  s_d334d89a64ef13::t_3b29ecc4691e24 5
 api/howler/services/dossier_service.py
   s_8e09592144aaf0::t_1c467736bff463 162
   s_ab11e778bcb438::t_64a12c56515e55 237
@@ -1042,6 +1046,8 @@ api/howler/datastore/bulk.py
   s_50ded30ca60a10::t_0fa80efe7d7a62 255-256
   h_f221159cc9f457 5,109-114,142-153
   s_baf96e17a56f9d::t_056a42a24f9b83 59
+  s_d334d89a64ef13::t_32abe3aad0dbb4 13,15
+  s_d334d89a64ef13::t_8b9dc6749a5fac 58
 plugins/sentinel/sentinel/actions/send_to_sentinel.py
   s_883e5954d9fb0f::t_aef2a435fa866e 7-8,55
 plugins/sentinel/sentinel/models/hit.py
@@ -1108,6 +1114,7 @@ api/howler/services/hit_service.py
   h_f221159cc9f457 13,30-35,246,309-313,333,988,1021,1028
   s_d0ded3c3ecc565::t_a2f553387a6790 589-595,642
   s_d0ded3c3ecc565::t_c136b650b685aa 634
+  s_d334d89a64ef13::t_0aee19e7ac4a1d 497
 api/test/unit/services/test_notebook_service.py
   s_883e5954d9fb0f::t_aef2a435fa866e 12-14,151-152,319-320
   s_9080aa72ca1d05::t_cd25bdbf092811 230,291
@@ -1474,6 +1481,8 @@ api/howler/services/analytic_service.py
   h_f221159cc9f457 7-9,11,64
   s_baf96e17a56f9d::t_23221d0be95b7a 1
   s_d0ded3c3ecc565::t_344a219b94ced1 122
+  s_d334d89a64ef13::t_ba4f60d36646a8 10
+  s_d334d89a64ef13::t_13e8852b1edf22 90
 api/howler/models/schema.py
   s_b23410104fb27d::t_5f07dcd57543f9 68-287
   s_23cd07e9f28821::t_364b23095c973f 1-10
@@ -1673,6 +1682,7 @@ api/test/unit/services/test_analytic_service.py
   s_ab11e778bcb438::t_64a12c56515e55 58
   s_43c54947b76e2f::t_2ddf084b177fed 64-66
   s_23cd07e9f28821::t_20550ab267d643 3-4,8,10,12-14,55-57,59-63,67-75
+  s_d334d89a64ef13::t_1dc27938319056 9,11,19
 api/test/unit/endpoints/test_task_endpoint.py
   s_883e5954d9fb0f::t_aef2a435fa866e 8
   s_ab11e778bcb438::t_64a12c56515e55 19
@@ -1866,6 +1876,24 @@ api/howler/api/v2/fuzzy.py
   s_d0ded3c3ecc565::t_f0d322ef8da2ff 104
 api/test/integration/api/test_quota.py
   s_d0ded3c3ecc565::t_5540836966cdec 14,25
+api/howler/models/notification.py
+  s_d334d89a64ef13::t_3c9bc27c4fc8ef 1-20,22-59
+  s_d334d89a64ef13::t_c09042c51f9b23 21
+api/test/unit/models/test_notification.py
+  s_d334d89a64ef13::t_f352a539a0187a 4
+  s_d334d89a64ef13::t_c0516440711d89 31,35,53
+api/howler/services/notification_service.py
+  s_d334d89a64ef13::t_71de084cb4b3df 7
+api/test/unit/services/test_notification_service.py
+  s_d334d89a64ef13::t_6bbbfb40ffe995 19
+  s_d334d89a64ef13::t_8bc12147964adc 9
+api/howler/api/v2/notification.py
+  s_d334d89a64ef13::t_997969760a48c5 72
+  s_d334d89a64ef13::t_126f4738756c8a 7-8
+api/test/unit/endpoints/test_notification_endpoint.py
+  s_d334d89a64ef13::t_3dd984692efe36 9-10
+  s_d334d89a64ef13::t_7e8a20c1e7e689 21
+  s_d334d89a64ef13::t_9fe395507dc763 489,493
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -2139,6 +2167,14 @@ api/test/integration/api/test_quota.py
         "tool": "opencode",
         "id": "ses_de6ec1ca4ffebl534zONTamFNZ",
         "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_d334d89a64ef13": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc2a6054affeTR5dNf7jU6bO6c",
+        "model": "gemini-4-neon"
       },
       "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
     },
