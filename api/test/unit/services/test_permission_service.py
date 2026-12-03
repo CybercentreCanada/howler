@@ -5,6 +5,7 @@ import pytest
 from flask import Flask
 
 from howler.common.exceptions import ForbiddenException, InvalidDataException
+from howler.models.view import View
 from howler.services import permission_service
 
 
@@ -14,10 +15,6 @@ class DummyOwnership:
         self.owner = owner
         self.admins = admins or []
         self.members = members or []
-        self.permissions = {"admins": self.admins, "members": self.members}
-
-    def __getitem__(self, privilege):
-        return self.permissions[privilege]
 
     def as_primitives(self):
         return {
@@ -322,7 +319,6 @@ def test_remove_privilege_removes_missing_target_user_without_validating_user(ap
 
 def test_remove_privilege_uses_the_privilege_collection_for_removal(app, monkeypatch):
     ownership = DummyOwnership(members=["analyst"])
-    ownership.permissions["members"] = ownership.members
     collection, _ = mock_datastore(monkeypatch, ownership)
 
     with app.test_request_context(json=[{"privilege": "members", "user_id": "analyst"}]):
@@ -373,3 +369,50 @@ def test_remove_privilege_removes_multiple_users(app, monkeypatch):
 
     assert result["members"] == []
     collection.save.assert_called_once_with("dummy-id", ownership, version="dummy-version", refresh=None)
+
+
+def test_permission_operations_support_finalized_ownership_model(app, monkeypatch):
+    view = View(
+        owner="owner",
+        title="Team View",
+        query="howler.id:*",
+        type="personal",
+        admins=["existing-admin"],
+        members=["analyst"],
+    )
+    collection, _ = mock_datastore(monkeypatch, view)
+
+    # Grant and switch privileges (members -> admins) on a real non-subscriptable model.
+    with app.test_request_context(
+        json=[
+            {"privilege": "admins", "user_id": "analyst"},
+            {"privilege": "members", "user_id": "viewer"},
+        ]
+    ):
+        granted = permission_service.give_privileges(view.view_id, make_user("owner"), View, refresh="wait_for")
+
+    assert granted["admins"] == ["existing-admin", "analyst"]
+    assert granted["members"] == ["viewer"]
+    collection.save.assert_called_with(view.view_id, view, version="dummy-version", refresh="wait_for")
+
+    # Transfer ownership and verify new owner is removed from admins/members.
+    with app.test_request_context(json=[{"privilege": "owner", "user_id": "analyst"}]):
+        transferred = permission_service.give_privileges(view.view_id, make_user("owner"), View)
+
+    assert transferred["owner"] == "analyst"
+    assert transferred["admins"] == ["existing-admin"]
+    assert transferred["members"] == ["viewer"]
+    collection.save.assert_called_with(view.view_id, view, version="dummy-version", refresh=None)
+
+    # Revoke privileges using the new owner.
+    with app.test_request_context(
+        json=[
+            {"privilege": "admins", "user_id": "existing-admin"},
+            {"privilege": "members", "user_id": "viewer"},
+        ]
+    ):
+        revoked = permission_service.remove_privileges(view.view_id, make_user("analyst"), View, refresh="true")
+
+    assert revoked["admins"] == []
+    assert revoked["members"] == []
+    collection.save.assert_called_with(view.view_id, view, version="dummy-version", refresh="true")

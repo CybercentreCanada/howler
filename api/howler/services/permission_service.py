@@ -91,7 +91,9 @@ def give_privileges(
         if not storage.user.exists(user_id):
             raise InvalidDataException(message=f"User {user_id} does not exist")
 
-        if permission_request.privilege != "owner" and user_id in result[permission_request.privilege]:
+        if permission_request.privilege != "owner" and user_id in cast(
+            list[str], getattr(result, permission_request.privilege)
+        ):
             raise InvalidDataException(message=f"User {user_id} already has permission {permission_request.privilege}")
 
     # Apply all changes only after the complete request has been validated.
@@ -101,12 +103,12 @@ def give_privileges(
             result.owner = user_id
 
             for privilege in ("admins", "members"):
-                current_members = cast(list[str], result[privilege])
+                current_members = cast(list[str], getattr(result, privilege))
                 current_members[:] = [member_id for member_id in current_members if member_id != user_id]
         else:
-            current_members = cast(list[str], result[permission_request.privilege])
+            current_members = cast(list[str], getattr(result, permission_request.privilege))
             other_privilege = "members" if permission_request.privilege == "admins" else "admins"
-            other_members = cast(list[str], result[other_privilege])
+            other_members = cast(list[str], getattr(result, other_privilege))
 
             # Switching between non-owner privileges removes the previous privilege.
             other_members[:] = [member_id for member_id in other_members if member_id != user_id]
@@ -148,7 +150,7 @@ def remove_privileges(  # noqa: C901
             )
 
     for permission_request in permission_requests:
-        cast(list[str], result[permission_request.privilege]).remove(permission_request.user_id)
+        cast(list[str], getattr(result, permission_request.privilege)).remove(permission_request.user_id)
 
     collection.save(id, result, version=version, refresh=refresh)
     return result.as_primitives()
