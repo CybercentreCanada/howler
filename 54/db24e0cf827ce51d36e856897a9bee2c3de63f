@@ -1,0 +1,49 @@
+api/test/unit/services/test_bundle_compat_service.py
+  s_912c8ce7787c6b::t_c72f052e275750 3-5,41-49,51,69-72,74-81,83-103,106,114-119,122,125-126
+api/test/unit/services/test_enqueue_action.py
+  s_912c8ce7787c6b::t_47b6a2ae05babb 226,228-231,236,240,242-245
+plugins/sentinel/test/unit/test_ingest.py
+  s_912c8ce7787c6b::t_a4a76304659846 681,723,734,737,740-747,754,756,762
+api/howler/services/action_service.py
+  s_912c8ce7787c6b::t_d6c16137376b04 252
+  s_912c8ce7787c6b::t_0cc0467af017ea 273,277,279,298
+  s_912c8ce7787c6b::t_161e00a662109a 3
+  s_07732ecd1148ca::t_05a4971018ec99 26,39
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_912c8ce7787c6b::t_f8330ef1a97d14 306,315,330-333,371,403
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_912c8ce7787c6b::t_07713cc4fa0d3a 860,872
+  s_912c8ce7787c6b::t_6f0db591d3f43c 689,702,716,729
+  s_07732ecd1148ca::t_12a387d9dd9eee 769,778,809-810
+api/howler/services/bundle_compat_service.py
+  s_912c8ce7787c6b::t_dda36cdf47d265 72-73,77-106,118-126,128-175,177-178,180-183
+api/howler/services/hit_service.py
+  s_912c8ce7787c6b::t_93573c1a0f365d 630
+  s_912c8ce7787c6b::t_2275ea277ebe3c 533
+  s_912c8ce7787c6b::t_76e4f36a773d7a 736
+  s_912c8ce7787c6b::t_e501e8135f7449 708-709
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "54db24e0cf827ce51d36e856897a9bee2c3de63f",
+  "prompts": {},
+  "sessions": {
+    "s_07732ecd1148ca": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc2068c65ffeobQp82sla6CUo0",
+        "model": "claude-haiku-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_912c8ce7787c6b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc2061d54ffepMnvcx9oJhBkwz",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
