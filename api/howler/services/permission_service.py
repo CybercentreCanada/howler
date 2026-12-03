@@ -1,5 +1,4 @@
-from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from flask import request
 
@@ -11,20 +10,6 @@ from howler.odm.models.user import User
 
 if TYPE_CHECKING:
     from howler.datastore.collection import ESCollection
-
-
-class _VisibilityItem(Protocol):
-    @property
-    def owner(self) -> str: ...
-
-    @property
-    def type(self) -> str: ...
-
-    @property
-    def admins(self) -> Sequence[str]: ...
-
-    @property
-    def members(self) -> Sequence[str]: ...
 
 
 def _is_allowed_to_change(level_requested: str, user: User, existing_item: Ownership) -> bool:

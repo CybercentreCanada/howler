@@ -31,7 +31,8 @@ check_untyped_defs = true
 disable_error_code = "no-redef"
 exclude = "test"
 
-[tool.pyright]
+[tool.basedpyright]
+typeCheckingMode = "standard"
 exclude = [
     "**/build",
     "**/.venv",

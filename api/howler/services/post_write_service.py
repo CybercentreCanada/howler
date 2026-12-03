@@ -20,7 +20,7 @@ don't reach the hook.
 """
 
 from collections.abc import Iterable
-from typing import TYPE_CHECKING, Literal, TypedDict, cast
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 if TYPE_CHECKING:
     from howler.datastore.bulk import ElasticBulkPlan
@@ -67,7 +67,7 @@ def record_saved(index: str, record_id: str) -> None:
         record_id: The ID of the saved record.
     """
     if index in RECORD_TYPES:
-        record_written({"type": cast(RecordType, index), "id": record_id})
+        record_written({"type": index, "id": record_id})
 
 
 def bulk_write(

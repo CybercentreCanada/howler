@@ -183,7 +183,7 @@ def _add_record_to_case(
         name = rendered_path
 
     try:
-        backing_obj, backing_obj_version = _resolve_backing_object(item_type, record_id, backing_cache)
+        backing_obj, _ = _resolve_backing_object(item_type, record_id, backing_cache)
 
         parent = case_service.get_parent_from_path(case, path, create_if_missing=True)
 

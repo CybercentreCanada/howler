@@ -753,7 +753,7 @@ def create_analytics(ds: HowlerDatastore, num_analytics: int = 10):
         ds.analytic.save(a.analytic_id, a)
 
     for rule_type in ["lucene", "eql", "sigma"]:
-        a: Analytic = random_model_obj(cast(Any, Analytic))
+        a = random_model_obj(cast(Any, Analytic))
         a.rule_type = rule_type
         a.name = " ".join([get_random_word().capitalize() for _ in range(random.randint(1, 3))])
         a.detections = ["Rule"]

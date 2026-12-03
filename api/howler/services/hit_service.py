@@ -617,7 +617,7 @@ def _update_hit(
         fetched_hit, version = datastore().hit.get(hit_id, as_obj=True, version=True)
         current_hit = cast(Hit, fetched_hit)
     else:
-        current_hit = cast(Hit, get_hit(hit_id, as_odm=True))
+        current_hit = get_hit(hit_id, as_odm=True)
 
     for operation in operations:
         if not operation:
@@ -969,7 +969,7 @@ def augment_metadata(data: list[dict[str, Any]] | dict[str, Any] | None, metadat
         logger.debug("\tRetrieved %s matching templates", len(template_candidates))
 
         for hit in hits:
-            hit["__template"] = __match_metadata(cast(list[dict[str, Any]], template_candidates), hit)
+            hit["__template"] = __match_metadata(template_candidates, hit)
 
     if "overview" in metadata:
         overview_candidates = overview_service.get_matching_overviews(hits, as_odm=False)
@@ -977,7 +977,7 @@ def augment_metadata(data: list[dict[str, Any]] | dict[str, Any] | None, metadat
         logger.debug("\tRetrieved %s matching overviews", len(overview_candidates))
 
         for hit in hits:
-            hit["__overview"] = __match_metadata(cast(list[dict[str, Any]], overview_candidates), hit)
+            hit["__overview"] = __match_metadata(overview_candidates, hit)
 
     if "analytic" in metadata:
         matched_analytics = analytic_service.get_matching_analytics(hits)

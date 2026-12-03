@@ -2,7 +2,7 @@ import itertools
 import logging
 from collections.abc import KeysView
 from copy import copy
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from howler.common.exceptions import (
     HowlerKeyError,
@@ -211,8 +211,8 @@ class Classification:
             self.RESTRICTED: str = self.normalize_classification(classification_definition["restricted"])
 
         except Exception as e:
-            self.UNRESTRICTED: str = self.NULL_CLASSIFICATION
-            self.RESTRICTED: str = self.INVALID_CLASSIFICATION
+            self.UNRESTRICTED = self.NULL_CLASSIFICATION
+            self.RESTRICTED = self.INVALID_CLASSIFICATION
 
             self.invalid_mode = True
 
@@ -931,7 +931,7 @@ class Classification:
         subgroups = self._max_groups(subgroups_1, subgroups_2)
 
         return self._get_normalized_classification_text(
-            cast(int, max(lvl_idx_1, lvl_idx_2)),
+            max(lvl_idx_1, lvl_idx_2),
             req,
             groups,
             subgroups,
@@ -978,7 +978,7 @@ class Classification:
             subgroups = []
 
         return self._get_normalized_classification_text(
-            cast(int, min(lvl_idx_1, lvl_idx_2)),
+            min(lvl_idx_1, lvl_idx_2),
             req,
             groups,
             subgroups,

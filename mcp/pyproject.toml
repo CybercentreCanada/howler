@@ -105,7 +105,8 @@ ignore = [
 "test/*" = ["D", "ANN", "S", "N818", "TRY", "PIE", "E402"]
 "**/dev_setup.py" = ["T20"]
 
-[tool.pyright]
+[tool.basedpyright]
+typeCheckingMode = "standard"
 exclude = [
     "**/build",
     "**/.venv",

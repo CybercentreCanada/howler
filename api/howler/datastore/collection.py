@@ -440,7 +440,7 @@ class ESCollection(Generic[ModelType]):
                 retries += 1
 
             except elasticsearch.exceptions.TransportError as e:
-                err_code, msg, cause = e.args
+                err_code, _msg, _cause = e.args
                 if err_code == 503 or err_code == "503":
                     logger.warning("Looks like index %s is not ready yet, retrying...", self.name)
                     time.sleep(min(retries, self.MAX_RETRY_BACKOFF))
