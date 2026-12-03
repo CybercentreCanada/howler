@@ -1,9 +1,6 @@
-import re
-from copy import deepcopy
 from typing import Any
 
 from elasticsearch import BadRequestError
-from elasticsearch._sync.client.indices import IndicesClient
 from flask import request
 from sigma.backends.elasticsearch import LuceneBackend
 from sigma.rule import SigmaRule
@@ -14,6 +11,7 @@ from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import InvalidScrollTokenException, SearchException, SearchRetryException
+from howler.datastore.utils import append_id_field, needs_internal_id_for_dossiers, strip_id_field
 from howler.helper.search import get_collection, get_default_sort, has_access_control, list_all_fields
 from howler.odm.models.user import User
 from howler.security.login import api_login
@@ -137,15 +135,25 @@ def search(index: str, user: User, **kwargs):  # noqa: C901
 
     try:
         metadata = params.pop("metadata", [])
-        if params.get("deep_paging_id") is not None:
+        is_scroll = params.get("deep_paging_id") is not None
+        strip_internal_id = index == "hit" and needs_internal_id_for_dossiers(
+            params.get("fl"), metadata, allow_id_wildcard=is_scroll
+        )
+        if is_scroll:
+            if strip_internal_id:
+                params["include_id"] = True
             result = search_service.scroll_search(index, query, user, params, scroll)
         else:
             if has_access_control(index):
                 params.update({"access_control": user.access_control})
+            if strip_internal_id:
+                params["fl"] = append_id_field(params["fl"])
             result = collection().search(query, as_obj=False, **params)
 
         if index == "hit" and len(metadata) > 0:
             hit_service.augment_metadata(result["items"], metadata, user)
+
+        strip_id_field(result["items"], enabled=strip_internal_id)
 
         return ok(result)
     except SensitiveUserFieldsException as e:
@@ -204,23 +212,8 @@ def explain_query(index: str, user: User, **kwargs):
     if not query:
         return bad_request(err="There was no query.")
 
-    # This regex checks for lucene phrases (i.e. the "Example Analytic" part of howler.analytic:"Example Analytic")
-    # And then escapes them.
-    # https://regex101.com/r/8u5F6a/1
-    escaped_lucene = re.sub(r'((:\()?(".+?")(\)?))', lucene_service.replace_lucene_phrase, query)
-
     try:
-        indices_client = IndicesClient(datastore().hit.datastore.client)
-
-        result = deepcopy(
-            indices_client.validate_query(q=escaped_lucene, explain=True, index=collection().index_name).body
-        )
-
-        del result["_shards"]
-
-        for explanation in result["explanations"]:
-            del explanation["index"]
-
+        result = lucene_service.explain_query(query, collection().index_name)
         return ok(result)
     except Exception as e:
         logger.exception("Exception on query explanation")

@@ -484,7 +484,7 @@ def test_augment_metadata_with_dossiers(mock_get_matching_dossiers, mock_datasto
         {"dossier_id": "dossier_1", "title": "Security Investigation"},
         {"dossier_id": "dossier_2", "title": "General Threats"},
     ]
-    mock_get_matching_dossiers.return_value = expected_dossiers
+    mock_get_matching_dossiers.return_value = [expected_dossiers]
 
     # Test the function
     hit_service.augment_metadata(test_hit, ["dossiers"], test_user)
@@ -498,9 +498,9 @@ def test_augment_metadata_with_dossiers(mock_get_matching_dossiers, mock_datasto
     assert "__dossiers" in test_hit
     assert test_hit["__dossiers"] == expected_dossiers
 
-    # Verify get_matching_dossiers was called with the username
+    # Verify get_matching_dossiers was called with the hits list and username
     mock_get_matching_dossiers.assert_called_once_with(
-        test_hit, mock_dossier_collection.search.return_value["items"], username="security_analyst"
+        [test_hit], mock_dossier_collection.search.return_value["items"], username="security_analyst"
     )
 
 
@@ -549,7 +549,7 @@ def test_augment_metadata_all_metadata_types(
         {"template": "test_template"},  # For template call
         {"overview": "test_overview"},  # For overview call
     ]
-    mock_get_matching_dossiers.return_value = [{"dossier": "test_dossier"}]
+    mock_get_matching_dossiers.return_value = [[{"dossier": "test_dossier"}]]
 
     # Test the function with all metadata types
     hit_service.augment_metadata(test_hit, ["template", "overview", "dossiers"], test_user)
@@ -570,9 +570,9 @@ def test_augment_metadata_all_metadata_types(
     # Verify match_metadata was called twice (for template and overview)
     assert mock_match_metadata.call_count == 2
 
-    # Verify get_matching_dossiers was called once with the username
+    # Verify get_matching_dossiers was called once with the hits list and username
     mock_get_matching_dossiers.assert_called_once_with(
-        test_hit, mock_dossier_collection.search.return_value["items"], username="comprehensive_user"
+        [test_hit], mock_dossier_collection.search.return_value["items"], username="comprehensive_user"
     )
 
 

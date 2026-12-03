@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from collections.abc import Mapping as ABCMapping
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING, Any
@@ -83,6 +83,34 @@ def normalize_field_list(fields: Any) -> list[str]:
         raise SearchException("Field list must be a string or a list of strings.")
 
     return [field.strip() for entry in entries for field in entry.split(",") if field.strip()]
+
+
+def needs_internal_id_for_dossiers(fl: Any, metadata: Sequence[str], *, allow_id_wildcard: bool = True) -> bool:
+    """Return True when dossier metadata needs a temporary synthetic document ID for hit matching."""
+    if "dossiers" not in metadata or fl is None:
+        return False
+    requested_fields = normalize_field_list(fl)
+    if not requested_fields or "*" in requested_fields:
+        return False
+    return not any(
+        (fnmatchcase("id", field) if allow_id_wildcard else field == "id") or fnmatchcase("howler.id", field)
+        for field in requested_fields
+    )
+
+
+def append_id_field(fl: str | list[str]) -> str | list[str]:
+    """Return a field list with the synthetic ``id`` field appended."""
+    if isinstance(fl, list):
+        return [*fl, "id"]
+    return f"{fl},id"
+
+
+def strip_id_field(items: Sequence[dict[str, Any]], *, enabled: bool = True) -> None:
+    """Remove the temporary synthetic ``id`` field from search result items in place."""
+    if not enabled:
+        return
+    for item in items:
+        item.pop("id", None)
 
 
 def field_paths_with_parents(field_names: Iterable[str]) -> set[str]:
