@@ -1,0 +1,23 @@
+api/howler/api/__init__.py
+  s_e7ab9606cf8d76::t_a262cd71b4848e 32,75-76
+  s_e7ab9606cf8d76::t_cfd29ce2bcb8a5 31
+  s_e7ab9606cf8d76::t_dc9bfb8fb1b12d 77
+api/test/unit/test_response_functions.py
+  s_e7ab9606cf8d76::t_b7893fac3aade3 88-89,92-95,99,101,103,105-109,112-119,122-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "461b0b66351cd0cf2b6f422792892b8caff9a153",
+  "prompts": {},
+  "sessions": {
+    "s_e7ab9606cf8d76": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc41c21afffenb6OnRJL0GflV3",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

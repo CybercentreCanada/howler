@@ -1,0 +1,21 @@
+api/howler/models/mixins.py
+  s_4b44a8c4acca95::t_9bef3bec362010 15,22
+api/howler/datastore/collection.py
+  s_4b44a8c4acca95::t_ff61076c5e7eff 42,75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "c3e1b029be27756ce310de4bfcbd4f97ba267884",
+  "prompts": {},
+  "sessions": {
+    "s_4b44a8c4acca95": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc4125dd5ffeluYqFLEmEDWN4c",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
