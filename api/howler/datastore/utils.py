@@ -93,9 +93,7 @@ def needs_internal_id_for_dossiers(fl: Any, metadata: Sequence[str], *, allow_id
     if not requested_fields or "*" in requested_fields:
         return False
     return not any(
-        field == "howler"
-        or (fnmatchcase("id", field) if allow_id_wildcard else field == "id")
-        or fnmatchcase("howler.id", field)
+        (fnmatchcase("id", field) if allow_id_wildcard else field == "id") or fnmatchcase("howler.id", field)
         for field in requested_fields
     )
 

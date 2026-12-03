@@ -1604,3 +1604,47 @@ class TestDossierProjectionHitIdPreservation:
         assert collection.return_value.search.call_args.kwargs["fl"] == "i*,id"
         body = result.get_json()
         assert body["api_response"]["items"] == [{"howler": {"status": "open"}}]
+
+    @patch("howler.api.v1.search.hit_service")
+    @patch("howler.api.v1.search.get_default_sort", return_value="event.created desc")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    def test_v1_search_appends_and_strips_id_for_parent_howler_field(
+        self, mock_auth_service, mock_get_collection, mock_default_sort, mock_hit_svc, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+
+        seen_items: list[dict] = []
+
+        def fake_augment(items, metadata, augment_user):
+            seen_items.extend(item.copy() for item in items)
+            for item in items:
+                item["__dossiers"] = [{"dossier_id": "d1"}]
+
+        mock_hit_svc.augment_metadata.side_effect = fake_augment
+        collection = MagicMock()
+        collection.return_value.search.return_value = {
+            "total": 1,
+            "offset": 0,
+            "rows": 1,
+            "items": [{"id": ["hit-1"], "howler": {}, "event": {"action": "login"}}],
+        }
+        mock_get_collection.return_value = collection
+
+        with request_context.test_request_context(
+            method="POST",
+            json={"query": "howler.id:*", "fl": "howler,event.action", "metadata": ["dossiers"]},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v1.search import search
+
+            result: Response = search(index="hit", user=user)
+
+        assert result.status_code == 200
+        assert collection.return_value.search.call_args.kwargs["fl"] == "howler,event.action,id"
+        assert seen_items == [{"id": ["hit-1"], "howler": {}, "event": {"action": "login"}}]
+        body = result.get_json()
+        assert body["api_response"]["items"] == [
+            {"howler": {}, "event": {"action": "login"}, "__dossiers": [{"dossier_id": "d1"}]}
+        ]
