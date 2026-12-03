@@ -189,6 +189,8 @@ def add_comment(id: str, user: dict[str, Any], **kwargs):
     except DataStoreException as e:
         return bad_request(err=str(e))
 
+    analytic_service.notify_owner_of_comment(analytic, user["uname"])
+
     return ok(analytic)
 
 
