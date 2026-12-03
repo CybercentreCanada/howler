@@ -1,0 +1,50 @@
+api/howler/api/__init__.py
+  h_f221159cc9f457 3,55
+api/howler/common/classification.py
+  h_f221159cc9f457 4,698,705,712
+api/howler/common/loader.py
+  h_f221159cc9f457 5,34
+api/howler/common/logging/__init__.py
+  h_f221159cc9f457 7,202,223
+api/howler/common/net.py
+  h_f221159cc9f457 29
+api/howler/datastore/collection.py
+  h_f221159cc9f457 16,1210,1495-1497,2445
+api/howler/datastore/support/build.py
+  h_f221159cc9f457 73
+api/howler/helper/hit.py
+  h_f221159cc9f457 1,26
+api/howler/helper/search.py
+  h_f221159cc9f457 1,41,54
+api/howler/helper/workflow.py
+  h_f221159cc9f457 1,15
+api/howler/odm/models/dossier.py
+  h_f221159cc9f457 1,31
+api/howler/odm/models/template.py
+  h_f221159cc9f457 2,14
+api/howler/odm/models/view.py
+  h_f221159cc9f457 2,19,48
+api/howler/remote/datatypes/queues/priority.py
+  h_f221159cc9f457 5,112
+api/howler/services/analytic_service.py
+  h_f221159cc9f457 1,78
+api/howler/services/auth_service.py
+  h_f221159cc9f457 32
+api/howler/services/hit_service.py
+  h_f221159cc9f457 6,754,765
+api/howler/services/lucene_service.py
+  h_f221159cc9f457 8,218,223
+api/howler/utils/str_utils.py
+  h_f221159cc9f457 4,97,143,158,177,212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "121a52943fb29866261dd0eafa9671ba784e49cb",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
