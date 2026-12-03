@@ -31,7 +31,11 @@ poetry run test <specific_test_file_paths>
 
 ### API Code Organization And Compatibility
 
+- Prefer more general exceptions over specific ones. Exceptions should generally not be scoped to a single file, service or function.
+- Prefer guard clauses and early returns to keep control flow shallow rather than deeply nested.
+- Use Google-style docstrings describing every argument for public Python functions and methods. Private functions and methods need only a brief description.
 - Files that contain Flask routes should contain only route definitions; keep business logic and helper implementations out of route files.
+- Name Python modules in `api/howler/services/` with the `_service.py` suffix; `__init__.py` is the package-file exception.
 - Expose specific functionality that is used frequently through the relevant service files.
 - Put reusable code that is not specific to a particular service or domain in a utility file.
 - API endpoints are the only compatibility contract that must be maintained. Internal function signatures may change freely.
@@ -41,7 +45,6 @@ poetry run test <specific_test_file_paths>
 - Start local dependencies with `docker compose -f api/dev/docker-compose.yml up --build -d`; Elasticsearch, Redis, Kibana, and Keycloak are defined there. `poetry run python build_scripts/docker_health.py` checks their health.
 - Run the backend with `poetry run server`.
 - The test wrapper starts a temporary test API and forwards pytest arguments, so a focused test can use `poetry run test test/unit/services/test_case_service.py -k rule`.
-- `api/build_scripts/generate_classes.py` generates `ui/src/models/entities/generated/`; do not edit those files manually. Generation requires a running API at `localhost:5000` with suitable randomized data.
 
 ## UI Development And Validation
 
