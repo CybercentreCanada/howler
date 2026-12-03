@@ -1,0 +1,14 @@
+api/howler/api/v2/ingest.py
+  h_f221159cc9f457 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "2c573b9b7626879e2081a9b06fd4cb8fa237bbf9",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
