@@ -1,0 +1,28 @@
+plugins/sentinel/test/unit/test_ingest.py
+  s_ea1d3c3636c820::t_a54058d47dee42 860-861
+  s_ea1d3c3636c820::t_4c439db06cde19 858-859,862-918
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_ea1d3c3636c820::t_bd011d834a6e4e 234-236,791-796
+  s_ea1d3c3636c820::t_7299f940af08ee 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b02cca6457a2321689caef6d920a0af91fc9171d",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_ea1d3c3636c820": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc3a1ebfeffeb7Fov43rAdLfa6",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
