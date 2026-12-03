@@ -1,0 +1,19 @@
+api/test/unit/utils/test_lucene_utils.py
+  s_8a679b71d1bbc8::t_5bec0106c7de38 65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c1c0f27e9788bf5f2efce880ac4225bcdc623032",
+  "prompts": {},
+  "sessions": {
+    "s_8a679b71d1bbc8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc1f67021ffeiBPuksIoW5TUmH",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
