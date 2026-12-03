@@ -1,0 +1,85 @@
+api/howler/services/hit_service.py
+  s_482845aa17054f::t_ad19ca0324c7a1 445,458,472-473,479,487,505-506,514,530,533,543,545-546,560,566,579,588-589,600,607-608,631,634,645,648,707,713,808-814,823-825
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_482845aa17054f::t_4a580fb7fb0e9c 471-472,796-797,806-807
+  s_482845aa17054f::t_cd380b30245080 257
+api/howler/api/v2/ingest.py
+  s_482845aa17054f::t_cb874d3ba0476c 332
+  s_482845aa17054f::t_d71a371c2b0b91 24
+  s_482845aa17054f::t_ac791f1b0ff6a3 106,108
+api/test/integration/test_hit_mixin.py
+  s_482845aa17054f::t_3a6ae044630c2f 139,150,162,176,188,193,208,221
+plugins/sentinel/test/unit/test_ingest.py
+  s_482845aa17054f::t_589229c4c07eb1 965
+  s_482845aa17054f::t_14fc28d16b5b42 627
+  s_482845aa17054f::t_b5e4b894fb804d 1012,1061
+  s_482845aa17054f::t_eb58dc84b2b539 446
+api/howler/services/event_service.py
+  s_482845aa17054f::t_66858a82a47f51 202,215,217,228-229,233,241,257-258,266
+api/howler/api/v1/hit.py
+  s_482845aa17054f::t_ebeab5aa40e16d 142
+  s_482845aa17054f::t_6a26dbe47adaec 862
+  s_482845aa17054f::t_d1ea0778767cc0 433-434
+  s_482845aa17054f::t_7686991a727fd1 637,640
+  s_482845aa17054f::t_cdf6b907f46f6a 700,703
+  s_482845aa17054f::t_5fa3a628630a89 939
+  s_482845aa17054f::t_75385d5501dfa2 1050,1083
+  s_482845aa17054f::t_8bdf8927d5395b 355,996
+api/test/unit/services/test_post_write_hook.py
+  s_482845aa17054f::t_b9edcac7526c13 428,442,462,491,503,510,512,521,529
+  s_482845aa17054f::t_a5d895fe7d8d15 200,202,444-446
+  s_482845aa17054f::t_9a5209bef0ebe0 201
+  s_482845aa17054f::t_4f44783d98bd18 180,182,184,187-188,191,198,214,221,232,245,262,274,293,295,300,314
+api/test/unit/services/test_case_service.py
+  s_482845aa17054f::t_1bcc0b9d6a7d11 1044
+  s_482845aa17054f::t_109dbc8d0ac439 847,877,2827,2854
+  s_482845aa17054f::t_2a089300c27211 1083,1428,1455
+  s_482845aa17054f::t_42fceacf34b49b 928
+api/howler/odm/mixins.py
+  s_482845aa17054f::t_97b20eeedb47f0 23-24,101-102,119-120,124-126,128-133
+api/howler/services/ingest_service.py
+  s_482845aa17054f::t_88cdfe8423cf0e 7,16,28,35-37
+api/howler/services/ai_service.py
+  s_482845aa17054f::t_c74e220244c428 19,378
+api/test/unit/services/test_event_service.py
+  s_482845aa17054f::t_249402b9fd45c3 255,269,286,307,326,345,362
+  s_482845aa17054f::t_145bf746d5b8d9 258,261,275,278,296,299,315,318,333,336,351,353,360
+api/howler/api/v1/tool.py
+  s_482845aa17054f::t_8c0dcdbf3d2a11 220
+  s_482845aa17054f::t_7000f54864ee47 251
+  s_482845aa17054f::t_618c5ba5eec5a4 16
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_482845aa17054f::t_e3564bd7f9db52 93
+  s_482845aa17054f::t_437f142c0888df 121
+  s_482845aa17054f::t_e960aff8451b07 331
+  s_482845aa17054f::t_a4c350e05c8f51 376-377
+  s_482845aa17054f::t_70cb2c94cf17e6 749
+  s_482845aa17054f::t_a90fdfae71f91a 776
+api/howler/services/bundle_compat_service.py
+  s_482845aa17054f::t_483c234b36abe1 133
+api/test/unit/services/test_bundle_compat_service.py
+  s_482845aa17054f::t_f9de8ea1023be9 79
+api/howler/services/case_service.py
+  s_482845aa17054f::t_4c7ecc13dfa8cc 818-819
+  s_482845aa17054f::t_2161928db970d6 879,881
+  s_482845aa17054f::t_f6eda648c081e5 965-966
+  s_482845aa17054f::t_b268a4d2593413 32
+api/test/integration/service/test_hit_service.py
+  s_482845aa17054f::t_1c47660ba3b99c 284
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "68daa3dee5cedb3a74113e609693d8559a59fb6e",
+  "prompts": {},
+  "sessions": {
+    "s_482845aa17054f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc1d37c88ffet7IvQ04PqILNlW",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
