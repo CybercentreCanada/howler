@@ -311,13 +311,49 @@ def _extract_hit_id(hit: Mapping[str, Any]) -> str | None:
     return None
 
 
-def get_matching_dossiers_for_hits(
-    hits: Sequence[dict[str, Any]],
+@overload
+def get_matching_dossiers(
+    hits: dict[str, Any], dossiers: list[dict[str, Any]] | None = None, username: str | None = None
+) -> list[dict[str, Any]]: ...  # codeql[py/ineffectual-statement]
+
+
+@overload
+def get_matching_dossiers(
+    hits: Sequence[dict[str, Any]], dossiers: list[dict[str, Any]] | None = None, username: str | None = None
+) -> list[list[dict[str, Any]]]: ...  # codeql[py/ineffectual-statement]
+
+
+def get_matching_dossiers(
+    hits: dict[str, Any] | Sequence[dict[str, Any]],
     dossiers: list[dict[str, Any]] | None = None,
     username: str | None = None,
-) -> list[list[dict[str, Any]]]:
-    """Get the matching dossiers for each hit in a batch using Elasticsearch named queries."""
-    if not hits:
+) -> list[dict[str, Any]] | list[list[dict[str, Any]]]:
+    """Get the dossiers that match a single hit or each hit in a batch using Elasticsearch named queries.
+
+    This function evaluates each dossier's query against the indexed hit(s) in Elasticsearch
+    to determine which dossiers are relevant to the security event(s).
+
+    Args:
+        hits: Single hit dictionary or sequence of hit dictionaries (with ``howler.id`` or ``id``) to match against
+        dossiers: Optional list of dossiers to check. If None, all dossiers
+                 will be retrieved from the datastore
+        username: Optional username to include personal dossiers alongside global ones
+
+    Returns:
+        List of matching dossier dictionaries when given a single hit, or a list of
+        matching dossier lists aligned with ``hits`` when given a sequence of hits
+
+    Note:
+        Dossiers with no query are assumed to match all hits.
+    """
+    if isinstance(hits, dict):
+        is_single_hit = True
+        hit_list: list[dict[str, Any]] = [hits]
+    else:
+        is_single_hit = False
+        hit_list = list(hits)
+
+    if not hit_list:
         return []
 
     if dossiers is None:
@@ -330,9 +366,9 @@ def get_matching_dossiers_for_hits(
 
     dossier_list = cast(list[dict[str, Any]], dossiers)
     if not dossier_list:
-        return [[] for _ in hits]
+        return [] if is_single_hit else [[] for _ in hit_list]
 
-    hit_ids = [_extract_hit_id(hit) for hit in hits]
+    hit_ids = [_extract_hit_id(hit) for hit in hit_list]
     queries: dict[str, str] = {}
     for idx, dossier in enumerate(dossier_list):
         query = dossier.get("query")
@@ -352,27 +388,5 @@ def get_matching_dossiers_for_hits(
                 if dossier.get("query") is None or str(idx) in matched_keys
             ]
         )
-    return results
 
-
-def get_matching_dossiers(
-    hit: dict[str, Any], dossiers: list[dict[str, Any]] | None = None, username: str | None = None
-) -> list[dict[str, Any]]:
-    """Get a list of dossiers that match a specific security alert/hit.
-
-    This function evaluates each dossier's query against the indexed hit in Elasticsearch
-    to determine which dossiers are relevant to the security event.
-
-    Args:
-        hit: Dictionary containing security alert/hit data (with ``howler.id``) to match against
-        dossiers: Optional list of dossiers to check. If None, all dossiers
-                 will be retrieved from the datastore
-        username: Optional username to include personal dossiers alongside global ones
-
-    Returns:
-        List of dossier dictionaries that match the provided hit
-
-    Note:
-        Dossiers with no query are assumed to match all hits.
-    """
-    return get_matching_dossiers_for_hits([hit], dossiers=dossiers, username=username)[0]
+    return results[0] if is_single_hit else results

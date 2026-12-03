@@ -495,3 +495,41 @@ def test_get_matching_dossiers_username_filters_personal_dossiers(mock_datastore
     matching_ids = [d["dossier_id"] for d in matching]
     assert "global_1" in matching_ids
     assert "alice_1" in matching_ids
+
+
+def test_get_matching_dossiers_multiple_hits(datastore: HowlerDatastore):
+    """Test get_matching_dossiers when given a list of hits."""
+    test_hits = [
+        {"howler": {"analytic": "analytic_a", "id": "batch_hit_1"}},
+        {"howler": {"analytic": "analytic_b", "id": "batch_hit_2"}},
+    ]
+    test_dossiers: list[dict[str, Any]] = [
+        {"dossier_id": "d_all", "title": "Catch-all", "query": None, "type": "global"},
+        {"dossier_id": "d_a", "title": "Analytic A", "query": "howler.analytic:analytic_a", "type": "global"},
+        {"dossier_id": "d_b", "title": "Analytic B", "query": "howler.analytic:analytic_b", "type": "personal"},
+    ]
+
+    with patch("howler.services.dossier_service.lucene_service.match_queries") as mock_match_queries:
+        mock_match_queries.return_value = {
+            "batch_hit_1": {"1"},
+            "batch_hit_2": {"2"},
+        }
+
+        results = dossier_service.get_matching_dossiers(test_hits, test_dossiers)
+
+        assert len(results) == 2
+        assert [d["dossier_id"] for d in results[0]] == ["d_all", "d_a"]
+        assert [d["dossier_id"] for d in results[1]] == ["d_all", "d_b"]
+        mock_match_queries.assert_called_once_with(
+            ["batch_hit_1", "batch_hit_2"],
+            {"1": "howler.analytic:analytic_a", "2": "howler.analytic:analytic_b"},
+        )
+
+
+def test_get_matching_dossiers_empty_hits_and_empty_dossiers(datastore: HowlerDatastore):
+    """Test get_matching_dossiers with empty hits list, empty dossiers, and empty hit dict."""
+    assert dossier_service.get_matching_dossiers([], [{"dossier_id": "d_all", "query": None}]) == []
+    assert dossier_service.get_matching_dossiers([{"howler": {"id": "h1"}}, {"howler": {"id": "h2"}}], []) == [[], []]
+    assert dossier_service.get_matching_dossiers({}, [{"dossier_id": "d_all", "query": None}]) == [
+        {"dossier_id": "d_all", "query": None}
+    ]

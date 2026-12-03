@@ -1447,7 +1447,7 @@ class TestDossierProjectionHitIdPreservation:
         mock_match_queries.return_value = {"hit-1": {"0"}, "hit-2": {"0"}, "hit-3": set()}
         dossiers = [{"dossier_id": "d1", "query": "howler.status:open"}]
 
-        result = dossier_service.get_matching_dossiers_for_hits(
+        result = dossier_service.get_matching_dossiers(
             [
                 {"id": "hit-1", "howler": {"status": "open"}},
                 {"id": ["hit-2"], "howler": {"status": "open"}},
