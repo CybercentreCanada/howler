@@ -109,10 +109,11 @@ def build_docs_for_model(model: type[BaseModel], parent_key: str | None = None):
 
         # Check if the actual type is a BaseModel subclass
         if annotation and inspect.isclass(annotation) and issubclass(annotation, BaseModel):
+            annotation_doc = (annotation.__doc__ or "None").replace("\n", " ")
             doc_string = doc_string + (
                 "    "
                 f"| `{key}` | [`{annotation.__name__}`](#{annotation.__name__.lower()}) | "
-                f"{(annotation.__doc__ or 'None').replace('\n', ' ')} | "
+                f"{annotation_doc} | "
                 f":material-checkbox-marked-outline: Yes | See [{annotation.__name__}]"
                 f"(#{annotation.__name__.lower()}) for details. |\n"
             )

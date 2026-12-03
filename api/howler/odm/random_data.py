@@ -19,9 +19,10 @@ import importlib
 import json
 import random
 import textwrap
+from collections.abc import Callable
 from datetime import datetime
 from random import choice, randint, sample
-from typing import Any, Callable, cast
+from typing import Any, cast
 
 import yaml
 from pydantic import ValidationError
@@ -865,7 +866,7 @@ def create_actions(ds: HowlerDatastore, num_actions: int = 30):
                 # Random values can break conditional rules, i.e. an evidence promotion without an assessment
                 continue
 
-            operations.append({"operation_id": operation_id, "data_json": json.dumps((action_data))})
+            operations.append({"operation_id": operation_id, "data_json": json.dumps(action_data)})
 
         if not operations:
             continue

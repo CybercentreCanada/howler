@@ -1,7 +1,6 @@
 # mypy: ignore-errors
 import os
 from pathlib import Path
-from typing import Optional
 
 from howler.plugins.config import BasePluginConfig
 from pydantic import BaseModel, Field, ImportString
@@ -31,9 +30,9 @@ class Auth(BaseModel):
 
     link_key: str = "abcdefghijklmnopqrstuvwxyz1234567890"
 
-    client_credentials: Optional[ClientCredentials] = None
+    client_credentials: ClientCredentials | None = None
 
-    custom_auth: Optional[ImportString] = None
+    custom_auth: ImportString | None = None
 
 
 class Ingestor(BaseModel):

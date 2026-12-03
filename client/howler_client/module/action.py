@@ -1,7 +1,8 @@
 """Client module for Howler automation actions."""
 
+import builtins
 import sys
-from typing import TYPE_CHECKING, Any, List, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from howler_client.common.utils import api_path
 
@@ -14,7 +15,7 @@ if TYPE_CHECKING:
     from howler_client import Connection
 
 
-class Action(object):
+class Action:
     """Operations for managing and executing Howler automation actions."""
 
     def __init__(self: Self, connection: "Connection"):
@@ -56,7 +57,7 @@ class Action(object):
         action_id: str,
         request_id: str,
         query: str | None = None,
-    ) -> dict[str, List[dict[str, Any]]]:
+    ) -> dict[str, builtins.list[dict[str, Any]]]:
         """Execute an action, optionally overriding its configured query.
 
         Args:

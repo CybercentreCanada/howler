@@ -171,7 +171,7 @@ class Hash(Generic[T]):
 
 class ExpiringHash(Hash):
     def __init__(self, name, ttl=86400, host=None, port=None):
-        super(ExpiringHash, self).__init__(name, host, port)
+        super().__init__(name, host, port)
         self.ttl = ttl
         self.last_expire_time: float = 0
 
@@ -183,26 +183,26 @@ class ExpiringHash(Hash):
                 self.last_expire_time = ctime
 
     def add(self, key, value):
-        rval = super(ExpiringHash, self).add(key, value)
+        rval = super().add(key, value)
         self._conditional_expire()
         return rval
 
     def set(self, key, value):
-        rval = super(ExpiringHash, self).set(key, value)
+        rval = super().set(key, value)
         self._conditional_expire()
         return rval
 
     def multi_set(self, data):
-        rval = super(ExpiringHash, self).multi_set(data)
+        rval = super().multi_set(data)
         self._conditional_expire()
         return rval
 
     def increment(self, key, increment=1):
-        rval = super(ExpiringHash, self).increment(key, increment)
+        rval = super().increment(key, increment)
         self._conditional_expire()
         return rval
 
     def limited_add(self, key, value, size_limit):
-        rval = super(ExpiringHash, self).limited_add(key, value, size_limit)
+        rval = super().limited_add(key, value, size_limit)
         self._conditional_expire()
         return rval

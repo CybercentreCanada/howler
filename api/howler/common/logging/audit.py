@@ -91,7 +91,7 @@ def audit(args, kwargs, logged_in_uname, user, func, impersonator=None):
         json_blob = {}
 
     try:
-        req_args = ["%s='%s'" % (k, v) for k, v in request.args.items() if k in AUDIT_KW_TARGET]
+        req_args = [f"{k}='{v}'" for k, v in request.args.items() if k in AUDIT_KW_TARGET]
     except RuntimeError:
         req_args = []
 
@@ -103,9 +103,9 @@ def audit(args, kwargs, logged_in_uname, user, func, impersonator=None):
         req_path = "N/A"
     params_list = (
         list(args)
-        + ["%s='%s'" % (k, v) for k, v in kwargs.items() if k in AUDIT_KW_TARGET]
+        + [f"{k}='{v}'" for k, v in kwargs.items() if k in AUDIT_KW_TARGET]
         + req_args
-        + ["%s='%s'" % (k, v) for k, v in json_blob.items() if k in AUDIT_KW_TARGET]
+        + [f"{k}='{v}'" for k, v in json_blob.items() if k in AUDIT_KW_TARGET]
     )
 
     if impersonator:

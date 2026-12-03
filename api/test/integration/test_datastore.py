@@ -128,9 +128,9 @@ def setup_store(docstore: ESStore, request) -> ESCollection:
 
             return collection
     except ConnectionError:
-        raise SetupException("Could not setup Datastore: %s" % docstore.__class__.__name__)
+        raise SetupException(f"Could not setup Datastore: {docstore.__class__.__name__}")
 
-    raise SetupException("Could not setup Datastore: %s" % docstore.__class__.__name__)
+    raise SetupException(f"Could not setup Datastore: {docstore.__class__.__name__}")
 
 
 @pytest.fixture(scope="module")
@@ -526,9 +526,9 @@ def _test_histogram(c: ESCollection):
 
     h_date = c.histogram(
         "expiry_dt",
-        "{n}-10{d}/{d}".format(n=c.datastore.now, d=c.datastore.day),
-        "{n}+10{d}/{d}".format(n=c.datastore.now, d=c.datastore.day),
-        "+1{d}".format(d=c.datastore.day),
+        f"{c.datastore.now}-10{c.datastore.day}/{c.datastore.day}",
+        f"{c.datastore.now}+10{c.datastore.day}/{c.datastore.day}",
+        f"+1{c.datastore.day}",
         mincount=2,
     )
     assert len(h_date) > 0

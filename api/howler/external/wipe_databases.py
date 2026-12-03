@@ -24,10 +24,8 @@ if __name__ == "__main__":
         sys.exit(1)
 
     answer = input(
-        (
-            "\nSeriously, this will completely wipe the index. It'll go poof.\n"
-            "Are you sure you want to wipe all data in this index? [yes/NO]\n"
-        )
+        "\nSeriously, this will completely wipe the index. It'll go poof.\n"
+        "Are you sure you want to wipe all data in this index? [yes/NO]\n"
     )
     print()
 

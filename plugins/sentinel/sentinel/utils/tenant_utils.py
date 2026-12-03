@@ -1,5 +1,4 @@
 import sys
-from typing import Optional
 
 import requests
 from howler.common.exceptions import HowlerRuntimeError
@@ -15,7 +14,7 @@ def skip_cache(*args):
 
 
 @cache.memoize(15 * 60, unless=skip_cache)
-def get_token(tenant_id: str, scope: str) -> Optional[str]:
+def get_token(tenant_id: str, scope: str) -> str | None:
     """Get a sentinel token based on the current howler token"""
     from sentinel.config import config
 

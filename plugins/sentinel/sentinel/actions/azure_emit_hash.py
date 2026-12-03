@@ -1,5 +1,5 @@
 import os
-from typing import Any, Optional
+from typing import Any
 
 import requests
 from howler.common.loader import datastore
@@ -17,7 +17,7 @@ OPERATION_ID = "azure_emit_hash"
 
 def execute(
     query: str,
-    url: Optional[str] = os.environ.get("SHA256_LOGIC_APP_URL", None),
+    url: str | None = os.environ.get("SHA256_LOGIC_APP_URL", None),
     field: str = "file.hash.sha256",
     **kwargs,
 ) -> list[dict[str, Any]]:

@@ -1,6 +1,6 @@
 from collections.abc import Mapping
+from collections.abc import Mapping as _Mapping
 from typing import TYPE_CHECKING, Any, AnyStr, cast
-from typing import Mapping as _Mapping
 
 if TYPE_CHECKING:
     from howler.odm.base import Model, _Field

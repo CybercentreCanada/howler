@@ -1,7 +1,7 @@
 from howler_client.common.utils import SEARCHABLE, ClientError, api_path
 
 
-class Fields(object):
+class Fields:
     "List the fields of given indexes"
 
     def __init__(self, connection):
@@ -9,7 +9,7 @@ class Fields(object):
 
     def _do_fields(self, index):
         if index not in SEARCHABLE:
-            raise ClientError("Index %s is not searchable" % index, 400)
+            raise ClientError(f"Index {index} is not searchable", 400)
 
         path = api_path("search", "fields", index)
         return self._connection.get(path)

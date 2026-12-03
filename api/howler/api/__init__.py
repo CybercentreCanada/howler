@@ -36,7 +36,7 @@ def _format_api_error_message(err: Exception) -> str:
     if trace_lines:
         trace_lines = trace_lines[-1:]
 
-    return "".join(["\n"] + trace_lines + ["%s: %s\n" % (err.__class__.__name__, str(err))]).rstrip("\n")
+    return "".join(["\n"] + trace_lines + [f"{err.__class__.__name__}: {str(err)}\n"]).rstrip("\n")
 
 
 def _coerce_response_data(data: Any) -> Any:
@@ -212,7 +212,7 @@ def make_file_response(data, name, size, status_code=200, content_type="applicat
     response = make_response(data, status_code)
     response.headers["Content-Type"] = content_type
     response.headers["Content-Length"] = size
-    response.headers["Content-Disposition"] = 'attachment; filename="%s"' % safe_str(name)
+    response.headers["Content-Disposition"] = f'attachment; filename="{safe_str(name)}"'
     return response
 
 
@@ -237,7 +237,7 @@ def stream_file_response(reader, name, size, status_code=200):
     headers = {
         "Content-Type": "application/octet-stream",
         "Content-Length": size,
-        "Content-Disposition": 'attachment; filename="%s"' % safe_str(name),
+        "Content-Disposition": f'attachment; filename="{safe_str(name)}"',
     }
     return Response(generate(), status=status_code, headers=headers)
 

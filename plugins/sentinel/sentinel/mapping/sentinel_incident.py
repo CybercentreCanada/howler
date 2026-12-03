@@ -3,7 +3,7 @@
 import json
 import logging
 import sys
-from typing import Any, Optional
+from typing import Any
 
 from dateutil import parser
 
@@ -21,7 +21,7 @@ class SentinelIncident:
 
     DEFAULT_CUSTOMER_NAME = "Unknown Customer"
 
-    def __init__(self: Self, tid_mapping: Optional[dict[str, str]] = None):
+    def __init__(self: Self, tid_mapping: dict[str, str] | None = None):
         """Initialize the Sentinel incident mapper.
 
         Args:
@@ -31,7 +31,7 @@ class SentinelIncident:
 
     # --- Public mapping methods ---
 
-    def map_incident_to_hit(self: Self, sentinel_incident: dict[str, Any]) -> Optional[dict[str, Any]]:
+    def map_incident_to_hit(self: Self, sentinel_incident: dict[str, Any]) -> dict[str, Any] | None:
         """Map a Sentinel incident to a Howler summary hit.
 
         Args:
@@ -57,11 +57,11 @@ class SentinelIncident:
             tenant_id: str = sentinel_incident.get("tenantId", "")
             customer_name: str = self.get_customer_name(tenant_id)
 
-            incident_id: Optional[str] = sentinel_incident.get("id")
+            incident_id: str | None = sentinel_incident.get("id")
             status: str = sentinel_incident.get("status", "active")
             display_name: str = sentinel_incident.get("displayName", "")
-            created_datetime: Optional[str] = sentinel_incident.get("createdDateTime")
-            assigned_to: Optional[str] = sentinel_incident.get("assignedTo")
+            created_datetime: str | None = sentinel_incident.get("createdDateTime")
+            assigned_to: str | None = sentinel_incident.get("assignedTo")
             severity: str = sentinel_incident.get("severity", "medium")
             custom_tags: list[str] = sentinel_incident.get("customTags") or []
             system_tags: list[str] = sentinel_incident.get("systemTags") or []
@@ -115,7 +115,7 @@ class SentinelIncident:
         """
         return self.tid_mapping.get(tid, self.DEFAULT_CUSTOMER_NAME)
 
-    def map_sentinel_status_to_howler(self: Self, sentinel_status: Optional[str]) -> str:
+    def map_sentinel_status_to_howler(self: Self, sentinel_status: str | None) -> str:
         """Map Sentinel Incident status to Howler status.
 
         Args:
@@ -136,7 +136,7 @@ class SentinelIncident:
         }
         return status_mapping.get(sentinel_status, "open")
 
-    def map_sentinel_user_to_howler(self: Self, sentinel_user: Optional[str]) -> str:
+    def map_sentinel_user_to_howler(self: Self, sentinel_user: str | None) -> str:
         """Map Sentinel user assignment to Howler format.
 
         Args:
@@ -190,7 +190,7 @@ class SentinelIncident:
             "firstActivityDateTime",
             "lastActivityDateTime",
         ]:
-            timestamp: Optional[str] = graph_alert.get(time_field)
+            timestamp: str | None = graph_alert.get(time_field)
             if timestamp:
                 try:
                     dt_obj = parser.isoparse(timestamp)
@@ -216,6 +216,6 @@ class SentinelIncident:
         if custom_tags:
             labels.extend(custom_tags)
         if system_tags:
-            labels.extend(["system_%s" % tag for tag in system_tags])
+            labels.extend([f"system_{tag}" for tag in system_tags])
         labels.append("sentinel_incident")
         return labels

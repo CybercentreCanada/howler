@@ -206,7 +206,7 @@ def sanitize_lucene_query(query: str):
     return query.replace("&&", "\\&&").replace("||", "\\||")
 
 
-class NamedConstants(object):
+class NamedConstants:
     """A class containing a list of named constants, as well as a reverse map for those constants to their name"""
 
     def __init__(self, name: str, string_value_list: list[tuple[str, str | int]]):
@@ -245,10 +245,10 @@ class StringTable(NamedConstants):
     def __getitem__(self, s):
         if s in self._value_map:
             return s
-        raise HowlerAttributeError("Invalid value for %s (%s)" % (self._name, s))
+        raise HowlerAttributeError(f"Invalid value for {self._name} ({s})")
 
     def __getattr__(self, s):
         # We implement our own getattr mainly to provide the better exception.
         if s in self._value_map:
             return s
-        raise HowlerAttributeError("Invalid value for %s (%s)" % (self._name, s))
+        raise HowlerAttributeError(f"Invalid value for {self._name} ({s})")

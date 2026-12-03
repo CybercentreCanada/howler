@@ -185,7 +185,7 @@ def convert_event(  # noqa: C901
         raise HowlerValueError(f"User {user.uname} cannot create hits at classification {odm.classification}")
 
     if unique and exists(odm.howler.id):
-        raise ResourceExists("Resource with id %s already exists" % odm.howler.id)
+        raise ResourceExists(f"Resource with id {odm.howler.id} already exists")
 
     return odm, warnings
 
@@ -247,7 +247,7 @@ def create_events(
 
     for event in events:
         if not overwrite and storage.event.exists(event.howler.id):
-            raise ResourceExists("Event %s already exists in datastore" % event.howler.id)
+            raise ResourceExists(f"Event {event.howler.id} already exists in datastore")
 
         if user:
             event.howler.log = [EventLog({"timestamp": "NOW", "explanation": "Created event", "user": user})]

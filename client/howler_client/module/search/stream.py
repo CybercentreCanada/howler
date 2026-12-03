@@ -5,7 +5,7 @@ from typing import Any
 from howler_client.common.utils import INVALID_STREAM_SEARCH_PARAMS, SEARCHABLE, ClientError
 
 
-class Stream(object):
+class Stream:
     "Module for streaming search results"
 
     def __init__(self, connection, do_search):
@@ -38,7 +38,7 @@ class Stream(object):
 
     def _do_stream(self, index, query, **kwargs):
         if index not in SEARCHABLE:
-            raise ClientError("Index %s is not searchable" % index, 400)
+            raise ClientError(f"Index {index} is not searchable", 400)
 
         for arg in list(kwargs.keys()):
             if arg in INVALID_STREAM_SEARCH_PARAMS:

@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from howler_client import Connection
 
 
-class Help(object):
+class Help:
     """Help related endpoints"""
 
     def __init__(self: Self, connection: "Connection"):

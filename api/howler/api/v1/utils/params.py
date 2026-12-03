@@ -1,7 +1,8 @@
 """Parameter parsing and error handling reused across multiple endpoints."""
 
 import functools
-from typing import Any, Callable, Literal
+from collections.abc import Callable
+from typing import Any, Literal
 
 from flask import request
 

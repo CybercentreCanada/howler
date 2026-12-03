@@ -3,7 +3,8 @@ import json
 import sys
 import time
 import warnings
-from typing import Callable, MutableMapping
+from collections.abc import MutableMapping
+from typing import Callable
 
 import requests
 
@@ -30,7 +31,7 @@ def convert_api_output(response: requests.Response):
     return None
 
 
-class Connection(object):
+class Connection:
     "Abstraction for executing network requests to the Howler API"
 
     def __init__(  # pylint: disable=R0913
@@ -97,7 +98,7 @@ class Connection(object):
         else:
             r = self.request(self.session.get, "api/", convert_api_output)
             if not isinstance(r, list) or not set(r).intersection(SUPPORTED_APIS):
-                raise ClientError("Supported APIS (%s) are not available" % SUPPORTED_APIS, 400)
+                raise ClientError(f"Supported APIS ({SUPPORTED_APIS}) are not available", 400)
 
     def delete(self, path, **kw):
         "Execute a DELETE request"

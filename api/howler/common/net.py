@@ -124,4 +124,4 @@ def get_hostname() -> str:
 
 def get_mac_address() -> str:
     "Get the mac address of the computer howler is running on"
-    return "".join(["{0:02x}".format((uuid.getnode() >> i) & 0xFF) for i in range(0, 8 * 6, 8)][::-1]).upper()
+    return "".join([f"{(uuid.getnode() >> i) & 0xFF:02x}" for i in range(0, 8 * 6, 8)][::-1]).upper()

@@ -332,7 +332,7 @@ def map_rows(
     return row_mapping.map_rows(rows)
 
 
-class HowlerMapping(object):
+class HowlerMapping:
     """Methods related to mapping data"""
 
     def map_rows(

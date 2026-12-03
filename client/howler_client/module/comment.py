@@ -1,5 +1,5 @@
 import sys
-from typing import TYPE_CHECKING, Any, List
+from typing import TYPE_CHECKING, Any
 
 from howler_client.common.utils import api_path
 
@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from howler_client import Connection
 
 
-class Comment(object):
+class Comment:
     """Help related endpoints"""
 
     def __init__(self: Self, connection: "Connection"):
@@ -46,7 +46,7 @@ class Comment(object):
             json={"value": comment},
         )
 
-    def delete(self: Self, hit_id: str, comment_ids: List[str]) -> dict[str, Any]:
+    def delete(self: Self, hit_id: str, comment_ids: list[str]) -> dict[str, Any]:
         """Delete a comment on a hit and return it
 
         Args:

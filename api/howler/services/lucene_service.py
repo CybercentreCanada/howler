@@ -63,8 +63,7 @@ class LuceneProcessor(TreeVisitor):
         "Handle search fields"
         # The actual validation happens in the word/phrases directly, not the search field.
         # We pass the field name down for use later
-        for result in self.generic_visit(node, {**context, "field": node.name}):
-            yield result
+        yield from self.generic_visit(node, {**context, "field": node.name})
 
     def visit_and_operation(self, node: AndOperation, context: dict[str, Any]):
         "Handle AND results in query"

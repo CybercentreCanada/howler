@@ -520,7 +520,7 @@ def test_impersonate_key(login_session):
         f"{host}/api/v1/user/whoami",
         headers={
             "Authorization": f"Basic {base64.b64encode(b'admin:admin').decode('utf-8')}",
-            "X-Impersonating": f"Basic {base64.b64encode(f'user:{write_pass}'.encode('utf-8')).decode('utf-8')}",
+            "X-Impersonating": f"Basic {base64.b64encode(f'user:{write_pass}'.encode()).decode('utf-8')}",
         },
     )
     assert data.ok
@@ -532,7 +532,7 @@ def test_impersonate_key(login_session):
             f"{host}/api/v1/user/whoami",
             headers={
                 "Authorization": f"Bearer {token}",
-                "X-Impersonating": f"Basic {base64.b64encode(f'user:{write_pass}'.encode('utf-8')).decode('utf-8')}",
+                "X-Impersonating": f"Basic {base64.b64encode(f'user:{write_pass}'.encode()).decode('utf-8')}",
             },
         )
 
@@ -545,7 +545,7 @@ def test_impersonate_key(login_session):
             f"{host}/api/v1/user/whoami",
             headers={
                 "Authorization": f"Bearer {huey_token}",
-                "X-Impersonating": f"Basic {base64.b64encode(f'user:{write_pass}'.encode('utf-8')).decode('utf-8')}",
+                "X-Impersonating": f"Basic {base64.b64encode(f'user:{write_pass}'.encode()).decode('utf-8')}",
             },
         )
 
@@ -564,7 +564,7 @@ def test_impersonate_key(login_session):
         f"{host}/api/v1/user/whoami",
         headers={
             "Authorization": f"Basic {base64.b64encode(b'admin:admin').decode('utf-8')}",
-            "X-Impersonating": f"Basic {base64.b64encode(f'user:{write_pass}'.encode('utf-8')).decode('utf-8')}",
+            "X-Impersonating": f"Basic {base64.b64encode(f'user:{write_pass}'.encode()).decode('utf-8')}",
         },
     )
 

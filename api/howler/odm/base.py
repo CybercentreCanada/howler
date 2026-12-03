@@ -16,11 +16,12 @@ import copy
 import json
 import re
 import typing
+from collections.abc import Callable
 from datetime import datetime, timezone
 from enum import Enum as PyEnum
 from enum import EnumMeta
 from ipaddress import ip_address
-from typing import TYPE_CHECKING, Callable, Literal
+from typing import TYPE_CHECKING, Literal
 from typing import Any as _Any
 from venv import logger
 
@@ -680,9 +681,9 @@ class Float(_Field):
             raise HowlerValueError(f"[{'.'.join(context)}]: {str(e)}")
 
 
-class ClassificationObject(object):
-    def __init__(self, engine: "ClassificationEngine", value, is_uc=False):
-        self.engine: "ClassificationEngine" = engine
+class ClassificationObject:
+    def __init__(self, engine: ClassificationEngine, value, is_uc=False):
+        self.engine: ClassificationEngine = engine
         self.is_uc: bool = is_uc
         self.value: str = engine.normalize_classification(value, skip_auto_select=is_uc)
 

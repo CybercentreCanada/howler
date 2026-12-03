@@ -23,8 +23,7 @@ if parse(redis.__version__) <= parse("2.10.0"):
     import warnings
 
     warnings.warn(
-        "%s works best with redis > 2.10.0. You're running"
-        " redis %s. You should upgrade." % (__name__, redis.__version__)
+        f"{__name__} works best with redis > 2.10.0. You're running redis {redis.__version__}. You should upgrade."
     )
 
 APP_NAME = os.environ.get("APP_NAME", "howler")

@@ -1,7 +1,8 @@
 import itertools
 import logging
+from collections.abc import KeysView
 from copy import copy
-from typing import TYPE_CHECKING, Any, Dict, KeysView, List, Set, Tuple, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from howler.common.exceptions import (
     HowlerKeyError,
@@ -16,7 +17,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(f"{APP_NAME}.classification")
 
 
-class Classification(object):
+class Classification:
     MIN_LVL = 1
     MAX_LVL = 10000
     NULL_LVL = 0
@@ -24,7 +25,7 @@ class Classification(object):
     NULL_CLASSIFICATION = "NULL"
     INVALID_CLASSIFICATION = "INVALID"
 
-    def __init__(self, classification_definition: Dict):
+    def __init__(self, classification_definition: dict):
         """Returns the classification class instantiated with the classification_definition
 
         Args:
@@ -112,9 +113,9 @@ class Classification(object):
 
                 lvl = int(x["lvl"])
                 if lvl > self.MAX_LVL:
-                    raise InvalidDefinition("Level over maximum classification level of %s." % self.MAX_LVL)
+                    raise InvalidDefinition(f"Level over maximum classification level of {self.MAX_LVL}.")
                 if lvl < self.MIN_LVL:
-                    raise InvalidDefinition("Level under minimum classification level of %s." % self.MIN_LVL)
+                    raise InvalidDefinition(f"Level under minimum classification level of {self.MIN_LVL}.")
 
                 self.levels_map[short_name] = lvl
                 self.levels_map[str(lvl)] = short_name
@@ -224,7 +225,7 @@ class Classification(object):
     # Private functions
     ############################
     @staticmethod
-    def _build_combinations(items: Set, separator: str = "/", solitary_display: Dict | None = None) -> Set:
+    def _build_combinations(items: set, separator: str = "/", solitary_display: dict | None = None) -> set:
         if solitary_display is None:
             solitary_display = {}
 
@@ -239,7 +240,7 @@ class Classification(object):
         return out
 
     @staticmethod
-    def _list_items_and_aliases(data: List, long_format: bool = True) -> Set:
+    def _list_items_and_aliases(data: list, long_format: bool = True) -> set:
         items = set()
         for item in data:
             if long_format:
@@ -262,7 +263,7 @@ class Classification(object):
             return self.levels_map[self.levels_aliases[lvl]], remain
         else:
             raise InvalidClassification(
-                "Classification level '%s' was not found in your classification definition." % lvl
+                f"Classification level '{lvl}' was not found in your classification definition."
             )
 
     def _get_c12n_level_text(self, lvl_idx: int, long_format: bool = True) -> str:
@@ -270,7 +271,7 @@ class Classification(object):
 
         if not text:
             raise InvalidClassification(
-                "Classification level number '%s' was not found in your classification definition." % lvl_idx
+                f"Classification level number '{lvl_idx}' was not found in your classification definition."
             )
 
         if long_format:
@@ -278,7 +279,7 @@ class Classification(object):
 
         return text
 
-    def _get_c12n_required(self, c12n: str, long_format: bool = True) -> tuple[List, list[str]]:
+    def _get_c12n_required(self, c12n: str, long_format: bool = True) -> tuple[list, list[str]]:
         # Parse classifications in uppercase mode only
         c12n = c12n.upper()
 
@@ -305,7 +306,7 @@ class Classification(object):
 
     def _get_c12n_groups(
         self, c12n: list[str], long_format: bool = True, get_dynamic_groups: bool = True, auto_select: bool = False
-    ) -> Tuple[List, List, list[str]]:
+    ) -> tuple[list, list, list[str]]:
         # Parse classifications in uppercase mode only
 
         g1_set = set()
@@ -395,11 +396,11 @@ class Classification(object):
         return sorted(list(g1_set)), sorted(list(g2_set)), list(others)
 
     @staticmethod
-    def _can_see_required(user_req: List, req: List) -> bool:
+    def _can_see_required(user_req: list, req: list) -> bool:
         return set(req).issubset(user_req)
 
     @staticmethod
-    def _can_see_groups(user_groups: List, req: List) -> bool:
+    def _can_see_groups(user_groups: list, req: list) -> bool:
         if len(req) == 0:
             return True
 
@@ -413,9 +414,9 @@ class Classification(object):
     def _get_normalized_classification_text(
         self,
         lvl_idx: int,
-        req: List,
-        groups: List,
-        subgroups: List,
+        req: list,
+        groups: list,
+        subgroups: list,
         long_format: bool = True,
         skip_auto_select: bool = False,
     ) -> str:
@@ -509,7 +510,7 @@ class Classification(object):
         get_dynamic_groups: bool = True,
         auto_select: bool = False,
         ignore_unused: bool = False,
-    ) -> Tuple[int, list[str], list[str], list[str]]:
+    ) -> tuple[int, list[str], list[str], list[str]]:
         lvl_idx, unused = self._get_c12n_level_index(c12n)
         req, unused_parts = self._get_c12n_required(unused, long_format=long_format)
 
@@ -523,7 +524,7 @@ class Classification(object):
         return lvl_idx, req, groups, subgroups
 
     @staticmethod
-    def _max_groups(groups_1: List, groups_2: List) -> List:
+    def _max_groups(groups_1: list, groups_2: list) -> list:
         if len(groups_1) > 0 and len(groups_2) > 0:
             groups = set(groups_1) & set(groups_2)
         else:
@@ -531,9 +532,7 @@ class Classification(object):
 
         if len(groups_1) > 0 and len(groups_2) > 0 and len(groups) == 0:
             # NOTE: Intersection generated nothing, we will raise an InvalidClassification exception
-            raise InvalidClassification(
-                "Could not find any intersection between the groups. %s & %s" % (groups_1, groups_2)
-            )
+            raise InvalidClassification(f"Could not find any intersection between the groups. {groups_1} & {groups_2}")
 
         return list(groups)
 
@@ -541,7 +540,7 @@ class Classification(object):
     # Public functions
     # ++++++++++++++++++++++++
     # noinspection PyUnusedLocal
-    def list_all_classification_combinations(self, long_format: bool = True, normalized: bool = False) -> Set:
+    def list_all_classification_combinations(self, long_format: bool = True, normalized: bool = False) -> set:
         combinations = set()
 
         levels = self._list_items_and_aliases(self.original_definition["levels"], long_format=long_format)
@@ -586,7 +585,7 @@ class Classification(object):
 
         for sol_name in solitary_names:
             to_edit = []
-            to_find = "REL TO {sol_name}".format(sol_name=sol_name)
+            to_find = f"REL TO {sol_name}"
             for c in combinations:
                 if to_find in c:
                     to_edit.append(c)
@@ -643,7 +642,7 @@ class Classification(object):
         """
         return self.UNRESTRICTED
 
-    def get_parsed_classification_definition(self) -> Dict:
+    def get_parsed_classification_definition(self) -> dict:
         """Returns all dictionary of all the variables inside the classification object that will be used
         to enforce classification throughout the system.
         """
@@ -663,7 +662,7 @@ class Classification(object):
         out.pop("original_definition", None)
         return out
 
-    def get_access_control_parts(self, c12n: str, user_classification: bool = False) -> Dict:
+    def get_access_control_parts(self, c12n: str, user_classification: bool = False) -> dict:
         """
         Returns a dictionary containing the different access parameters Lucene needs to build it's queries
 
@@ -695,21 +694,21 @@ class Classification(object):
             else:
                 raise
 
-    def get_access_control_req(self) -> KeysView | List:
+    def get_access_control_req(self) -> KeysView | list:
         """Returns a list of the different possible REQUIRED parts"""
         if not self.enforce or self.invalid_mode:
             return []
 
         return self.access_req_map_stl.keys()
 
-    def get_access_control_groups(self) -> KeysView | List:
+    def get_access_control_groups(self) -> KeysView | list:
         """Returns a list of the different possible GROUPS"""
         if not self.enforce or self.invalid_mode:
             return []
 
         return self.groups_map_stl.keys()
 
-    def get_access_control_subgroups(self) -> KeysView | List:
+    def get_access_control_subgroups(self) -> KeysView | list:
         """Returns a list of the different possible SUBGROUPS"""
         if not self.enforce or self.invalid_mode:
             return []

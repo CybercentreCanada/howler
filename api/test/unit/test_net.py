@@ -53,25 +53,15 @@ def test_valid_domain_public_only():
     validates only IANA-registered public TLDs, useful for SSRF protection.
     """
     # Public internet domains
-    assert is_valid_domain(
-        "cyber.gc.ca", allow_special_use_tlds=False, allow_private_suffixes=False
-    )
-    assert is_valid_domain(
-        "example.com", allow_special_use_tlds=False, allow_private_suffixes=False
-    )
+    assert is_valid_domain("cyber.gc.ca", allow_special_use_tlds=False, allow_private_suffixes=False)
+    assert is_valid_domain("example.com", allow_special_use_tlds=False, allow_private_suffixes=False)
 
     # IANA special-use TLDs - rejected
-    assert not is_valid_domain(
-        "server.local", allow_special_use_tlds=False, allow_private_suffixes=False
-    )
-    assert not is_valid_domain(
-        "hidden.onion", allow_special_use_tlds=False, allow_private_suffixes=False
-    )
+    assert not is_valid_domain("server.local", allow_special_use_tlds=False, allow_private_suffixes=False)
+    assert not is_valid_domain("hidden.onion", allow_special_use_tlds=False, allow_private_suffixes=False)
 
     # Private network suffixes - rejected
-    assert not is_valid_domain(
-        "server.internal", allow_special_use_tlds=False, allow_private_suffixes=False
-    )
+    assert not is_valid_domain("server.internal", allow_special_use_tlds=False, allow_private_suffixes=False)
 
 
 def test_valid_ip():

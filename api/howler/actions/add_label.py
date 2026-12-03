@@ -45,7 +45,7 @@ def execute(query: str, category: str = "generic", label: str = "", **kwargs):
     ds = datastore()
 
     skipped_hits = ds.hit.search(
-        f"({query}) AND howler.labels.{category}:{sanitize_lucene_query((label))}",
+        f"({query}) AND howler.labels.{category}:{sanitize_lucene_query(label)}",
         fl="howler.id",
     )["items"]
 

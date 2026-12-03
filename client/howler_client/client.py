@@ -16,7 +16,7 @@ else:
     from typing_extensions import Self
 
 
-class Client(object):
+class Client:
     "Main howler client object, wrapping API calls"
 
     def __init__(self: Self, connection: Connection):

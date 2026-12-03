@@ -4,7 +4,7 @@ from typing import Any
 from howler.remote.datatypes import get_client, retry_call
 
 
-class MultiQueue(object):
+class MultiQueue:
     def __init__(self, host=None, port=None, private=False):
         self.c: Any = get_client(host, port, private)
 

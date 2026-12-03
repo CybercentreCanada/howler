@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Generator, Sequence, TypeVar, overload
+from collections.abc import Generator, Sequence
+from typing import TypeVar, overload
 
 _T = TypeVar("_T")
 

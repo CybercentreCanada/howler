@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 import threading
-from typing import TYPE_CHECKING, Any, Callable, Generic, TypeVar
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from howler.common.logging import get_logger
 from howler.remote.datatypes import get_client, retry_call

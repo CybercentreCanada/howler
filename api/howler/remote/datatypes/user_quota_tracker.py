@@ -22,7 +22,7 @@ end
 """
 
 
-class UserQuotaTracker(object):
+class UserQuotaTracker:
     def __init__(self, prefix, timeout=120, redis=None, host=None, port=None, private=False):
         self.c: Any = redis or get_client(host, port, private)
         self.bs = cast(RedisScriptClient, self.c).register_script(begin_script)

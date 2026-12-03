@@ -26,7 +26,7 @@ end
 """
 
 
-class Lock(object):
+class Lock:
     def __init__(self, name, timeout, host=None, port=None):
         self.uuid = get_random_id()
         self.c: Any = get_client(host, port, False)

@@ -1,4 +1,5 @@
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from howler.common.loader import datastore
 from howler.datastore.collection import ESCollection

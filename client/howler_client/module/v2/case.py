@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from howler_client import Connection
 
 
-class Case(object):
+class Case:
     """Operations for managing cases via the v2 API."""
 
     def __init__(self: Self, connection: "Connection"):

@@ -1,8 +1,7 @@
 from datetime import datetime, timedelta
 from typing import cast
 from unittest import mock
-
-from mock import MagicMock
+from unittest.mock import MagicMock
 
 from howler.config import config
 from howler.odm.models.user import User

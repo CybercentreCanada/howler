@@ -120,7 +120,7 @@ class HowlerInvalidParameterException(HowlerException):
     """Raised when an endpoint parameter is invalid."""
 
 
-class Chain(object):
+class Chain:
     """This class can be used as a decorator to override the type of exceptions returned by a function"""
 
     def __init__(self, exception):

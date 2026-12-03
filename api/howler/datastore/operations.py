@@ -1,4 +1,5 @@
-from typing import Any, Iterator, Type
+from collections.abc import Iterator
+from typing import Any
 
 from howler.common.exceptions import HowlerTypeError, HowlerValueError
 from howler.datastore.collection import ESCollection
@@ -6,7 +7,7 @@ from howler.odm.base import Model
 
 
 class OdmHelper:
-    def __init__(self, obj: Type[Model] | None = None) -> None:
+    def __init__(self, obj: type[Model] | None = None) -> None:
         self.model_name = obj.__name__ if obj else None
         self.valid_fields = list(obj.flat_fields().keys()) if obj else None
         self.fields = obj.flat_fields() if obj else {}

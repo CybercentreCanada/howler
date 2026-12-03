@@ -8,12 +8,13 @@ import sys
 import time
 import typing
 import warnings
+from collections.abc import Callable
 from collections.abc import Mapping as ABCMapping
 from copy import deepcopy
 from datetime import datetime
 from os import environ
 from random import random
-from typing import Any, Callable, Dict, Generic, Literal, TypeVar, cast, overload
+from typing import Any, Generic, Literal, TypeVar, cast, overload
 
 import elasticsearch
 from datemath import dm
@@ -340,8 +341,7 @@ class ESCollection(Generic[ModelType]):
 
         try:
             while scroll_id and resp["hits"]["hits"]:
-                for hit in resp["hits"]["hits"]:
-                    yield hit
+                yield from resp["hits"]["hits"]
 
                 # Default to 0 if the value isn't included in the response
                 shards_successful = resp["_shards"].get("successful", 0)
@@ -1708,7 +1708,7 @@ class ESCollection(Generic[ModelType]):
             "params": op_params,
         }
 
-    def _validate_operations(self: Self, operations: "list[OdmUpdateOperation]"):
+    def _validate_operations(self: Self, operations: list[OdmUpdateOperation]):
         """Validate the different operations received for a partial update
 
         TODO: When the field is of type Mapping, the validation/check only works for depth 1. A full recursive
@@ -1839,7 +1839,7 @@ class ESCollection(Generic[ModelType]):
     def update_by_query(
         self: Self,
         query: str,
-        operations: "list[OdmUpdateOperation]",
+        operations: list[OdmUpdateOperation],
         filters: list[str] | None = None,
         access_control: str | None = None,
         max_docs: int | None = None,
@@ -1970,8 +1970,8 @@ class ESCollection(Generic[ModelType]):
         # TODO: we should validate values for max rows, group length, history length...
         for key, value in args:
             if key not in parsed_values:
-                all_args = "; ".join("%s=%s" % (field_name, field_value) for field_name, field_value in args)
-                raise HowlerValueError("Unknown query argument: %s %s of [%s]" % (key, value, all_args))
+                all_args = "; ".join(f"{field_name}={field_value}" for field_name, field_value in args)
+                raise HowlerValueError(f"Unknown query argument: {key} {value} of [{all_args}]")
 
             parsed_values[key] = value
 
@@ -2106,7 +2106,7 @@ class ESCollection(Generic[ModelType]):
             elasticsearch.ConnectionError,
             elasticsearch.ConnectionTimeout,
         ) as error:
-            raise SearchRetryException("collection: %s, query: %s, error: %s" % (self.name, query_body, str(error)))
+            raise SearchRetryException(f"collection: {self.name}, query: {query_body}, error: {str(error)}")
 
         except (elasticsearch.TransportError, elasticsearch.RequestError) as e:
             try:
@@ -2117,7 +2117,7 @@ class ESCollection(Generic[ModelType]):
             raise SearchException(err_msg)
 
         except Exception as error:
-            raise SearchException("collection: %s, query: %s, error: %s" % (self.name, query_body, str(error)))
+            raise SearchException(f"collection: {self.name}, query: {query_body}, error: {str(error)}")
 
     @overload
     def search(
@@ -2284,7 +2284,7 @@ class ESCollection(Generic[ModelType]):
             field_list = None
 
         if timeout:
-            args.append(("timeout", "%sms" % timeout))
+            args.append(("timeout", f"{timeout}ms"))
 
         if filters:
             args.append(("filters", filters))
@@ -2520,8 +2520,7 @@ class ESCollection(Generic[ModelType]):
             except AttributeError:
                 value = item["id"]
                 if isinstance(value, list):
-                    for v in value:
-                        yield v
+                    yield from value
                 else:
                     yield value
 
@@ -2558,7 +2557,7 @@ class ESCollection(Generic[ModelType]):
             if gaps_count is None:
                 raise SearchException(
                     "Could not parse histogram ranges. Either you've mix integer and dates values or you "
-                    "have invalid date math values. (start='%s', end='%s', gap='%s')" % (start, end, gap)
+                    f"have invalid date math values. (start='{start}', end='{end}', gap='{gap}')"
                 )
 
             if gaps_count > self.MAX_FACET_LIMIT:
@@ -2630,7 +2629,7 @@ class ESCollection(Generic[ModelType]):
             filters = []
         elif isinstance(filters, str):
             filters = [filters]
-        filters.append("{field}:[{min} TO {max}]".format(field=field, min=start, max=end))
+        filters.append(f"{field}:[{start} TO {end}]")
 
         args = [
             ("query", query),
@@ -2786,7 +2785,7 @@ class ESCollection(Generic[ModelType]):
             ("sort", sort),
         ]
 
-        filters.append("%s:*" % group_field)
+        filters.append(f"{group_field}:*")
 
         if fl:
             fl = self._expand_fl(fl)
@@ -3363,7 +3362,7 @@ class ESCollection(Generic[ModelType]):
 
         self._check_fields()
 
-    def _add_fields(self: Self, missing_fields: Dict):
+    def _add_fields(self: Self, missing_fields: dict):
         no_fix = []
         properties = {}
         for name, field in missing_fields.items():
@@ -3414,7 +3413,7 @@ class ESCollection(Generic[ModelType]):
 
         :return:
         """
-        logger.debug("Wipe operation started for collection: %s" % self.name.upper())
+        logger.debug(f"Wipe operation started for collection: {self.name.upper()}")
 
         for index in self.index_list:
             if self.with_retries(self.datastore.client.indices.exists, index=index):

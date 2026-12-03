@@ -52,13 +52,13 @@ class CreateHitsResponse(TypedDict):
     warnings: list[str]
 
 
-class Hit(object):
+class Hit:
     "Operations pertaining to ingesting and interacting with Howler hits."
 
     def __init__(self: Self, connection: "Connection", search: "Search"):
-        self._connection: "Connection" = connection
-        self._search: "Search" = search
-        self.comment: "Comment" = Comment(connection)
+        self._connection: Connection = connection
+        self._search: Search = search
+        self.comment: Comment = Comment(connection)
 
     def __call__(self: Self, hit_id: str) -> dict[str, Any]:
         """Return the hit for a given ID
