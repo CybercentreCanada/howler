@@ -1003,8 +1003,9 @@ def augment_metadata(data: list[dict[str, Any]] | dict[str, Any] | None, metadat
             rows=1000,
         )["items"]
 
-        for hit in hits:
-            hit["__dossiers"] = dossier_service.get_matching_dossiers(hit, dossiers, username=user.uname)
+        matched_dossiers = dossier_service.get_matching_dossiers_for_hits(hits, dossiers, username=user.uname)
+        for hit, hit_dossiers in zip(hits, matched_dossiers):
+            hit["__dossiers"] = hit_dossiers
 
 
 def filter_accessible_hits(user: User, hit_ids: list[str]) -> list[str]:

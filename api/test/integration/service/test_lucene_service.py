@@ -31,7 +31,7 @@ def hit(datastore_connection):
             json.dump(_hit.as_primitives(), _file)
     else:
         with hit_file_path.open("r") as _file:
-            _hit = Hit(json.load(_file))
+            _hit = Hit(json.load(_file), ignore_extra_values=True)
 
     return _hit
 
@@ -59,12 +59,12 @@ def datastore(datastore_connection, hit):
 def test_lucene_match(datastore: HowlerDatastore, hit, queries):
     data = hit.as_primitives()
 
-    print("\n")  # noqa: T201
     logger.info("Executing saved test queries")
-    for query in queries:
-        assert lucene_service.match(query, data) == (
-            datastore.hit.search(f"({query}) AND howler.id:{hit.howler.id}", rows=0)["total"] > 0
-        )
+    named_queries = {str(idx): query for idx, query in enumerate(queries)}
+    matched = lucene_service.match_queries([hit.howler.id], named_queries)[hit.howler.id]
+    for idx, query in enumerate(queries):
+        expected = datastore.hit.search(f"({query}) AND howler.id:{hit.howler.id}", rows=0)["total"] > 0
+        assert (str(idx) in matched) == expected, f"Mismatch for saved query: {query}"
 
     logger.info("Executing randomly generated test queries")
     for c in range(3):
@@ -74,21 +74,13 @@ def test_lucene_match(datastore: HowlerDatastore, hit, queries):
             continue
 
         logger.info("\tGenerated query: %s", query)
-        assert lucene_service.match(query, data) == (
-            datastore.hit.search(f"({query}) AND howler.id:{hit.howler.id}", rows=0)["total"] > 0
-        )
+        matched_random = lucene_service.match_queries([hit.howler.id], {"q": query})[hit.howler.id]
+        expected = datastore.hit.search(f"({query}) AND howler.id:{hit.howler.id}", rows=0)["total"] > 0
+        assert ("q" in matched_random) == expected
 
 
 def test_lucene_wildcard_with_spaces(datastore: HowlerDatastore):
-    """Regression test for wildcard queries with escaped spaces not matching in lucene_service.
-
-    Dossier queries such as:
-        (process.command_line:*\\ -E\\ * OR process.command_line:*\\ -Enc\\ * OR
-         process.command_line:*\\ -EncodedCommand\\ *) AND process.name:powershell.exe
-
-    would fail to match hits in lucene_service.match() even though the same query returns
-    results from Elasticsearch. The test validates that both agree on the result.
-    """
+    """Regression test for wildcard queries with escaped spaces."""
     powershell_hit: Hit = random_model_obj(cast(Model, Hit))
     powershell_hit.process.name = "powershell.exe"
     powershell_hit.process.command_line = "powershell.exe -EncodedCommand dGVzdA=="
@@ -96,47 +88,25 @@ def test_lucene_wildcard_with_spaces(datastore: HowlerDatastore):
     datastore.hit.save(powershell_hit.howler.id, powershell_hit)
     datastore.hit.commit()
 
-    data = powershell_hit.as_primitives()
-
-    queries = [
-        r"process.name:powershell.exe",
-        (
+    queries = {
+        "name": r"process.name:powershell.exe",
+        "or_fields": (
             r"(process.command_line:*\ -E\ * OR process.command_line:*\ -Enc\ *"
             r" OR process.command_line:*\ -EncodedCommand\ *) AND process.name:powershell.exe"
         ),
-        r"process.command_line:(*\ -E\ * OR *\ -Enc\ * OR *\ -EncodedCommand\ *) AND process.name:powershell.exe",
-    ]
+        "grouped_or": (
+            r"process.command_line:(*\ -E\ * OR *\ -Enc\ * OR *\ -EncodedCommand\ *) AND process.name:powershell.exe"
+        ),
+    }
 
-    for query in queries:
+    matched = lucene_service.match_queries([powershell_hit.howler.id], queries)[powershell_hit.howler.id]
+    for key, query in queries.items():
         es_result = datastore.hit.search(f"({query}) AND howler.id:{powershell_hit.howler.id}", rows=0)["total"] > 0
-        lucene_result = lucene_service.match(query, data)
-        assert lucene_result == es_result, (
-            f"lucene_service.match returned {lucene_result} but Elasticsearch returned {es_result} for query: {query}"
-        )
+        assert (key in matched) == es_result
 
 
 def test_lucene_and_not(datastore: HowlerDatastore):
-    """Regression test for AND NOT / minus-prefix negation not working in lucene_service.
-
-    Dossier queries such as:
-
-        _exists_:threat.technique.id AND NOT howler.labels.assignments:example_label
-
-    showed on alerts that DID have the 'example_label' assignment label (Case 1 in report).
-
-        _exists_:agent.id AND _exists_:organization.name AND NOT howler.labels.assignments:example_label
-
-    did not show on alerts that lacked 'example_label' but should have matched (Case 2 in report).
-
-        _exists_:organization.name -howler.analytic:SOME_ANALYTIC
-            -organization.name:"GOC" -howler.labels.assignments:example_label
-
-    was not showing on valid alerts (Case 3 in report — minus-prefix negation syntax).
-
-    The test creates two hits — one with the 'example_label' assignment label and one without — and
-    validates that lucene_service.match() and Elasticsearch agree on the result for each query.
-    """
-    # Hit WITH "example_label" label — should be *excluded* by `NOT howler.labels.assignments:example_label`
+    """Regression test for AND NOT / minus-prefix negation across multiple hits in one batch."""
     example_hit: Hit = random_model_obj(cast(Model, Hit))
     example_hit.howler.labels.assignments = ["example_label"]
     example_hit.howler.analytic = "TEST_ANALYTIC"
@@ -144,7 +114,6 @@ def test_lucene_and_not(datastore: HowlerDatastore):
     example_hit.agent.id = "agent-example_label-001"
     example_hit.organization.name = "Example Corp"
 
-    # Hit WITHOUT "example_label" label — should be *included* by `NOT howler.labels.assignments:example_label`
     clean_hit: Hit = random_model_obj(cast(Model, Hit))
     clean_hit.howler.labels.assignments = []
     clean_hit.howler.analytic = "TEST_ANALYTIC"
@@ -156,28 +125,18 @@ def test_lucene_and_not(datastore: HowlerDatastore):
     datastore.hit.save(clean_hit.howler.id, clean_hit)
     datastore.hit.commit()
 
-    queries = [
-        # Case 1: AND NOT with a single required _exists_ field
-        "_exists_:threat.technique.id AND NOT howler.labels.assignments:example_label",
-        # Case 2: AND NOT with multiple required _exists_ fields
-        "_exists_:agent.id AND _exists_:organization.name AND NOT howler.labels.assignments:example_label",
-        # Case 3: minus-prefix (dash) negation syntax
-        (
+    queries = {
+        "case1": "_exists_:threat.technique.id AND NOT howler.labels.assignments:example_label",
+        "case2": "_exists_:agent.id AND _exists_:organization.name AND NOT howler.labels.assignments:example_label",
+        "case3": (
             "_exists_:organization.name -howler.analytic:SOME_ANALYTIC"
             ' -organization.name:"GOC" -howler.labels.assignments:example_label'
         ),
-    ]
+    }
 
-    for test_hit in [example_hit, clean_hit]:
-        data = test_hit.as_primitives()
-        for query in queries:
-            es_result = datastore.hit.search(f"({query}) AND howler.id:{test_hit.howler.id}", rows=0)["total"] > 0
-            lucene_result = lucene_service.match(query, data)
-            assert lucene_result == es_result, (
-                f"lucene_service.match returned {lucene_result} but Elasticsearch returned {es_result}"
-                f" for query: {query}"
-                f" (hit labels.assignments={test_hit.howler.labels.assignments})"
-            )
+    matched_by_hit = lucene_service.match_queries([example_hit.howler.id, clean_hit.howler.id], queries)
+    assert matched_by_hit[example_hit.howler.id] == set()
+    assert matched_by_hit[clean_hit.howler.id] == {"case1", "case2", "case3"}
 
 
 def test_lucene_case_sensitivity_and_negative_ranges(datastore: HowlerDatastore):
@@ -193,19 +152,43 @@ def test_lucene_case_sensitivity_and_negative_ranges(datastore: HowlerDatastore)
     datastore.hit.save(test_hit.howler.id, test_hit)
     datastore.hit.commit()
 
-    data = test_hit.as_primitives()
-    for query in [
-        'threat.indicator.provider:("To" AND "to")',
-        'threat.indicator.provider:"To"',
-        'threat.indicator.provider:"to"',
-        'howler.analytic:("Exploit Patcher" AND "exploit patcher")',
-        "labels.env_t:PROD",
-        r"event.risk_score:\-440990.3408391987",
-        "event.risk_score:[-500000 TO -400000]",
-        "event.risk_score:[* TO 0]",
-        "event.count:[0 TO 10]",
-        "destination.user.name:*",
-        "destination.nat.port:[0 TO 100]",
-    ]:
+    queries = {
+        str(idx): query
+        for idx, query in enumerate(
+            [
+                'threat.indicator.provider:("To" AND "to")',
+                'threat.indicator.provider:"To"',
+                'threat.indicator.provider:"to"',
+                'howler.analytic:("Exploit Patcher" AND "exploit patcher")',
+                "labels.env_t:PROD",
+                r"event.risk_score:\-440990.3408391987",
+                "event.risk_score:[-500000 TO -400000]",
+                "event.risk_score:[* TO 0]",
+                "event.count:[0 TO 10]",
+                "destination.user.name:*",
+                "destination.nat.port:[0 TO 100]",
+            ]
+        )
+    }
+    matched = lucene_service.match_queries([test_hit.howler.id], queries)[test_hit.howler.id]
+    for key, query in queries.items():
         es_result = datastore.hit.search(f"({query}) AND howler.id:{test_hit.howler.id}", rows=0)["total"] > 0
-        assert lucene_service.match(query, data) == es_result, f"Mismatch for query: {query}"
+        assert (key in matched) == es_result, f"Mismatch for query: {query}"
+
+
+def test_lucene_malformed_query_does_not_break_valid_queries(datastore: HowlerDatastore):
+    """A malformed query in the same batch must not prevent valid queries from matching."""
+    test_hit: Hit = random_model_obj(cast(Model, Hit))
+    test_hit.howler.analytic = "MalformedBatchTest"
+    datastore.hit.save(test_hit.howler.id, test_hit)
+    datastore.hit.commit()
+
+    matched = lucene_service.match_queries(
+        [test_hit.howler.id],
+        {
+            "valid": "howler.analytic:MalformedBatchTest",
+            "broken": "howler.analytic:[unclosed",
+            "miss": "howler.analytic:SomethingElse",
+        },
+    )
+    assert matched[test_hit.howler.id] == {"valid"}

@@ -1,15 +1,11 @@
-import re
 from collections.abc import Callable
-from copy import deepcopy
 from typing import Any
 
 from elasticsearch import BadRequestError
-from elasticsearch._sync.client.indices import IndicesClient
 from flask import request
 
 from howler.api import bad_request, forbidden, internal_error, make_subapi_blueprint, ok, service_unavailable
 from howler.api.search_utils import InvalidScrollTokenException
-from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.logging.audit import audit
 from howler.common.swagger import generate_swagger_docs
@@ -222,23 +218,8 @@ def explain_query(index, **kwargs):
 
     _audit_request(user, explain_query, index=index, query=query)
 
-    # This regex checks for lucene phrases (i.e. the "Example Analytic" part of howler.analytic:"Example Analytic")
-    # And then escapes them.
-    # https://regex101.com/r/8u5F6a/1
-    escaped_lucene = re.sub(r'((:\()?(".+?")(\)?))', lucene_service.replace_lucene_phrase, query)
-
     try:
-        indices_client = IndicesClient(datastore().hit.datastore.client)
-
-        result = deepcopy(
-            indices_client.validate_query(q=escaped_lucene, explain=True, index=collection().index_name).body
-        )
-
-        del result["_shards"]
-
-        for explanation in result["explanations"]:
-            del explanation["index"]
-
+        result = lucene_service.explain_query(query, collection().index_name)
         return ok(result)
     except Exception as e:  # pragma: no cover
         logger.exception(f"Exception on query {query}")

@@ -457,8 +457,8 @@ def test_augment_metadata_multiple_hits_with_overview(mock_match_metadata, mock_
 
 
 @patch("howler.services.hit_service.datastore")
-@patch("howler.services.hit_service.dossier_service.get_matching_dossiers")
-def test_augment_metadata_with_dossiers(mock_get_matching_dossiers, mock_datastore):
+@patch("howler.services.hit_service.dossier_service.get_matching_dossiers_for_hits")
+def test_augment_metadata_with_dossiers(mock_get_matching_dossiers_for_hits, mock_datastore):
     """Test augment_metadata with dossiers metadata."""
     # Setup test data
     test_hit = {"howler": {"analytic": "security_analytic", "detection": "threat_detection", "id": "security_hit_1"}}
@@ -479,12 +479,12 @@ def test_augment_metadata_with_dossiers(mock_get_matching_dossiers, mock_datasto
         ]
     }
 
-    # Mock the get_matching_dossiers function
+    # Mock the get_matching_dossiers_for_hits function
     expected_dossiers = [
         {"dossier_id": "dossier_1", "title": "Security Investigation"},
         {"dossier_id": "dossier_2", "title": "General Threats"},
     ]
-    mock_get_matching_dossiers.return_value = expected_dossiers
+    mock_get_matching_dossiers_for_hits.return_value = [expected_dossiers]
 
     # Test the function
     hit_service.augment_metadata(test_hit, ["dossiers"], test_user)
@@ -498,9 +498,9 @@ def test_augment_metadata_with_dossiers(mock_get_matching_dossiers, mock_datasto
     assert "__dossiers" in test_hit
     assert test_hit["__dossiers"] == expected_dossiers
 
-    # Verify get_matching_dossiers was called with the username
-    mock_get_matching_dossiers.assert_called_once_with(
-        test_hit, mock_dossier_collection.search.return_value["items"], username="security_analyst"
+    # Verify get_matching_dossiers_for_hits was called with the hits list and username
+    mock_get_matching_dossiers_for_hits.assert_called_once_with(
+        [test_hit], mock_dossier_collection.search.return_value["items"], username="security_analyst"
     )
 
 
@@ -508,9 +508,9 @@ def test_augment_metadata_with_dossiers(mock_get_matching_dossiers, mock_datasto
 @patch("howler.services.template_service.datastore")
 @patch("howler.services.hit_service.datastore")
 @patch("howler.services.hit_service.__match_metadata")
-@patch("howler.services.hit_service.dossier_service.get_matching_dossiers")
+@patch("howler.services.hit_service.dossier_service.get_matching_dossiers_for_hits")
 def test_augment_metadata_all_metadata_types(
-    mock_get_matching_dossiers,
+    mock_get_matching_dossiers_for_hits,
     mock_match_metadata,
     mock_hit_datastore,
     mock_template_datastore,
@@ -549,7 +549,7 @@ def test_augment_metadata_all_metadata_types(
         {"template": "test_template"},  # For template call
         {"overview": "test_overview"},  # For overview call
     ]
-    mock_get_matching_dossiers.return_value = [{"dossier": "test_dossier"}]
+    mock_get_matching_dossiers_for_hits.return_value = [[{"dossier": "test_dossier"}]]
 
     # Test the function with all metadata types
     hit_service.augment_metadata(test_hit, ["template", "overview", "dossiers"], test_user)
@@ -570,9 +570,9 @@ def test_augment_metadata_all_metadata_types(
     # Verify match_metadata was called twice (for template and overview)
     assert mock_match_metadata.call_count == 2
 
-    # Verify get_matching_dossiers was called once with the username
-    mock_get_matching_dossiers.assert_called_once_with(
-        test_hit, mock_dossier_collection.search.return_value["items"], username="comprehensive_user"
+    # Verify get_matching_dossiers_for_hits was called once with the hits list and username
+    mock_get_matching_dossiers_for_hits.assert_called_once_with(
+        [test_hit], mock_dossier_collection.search.return_value["items"], username="comprehensive_user"
     )
 
 
