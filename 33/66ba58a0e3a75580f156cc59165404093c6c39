@@ -1,0 +1,32 @@
+plugins/sentinel/test/unit/test_ingest.py
+  s_b3412d97b11fc1::t_7e35e156d3676a 931
+  s_b3412d97b11fc1::t_a1933e5fd5af02 415
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_b3412d97b11fc1::t_de0e5ff361a483 739
+  s_b3412d97b11fc1::t_da72088b306466 327
+  s_b3412d97b11fc1::t_a95488c1a3797d 603
+  s_b3412d97b11fc1::t_9aa9b57b7bda1d 745
+  s_b3412d97b11fc1::t_71f135fdb739b0 279
+  s_b3412d97b11fc1::t_615a786aaa984e 780
+  s_b3412d97b11fc1::t_a1942e147399e0 428
+  s_b3412d97b11fc1::t_9b86287e616f74 341
+  s_b3412d97b11fc1::t_82c93e0059d1dc 555
+  s_b3412d97b11fc1::t_95d964edb4000e 245-247
+  s_b3412d97b11fc1::t_8af560448c881a 285-286,289
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3366ba58a0e3a75580f156cc59165404093c6c39",
+  "prompts": {},
+  "sessions": {
+    "s_b3412d97b11fc1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc1c7f49fffeE12jpBTmDdBXOT",
+        "model": "claude-haiku-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
