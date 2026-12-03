@@ -1,0 +1,67 @@
+api/howler/utils/lucene.py
+  s_40bac57787cec9::t_7f2ff189c813b1 40
+  s_40bac57787cec9::t_5ede6873b39662 49,61
+api/howler/services/hit_service.py
+  s_40bac57787cec9::t_4e46204deb5325 635
+  s_40bac57787cec9::t_88abdb490f15c8 449,462,478-479,491,519-526,534
+  s_40bac57787cec9::t_da45005b563be1 827-828
+  s_40bac57787cec9::t_c8d6d4c225ebae 592
+api/test/unit/services/test_bundle_compat_service.py
+  s_40bac57787cec9::t_d3a16b19e86b01 59-139
+api/howler/services/action_service.py
+  s_40bac57787cec9::t_fcc5357b4921bd 182-202,212-214,235,254
+api/howler/services/post_write_service.py
+  s_40bac57787cec9::t_e21942f9d46f56 86-88,96-98,116,130,133-135,137-138
+api/howler/api/v1/tool.py
+  s_40bac57787cec9::t_40888170762005 1,213
+  s_40bac57787cec9::t_432a62f30f5319 215-224,228-235
+  s_40bac57787cec9::t_a06f64ca728a17 214
+api/howler/services/bundle_compat_service.py
+  s_40bac57787cec9::t_5abfc155c8c443 57-69,104
+  s_40bac57787cec9::t_8c8402fca4241e 12,75-76,85-88,91-103,105-113,115-150
+api/test/unit/services/test_enqueue_action.py
+  s_40bac57787cec9::t_1b7034ca11e046 87,90-91,93-95,102,109-122,133,137-138,143-145,152
+api/test/unit/services/test_post_write_hook.py
+  s_40bac57787cec9::t_1ff9437284959e 61,100
+  s_40bac57787cec9::t_e0595df3dbd7c4 393,396,632,636,638
+  s_40bac57787cec9::t_763a1542f607ad 622
+  s_40bac57787cec9::t_59d02e712459f3 612-613,616-621,623-631,633,635,637,639-668
+  s_40bac57787cec9::t_5edd0c19dde5f9 614-615,634
+  s_40bac57787cec9::t_2abca4a1da7031 669-670
+plugins/sentinel/test/unit/test_ingest.py
+  s_40bac57787cec9::t_8239724e5840af 688-692
+  s_40bac57787cec9::t_af0131bd2f099c 550-551,555-556,560-563,578,588,590,593,598-600,604-650,652-660,662-667,670-682,684-685,687,693-694
+  s_40bac57787cec9::t_01703d319919cf 7
+  s_40bac57787cec9::t_e7997f7894e4eb 60-62
+  s_40bac57787cec9::t_713c076860a0d0 651,661,668-669,683,686,695-696
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_40bac57787cec9::t_0829c63435be41 605
+  s_40bac57787cec9::t_2349790d22554d 644,652,680,688-689
+  s_40bac57787cec9::t_cc49f52ce613d5 301,315-319,325-326,349
+  s_40bac57787cec9::t_94a648d9a6d9bc 498,502,536-537
+  s_40bac57787cec9::t_de412518e1badf 764,771,782,808
+  s_40bac57787cec9::t_7d8fccd139a41e 584-585
+  s_40bac57787cec9::t_d5fa9bb1846dea 766
+  s_40bac57787cec9::t_0a1e674beb4f8f 233,238,243-260,263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "51beff22406e6d7302849e333ef5d2db814d0959",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_40bac57787cec9": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc3e989a4ffeXOzwKCsK00Tzp2",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
