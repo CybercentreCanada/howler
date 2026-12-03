@@ -1,0 +1,20 @@
+api/howler/datastore/collection.py
+  s_4a88777999fca4::t_609006dc94dfd3 1313
+  s_4a88777999fca4::t_a53a6480f1707a 1328-1331
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2b9ccac44dc87bc9dbfda6cd392e04723fa857ea",
+  "prompts": {},
+  "sessions": {
+    "s_4a88777999fca4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc20b49cbffequ4Vl0bfwlbC9b",
+        "model": "claude-haiku-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
