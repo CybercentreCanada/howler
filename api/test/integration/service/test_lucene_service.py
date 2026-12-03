@@ -209,3 +209,12 @@ def test_lucene_case_sensitivity_and_negative_ranges(datastore: HowlerDatastore)
     ]:
         es_result = datastore.hit.search(f"({query}) AND howler.id:{test_hit.howler.id}", rows=0)["total"] > 0
         assert lucene_service.match(query, data) == es_result, f"Mismatch for query: {query}"
+
+
+def test_validation_error_reports_elasticsearch_explanations(datastore: HowlerDatastore):
+    assert lucene_service.validation_error('howler.analytic:"Some Analytic" AND howler.status:open') is None
+
+    error = lucene_service.validation_error('howler.analytic:"Some Analytic" AND howler.status:(open AND', timeout=10)
+    assert error is not None
+    assert "Cannot parse" in error
+    assert '"Some Analytic"' in error

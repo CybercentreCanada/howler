@@ -268,6 +268,7 @@
   "hit.related.tab.links": "Liens",
   "hit.search.aggregate.button": "Créer un sommaire",
   "hit.search.ai.button": "Générer une requête avec l'IA",
+  "hit.search.ai.error": "La génération de requête par IA a échoué : {{reason}}",
   "hit.search.ai.explanation": "Pourquoi cette requête ?",
   "hit.search.ai.explanation.title": "Explication de l'IA",
   "hit.search.ai.generate": "Générer",

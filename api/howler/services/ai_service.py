@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 from typing import Any, cast
 
 import requests
@@ -214,10 +215,14 @@ def _provider_credential(config: AITriage, token: str | None) -> str:
     return credential
 
 
-def _read_response_body(response: requests.Response, max_response_bytes: int) -> bytearray:
-    """Read a decompressed provider response without buffering past its configured limit."""
+def _read_response_body(
+    response: requests.Response, max_response_bytes: int, deadline: float | None = None
+) -> bytearray:
+    """Read a decompressed provider response without buffering past its configured limit or deadline."""
     response_body = bytearray()
     for chunk in response.iter_content(chunk_size=AI_RESPONSE_CHUNK_SIZE):
+        if deadline is not None and time.monotonic() >= deadline:
+            raise AITransportError("Provider response timed out")
         if not chunk:
             continue
         if len(response_body) + len(chunk) > max_response_bytes:
@@ -226,7 +231,13 @@ def _read_response_body(response: requests.Response, max_response_bytes: int) ->
     return response_body
 
 
-def generate(config: AITriage, token: str | None, system_prompt: str, alert_data: dict[str, Any]) -> str:
+def generate(
+    config: AITriage,
+    token: str | None,
+    system_prompt: str,
+    alert_data: dict[str, Any],
+    deadline: float | None = None,
+) -> str:
     """Generate a response from the configured AI provider.
 
     Args:
@@ -234,6 +245,7 @@ def generate(config: AITriage, token: str | None, system_prompt: str, alert_data
         token: Fallback bearer token sent when no provider API key is configured.
         system_prompt: Instructions sent as the system message.
         alert_data: Filtered alert data sent as the user message.
+        deadline: Optional ``time.monotonic()`` value after which reading the response fails as a timeout.
 
     Returns:
         The provider's generated message content.
@@ -277,7 +289,7 @@ def generate(config: AITriage, token: str | None, system_prompt: str, alert_data
                 stream=True,
                 hooks={"response": _check_status},
             ) as response:
-                payload = json.loads(_read_response_body(response, config.max_response_bytes))
+                payload = json.loads(_read_response_body(response, config.max_response_bytes, deadline))
 
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise AITransportError("Provider returned an invalid response") from exc

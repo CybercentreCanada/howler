@@ -264,3 +264,19 @@ def test_input_limit_counts_utf8_bytes_of_prompt_and_alert_content(provider, pro
         with pytest.raises(transport.AITransportError, match="input exceeded the size limit"):
             generate(prompt=prompt, alert=alert, max_input_bytes=limit)
         factory.assert_not_called()
+
+
+def test_reading_stops_at_the_deadline_while_the_provider_keeps_sending(provider, monkeypatch):
+    session, _ = provider
+    now = [0.0]
+    monkeypatch.setattr(transport.time, "monotonic", lambda: now[0])
+
+    def drip():
+        for chunk in (b'{"choices":', b"[]}"):
+            now[0] += 6
+            yield chunk
+
+    reply(session, OK, chunks=drip())
+
+    with pytest.raises(transport.AITransportError, match="Provider response timed out"):
+        transport.generate(AITriage(endpoint="https://ai.invalid/chat", model="m"), "token", "prompt", {}, deadline=10)

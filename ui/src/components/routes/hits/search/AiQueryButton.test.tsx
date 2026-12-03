@@ -21,7 +21,9 @@ vi.mock('components/elements/display/Markdown', () => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key })
+  useTranslation: () => ({
+    t: (key: string, options?: { reason?: string }) => (options ? `${key}: ${options.reason}` : key)
+  })
 }));
 
 import AiQueryButton from './AiQueryButton';
@@ -104,7 +106,9 @@ describe('AiQueryButton', () => {
     render(<Harness />);
     submitPrompt('anything');
 
-    await waitFor(() => expect(mockShowErrorMessage).toHaveBeenCalledWith('Try rephrasing your request.'));
+    await waitFor(() =>
+      expect(mockShowErrorMessage).toHaveBeenCalledWith('hit.search.ai.error: Try rephrasing your request.')
+    );
 
     mockLucenePost.mockImplementationOnce(
       (_request, signal: AbortSignal) =>

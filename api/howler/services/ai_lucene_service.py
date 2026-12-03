@@ -8,7 +8,6 @@ from collections.abc import Iterator
 from functools import lru_cache
 from typing import Any
 
-from elasticsearch._sync.client.indices import IndicesClient
 from luqum.exceptions import ParseError
 from luqum.parser import parser
 from luqum.tree import Fuzzy, Phrase, Proximity, Range, Regex, SearchField, Word
@@ -19,7 +18,7 @@ from howler.config import config
 from howler.odm.base import Mapping
 from howler.odm.models.howler_data import DEFAULT_ASSIGNMENT
 from howler.odm.models.user import User
-from howler.services import ai_service
+from howler.services import ai_service, lucene_service
 
 logger = get_logger(__file__)
 
@@ -170,8 +169,12 @@ def _unknown_users(tree: Any) -> str | None:
     )
 
 
-def validate_query(query: str) -> str | None:
-    """Check that a query is valid Lucene that only uses known hit fields.
+def validate_query(query: str, timeout: float | None = None) -> str | None:
+    """Check that a query is valid Lucene that only uses known hit fields and existing users.
+
+    Args:
+        query: The generated query.
+        timeout: Optional time in seconds allowed for Elasticsearch to validate the query.
 
     Returns:
         Why the query can't be used, or ``None`` when it is valid.
@@ -204,20 +207,14 @@ def validate_query(query: str) -> str | None:
     except Exception:
         logger.warning("Unable to check the users in a generated Lucene query", exc_info=True)
 
-    collection = datastore().hit
     try:
-        result = IndicesClient(collection.datastore.client).validate_query(
-            q=query, index=collection.index_name, explain=True
-        )
+        error = lucene_service.validation_error(query, timeout=timeout)
     except Exception:
         # The local checks passed, so don't fail generation because the cluster is unavailable
         logger.warning("Unable to validate a generated Lucene query with Elasticsearch", exc_info=True)
         return None
 
-    if not result.body.get("valid"):
-        return f"Elasticsearch rejected the query: {result.body.get('error', 'invalid query')}"[:max_error_chars]
-
-    return None
+    return f"Elasticsearch rejected the query: {error}"[:max_error_chars] if error else None
 
 
 def _parse_answer(answer: str) -> tuple[str, str]:
@@ -268,33 +265,44 @@ def generate_query(prompt: str, query: str | None, user: User, token: str | None
 
     deadline = time.monotonic() + lucene.timeout_seconds
     rejected: list[dict[str, str]] = []
-    for attempt in range(1, lucene.max_attempts + 1):
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise InvalidQueryError(
-                f"The AI model couldn't produce a valid query within {lucene.timeout_seconds} seconds. "
-                "Try rephrasing your request."
-            )
-
+    while len(rejected) < lucene.max_attempts and (remaining := deadline - time.monotonic()) > 0:
+        attempt = len(rejected) + 1
         # Each attempt can only use the time left, so the request can't outlast proxies waiting for it
         ai_config = config.core.ai.model_copy(
             update={"model": lucene.model or config.core.ai.model, "timeout_seconds": math.ceil(remaining)}
         )
         try:
             answer = ai_service.generate(
-                ai_config, token, system_prompt, {**data, "rejected_attempts": list(rejected)} if rejected else data
+                ai_config,
+                token,
+                system_prompt,
+                {**data, "rejected_attempts": list(rejected)} if rejected else data,
+                deadline=deadline,
             )
         except ai_service.AITransportError as exc:
             logger.warning("AI query generation request failed (attempt %d): %s", attempt, exc.reason)
+            if time.monotonic() >= deadline:
+                break
             raise
+
         generated, explanation = _parse_answer(answer)
-        if (error := validate_query(generated)) is None:
+        error = validate_query(generated, timeout=max(deadline - time.monotonic(), 1))
+        # A query that is only ready after the deadline is not accepted, even when valid
+        if time.monotonic() >= deadline:
+            break
+
+        if error is None:
             return {"query": generated, "explanation": explanation}
 
         logger.info("Generated query rejected (attempt %d/%d): %s", attempt, lucene.max_attempts, error)
         rejected.append({"query": generated, "error": error})
 
+    limit = (
+        f"after {lucene.max_attempts} attempts"
+        if len(rejected) == lucene.max_attempts
+        else f"within {lucene.timeout_seconds} seconds"
+    )
+    last_problem = f" Last problem: {rejected[-1]['error'].rstrip('.')}." if rejected else ""
     raise InvalidQueryError(
-        f"The AI model couldn't produce a valid query after {lucene.max_attempts} attempts. "
-        "Try rephrasing your request."
+        f"The AI model couldn't produce a valid query {limit}.{last_problem} Try rephrasing your request."
     )

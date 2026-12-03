@@ -18,8 +18,9 @@ query is already in the search bar, it is sent so the model can refine it.
    When a user doesn't exist, the most similar existing user is suggested to
    the model.
 4. If validation fails, the rejected query and its error are sent back to the
-   model so it can correct the query, for up to `max_attempts` attempts. If the
-   last answer is still invalid, the analyst is asked to rephrase the request.
+   model so it can correct the query, for up to `max_attempts` attempts and
+   `timeout_seconds` seconds. Otherwise, the analyst is shown the last problem
+   and asked to rephrase the request.
 5. The validated query is placed in the search bar. A "Why this query?" button
    shows the model's explanation until the query is edited.
 
@@ -42,7 +43,7 @@ core:
       model: query-model # optional, defaults to core.ai.model
       instructions: >- # optional, appended to the built-in prompt
         Prefer event.created over timestamp for time ranges.
-      timeout_seconds: 60 # time to generate a query, shared by all attempts (1-600)
+      timeout_seconds: 60 # absolute time limit to generate a query, across all attempts (1-600)
       max_attempts: 3 # answers the model gets to produce a valid query (1-10)
       max_prompt_chars: 2000 # longest request an analyst can send
       max_error_chars: 1000 # longest validation error sent back to the model

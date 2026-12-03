@@ -1,5 +1,6 @@
 import copy
 import re
+import time
 from unittest.mock import Mock
 
 import pytest
@@ -36,8 +37,8 @@ VALID = "```lucene howler.status:open```\nOpen hits use howler.status."
 @pytest.fixture(autouse=True)
 def hit_index(monkeypatch):
     monkeypatch.setattr(ai_lucene_service, "_hit_fields", lambda: FIELDS)
-    validate = Mock(return_value=Mock(body={"valid": True}))
-    monkeypatch.setattr(ai_lucene_service, "IndicesClient", lambda _client: Mock(validate_query=validate))
+    validate = Mock(return_value=None)
+    monkeypatch.setattr(ai_lucene_service.lucene_service, "validation_error", validate)
 
     def search_users(query, **_):
         if query.startswith("__text__:"):
@@ -70,8 +71,9 @@ def provider(monkeypatch):
     calls: list[tuple[AITriage, str, dict]] = []
     replies: list[str] = []
 
-    def generate(settings, token, system_prompt, data):
+    def generate(settings, token, system_prompt, data, deadline):
         assert token == "token"
+        assert deadline == pytest.approx(time.monotonic() + settings.timeout_seconds, abs=1)
         calls.append((settings, system_prompt, copy.deepcopy(data)))
         return replies[min(len(calls), len(replies)) - 1]
 
@@ -116,28 +118,39 @@ def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(pr
     assert "current_query" not in calls[0][2]
 
 
-@pytest.mark.parametrize(
-    ("settings", "clock", "error", "timeouts"),
-    [
-        ({"max_attempts": 2, "max_error_chars": 20}, None, "after 2 attempts", [60, 60]),
-        ({"timeout_seconds": 30}, [100.0, 100.0, 120.5, 131.0], "within 30 seconds", [30, 10]),
-    ],
-)
-def test_generate_query_gives_up_after_the_configured_attempts_or_time(
-    monkeypatch, provider, settings, clock, error, timeouts
-):
+def test_generate_query_gives_up_after_the_configured_attempts(monkeypatch, provider):
     calls, replies = provider
     replies.append("```lucene\nhowler.status:(open AND\n```")
-    use_settings(monkeypatch, **settings)
-    if clock:
-        monkeypatch.setattr(ai_lucene_service.time, "monotonic", iter(clock).__next__)
+    use_settings(monkeypatch, max_attempts=2, max_error_chars=20)
 
-    with pytest.raises(ai_lucene_service.InvalidQueryError, match=f"{error}. Try rephrasing"):
+    with pytest.raises(
+        ai_lucene_service.InvalidQueryError,
+        match=r"after 2 attempts\. Last problem: The query is not val\. Try rephrasing",
+    ):
         ai_lucene_service.generate_query("open hits", None, ANALYST, "token")
 
-    assert [settings.timeout_seconds for settings, _, _ in calls] == timeouts
-    if not clock:
-        assert calls[1][2]["rejected_attempts"][0]["error"] == "The query is not val"
+    assert len(calls) == 2
+
+
+def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, provider):
+    calls, replies = provider
+    replies += ["No code block", VALID]
+    use_settings(monkeypatch, timeout_seconds=30)
+    now = [100.0]
+    monkeypatch.setattr(ai_lucene_service.time, "monotonic", lambda: now[0])
+    answer = ai_service.generate
+
+    def slow_answer(*args, **kwargs):
+        reply = answer(*args, **kwargs)
+        now[0] += 20
+        return reply
+
+    monkeypatch.setattr(ai_service, "generate", slow_answer)
+
+    with pytest.raises(ai_lucene_service.InvalidQueryError, match=r"within 30 seconds\. Last problem: The answer"):
+        ai_lucene_service.generate_query("open hits", None, ANALYST, "token")
+
+    assert [settings.timeout_seconds for settings, _, _ in calls] == [30, 10]
 
 
 @pytest.mark.parametrize(
@@ -168,10 +181,11 @@ def test_similar_user_only_sends_words_to_the_user_search():
 
 
 def test_validate_query_reports_elasticsearch_rejections_and_tolerates_outages(hit_index):
-    hit_index.return_value = Mock(body={"valid": False, "error": "failed to parse date field [yesterday]"})
-    assert ai_lucene_service.validate_query("timestamp:yesterday") == (
-        "Elasticsearch rejected the query: failed to parse date field [yesterday]"
+    hit_index.return_value = "Cannot parse 'howler.status:(open AND'"
+    assert ai_lucene_service.validate_query("howler.status:open", timeout=5) == (
+        "Elasticsearch rejected the query: Cannot parse 'howler.status:(open AND'"
     )
+    hit_index.assert_called_with("howler.status:open", timeout=5)
 
     ai_lucene_service.datastore().user.search.side_effect = ConnectionError("cluster unavailable")
     hit_index.side_effect = ConnectionError("cluster unavailable")

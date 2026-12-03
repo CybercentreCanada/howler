@@ -67,13 +67,13 @@ const AiQueryButton: FC<AiQueryButtonProps> = ({ query, setQuery, disabled = fal
       }
     } catch (error) {
       if (!abort.signal.aborted) {
-        showErrorMessage((error as Error).message);
+        showErrorMessage(t('hit.search.ai.error', { reason: (error as Error).message }));
       }
     } finally {
       controller.current = null;
       setGenerating(false);
     }
-  }, [generating, prompt, query, setQuery, showErrorMessage]);
+  }, [generating, prompt, query, setQuery, showErrorMessage, t]);
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
