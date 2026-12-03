@@ -1,0 +1,76 @@
+api/howler/services/post_write_service.py
+  s_fb21292567a955::t_ca098f1b81b933 23
+  s_fb21292567a955::t_5ad5e607eb0813 70
+api/howler/odm/randomizer.py
+  s_fb21292567a955::t_84e53b5d8fa362 53-55,66-67
+api/howler/odm/random_data.py
+  s_fb21292567a955::t_0251cbc5027860 756
+mcp/pyproject.toml
+  s_fb21292567a955::t_69de9495144727 108-109
+plugins/sync/pyproject.toml
+  s_fb21292567a955::t_c9a53edc3bdfea 130-131
+api/howler/datastore/collection.py
+  s_fb21292567a955::t_b13c2e81427414 443
+api/howler/services/dossier_service.py
+  s_fb21292567a955::t_91b7218006a512 330
+api/pyproject.toml
+  s_fb21292567a955::t_0ca4b05d2780a6 78,99,103,109,116,122,127,137,142,150,157,162
+  s_fb21292567a955::t_c170a37f6f27a7 79
+  s_fb21292567a955::t_cd033b2842fc26 336
+api/howler/common/classification.py
+  s_fb21292567a955::t_bedc3e13538503 934
+  s_fb21292567a955::t_496429ec4ce719 5
+  s_fb21292567a955::t_587f31cc15a2a3 981
+  s_fb21292567a955::t_1bc1a9a8624c58 214-215
+api/howler/services/lucene_service.py
+  s_fb21292567a955::t_332efbd205ea4e 37,42,45-47
+api/howler/patched.py
+  s_fb21292567a955::t_ee8c73a216b6cf 5
+api/howler/services/hit_service.py
+  s_fb21292567a955::t_871c9d03d94f03 620
+  s_fb21292567a955::t_cd940a85465dc4 972,980
+plugins/sentinel/pyproject.toml
+  s_fb21292567a955::t_a6c0ced5393aa9 151
+  s_fb21292567a955::t_f2d562bc8b1799 130-131
+client/pyproject.toml
+  s_fb21292567a955::t_d350dba0926760 34-35
+.github/workflows/api-workflow.yml
+  s_fb21292567a955::t_fc6a3e8d695f74 97
+api/howler/services/auth_service.py
+  s_fb21292567a955::t_747a206f86303e 348
+  s_fb21292567a955::t_5e15fa6d746296 5
+api/howler/services/correlation_service.py
+  s_fb21292567a955::t_a7a625e531e707 186
+api/howler/utils/isotime.py
+  s_fb21292567a955::t_d908d4c9f6e131 1,11
+api/howler/services/permission_service.py
+  s_fb21292567a955::t_d64067ccc66d66 1
+api/build_scripts/type_check.py
+  s_fb21292567a955::t_3ae90c023e8a20 19
+  s_fb21292567a955::t_84181e0308ef82 7,15,18
+  s_fb21292567a955::t_84cb45fde05950 20
+plugins/evidence/pyproject.toml
+  s_fb21292567a955::t_51a62863baaa63 130-131
+api/howler/external/reindex_data.py
+  s_fb21292567a955::t_0b746d8188c85a 101
+api/.basedpyright/baseline.json
+  s_fb21292567a955::t_03609da09bb724 1-193762
+api/poetry.lock
+  s_fb21292567a955::t_51747956d49520 225-239,1842,1848-1856,3964
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3f57cfc69622a327aef593e3de64340555c02ae1",
+  "prompts": {},
+  "sessions": {
+    "s_fb21292567a955": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc28b77baffe0Kf2J7iL1UWC56",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
