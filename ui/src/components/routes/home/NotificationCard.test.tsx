@@ -18,9 +18,7 @@ vi.mock('api', () => ({
     v2: {
       notification: {
         get: (...args: unknown[]) => mockGetUserNotifications(...args),
-        read: {
-          put: (...args: unknown[]) => mockMarkRead(...args)
-        },
+        put: (...args: unknown[]) => mockMarkRead(...args),
         del: (...args: unknown[]) => mockDelete(...args)
       }
     }

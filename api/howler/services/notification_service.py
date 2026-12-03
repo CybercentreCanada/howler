@@ -7,35 +7,14 @@ from howler.datastore.exceptions import SearchException
 from howler.odm.models.notification import Notification
 from howler.services import comms_service
 from howler.utils.str_utils import sanitize_lucene_query
-from howler.utils.uid import get_random_id
 
 logger = get_logger(__file__)
 
 
-def create_analytic_comment_notification(analytic_id: str, actor: str) -> Notification | None:
-    """Create, persist, and emit a notification for a new analytic comment."""
-    analytic = datastore().analytic.get_if_exists(analytic_id, as_obj=True)
-    if not analytic:
-        raise NotFoundException(f"Analytic {analytic_id} does not exist.")
-
-    owner = analytic.owner
-    if not owner:
-        raise InvalidDataException(f"Analytic {analytic_id} does not have an owner.")
-    if owner == actor:
+def create_notification(notification: Notification) -> Notification | None:
+    """Persist and emit a notification, skipping notifications users would send to themselves."""
+    if notification.recipient == notification.sender:
         return None
-
-    notification = Notification(
-        {
-            "notification_id": get_random_id(),
-            "recipient": owner,
-            "sender": actor,
-            "resource_type": "analytic",
-            "resource_id": analytic.analytic_id,
-            "resource_name": analytic.name,
-            "message": f"{actor} commented on your analytic {analytic.name}.",
-            "url_path": f"/analytics/{analytic.analytic_id}",
-        }
-    )
 
     datastore().notification.save(notification.notification_id, notification)
     comms_service.emit("notification", notification.as_primitives())
@@ -60,34 +39,30 @@ def get_user_notifications(username: str, offset: int = 0, rows: int = 25) -> di
         raise InvalidDataException(str(error)) from error
 
     return {
-        "items": result["items"],
-        "offset": result["offset"],
-        "rows": result["rows"],
-        "total": result["total"],
+        **result,
         "unread": unread,
     }
 
 
-def _get_user_notification(notification_id: str, username: str) -> dict[str, Any]:
+def _get_user_notification(notification_id: str, username: str) -> Notification:
     """Return a notification owned by the user, hiding notifications that belong to other users."""
-    notification = datastore().notification.get_if_exists(notification_id, as_obj=False)
-    if not notification or notification.get("recipient") != username:
+    notification = datastore().notification.get(notification_id)
+    if not notification or notification.recipient != username:
         raise NotFoundException(f"Notification {notification_id} does not exist.")
 
     return notification
 
 
-def mark_notification_read(notification_id: str, username: str, read: bool = True) -> dict[str, Any]:
+def mark_notification_read(notification_id: str, username: str, read: bool = True) -> Notification:
     """Mark one of the user's notifications as read or unread and return the updated notification."""
     notification = _get_user_notification(notification_id, username)
-    if bool(notification.get("read")) == read:
+    if notification.read == read:
         return notification
 
-    collection = datastore().notification
-    if not collection.update(notification_id, [(collection.UPDATE_SET, "read", read)]):
-        raise InvalidDataException(f"Unable to mark notification {notification_id} as {'read' if read else 'unread'}.")
+    notification.read = read
+    datastore().notification.save(notification.notification_id, notification, refresh="wait_for")
 
-    return {**notification, "read": read}
+    return notification
 
 
 def delete_notification(notification_id: str, username: str) -> None:

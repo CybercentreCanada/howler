@@ -1,12 +1,11 @@
-import { hdelete, hget, hpost, joinAllUri } from 'api';
+import { hdelete, hget, hpost, hput, joinAllUri } from 'api';
 import { uri as parentUri } from 'api/v2';
-import * as read from 'api/v2/notification/read';
 
 export interface Notification {
   notification_id: string;
   recipient: string;
   resource_id: string;
-  resource_type: 'analytic';
+  resource_type: string;
   sender: string;
   resource_name: string;
   message: string;
@@ -14,6 +13,11 @@ export interface Notification {
   created: string;
   read: boolean;
 }
+
+export type CreateNotificationRequest = Pick<
+  Notification,
+  'recipient' | 'resource_type' | 'resource_id' | 'resource_name' | 'message' | 'url_path'
+>;
 
 export interface NotificationsRequest {
   offset?: number;
@@ -43,12 +47,14 @@ export const get = (request: NotificationsRequest = {}, signal?: AbortSignal) =>
   return hget<NotificationsResponse>(uri(), params, undefined, signal);
 };
 
-export const post = (analyticId: string, commenter: string) => {
-  return hpost<Notification | null>(uri(), { analytic_id: analyticId, commenter });
+export const post = (request: CreateNotificationRequest) => {
+  return hpost<Notification | null>(uri(), request);
+};
+
+export const put = (id: string, read: boolean) => {
+  return hput<Notification>(uri(id), { read });
 };
 
 export const del = (id: string) => {
   return hdelete(uri(id));
 };
-
-export { read };

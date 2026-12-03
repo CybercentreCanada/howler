@@ -1,11 +1,10 @@
-from typing import Any
-
 from flask import request
 
 from howler.api import bad_request, make_subapi_blueprint, no_content, not_found, ok
 from howler.api.v1.utils.params import int_parser, parse_parameters
-from howler.common.exceptions import InvalidDataException, NotFoundException
+from howler.common.exceptions import HowlerValueError, InvalidDataException, NotFoundException
 from howler.common.swagger import generate_swagger_docs
+from howler.odm.models.notification import Notification
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.services import notification_service
@@ -18,8 +17,8 @@ notification_api._doc = "Send user notifications"  # type: ignore[attr-defined]
 @generate_swagger_docs()
 @notification_api.route("/", methods=["POST"])
 @api_login(required_priv=["W"])
-def notify_user(user: dict[str, Any], **kwargs):
-    """Notifies user that a comment has been made on their resource.
+def create_notification(user: User, **kwargs):
+    """Create and send a notification to a user.
 
     Variables:
     None
@@ -29,42 +28,52 @@ def notify_user(user: dict[str, Any], **kwargs):
 
     Data Block:
     {
-        "analytic_id": "d23e8c2d-0f09-4a60-a50d-aac7db97b10a",
-        "commenter": <user_who_commented>
+        "recipient": "analytic-owner",
+        "resource_type": "analytic",
+        "resource_id": "d23e8c2d-0f09-4a60-a50d-aac7db97b10a",
+        "resource_name": "Suspicious Login",
+        "message": "analyst commented on your analytic Suspicious Login.",
+        "url_path": "/analytics/d23e8c2d-0f09-4a60-a50d-aac7db97b10a"
     }
 
     Result Example:
     {
-        "resource_type": "analytic",
+        "notification_id": "0b6f8c1e-6f1c-4c55-9d3e-3c7d6a1f2b9a",
         "recipient": "analytic-owner",
         "sender": "analyst",
+        "resource_type": "analytic",
         "resource_id": "d23e8c2d-0f09-4a60-a50d-aac7db97b10a",
         "resource_name": "Suspicious Login",
-        "message": "analyst commented on your analytic Suspicious Login."
+        "message": "analyst commented on your analytic Suspicious Login.",
+        "url_path": "/analytics/d23e8c2d-0f09-4a60-a50d-aac7db97b10a",
+        "created": "2026-11-06T14:00:00.000000Z",
+        "read": false
     }
     """
     req_data = request.get_json(silent=True)
     if not isinstance(req_data, dict):
         return bad_request(err="Request body is required.")
 
-    analytic_id = req_data.get("analytic_id")
-    commenter = req_data.get("commenter")
-    if not isinstance(analytic_id, str) or not analytic_id.strip():
-        return bad_request(err="'analytic_id' is required and must be a non-empty string.")
-    if not isinstance(commenter, str) or not commenter.strip():
-        return bad_request(err="'commenter' is required and must be a non-empty string.")
+    required_fields = ("recipient", "resource_type", "resource_id", "resource_name", "message")
+    notification_data: dict[str, str] = {"sender": user.uname}
+    for field in required_fields:
+        value = req_data.get(field)
+        if not isinstance(value, str) or not value.strip():
+            return bad_request(err=f"'{field}' is required and must be a non-empty string.")
+        notification_data[field] = value.strip()
 
-    analytic_id = analytic_id.strip()
-    commenter = commenter.strip()
-    if commenter != user["uname"]:
-        return bad_request(err="'commenter' must match the authenticated user.")
+    url_path = req_data.get("url_path")
+    if url_path is not None:
+        if not isinstance(url_path, str) or not url_path.strip():
+            return bad_request(err="'url_path' must be a non-empty string when provided.")
+        notification_data["url_path"] = url_path.strip()
 
     try:
-        return ok(notification_service.create_analytic_comment_notification(analytic_id, commenter))
-    except NotFoundException as error:
-        return not_found(err=str(error))
-    except InvalidDataException as error:
+        notification = Notification(notification_data)
+    except HowlerValueError as error:
         return bad_request(err=str(error))
+
+    return ok(notification_service.create_notification(notification))
 
 
 @generate_swagger_docs()
@@ -113,7 +122,7 @@ def get_user_notifications(user: User, offset: int = 0, rows: int = 25, **kwargs
 
 
 @generate_swagger_docs()
-@notification_api.route("/<notification_id>/read", methods=["PUT"])
+@notification_api.route("/<notification_id>", methods=["PUT"])
 @api_login(required_priv=["W"])
 def mark_notification_read(notification_id: str, user: User, **kwargs):
     """Set the read state of one of the authenticated user's notifications.

@@ -7,7 +7,9 @@ from howler.datastore.operations import OdmUpdateOperation
 from howler.odm.models.analytic import Analytic
 from howler.odm.models.hit import Hit
 from howler.odm.models.howler_data import Assessment
+from howler.odm.models.notification import Notification
 from howler.odm.models.user import User
+from howler.services import notification_service
 from howler.utils.str_utils import sanitize_lucene_query
 
 logger = get_logger(__file__)
@@ -73,6 +75,33 @@ def update_analytic(
     result = storage.analytic.update(analytic_id, operations)
 
     return result
+
+
+def notify_owner_of_comment(analytic: Analytic, commenter: str) -> Notification | None:
+    """Notify the analytic's owner of a new comment.
+
+    Failures are logged rather than raised, so a saved comment is never reported as failed.
+    """
+    if not analytic.owner:
+        return None
+
+    try:
+        return notification_service.create_notification(
+            Notification(
+                {
+                    "recipient": analytic.owner,
+                    "sender": commenter,
+                    "resource_type": "analytic",
+                    "resource_id": analytic.analytic_id,
+                    "resource_name": analytic.name,
+                    "message": f"{commenter} commented on your analytic {analytic.name}.",
+                    "url_path": f"/analytics/{analytic.analytic_id}",
+                }
+            )
+        )
+    except Exception:
+        logger.exception("Unable to notify %s of a comment on analytic %s", analytic.owner, analytic.analytic_id)
+        return None
 
 
 def get_matching_analytics(hits: list[Hit] | list[dict[str, Any]]) -> list[Analytic]:

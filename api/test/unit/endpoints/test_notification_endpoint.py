@@ -6,6 +6,7 @@ import pytest
 from flask import Flask, Response
 
 from howler.common.exceptions import InvalidDataException, NotFoundException
+from howler.odm.models.notification import Notification
 from howler.odm.models.user import User
 
 
@@ -168,7 +169,7 @@ class TestGetUserNotificationsEndpoint:
 
 
 class TestMarkNotificationReadEndpoint:
-    """Tests for PUT /api/v2/notification/<id>/read."""
+    """Tests for PUT /api/v2/notification/<id>."""
 
     @patch("howler.api.QUOTA_TRACKER")
     @patch("howler.security.login.QUOTA_TRACKER")
@@ -183,7 +184,7 @@ class TestMarkNotificationReadEndpoint:
 
         with request_context.test_request_context(
             method="PUT",
-            path="/api/v2/notification/n-1/read",
+            path="/api/v2/notification/n-1",
             headers={"Authorization": "Bearer token"},
             json={"read": True},
         ):
@@ -215,7 +216,7 @@ class TestMarkNotificationReadEndpoint:
 
         with request_context.test_request_context(
             method="PUT",
-            path="/api/v2/notification/n-1/read",
+            path="/api/v2/notification/n-1",
             headers={"Authorization": "Bearer token"},
             json={"read": read},
         ):
@@ -245,7 +246,7 @@ class TestMarkNotificationReadEndpoint:
 
         with request_context.test_request_context(
             method="PUT",
-            path="/api/v2/notification/n-1/read",
+            path="/api/v2/notification/n-1",
             headers={"Authorization": "Bearer token"},
             json=body,
         ):
@@ -280,7 +281,7 @@ class TestMarkNotificationReadEndpoint:
 
         with request_context.test_request_context(
             method="PUT",
-            path="/api/v2/notification/n-1/read",
+            path="/api/v2/notification/n-1",
             headers={"Authorization": "Bearer token"},
             json={"read": True},
         ):
@@ -353,3 +354,162 @@ class TestDeleteNotificationEndpoint:
 
         assert result.status_code == 403
         mock_notification_service.delete_notification.assert_not_called()
+
+
+class TestCreateNotificationEndpoint:
+    """Tests for POST /api/v2/notification."""
+
+    @staticmethod
+    def _payload(**overrides):
+        data = {
+            "recipient": "owner",
+            "resource_type": "analytic",
+            "resource_id": "d23e8c2d-0f09-4a60-a50d-aac7db97b10a",
+            "resource_name": "Suspicious Login",
+            "message": "authenticated-user commented on your analytic Suspicious Login.",
+            "url_path": "/analytics/d23e8c2d-0f09-4a60-a50d-aac7db97b10a",
+        }
+        data.update(overrides)
+        return data
+
+    @patch("howler.api.QUOTA_TRACKER")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.api.v2.notification.notification_service")
+    def test_creates_notification_for_authenticated_sender(
+        self, mock_notification_service, mock_auth_service, mock_login_quota, _mock_api_quota, request_context: Flask
+    ):
+        _configure_auth(mock_auth_service, _user(), ["R", "W"])
+        mock_login_quota.begin.return_value = True
+        mock_notification_service.create_notification.return_value = {"notification_id": "n-1"}
+
+        with request_context.test_request_context(
+            method="POST",
+            path="/api/v2/notification",
+            headers={"Authorization": "Bearer token"},
+            json=self._payload(sender="spoofed", read=True),
+        ):
+            from howler.api.v2.notification import create_notification
+
+            result: Response = create_notification()
+
+        assert result.status_code == 200
+        assert result.get_json()["api_response"] == {"notification_id": "n-1"}
+        mock_notification_service.create_notification.assert_called_once()
+        notification: Notification = mock_notification_service.create_notification.call_args.args[0]
+        assert notification.notification_id
+        assert notification.sender == "authenticated-user"
+        assert notification.recipient == "owner"
+        assert notification.resource_type == "analytic"
+        assert notification.resource_id == "d23e8c2d-0f09-4a60-a50d-aac7db97b10a"
+        assert notification.resource_name == "Suspicious Login"
+        assert notification.message == "authenticated-user commented on your analytic Suspicious Login."
+        assert notification.url_path == "/analytics/d23e8c2d-0f09-4a60-a50d-aac7db97b10a"
+        assert notification.read is False
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            None,
+            {},
+            {"recipient": "owner"},
+            {
+                "recipient": " ",
+                "resource_type": "analytic",
+                "resource_id": "id",
+                "resource_name": "Name",
+                "message": "Hi",
+            },
+            {
+                "recipient": "owner",
+                "resource_type": "analytic",
+                "resource_id": "id",
+                "resource_name": "Name",
+                "message": "Hi",
+                "url_path": "  ",
+            },
+            {
+                "recipient": "owner",
+                "resource_type": "analytic",
+                "resource_id": "id",
+                "resource_name": "Name",
+                "message": "Hi",
+                "url_path": "https://evil.example/analytics/1",
+            },
+        ],
+        ids=["no-body", "empty", "missing-fields", "blank-recipient", "blank-url-path", "absolute-url-path"],
+    )
+    @patch("howler.api.QUOTA_TRACKER")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.api.v2.notification.notification_service")
+    def test_rejects_invalid_payload(
+        self,
+        mock_notification_service,
+        mock_auth_service,
+        mock_login_quota,
+        _mock_api_quota,
+        request_context: Flask,
+        body,
+    ):
+        _configure_auth(mock_auth_service, _user(), ["R", "W"])
+        mock_login_quota.begin.return_value = True
+
+        with request_context.test_request_context(
+            method="POST",
+            path="/api/v2/notification",
+            headers={"Authorization": "Bearer token"},
+            json=body,
+        ):
+            from howler.api.v2.notification import create_notification
+
+            result: Response = create_notification()
+
+        assert result.status_code == 400
+        mock_notification_service.create_notification.assert_not_called()
+
+
+class TestAnalyticCommentNotification:
+    """Tests that adding an analytic comment notifies the analytic's owner server-side."""
+
+    @patch("howler.api.QUOTA_TRACKER")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.api.v1.analytic.datastore")
+    @patch("howler.api.v1.analytic.analytic_service")
+    def test_add_comment_notifies_analytic_owner(
+        self,
+        mock_analytic_service,
+        mock_datastore,
+        mock_auth_service,
+        mock_login_quota,
+        _mock_api_quota,
+        request_context: Flask,
+    ):
+        from howler.odm.models.analytic import Analytic
+
+        _configure_auth(mock_auth_service, _user(), ["R", "W"])
+        mock_login_quota.begin.return_value = True
+        analytic = Analytic(
+            {
+                "analytic_id": "a7c2f1f0-2f43-4d2b-9b4c-2c7e9f6d1e11",
+                "name": "Suspicious Login",
+                "owner": "owner",
+            }
+        )
+        mock_analytic_service.does_analytic_exist.return_value = True
+        mock_analytic_service.get_analytic.return_value = analytic
+
+        with request_context.test_request_context(
+            method="POST",
+            path=f"/api/v1/analytic/{analytic.analytic_id}/comments",
+            headers={"Authorization": "Bearer token"},
+            json={"value": "Nice rule"},
+        ):
+            from howler.api.v1.analytic import add_comment
+
+            result: Response = add_comment(id=analytic.analytic_id)
+
+        assert result.status_code == 200
+        mock_datastore.return_value.analytic.save.assert_called_once_with(analytic.analytic_id, analytic)
+        mock_analytic_service.notify_owner_of_comment.assert_called_once_with(analytic, "authenticated-user")

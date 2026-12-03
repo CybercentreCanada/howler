@@ -52,14 +52,6 @@ const AnalyticComments: FC<{ analytic: Analytic; setAnalytic: (a: Analytic) => v
         return;
       }
 
-      if (analytic.owner && analytic.owner !== user.username) {
-        await dispatchApi(api.v2.notification.post(analytic.analytic_id!, user.username!), {
-          showError: true,
-          throwError: false,
-          logError: false
-        });
-      }
-
       setAnalytic(result);
 
       input.current!.value = '';
@@ -67,7 +59,7 @@ const AnalyticComments: FC<{ analytic: Analytic; setAnalytic: (a: Analytic) => v
     } finally {
       setLoading(false);
     }
-  }, [analytic, dispatchApi, searchParams, setAnalytic, user.username]);
+  }, [analytic, dispatchApi, searchParams, setAnalytic]);
 
   const onClear = useCallback(() => {
     input.current!.value = '';
