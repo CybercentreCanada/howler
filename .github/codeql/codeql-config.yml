@@ -13,8 +13,14 @@ paths-ignore:
   - "**/*_test.py"
 
 # CodeQL query filters cannot target individual `...` overload stubs. Excluding
-# this query silences all Python "statement has no effect" alerts; inline
-# suppressions are preferred when retaining the rest of the query is desired.
+# `py/ineffectual-statement` silences all Python "statement has no effect" alerts;
+# inline suppressions are preferred when retaining the rest of the query is desired.
+# Cyclic import queries frequently report false positives on `TYPE_CHECKING` blocks
+# and lazy/function-scoped imports, so both cyclic import checks are excluded.
 query-filters:
   - exclude:
       id: py/ineffectual-statement
+  - exclude:
+      id: py/cyclic-import
+  - exclude:
+      id: py/unsafe-cyclic-import
