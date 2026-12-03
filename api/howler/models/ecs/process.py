@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import Boolean, Date, HowlerEmbeddedModel, Integer, Keyword, Long, mapping, register_model
+from howler.models import Boolean, Date, HowlerBaseModel, Integer, Keyword, Long, mapping, register_model
 from howler.models.ecs.code_signature import CodeSignature
 from howler.models.ecs.hash import Hashes
 from howler.models.ecs.pe import PE
@@ -10,7 +10,7 @@ from howler.models.ecs.user import ShortUser
 
 
 @register_model(index=True, store=True, description="Information about the char device.", embedded=True)
-class CharDevice(HowlerEmbeddedModel):
+class CharDevice(HowlerBaseModel):
     """Information about the char device."""
 
     major: Integer | None = None
@@ -23,7 +23,7 @@ class CharDevice(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Information about the controlling TTY device.", embedded=True)
-class TTY(HowlerEmbeddedModel):
+class TTY(HowlerBaseModel):
     """Information about the controlling TTY device."""
 
     char_device: CharDevice | None = None
@@ -31,7 +31,7 @@ class TTY(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Thread Information.", embedded=True)
-class Thread(HowlerEmbeddedModel):
+class Thread(HowlerBaseModel):
     """Thread Information."""
 
     id: Integer | None = None
@@ -41,7 +41,7 @@ class Thread(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Entry Meta-Information.", embedded=True)
-class EntryMeta(HowlerEmbeddedModel):
+class EntryMeta(HowlerBaseModel):
     """Entry Meta-Information."""
 
     type: Keyword | None = None
@@ -49,7 +49,7 @@ class EntryMeta(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="These fields contain information about a process.", embedded=True)
-class ParentParentProcess(HowlerEmbeddedModel):
+class ParentParentProcess(HowlerBaseModel):
     """These fields contain information about a process."""
 
     args: list[Keyword] | None = None
@@ -97,7 +97,7 @@ class ParentParentProcess(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="These fields contain information about a process.", embedded=True)
-class ParentProcess(HowlerEmbeddedModel):
+class ParentProcess(HowlerBaseModel):
     """These fields contain information about a process."""
 
     args: list[Keyword] | None = None
@@ -147,7 +147,7 @@ class ParentProcess(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="These fields contain information about a process.", embedded=True)
-class Process(HowlerEmbeddedModel):
+class Process(HowlerBaseModel):
     """These fields contain information about a process."""
 
     args: list[Keyword] | None = None

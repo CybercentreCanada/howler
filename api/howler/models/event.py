@@ -10,7 +10,7 @@ from howler.models import (
     UUID,
     Date,
     Float,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerHash,
     Keyword,
     enum,
@@ -41,7 +41,7 @@ class Escalation(HowlerStrEnum):
     description="Event metadata fields, howler specific.",
     embedded=True,
 )
-class EventData(HowlerEmbeddedModel):
+class EventData(HowlerBaseModel):
     """Event metadata fields, howler specific."""
 
     id: UUID = Field(default_factory=get_random_id)

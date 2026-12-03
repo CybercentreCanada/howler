@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from howler.models import IP, HowlerEmbeddedModel, Keyword, metadata, register_model
+from howler.models import IP, HowlerBaseModel, Keyword, metadata, register_model
 
 
 @register_model(index=True, store=True, description="A host is defined as a general computing instance.", embedded=True)
-class Host(HowlerEmbeddedModel):
+class Host(HowlerBaseModel):
     """A host is defined as a general computing instance."""
 
     id: Keyword | None = None

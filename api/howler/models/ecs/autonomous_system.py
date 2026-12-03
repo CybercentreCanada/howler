@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Integer, Keyword, register_model
+from howler.models import HowlerBaseModel, Integer, Keyword, register_model
 
 
 @register_model(
@@ -14,7 +14,7 @@ from howler.models import HowlerEmbeddedModel, Integer, Keyword, register_model
     ),
     embedded=True,
 )
-class AS(HowlerEmbeddedModel):
+class AS(HowlerBaseModel):
     """Fields describing an autonomous system (Internet routing prefix)."""
 
     number: Integer | None = None

@@ -14,7 +14,7 @@ from build_scripts.model_json_schema import API_DIR, documentation_schema, entit
 from howler.models import (
     IP,
     AnyField,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     ModelExtensionRegistry,
     construct_partial,
     mapping,
@@ -93,7 +93,7 @@ def test_schema_does_not_run_unknown_default_factories():
     def factory():
         raise AssertionError("Schema generation must not execute a default factory")
 
-    class PluginData(HowlerEmbeddedModel):
+    class PluginData(HowlerBaseModel):
         generated: str = Field(default_factory=factory)
 
     registry = ModelExtensionRegistry()
@@ -178,7 +178,7 @@ def test_schema_for_extension_values_and_literal_nulls():
 
 
 def test_supplied_models_keep_plugin_profile_and_container_null_semantics():
-    class PluginData(HowlerEmbeddedModel):
+    class PluginData(HowlerBaseModel):
         addresses: list[IP] | None = None
         by_name: mapping(IP, default={})
 

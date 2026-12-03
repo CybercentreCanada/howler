@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from howler.models import HowlerEmbeddedModel, Keyword, metadata, register_model
+from howler.models import HowlerBaseModel, Keyword, metadata, register_model
 
 _CLOUD_ONTOLOGY_NOTE = (
     "Instead of using this more general field, use a platform-specific field. "
@@ -14,7 +14,7 @@ _CLOUD_ONTOLOGY_NOTE = (
 
 
 @register_model(index=True, store=True, description="Cloud account information.", embedded=True)
-class Account(HowlerEmbeddedModel):
+class Account(HowlerBaseModel):
     """Cloud account information."""
 
     id: Annotated[Keyword | None, metadata(deprecated=True, deprecated_description=_CLOUD_ONTOLOGY_NOTE)] = None
@@ -24,7 +24,7 @@ class Account(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Instance information.", embedded=True)
-class Instance(HowlerEmbeddedModel):
+class Instance(HowlerBaseModel):
     """Instance information."""
 
     id: Keyword | None = None
@@ -34,7 +34,7 @@ class Instance(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Project information.", embedded=True)
-class Project(HowlerEmbeddedModel):
+class Project(HowlerBaseModel):
     """Project information."""
 
     id: Annotated[Keyword | None, metadata(deprecated=True, deprecated_description=_CLOUD_ONTOLOGY_NOTE)] = None
@@ -44,7 +44,7 @@ class Project(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Machine information.", embedded=True)
-class Machine(HowlerEmbeddedModel):
+class Machine(HowlerBaseModel):
     """Machine information."""
 
     type: Keyword | None = None
@@ -52,7 +52,7 @@ class Machine(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Service information.", embedded=True)
-class Service(HowlerEmbeddedModel):
+class Service(HowlerBaseModel):
     """Service information."""
 
     name: Keyword | None = None
@@ -68,7 +68,7 @@ class Service(HowlerEmbeddedModel):
     description="Fields related to the cloud or infrastructure the events are coming from.",
     embedded=True,
 )
-class Cloud(HowlerEmbeddedModel):
+class Cloud(HowlerBaseModel):
     """Fields related to the cloud or infrastructure the events are coming from."""
 
     account: Annotated[Account | None, metadata(deprecated=True, deprecated_description=_CLOUD_ONTOLOGY_NOTE)] = None

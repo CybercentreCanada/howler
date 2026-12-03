@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 from howler.models.ecs.os import OS
 
 
 @register_model(index=True, store=True, description="Information about the device.", embedded=True)
-class Device(HowlerEmbeddedModel):
+class Device(HowlerBaseModel):
     """Information about the device."""
 
     name: Keyword | None = None
@@ -20,7 +20,7 @@ class Device(HowlerEmbeddedModel):
     description="The user_agent fields normally come from a browser request.",
     embedded=True,
 )
-class UserAgent(HowlerEmbeddedModel):
+class UserAgent(HowlerBaseModel):
     """The user_agent fields normally come from a browser request."""
 
     device: Device | None = None

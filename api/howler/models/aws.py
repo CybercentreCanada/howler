@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(index=True, store=True, description="Cloud account information.", embedded=True)
-class Account(HowlerEmbeddedModel):
+class Account(HowlerBaseModel):
     """Cloud account information."""
 
     id: Keyword | None = None
@@ -16,7 +16,7 @@ class Account(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Organization information.", embedded=True)
-class Organization(HowlerEmbeddedModel):
+class Organization(HowlerBaseModel):
     """Organization information."""
 
     id: Keyword | None = None
@@ -26,7 +26,7 @@ class Organization(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Fields related to AWS.", embedded=True)
-class AWS(HowlerEmbeddedModel):
+class AWS(HowlerBaseModel):
     """Fields related to AWS."""
 
     account: Account | None = None

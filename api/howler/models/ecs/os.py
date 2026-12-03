@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(
@@ -11,7 +11,7 @@ from howler.models import HowlerEmbeddedModel, Keyword, register_model
     description="The OS fields contain information about the operating system.",
     embedded=True,
 )
-class OS(HowlerEmbeddedModel):
+class OS(HowlerBaseModel):
     """The OS fields contain information about the operating system."""
 
     family: Keyword | None = None

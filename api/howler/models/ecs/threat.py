@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from howler.models import IP, Date, HowlerEmbeddedModel, Integer, Keyword, Text, register_model
+from howler.models import IP, Date, HowlerBaseModel, Integer, Keyword, Text, register_model
 from howler.models.ecs.file import File
 
 
 @register_model(
     index=True, store=True, description="Information about the subtechnique used by this threat.", embedded=True
 )
-class Email(HowlerEmbeddedModel):
+class Email(HowlerBaseModel):
     """Email indicator information."""
 
     address: Keyword | None = None
@@ -19,7 +19,7 @@ class Email(HowlerEmbeddedModel):
 @register_model(
     index=True, store=True, description="Information about the subtechnique used by this threat.", embedded=True
 )
-class SubTechnique(HowlerEmbeddedModel):
+class SubTechnique(HowlerBaseModel):
     """Information about the subtechnique used by this threat."""
 
     id: Keyword | None = None
@@ -33,7 +33,7 @@ class SubTechnique(HowlerEmbeddedModel):
 @register_model(
     index=True, store=True, description="Information about the technique used by this threat.", embedded=True
 )
-class Technique(HowlerEmbeddedModel):
+class Technique(HowlerBaseModel):
     """Information about the technique used by this threat."""
 
     id: Keyword | None = None
@@ -47,7 +47,7 @@ class Technique(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Information about the tactic used by this threat.", embedded=True)
-class Tactic(HowlerEmbeddedModel):
+class Tactic(HowlerBaseModel):
     """Information about the tactic used by this threat."""
 
     id: Keyword | None = None
@@ -61,7 +61,7 @@ class Tactic(HowlerEmbeddedModel):
 @register_model(
     index=True, store=True, description="Information about the software used by this threat.", embedded=True
 )
-class Software(HowlerEmbeddedModel):
+class Software(HowlerBaseModel):
     """Information about the software used by this threat."""
 
     alias: list[Keyword] | None = None
@@ -87,7 +87,7 @@ class Software(HowlerEmbeddedModel):
 @register_model(
     index=True, store=True, description="Information about the group related to this threat.", embedded=True
 )
-class Group(HowlerEmbeddedModel):
+class Group(HowlerBaseModel):
     """Information about the group related to this threat."""
 
     alias: list[Keyword] | None = None
@@ -113,7 +113,7 @@ class Group(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Threat feed information.", embedded=True)
-class Feed(HowlerEmbeddedModel):
+class Feed(HowlerBaseModel):
     """Threat feed information."""
 
     dashboard_id: Keyword | None = None
@@ -135,7 +135,7 @@ class Feed(HowlerEmbeddedModel):
     description="Object containing associated indicators enriching the event.",
     embedded=True,
 )
-class Indicator(HowlerEmbeddedModel):
+class Indicator(HowlerBaseModel):
     """Object containing associated indicators enriching the event."""
 
     confidence: Keyword | None = None
@@ -168,7 +168,7 @@ class Indicator(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, embedded=True)
-class Matched(HowlerEmbeddedModel):
+class Matched(HowlerBaseModel):
     """Threat matched-indicator information."""
 
     atomic: Keyword | None = None
@@ -176,7 +176,7 @@ class Matched(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="List of enrichments", embedded=True)
-class Enrichments(HowlerEmbeddedModel):
+class Enrichments(HowlerBaseModel):
     """List of enrichments marked threats from indicator."""
 
     indicator: Indicator | None = None
@@ -190,7 +190,7 @@ class Enrichments(HowlerEmbeddedModel):
     "taxonomy such as the MITRE ATT&CK® framework.",
     embedded=True,
 )
-class Threat(HowlerEmbeddedModel):
+class Threat(HowlerBaseModel):
     """Fields to classify events and alerts according to a threat taxonomy."""
 
     enrichments: list[Enrichments] | None = None

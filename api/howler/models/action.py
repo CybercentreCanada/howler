@@ -9,7 +9,7 @@ from pydantic import Field
 from howler.models import (
     UUID,
     CaseInsensitiveKeyword,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerESModel,
     Keyword,
     enum,
@@ -23,7 +23,7 @@ VALID_TRIGGERS = ["create", "demote", "promote", "add_label", "remove_label"]
 
 
 @register_model(index=True, store=True, description="Model of action operations", embedded=True)
-class Operation(HowlerEmbeddedModel):
+class Operation(HowlerBaseModel):
     """Model of action operations."""
 
     operation_id: Keyword

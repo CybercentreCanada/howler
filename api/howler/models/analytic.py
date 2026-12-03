@@ -11,7 +11,7 @@ from howler.models import (
     Boolean,
     CaseInsensitiveKeyword,
     Date,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerESModel,
     Keyword,
     Text,
@@ -29,7 +29,7 @@ DEFAULT_TRIAGE = {"skip_rationale": False, "valid_assessments": Assessment.list(
 
 
 @register_model(index=True, store=True, description="Comment definition.", embedded=True)
-class Comment(HowlerEmbeddedModel):
+class Comment(HowlerBaseModel):
     """Comment definition."""
 
     id: UUID = Field(default_factory=get_random_id)
@@ -49,7 +49,7 @@ class Comment(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Settings for triaging this analytic.", embedded=True)
-class TriageOptions(HowlerEmbeddedModel):
+class TriageOptions(HowlerBaseModel):
     """Settings for triaging this analytic."""
 
     valid_assessments: Annotated[list[Keyword], metadata(default=DEFAULT_TRIAGE["valid_assessments"])]
@@ -63,7 +63,7 @@ class TriageOptions(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Notebook data", embedded=True)
-class Notebook(HowlerEmbeddedModel):
+class Notebook(HowlerBaseModel):
     """Notebook data."""
 
     id: UUID = Field(default_factory=get_random_id)

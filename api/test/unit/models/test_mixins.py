@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from howler.common.exceptions import HowlerRuntimeError
-from howler.models import HowlerEmbeddedModel, HowlerESModel, Keyword, register_model
+from howler.models import HowlerBaseModel, HowlerESModel, Keyword, register_model
 from howler.models.case import Case
 from howler.models.event import Event
 from howler.models.hit import Hit
@@ -16,7 +16,7 @@ from howler.models.mixins import DatastoreMixin
 # ---------------------------------------------------------------------------
 
 
-class _SubModel(HowlerEmbeddedModel):
+class _SubModel(HowlerBaseModel):
     id: Keyword
 
 

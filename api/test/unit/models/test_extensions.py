@@ -11,7 +11,7 @@ import pytest
 
 from howler.common.exceptions import HowlerImportError, HowlerValueError
 from howler.models import (
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerESModel,
     Keyword,
     ModelExtensionRegistry,
@@ -69,7 +69,7 @@ def test_finalize_names_derived_class_after_export():
 
 
 def test_required_and_embedded_extensions_are_rejected():
-    class Embedded(HowlerEmbeddedModel):
+    class Embedded(HowlerBaseModel):
         value: Keyword | None = None
 
     registry = ModelExtensionRegistry()

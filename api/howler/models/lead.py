@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Json, Keyword, Text, register_model
+from howler.models import HowlerBaseModel, Json, Keyword, Text, register_model
 from howler.models.localized_label import LocalizedLabel
 
 
@@ -12,7 +12,7 @@ from howler.models.localized_label import LocalizedLabel
     description="The dossier object stores individual tabs/fields for a given alert.",
     embedded=True,
 )
-class Lead(HowlerEmbeddedModel):
+class Lead(HowlerBaseModel):
     """The dossier object stores individual tabs/fields for a given alert."""
 
     icon: Text | None = None

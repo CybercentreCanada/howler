@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from howler.models import Date, EmptyableKeyword, HowlerEmbeddedModel, Keyword, mapping, metadata, register_model
+from howler.models import Date, EmptyableKeyword, HowlerBaseModel, Keyword, mapping, metadata, register_model
 from howler.models.ecs.agent import Agent
 from howler.models.ecs.client import Client
 from howler.models.ecs.cloud import Cloud
@@ -39,7 +39,7 @@ from pydantic import Field
 
 
 @register_model(index=True, store=True, description="Evidence fields add a list of additional ECS objects.")
-class Evidence(HowlerEmbeddedModel):
+class Evidence(HowlerBaseModel):
     """Evidence fields add a list of additional ECS objects."""
 
     # Base Fields

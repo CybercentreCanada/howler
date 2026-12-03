@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from howler.models import Boolean, HowlerEmbeddedModel, Keyword, enum, register_model
+from howler.models import Boolean, HowlerBaseModel, Keyword, enum, register_model
 
 TRIGGER_TYPES = ["http", "pubsub", "datasource", "timer", "other"]
 
 
 @register_model(index=True, store=True, description="Details about the function trigger.", embedded=True)
-class Trigger(HowlerEmbeddedModel):
+class Trigger(HowlerBaseModel):
     """Details about the function trigger."""
 
     request_id: Keyword | None = None
@@ -24,7 +24,7 @@ class Trigger(HowlerEmbeddedModel):
     "service (FaaS) that is relevant to the event.",
     embedded=True,
 )
-class FAAS(HowlerEmbeddedModel):
+class FAAS(HowlerBaseModel):
     """Function-as-a-service (FaaS) fields."""
 
     coldstart: Boolean | None = None

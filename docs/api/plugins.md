@@ -333,11 +333,11 @@ def generate(hit):
 Define the embedded models your extensions use:
 
 ```python
-from howler.models import HowlerEmbeddedModel, Integer, Keyword, register_model
+from howler.models import HowlerBaseModel, Integer, Keyword, register_model
 
 
 @register_model(index=True, store=True, description="Custom data model for your plugin.", embedded=True)
-class CustomModel(HowlerEmbeddedModel):
+class CustomModel(HowlerBaseModel):
     """Custom data model for your plugin."""
 
     custom_field: Keyword | None = None

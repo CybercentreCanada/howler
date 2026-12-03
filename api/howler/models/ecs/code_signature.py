@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import Boolean, Date, HowlerEmbeddedModel, Keyword, enum, register_model
+from howler.models import Boolean, Date, HowlerBaseModel, Keyword, enum, register_model
 
 
 @register_model(
@@ -11,7 +11,7 @@ from howler.models import Boolean, Date, HowlerEmbeddedModel, Keyword, enum, reg
     description="These fields contain information about binary code signatures.",
     embedded=True,
 )
-class CodeSignature(HowlerEmbeddedModel):
+class CodeSignature(HowlerBaseModel):
     """These fields contain information about binary code signatures."""
 
     digest_algorithm: enum(values=["md5", "sha1", "sha256", "sha384", "sha512"], optional=True)

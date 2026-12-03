@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from howler.models import Date, Float, HowlerEmbeddedModel, Integer, Keyword, enum, register_model
+from howler.models import Date, Float, HowlerBaseModel, Integer, Keyword, enum, register_model
 from howler.utils.isotime import now_as_datetime
 
 EVENT_CATEGORIES = [
@@ -63,7 +63,7 @@ EVENT_OUTCOME = ["failure", "success", "unknown"]
     description="The event fields are used for context information about the log or metric event itself.",
     embedded=True,
 )
-class ECSEvent(HowlerEmbeddedModel):
+class ECSEvent(HowlerBaseModel):
     """The event fields are used for context information about the log or metric event itself."""
 
     action: Keyword | None = None

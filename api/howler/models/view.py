@@ -10,7 +10,7 @@ from howler.models import (
     UUID,
     Boolean,
     CaseInsensitiveKeyword,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerESModel,
     Integer,
     Keyword,
@@ -28,7 +28,7 @@ DEFAULT_INDEXES = ["hit"]
 @register_model(
     index=True, store=True, description="The field and width of a column to display in a grid view.", embedded=True
 )
-class GridColumn(HowlerEmbeddedModel):
+class GridColumn(HowlerBaseModel):
     """The field and width of a column to display in a grid view."""
 
     field: Keyword
@@ -38,7 +38,7 @@ class GridColumn(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Additional View Settings", embedded=True)
-class Settings(HowlerEmbeddedModel):
+class Settings(HowlerBaseModel):
     """Additional View Settings."""
 
     advance_on_triage: Boolean = False

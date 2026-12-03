@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(
@@ -11,7 +11,7 @@ from howler.models import HowlerEmbeddedModel, Keyword, register_model
     description="Fields related to data written to Windows Registry.",
     embedded=True,
 )
-class RegistryData(HowlerEmbeddedModel):
+class RegistryData(HowlerBaseModel):
     """Fields related to data written to Windows Registry."""
 
     bytes: Keyword | None = None
@@ -23,7 +23,7 @@ class RegistryData(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Fields related to Windows Registry operations.", embedded=True)
-class Registry(HowlerEmbeddedModel):
+class Registry(HowlerBaseModel):
     """Fields related to Windows Registry operations."""
 
     data: RegistryData | None = None

@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from pydantic import model_validator
 
-from howler.models import IP, URI, HowlerEmbeddedModel, Keyword, metadata, register_model
+from howler.models import IP, URI, HowlerBaseModel, Keyword, metadata, register_model
 
 
 @register_model(
@@ -15,7 +15,7 @@ from howler.models import IP, URI, HowlerEmbeddedModel, Keyword, metadata, regis
     description="This field set is meant to facilitate pivoting around a piece of data.",
     embedded=True,
 )
-class Related(HowlerEmbeddedModel):
+class Related(HowlerBaseModel):
     """This field set is meant to facilitate pivoting around a piece of data."""
 
     hash: list[Keyword] = []

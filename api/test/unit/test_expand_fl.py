@@ -3,11 +3,11 @@
 from unittest.mock import MagicMock, patch
 
 from howler.datastore.collection import ESCollection
-from howler.models import HowlerEmbeddedModel, HowlerESModel, Keyword, register_model
+from howler.models import HowlerBaseModel, HowlerESModel, Keyword, register_model
 
 
 @register_model(index=True, store=True, embedded=True, id_field="field_a")
-class _Inner(HowlerEmbeddedModel):
+class _Inner(HowlerBaseModel):
     """Simple nested model used for wildcard expansion tests."""
 
     field_a: Keyword

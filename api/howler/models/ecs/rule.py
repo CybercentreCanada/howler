@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(
@@ -12,7 +12,7 @@ from howler.models import HowlerEmbeddedModel, Keyword, register_model
     "rules that generate alerts or other notable events.",
     embedded=True,
 )
-class Rule(HowlerEmbeddedModel):
+class Rule(HowlerBaseModel):
     """Rule fields are used to capture the specifics of any observer or agent rules."""
 
     author: Keyword | None = None

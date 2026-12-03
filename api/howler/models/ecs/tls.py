@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(
@@ -14,7 +14,7 @@ from howler.models import HowlerEmbeddedModel, Keyword, register_model
     ),
     embedded=True,
 )
-class Server(HowlerEmbeddedModel):
+class Server(HowlerBaseModel):
     """TLS server fields."""
 
     ja3s: Keyword | None = None
@@ -30,7 +30,7 @@ class Server(HowlerEmbeddedModel):
     ),
     embedded=True,
 )
-class Client(HowlerEmbeddedModel):
+class Client(HowlerBaseModel):
     """TLS client fields."""
 
     server_name: Keyword | None = None
@@ -51,7 +51,7 @@ class Client(HowlerEmbeddedModel):
     ),
     embedded=True,
 )
-class TLS(HowlerEmbeddedModel):
+class TLS(HowlerBaseModel):
     """Fields related to a TLS connection."""
 
     version: Keyword | None = None

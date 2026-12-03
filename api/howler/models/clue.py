@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from howler.models import HowlerEmbeddedModel, Keyword, metadata, model_extensions, register_model
+from howler.models import HowlerBaseModel, Keyword, metadata, model_extensions, register_model
 
 
 @register_model(
     index=True, store=True, description="A mapping from a specific field in Howler to a clue type", embedded=True
 )
-class TypeMap(HowlerEmbeddedModel):
+class TypeMap(HowlerBaseModel):
     """A mapping from a specific field in Howler to a clue type."""
 
     field: Keyword
@@ -20,7 +20,7 @@ class TypeMap(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Clue-specific overrides for this alert", embedded=True)
-class Clue(HowlerEmbeddedModel):
+class Clue(HowlerBaseModel):
     """Clue-specific overrides for this alert."""
 
     types: list[TypeMap] = []

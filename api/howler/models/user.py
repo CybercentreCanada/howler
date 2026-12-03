@@ -10,7 +10,7 @@ from howler.models import (
     Boolean,
     Date,
     Email,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerESModel,
     Integer,
     Keyword,
@@ -27,7 +27,7 @@ DASHBOARD_TYPES = {"view", "analytic", "case", "tasks"}
 
 
 @register_model(index=False, store=False, description="Model for API keys", embedded=True)
-class ApiKey(HowlerEmbeddedModel):
+class ApiKey(HowlerBaseModel):
     """Model for API keys."""
 
     acl: list[enum(values=ACL)]
@@ -41,7 +41,7 @@ class ApiKey(HowlerEmbeddedModel):
 
 
 @register_model(index=False, store=False, description="Model for user dashboard settings", embedded=True)
-class DashboardEntry(HowlerEmbeddedModel):
+class DashboardEntry(HowlerBaseModel):
     """Model for user dashboard settings."""
 
     entry_id: Keyword

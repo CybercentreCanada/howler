@@ -25,7 +25,7 @@ from howler.models import (
     Email,
     EmptyableKeyword,
     Float,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerESModel,
     HowlerHash,
     HowlerModelValidationError,
@@ -148,7 +148,7 @@ def test_fields_reject_invalid_values(annotation: Any, value: Any) -> None:
 
 
 def test_defaults_and_null_containers() -> None:
-    class Probe(HowlerEmbeddedModel):
+    class Probe(HowlerBaseModel):
         kw: Keyword = "fallback"
         txt: Text = "fallback"
         num: Integer = 7
@@ -281,7 +281,7 @@ def test_optional_index_reaches_storage(builder, indexed, array):
 
 
 def test_serialization_modes() -> None:
-    class Child(HowlerEmbeddedModel):
+    class Child(HowlerBaseModel):
         address: IP
         created: Date
 

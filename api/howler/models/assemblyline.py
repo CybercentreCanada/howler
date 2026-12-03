@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from howler.models import HowlerEmbeddedModel, Keyword, metadata, register_model
+from howler.models import HowlerBaseModel, Keyword, metadata, register_model
 
 DEFAULT_MITRE: dict[str, list] = {"tactic": [], "technique": []}
 
 
 @register_model(index=True, store=True, embedded=True)
-class ALRecord(HowlerEmbeddedModel):
+class ALRecord(HowlerBaseModel):
     """A single AssemblyLine detail record."""
 
     type: Keyword | None = None
@@ -20,7 +20,7 @@ class ALRecord(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, embedded=True)
-class Mitre(HowlerEmbeddedModel):
+class Mitre(HowlerBaseModel):
     """MITRE ATT&CK tactic/technique records extracted by AssemblyLine."""
 
     tactic: list[ALRecord] = []
@@ -33,7 +33,7 @@ class Mitre(HowlerEmbeddedModel):
     description="The AssemblyLine fields contain any data obtained from AssemblyLine relating to the alert.",
     embedded=True,
 )
-class AssemblyLine(HowlerEmbeddedModel):
+class AssemblyLine(HowlerBaseModel):
     """The AssemblyLine fields contain any data obtained from AssemblyLine relating to the alert."""
 
     # al.detailed.av

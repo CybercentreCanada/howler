@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, mapping, register_model
+from howler.models import HowlerBaseModel, Keyword, mapping, register_model
 
 
 @register_model(index=True, store=True, description="Container hashes information.", embedded=True)
-class Hash(HowlerEmbeddedModel):
+class Hash(HowlerBaseModel):
     """Container hashes information."""
 
     all: list[Keyword] = []
@@ -14,7 +14,7 @@ class Hash(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Information about the container Image.", embedded=True)
-class Image(HowlerEmbeddedModel):
+class Image(HowlerBaseModel):
     """Information about the container Image."""
 
     hash: Hash | None = None
@@ -31,7 +31,7 @@ class Image(HowlerEmbeddedModel):
     description="Fields related to the cloud or infrastructure the events are coming from.",
     embedded=True,
 )
-class Container(HowlerEmbeddedModel):
+class Container(HowlerBaseModel):
     """Container metadata."""
 
     id: Keyword | None = None

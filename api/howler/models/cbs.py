@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from howler.models import Email, HowlerEmbeddedModel, Keyword, register_model
+from howler.models import Email, HowlerBaseModel, Keyword, register_model
 
 
 @register_model(index=True, store=True, embedded=True)
-class SharepointUser(HowlerEmbeddedModel):
+class SharepointUser(HowlerBaseModel):
     """A Sharepoint user reference."""
 
     email: Email | None = None
@@ -18,7 +18,7 @@ class SharepointUser(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, embedded=True)
-class SharepointData(HowlerEmbeddedModel):
+class SharepointData(HowlerBaseModel):
     """Sharepoint application/user metadata."""
 
     application: Keyword | None = None
@@ -28,7 +28,7 @@ class SharepointData(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, embedded=True)
-class Sharepoint(HowlerEmbeddedModel):
+class Sharepoint(HowlerBaseModel):
     """Sharepoint creation/modification metadata."""
 
     created: SharepointData | None = None
@@ -43,7 +43,7 @@ class Sharepoint(HowlerEmbeddedModel):
     description="The cbs fields contain any data obtained from CBS relating to the alert.",
     embedded=True,
 )
-class CBS(HowlerEmbeddedModel):
+class CBS(HowlerBaseModel):
     """The cbs fields contain any data obtained from CBS relating to the alert."""
 
     sharepoint: Sharepoint | None = None

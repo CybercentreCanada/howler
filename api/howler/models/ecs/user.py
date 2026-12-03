@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from howler.models import Email, HowlerEmbeddedModel, Keyword, metadata, register_model
+from howler.models import Email, HowlerBaseModel, Keyword, metadata, register_model
 from howler.models.ecs.group import Group
 
 
@@ -14,7 +14,7 @@ from howler.models.ecs.group import Group
     description="The user fields describe information about the user that is relevant to the event.",
     embedded=True,
 )
-class UserNested(HowlerEmbeddedModel):
+class UserNested(HowlerBaseModel):
     """The user fields describe information about the user that is relevant to the event."""
 
     domain: Keyword | None = None
@@ -39,7 +39,7 @@ class UserNested(HowlerEmbeddedModel):
     description="The user fields describe information about the user that is relevant to the event.",
     embedded=True,
 )
-class User(HowlerEmbeddedModel):
+class User(HowlerBaseModel):
     """The user fields describe information about the user that is relevant to the event."""
 
     domain: Keyword | None = None
@@ -61,7 +61,7 @@ class User(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Shorter representation of a user.", embedded=True)
-class ShortUser(HowlerEmbeddedModel):
+class ShortUser(HowlerBaseModel):
     """Shorter representation of a user."""
 
     id: Keyword | None = None

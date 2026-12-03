@@ -5,11 +5,11 @@ Mirrors the stored Sentinel fields using the ``howler.models`` Pydantic/DSL foun
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(index=True, store=True, description="The Sentinel fields contain any data relating to Sentinel.")
-class Sentinel(HowlerEmbeddedModel):
+class Sentinel(HowlerBaseModel):
     """The Sentinel fields contain any data relating to Sentinel."""
 
     id: Keyword | None = None

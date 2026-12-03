@@ -13,13 +13,13 @@ from sync.services import sync_service
 
 
 @m.register_model(embedded=True)
-class Nested(m.HowlerEmbeddedModel):
+class Nested(m.HowlerBaseModel):
     value: m.Keyword
     mapping: m.mapping(m.Text)
 
 
 @m.register_model(embedded=True)
-class Probe(m.HowlerEmbeddedModel):
+class Probe(m.HowlerBaseModel):
     keyword: m.Keyword
     boolean: m.Boolean
     integer: m.Integer
@@ -46,7 +46,7 @@ class Probe(m.HowlerEmbeddedModel):
 
 
 @m.register_model(embedded=True)
-class AnyField(m.HowlerEmbeddedModel):
+class AnyField(m.HowlerBaseModel):
     raw: object
 
 

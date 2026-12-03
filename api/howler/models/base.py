@@ -220,8 +220,8 @@ def _expand_compound_list(value: dict[str, Any]) -> list[dict[str, Any]]:
     return [flat_to_nested(item) for item in output]
 
 
-class HowlerModelMixin:
-    """Shared strict input and primitive serialization behavior."""
+class HowlerBaseModel(BaseModel):
+    """Base Pydantic model with strict input normalization and primitive serialization."""
 
     model_config = ConfigDict(
         alias_generator=AliasGenerator(serialization_alias=lambda name: name.rstrip("_")),
@@ -243,8 +243,7 @@ class HowlerModelMixin:
         if not isinstance(value, dict):
             return value
         nested = flat_to_nested(copy.deepcopy(value))
-        model_type = cast(type[BaseModel], cls)
-        for python_name, info in model_type.model_fields.items():
+        for python_name, info in cls.model_fields.items():
             if python_name == "meta":
                 continue
             input_names = (info.validation_alias, info.alias, python_name)
@@ -264,8 +263,7 @@ class HowlerModelMixin:
         """Normalize scalar field inputs against field metadata and defaults."""
         if not info.field_name or info.field_name == "meta":
             return value
-        model_type = cast(type[BaseModel], cls)
-        field_info = model_type.model_fields.get(info.field_name)
+        field_info = cls.model_fields.get(info.field_name)
         if field_info is None:
             return value
         full_annotation = (
@@ -359,7 +357,7 @@ class HowlerModelMixin:
             HowlerModelValidationError: If validation fails.
         """
         try:
-            validated = cast(Any, super()).model_validate(
+            return super().model_validate(
                 obj,
                 strict=strict,
                 extra=extra,
@@ -368,7 +366,6 @@ class HowlerModelMixin:
                 by_alias=by_alias,
                 by_name=by_name,
             )
-            return cast(Self, validated)
         except ValidationError as error:
             raise HowlerModelValidationError(error) from error
 
@@ -400,7 +397,7 @@ class HowlerModelMixin:
             HowlerModelValidationError: If validation fails.
         """
         try:
-            validated = cast(Any, super()).model_validate_json(
+            return super().model_validate_json(
                 json_data,
                 strict=strict,
                 extra=extra,
@@ -408,7 +405,6 @@ class HowlerModelMixin:
                 by_alias=by_alias,
                 by_name=by_name,
             )
-            return cast(Self, validated)
         except ValidationError as error:
             raise HowlerModelValidationError(error) from error
 
@@ -440,7 +436,7 @@ class HowlerModelMixin:
             HowlerModelValidationError: If validation fails.
         """
         try:
-            validated = cast(Any, super()).model_validate_strings(
+            return super().model_validate_strings(
                 obj,
                 strict=strict,
                 extra=extra,
@@ -448,7 +444,6 @@ class HowlerModelMixin:
                 by_alias=by_alias,
                 by_name=by_name,
             )
-            return cast(Self, validated)
         except ValidationError as error:
             raise HowlerModelValidationError(error) from error
 
@@ -463,18 +458,14 @@ class HowlerModelMixin:
             A dictionary of JSON-serializable primitives keyed by field aliases
             with ``None`` values omitted.
         """
-        return cast(BaseModel, self).model_dump(  # pyright: ignore[reportInvalidCast]
+        return self.model_dump(
             by_alias=True,
             exclude_none=True,
             context={"hidden_fields": hidden_fields, "include_index": True},
         )
 
 
-class HowlerEmbeddedModel(HowlerModelMixin, BaseModel):  # pyright: ignore[reportUnsafeMultipleInheritance]
-    """Base for object and nested structures embedded in ES documents."""
-
-
-class HowlerESModel(HowlerModelMixin, BaseModel):  # pyright: ignore[reportUnsafeMultipleInheritance]
+class HowlerESModel(HowlerBaseModel):
     """Base for top-level Howler Elasticsearch documents."""
 
     meta: ESMeta = Field(default_factory=ESMeta, exclude=True)
@@ -619,7 +610,7 @@ def partial_primitives(model_type: type[ModelType], data: dict[str, Any]) -> dic
         ValueError: If ``data`` contains unknown fields for ``model_type``.
         HowlerModelValidationError: If any supplied field value fails validation.
     """
-    return cast(HowlerModelMixin, construct_partial(model_type, data)).as_primitives(hidden_fields=True)  # pyright: ignore[reportInvalidCast]
+    return cast(HowlerBaseModel, construct_partial(model_type, data)).as_primitives(hidden_fields=True)
 
 
 def _mapping_value_annotation(annotation: Any, component: str, path: str) -> Any:

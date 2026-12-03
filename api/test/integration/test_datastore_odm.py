@@ -13,7 +13,7 @@ from retrying import retry
 from howler.datastore.collection import logger
 from howler.datastore.exceptions import SearchException
 from howler.models import (
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerESModel,
     Keyword,
     fields,
@@ -29,19 +29,19 @@ yml_config = os.path.join(os.path.dirname(os.path.dirname(__file__)), "classific
 
 
 @register_model(index=True, store=True, embedded=True)
-class ThingsModel(HowlerEmbeddedModel):
+class ThingsModel(HowlerBaseModel):
     count: fields.Integer
     thing: fields.Text
 
 
 @register_model(index=True, store=True, embedded=True)
-class MeasurementModel(HowlerEmbeddedModel):
+class MeasurementModel(HowlerBaseModel):
     depth: fields.Integer
     width: fields.Integer
 
 
 @register_model(index=True, store=True, embedded=True)
-class Position(HowlerEmbeddedModel):
+class Position(HowlerBaseModel):
     x: fields.Integer
     y: fields.Integer
 

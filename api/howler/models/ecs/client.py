@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import IP, MAC, Domain, HowlerEmbeddedModel, Integer, Keyword, Long, register_model
+from howler.models import IP, MAC, Domain, HowlerBaseModel, Integer, Keyword, Long, register_model
 from howler.models.ecs.autonomous_system import AS
 from howler.models.ecs.geo import Geo
 from howler.models.ecs.user import User
@@ -14,7 +14,7 @@ from howler.models.ecs.user import User
     description="Translated NAT sessions (e.g. internal client to internet).",
     embedded=True,
 )
-class Nat(HowlerEmbeddedModel):
+class Nat(HowlerBaseModel):
     """Translated NAT sessions (e.g. internal client to internet)."""
 
     ip: IP | None = None
@@ -30,7 +30,7 @@ class Nat(HowlerEmbeddedModel):
     "for events regarding sessions, connections, or bidirectional flow records.",
     embedded=True,
 )
-class OriginalClient(HowlerEmbeddedModel):
+class OriginalClient(HowlerBaseModel):
     """The original client in a session that has changed clients."""
 
     address: Keyword | None = None
@@ -75,7 +75,7 @@ class OriginalClient(HowlerEmbeddedModel):
     "for events regarding sessions, connections, or bidirectional flow records.",
     embedded=True,
 )
-class Client(HowlerEmbeddedModel):
+class Client(HowlerBaseModel):
     """A client is defined as the initiator of a network connection."""
 
     address: Keyword | None = None

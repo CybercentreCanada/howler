@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(index=True, store=True, description="Record outline header.", embedded=True)
-class Header(HowlerEmbeddedModel):
+class Header(HowlerBaseModel):
     """Record outline header."""
 
     threat: Keyword | None = None

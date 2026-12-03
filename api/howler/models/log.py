@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import model_validator
 
-from howler.models import Date, HowlerEmbeddedModel, Keyword, Text, enum, register_model
+from howler.models import Date, HowlerBaseModel, Keyword, Text, enum, register_model
 from howler.models.constants import HowlerStrEnum
 
 
@@ -19,7 +19,7 @@ class LogOperationType(HowlerStrEnum):
 
 
 @register_model(index=True, store=True, description="Log definition.", embedded=True)
-class Log(HowlerEmbeddedModel):
+class Log(HowlerBaseModel):
     """Log definition."""
 
     timestamp: Date

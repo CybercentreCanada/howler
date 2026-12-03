@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from howler.models import IP, Date, HowlerEmbeddedModel, Integer, Keyword, metadata, register_model
+from howler.models import IP, Date, HowlerBaseModel, Integer, Keyword, metadata, register_model
 from howler.models import Email as EmailField
 from howler.models.ecs.hash import Hashes
 
 
 @register_model(index=True, store=True, description="The email Address", embedded=True)
-class Address(HowlerEmbeddedModel):
+class Address(HowlerBaseModel):
     """The email Address."""
 
     address: EmailField
@@ -18,7 +18,7 @@ class Address(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Information about the file sent.", embedded=True)
-class File(HowlerEmbeddedModel):
+class File(HowlerBaseModel):
     """Information about the file sent."""
 
     extension: Keyword | None = None
@@ -39,7 +39,7 @@ class File(HowlerEmbeddedModel):
     description="An attachment file sent along with an email message.",
     embedded=True,
 )
-class Attachment(HowlerEmbeddedModel):
+class Attachment(HowlerBaseModel):
     """An attachment file sent along with an email message."""
 
     file: File | None = None
@@ -47,7 +47,7 @@ class Attachment(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Metadata about the parent email.", embedded=True)
-class ParentEmail(HowlerEmbeddedModel):
+class ParentEmail(HowlerBaseModel):
     """Metadata about the parent email."""
 
     bcc: Address | None = None
@@ -76,7 +76,7 @@ class ParentEmail(HowlerEmbeddedModel):
     description="Event details relating to an email transaction.",
     embedded=True,
 )
-class Email(HowlerEmbeddedModel):
+class Email(HowlerBaseModel):
     """Event details relating to an email transaction."""
 
     attachments: list[Attachment] | None = None

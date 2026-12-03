@@ -11,7 +11,7 @@ from howler.models import (
     Classification,
     Date,
     EmptyableKeyword,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerESModel,
     Keyword,
     mapping,
@@ -57,7 +57,7 @@ ECS_REFERENCE = "https://www.elastic.co/guide/en/ecs/8.5/ecs-base.html"
 
 
 @register_model(index=True, store=True, description="ECS model version", embedded=True)
-class ECSVersion(HowlerEmbeddedModel):
+class ECSVersion(HowlerBaseModel):
     """ECS model version."""
 
     version: Keyword = "8.3.0"

@@ -12,7 +12,7 @@ from howler.models import (
     UUID,
     AnyField,
     Date,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerESModel,
     HowlerModelValidationError,
     Integer,
@@ -29,7 +29,7 @@ TIMESTAMP = "2024-01-02T03:04:05.000000Z"
 
 
 @register_model(index=True, store=True, embedded=True)
-class Child(HowlerEmbeddedModel):
+class Child(HowlerBaseModel):
     name: Keyword
     count: Integer = 1
     address: IP
@@ -80,7 +80,7 @@ def test_flattened_compound_list_input() -> None:
 
 
 def test_partial_projection_defaults_and_nested_id() -> None:
-    class Nested(HowlerEmbeddedModel):
+    class Nested(HowlerBaseModel):
         id: Keyword
 
     class Projected(HowlerESModel):

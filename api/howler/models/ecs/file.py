@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import Date, HowlerEmbeddedModel, Keyword, Long, enum, register_model
+from howler.models import Date, HowlerBaseModel, Keyword, Long, enum, register_model
 from howler.models.ecs.code_signature import CodeSignature
 from howler.models.ecs.elf import ELF
 from howler.models.ecs.hash import Hashes
@@ -17,7 +17,7 @@ FILE_TYPE = ["file", "dir", "symlink"]
     description="A file is defined as a set of information that has been created on, or has existed on a filesystem.",
     embedded=True,
 )
-class File(HowlerEmbeddedModel):
+class File(HowlerBaseModel):
     """A file is defined as a set of information that has been created on, or has existed on a filesystem."""
 
     accessed: Date | None = None

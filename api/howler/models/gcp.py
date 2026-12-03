@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(index=True, store=True, description="Fields related to Google Cloud Platform.", embedded=True)
-class GCP(HowlerEmbeddedModel):
+class GCP(HowlerBaseModel):
     """Fields related to Google Cloud Platform."""
 
     project_id: Keyword | None = None

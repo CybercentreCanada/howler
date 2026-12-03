@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from howler.models import HowlerEmbeddedModel, Integer, Keyword, metadata, register_model
+from howler.models import HowlerBaseModel, Integer, Keyword, metadata, register_model
 
 
 @register_model(index=True, store=True, description="Definition of an ELF file segment.", embedded=True)
-class Segment(HowlerEmbeddedModel):
+class Segment(HowlerBaseModel):
     """Definition of an ELF file segment."""
 
     sections: Keyword | None = None
@@ -18,7 +18,7 @@ class Segment(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Definition of an ELF file section.", embedded=True)
-class Section(HowlerEmbeddedModel):
+class Section(HowlerBaseModel):
     """Definition of an ELF file section."""
 
     chi2: Integer | None = None
@@ -42,7 +42,7 @@ class Section(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Header information about the ELF file.", embedded=True)
-class Header(HowlerEmbeddedModel):
+class Header(HowlerBaseModel):
     """Header information about the ELF file."""
 
     abi_version: Keyword | None = None
@@ -69,7 +69,7 @@ class Header(HowlerEmbeddedModel):
     description="These fields contain Linux Executable Linkable Format (ELF) metadata.",
     embedded=True,
 )
-class ELF(HowlerEmbeddedModel):
+class ELF(HowlerBaseModel):
     """These fields contain Linux Executable Linkable Format (ELF) metadata."""
 
     architecture: Keyword | None = None

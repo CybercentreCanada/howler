@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(
@@ -12,7 +12,7 @@ from howler.models import HowlerEmbeddedModel, Keyword, register_model
     "about the company or entity the data is associated with.",
     embedded=True,
 )
-class Organization(HowlerEmbeddedModel):
+class Organization(HowlerBaseModel):
     """The organization fields enrich data with information about the company or entity.
 
     The data is associated with.

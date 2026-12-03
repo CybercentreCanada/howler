@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Text, register_model
+from howler.models import HowlerBaseModel, Text, register_model
 
 
 @register_model(
@@ -11,7 +11,7 @@ from howler.models import HowlerEmbeddedModel, Text, register_model
     description="The dossier object stores individual tabs/fields for a given alert.",
     embedded=True,
 )
-class LocalizedLabel(HowlerEmbeddedModel):
+class LocalizedLabel(HowlerBaseModel):
     """A label localized to English and French."""
 
     en: Text

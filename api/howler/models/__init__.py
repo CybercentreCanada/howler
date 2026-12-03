@@ -2,7 +2,7 @@
 
 from howler.models.base import (
     ESMeta,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerESModel,
     HowlerModelValidationError,
     construct_partial,
@@ -76,7 +76,7 @@ __all__ = [
     "FlattenedListObject",
     "FlattenedObject",
     "Float",
-    "HowlerEmbeddedModel",
+    "HowlerBaseModel",
     "HowlerESModel",
     "HowlerFieldMetadata",
     "HowlerHash",

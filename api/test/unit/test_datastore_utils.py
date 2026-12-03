@@ -3,11 +3,11 @@
 from howler.datastore.collection import ESCollection
 from howler.datastore.operations import OdmHelper
 from howler.datastore.utils import expand_field_patterns, prune_to_paths
-from howler.models import HowlerEmbeddedModel, HowlerESModel, Keyword, register_model
+from howler.models import HowlerBaseModel, HowlerESModel, Keyword, register_model
 
 
 @register_model(embedded=True)
-class DatastoreUtilityItem(HowlerEmbeddedModel):
+class DatastoreUtilityItem(HowlerBaseModel):
     item_type: Keyword
     value: Keyword
 

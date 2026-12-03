@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from howler.models import IP, Domain, HowlerEmbeddedModel, Integer, Keyword, metadata, register_model
+from howler.models import IP, Domain, HowlerBaseModel, Integer, Keyword, metadata, register_model
 
 
 @register_model(index=True, store=True, description="An answer section returned by the server.", embedded=True)
-class DNSAnswer(HowlerEmbeddedModel):
+class DNSAnswer(HowlerBaseModel):
     """An answer section returned by the server."""
 
     class_: Annotated[Keyword | None, metadata(alias="class")] = None
@@ -29,7 +29,7 @@ class DNSAnswer(HowlerEmbeddedModel):
     description="An object encapsulating the question asked to the server.",
     embedded=True,
 )
-class DNSQuestion(HowlerEmbeddedModel):
+class DNSQuestion(HowlerBaseModel):
     """An object encapsulating the question asked to the server."""
 
     class_: Annotated[Keyword | None, metadata(alias="class")] = None
@@ -47,7 +47,7 @@ class DNSQuestion(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Fields describing DNS queries and answers.", embedded=True)
-class DNS(HowlerEmbeddedModel):
+class DNS(HowlerBaseModel):
     """Fields describing DNS queries and answers."""
 
     answers: list[DNSAnswer] | None = None

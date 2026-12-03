@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(
@@ -11,7 +11,7 @@ from howler.models import HowlerEmbeddedModel, Keyword, register_model
     description="Holds information like interface number, name, vlan, and zone to classify egress traffic",
     embedded=True,
 )
-class Egress(HowlerEmbeddedModel):
+class Egress(HowlerBaseModel):
     """Holds information like interface number, name, vlan, and zone to classify egress traffic."""
 
     zone: Keyword | None = None

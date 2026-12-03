@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, LowerKeyword, register_model
+from howler.models import HowlerBaseModel, Keyword, LowerKeyword, register_model
 
 
 @register_model(
@@ -11,7 +11,7 @@ from howler.models import HowlerEmbeddedModel, Keyword, LowerKeyword, register_m
     description="The network is defined as the communication path over which a host or network event happens.",
     embedded=True,
 )
-class Network(HowlerEmbeddedModel):
+class Network(HowlerBaseModel):
     """The network is defined as the communication path over which a host or network event happens."""
 
     direction: Keyword | None = None

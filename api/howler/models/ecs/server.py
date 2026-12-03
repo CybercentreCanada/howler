@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import IP, HowlerEmbeddedModel, Keyword, register_model
+from howler.models import IP, HowlerBaseModel, Keyword, register_model
 
 
 @register_model(
@@ -14,7 +14,7 @@ from howler.models import IP, HowlerEmbeddedModel, Keyword, register_model
     ),
     embedded=True,
 )
-class Server(HowlerEmbeddedModel):
+class Server(HowlerBaseModel):
     """A Server is defined as the responder in a network connection."""
 
     ip: IP | None = None

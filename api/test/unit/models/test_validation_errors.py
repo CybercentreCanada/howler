@@ -5,19 +5,19 @@ from __future__ import annotations
 import pytest
 from pydantic import Field, ValidationError
 
-from howler.models import HowlerEmbeddedModel, HowlerModelValidationError
+from howler.models import HowlerBaseModel, HowlerModelValidationError
 from howler.models.event import Event
 from howler.models.hit import Hit
 
 VALID_HASH = "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bc"
 
 
-class AliasedValidationLeaf(HowlerEmbeddedModel):
+class AliasedValidationLeaf(HowlerBaseModel):
     value_: int = Field(alias="wire_value", serialization_alias="value")
     metadata_: dict[str, int] = Field(default_factory=dict, alias="wire_metadata", serialization_alias="metadata")
 
 
-class AliasedValidationRoot(HowlerEmbeddedModel):
+class AliasedValidationRoot(HowlerBaseModel):
     entries: list[AliasedValidationLeaf] = Field(alias="wire_entries", serialization_alias="records")
 
 

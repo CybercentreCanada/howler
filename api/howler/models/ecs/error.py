@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(
@@ -14,7 +14,7 @@ from howler.models import HowlerEmbeddedModel, Keyword, register_model
     ),
     embedded=True,
 )
-class Error(HowlerEmbeddedModel):
+class Error(HowlerBaseModel):
     """These fields can represent errors of any kind."""
 
     code: Keyword | None = None

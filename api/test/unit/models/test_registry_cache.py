@@ -8,7 +8,7 @@ from typing import Annotated
 import pytest
 
 from howler.models import (
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerESModel,
     Keyword,
     ModelExtensionRegistry,
@@ -21,7 +21,7 @@ from howler.models.fields import HowlerFieldMetadata
 from howler.models.registry import ModelRegistry, annotation_metadata, model_registry
 
 
-class Child(HowlerEmbeddedModel):
+class Child(HowlerBaseModel):
     scalar: Keyword
 
 

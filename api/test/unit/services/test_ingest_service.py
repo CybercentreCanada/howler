@@ -6,7 +6,7 @@ from pydantic import Field
 
 from howler.common.exceptions import HowlerValueError
 from howler.models import (
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerModelValidationError,
     Integer,
     Json,
@@ -20,7 +20,7 @@ from howler.models.hit import BaseHit, Hit
 from howler.services import event_service, hit_service, ingest_service
 
 
-class Entry(HowlerEmbeddedModel):
+class Entry(HowlerBaseModel):
     value: Keyword | None = None
     count: Integer | None = None
     payload: Json | None = None

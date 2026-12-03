@@ -8,7 +8,7 @@ from prometheus_client import Counter
 from howler.common.loader import APP_NAME
 from howler.common.logging import get_logger, log_with_traceback
 from howler.config import QUOTA_TRACKER, get_version
-from howler.models.base import HowlerModelMixin
+from howler.models.base import HowlerBaseModel
 from howler.utils.constants import TESTING
 from howler.utils.str_utils import safe_str
 
@@ -48,10 +48,10 @@ def _log_api_exception(err: Exception) -> None:
 
 def _coerce_response_data(data: Any) -> Any:
     """Convert Howler model responses into JSON-serializable primitives."""
-    if isinstance(data, HowlerModelMixin):
+    if isinstance(data, HowlerBaseModel):
         return data.as_primitives()
 
-    if isinstance(data, list) and data and isinstance(data[0], HowlerModelMixin):
+    if isinstance(data, list) and data and isinstance(data[0], HowlerBaseModel):
         return [item.as_primitives() for item in data]
 
     return data

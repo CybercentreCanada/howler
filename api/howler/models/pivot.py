@@ -7,12 +7,12 @@ from typing import Annotated, Any
 from pydantic import field_validator, model_validator
 
 from howler.common.exceptions import HowlerValueError
-from howler.models import HowlerEmbeddedModel, Keyword, StrictKeyword, Text, metadata, register_model
+from howler.models import HowlerBaseModel, Keyword, StrictKeyword, Text, metadata, register_model
 from howler.models.localized_label import LocalizedLabel
 
 
 @register_model(index=True, store=True, description="The .", embedded=True)
-class Mapping(HowlerEmbeddedModel):
+class Mapping(HowlerBaseModel):
     """A single pivot mapping entry."""
 
     key: Keyword
@@ -44,7 +44,7 @@ def validate_group(group: Any) -> None:
     description="The dossier object stores individual tabs/fields for a given alert.",
     embedded=True,
 )
-class Pivot(HowlerEmbeddedModel):
+class Pivot(HowlerBaseModel):
     """The dossier object stores individual tabs/fields for a given alert."""
 
     icon: Text = "material-symbols:link"

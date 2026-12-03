@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from howler.models import IP, HowlerEmbeddedModel, Keyword, metadata, register_model
+from howler.models import IP, HowlerBaseModel, Keyword, metadata, register_model
 from howler.models.ecs.egress import Egress
 from howler.models.ecs.ingress import Ingress
 from howler.models.ecs.interface import Interface
@@ -19,7 +19,7 @@ from howler.models.ecs.interface import Interface
     ),
     embedded=True,
 )
-class Observer(HowlerEmbeddedModel):
+class Observer(HowlerBaseModel):
     """A special network, security, or application device used to detect, observe, or create metrics."""
 
     egress: Egress | None = None

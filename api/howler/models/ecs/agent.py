@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(
@@ -12,7 +12,7 @@ from howler.models import HowlerEmbeddedModel, Keyword, register_model
     "if any, that collects, detects, or observes events on a host, or takes measurements on a host.",
     embedded=True,
 )
-class Agent(HowlerEmbeddedModel):
+class Agent(HowlerBaseModel):
     """The agent fields contain data about the software entity that observes events.
 
     If any, that collects, detects, or observes events on a host, or takes measurements on a host.

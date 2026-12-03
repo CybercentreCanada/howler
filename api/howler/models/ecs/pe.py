@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(
@@ -11,7 +11,7 @@ from howler.models import HowlerEmbeddedModel, Keyword, register_model
     description="These fields contain Windows Portable Executable (PE) metadata.",
     embedded=True,
 )
-class PE(HowlerEmbeddedModel):
+class PE(HowlerBaseModel):
     """These fields contain Windows Portable Executable (PE) metadata."""
 
     architecture: Keyword | None = None

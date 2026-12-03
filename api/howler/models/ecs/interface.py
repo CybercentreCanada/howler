@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Integer, Keyword, register_model
+from howler.models import HowlerBaseModel, Integer, Keyword, register_model
 
 
 @register_model(
@@ -15,7 +15,7 @@ from howler.models import HowlerEmbeddedModel, Integer, Keyword, register_model
     ),
     embedded=True,
 )
-class Interface(HowlerEmbeddedModel):
+class Interface(HowlerBaseModel):
     """Interface fields record ingress and egress interface information reported by an observer."""
 
     id: Integer | None = None

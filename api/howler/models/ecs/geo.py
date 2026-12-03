@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from howler.models import Float, HowlerEmbeddedModel, Keyword, register_model
+from howler.models import Float, HowlerBaseModel, Keyword, register_model
 
 
 @register_model(index=True, store=True, description="Longitude and latitude.", embedded=True)
-class GeoPoint(HowlerEmbeddedModel):
+class GeoPoint(HowlerBaseModel):
     """Longitude and latitude."""
 
     lon: Float
@@ -21,7 +21,7 @@ class GeoPoint(HowlerEmbeddedModel):
     description="Geo fields can carry data about a specific location related to an event.",
     embedded=True,
 )
-class Geo(HowlerEmbeddedModel):
+class Geo(HowlerBaseModel):
     """Geo fields can carry data about a specific location related to an event."""
 
     city_name: Keyword | None = None

@@ -7,18 +7,18 @@ import pytest
 
 from howler.datastore.exceptions import SearchException
 from howler.datastore.utils import project_stored_fields, select_stored_fields
-from howler.models import HowlerEmbeddedModel, HowlerESModel, Keyword, mapping, metadata, register_model
+from howler.models import HowlerBaseModel, HowlerESModel, Keyword, mapping, metadata, register_model
 from howler.models.registry import model_registry
 
 
 @register_model(index=True, store=True, embedded=True, id_field="name")
-class _Entry(HowlerEmbeddedModel):
+class _Entry(HowlerBaseModel):
     name: Keyword
     secret: Annotated[Keyword, metadata(store=False)]
 
 
 @register_model(index=True, store=True, embedded=True, id_field="labels")
-class _Container(HowlerEmbeddedModel):
+class _Container(HowlerBaseModel):
     labels: mapping(Keyword)
 
 

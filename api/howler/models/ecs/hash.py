@@ -6,7 +6,7 @@ from howler.models import (
     MD5,
     SHA1,
     SHA256,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     Keyword,
     SSDeepHash,
     register_model,
@@ -20,7 +20,7 @@ from howler.models import (
     description="The hash fields represent different bitwise hash algorithms and their values.",
     embedded=True,
 )
-class Hashes(HowlerEmbeddedModel):
+class Hashes(HowlerBaseModel):
     """The hash fields represent different bitwise hash algorithms and their values."""
 
     md5: MD5 | None = None

@@ -11,7 +11,7 @@ from howler.models import (
     CaseInsensitiveKeyword,
     Date,
     Float,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerHash,
     Keyword,
     Text,
@@ -104,7 +104,7 @@ class AssessmentEscalationMap(HowlerStrEnum):
 
 
 @register_model(index=True, store=True, description="Howler Link definition.", embedded=True)
-class Link(HowlerEmbeddedModel):
+class Link(HowlerBaseModel):
     """Howler Link definition."""
 
     href: Keyword
@@ -116,7 +116,7 @@ class Link(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Comment definition.", embedded=True)
-class Comment(HowlerEmbeddedModel):
+class Comment(HowlerBaseModel):
     """Comment definition."""
 
     id: UUID = Field(default_factory=get_random_id)
@@ -139,7 +139,7 @@ class Comment(HowlerEmbeddedModel):
     description="Fields describing the location where this alert has been retained.",
     embedded=True,
 )
-class Incident(HowlerEmbeddedModel):
+class Incident(HowlerBaseModel):
     """Fields describing the location where this alert has been retained."""
 
     platform: Keyword
@@ -151,7 +151,7 @@ class Incident(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Labels for the hit", embedded=True)
-class Label(HowlerEmbeddedModel):
+class Label(HowlerBaseModel):
     """Labels for the hit."""
 
     assignments: list[Keyword] = []
@@ -175,7 +175,7 @@ class Label(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Votes for the hit", embedded=True)
-class Votes(HowlerEmbeddedModel):
+class Votes(HowlerBaseModel):
     """Votes for the hit."""
 
     benign: list[Keyword] = []
@@ -197,7 +197,7 @@ DEFAULT_ASSIGNMENT = "unassigned"
     description="Howler specific definition of the hit that matches the outline.",
     embedded=True,
 )
-class HowlerData(HowlerEmbeddedModel):
+class HowlerData(HowlerBaseModel):
     """Howler specific definition of the hit that matches the outline."""
 
     id: UUID = Field(default_factory=get_random_id)

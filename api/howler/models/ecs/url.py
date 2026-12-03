@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from howler.models import Domain, HowlerEmbeddedModel, Integer, Keyword, register_model
+from howler.models import Domain, HowlerBaseModel, Integer, Keyword, register_model
 
 
 @register_model(
@@ -12,7 +12,7 @@ from howler.models import Domain, HowlerEmbeddedModel, Integer, Keyword, registe
     "the breaking down into scheme, domain, path, and so on.",
     embedded=True,
 )
-class URL(HowlerEmbeddedModel):
+class URL(HowlerBaseModel):
     """URL fields provide support for complete or partial URLs."""
 
     domain: Domain | None = None

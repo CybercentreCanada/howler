@@ -12,7 +12,7 @@ from howler.models import (
     Boolean,
     Classification,
     Date,
-    HowlerEmbeddedModel,
+    HowlerBaseModel,
     HowlerESModel,
     Integer,
     Keyword,
@@ -55,7 +55,7 @@ class CaseItemTypes(HowlerStrEnum):
 
 
 @register_model(index=True, store=True, description="Log definition.", embedded=True)
-class CaseLog(HowlerEmbeddedModel):
+class CaseLog(HowlerBaseModel):
     """Log definition."""
 
     timestamp: Date = Field(default_factory=now_as_datetime)
@@ -85,7 +85,7 @@ class CaseLog(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="An item included in a case.", embedded=True)
-class CaseItem(HowlerEmbeddedModel):
+class CaseItem(HowlerBaseModel):
     """An item included in a case."""
 
     id: UUID = Field(default_factory=get_random_id)
@@ -126,7 +126,7 @@ class CaseItem(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Rule used to place/query data into case paths.", embedded=True)
-class CaseRule(HowlerEmbeddedModel):
+class CaseRule(HowlerBaseModel):
     """Rule used to place/query data into case paths."""
 
     rule_id: UUID = Field(default_factory=get_random_id)
@@ -163,7 +163,7 @@ class CaseRule(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="Task associated with a case item path.", embedded=True)
-class CaseTask(HowlerEmbeddedModel):
+class CaseTask(HowlerBaseModel):
     """Task associated with a case item path."""
 
     id: UUID = Field(default_factory=get_random_id)
@@ -181,7 +181,7 @@ class CaseTask(HowlerEmbeddedModel):
 @register_model(
     index=True, store=True, description="Enrichment annotations associated with a case item id.", embedded=True
 )
-class CaseEnrichment(HowlerEmbeddedModel):
+class CaseEnrichment(HowlerBaseModel):
     """Enrichment annotations associated with a case item id."""
 
     item: Keyword

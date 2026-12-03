@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Integer, Keyword, register_model
+from howler.models import HowlerBaseModel, Integer, Keyword, register_model
 
 
 @register_model(index=True, store=True, description="Defines the body of a request/response.", embedded=True)
-class Body(HowlerEmbeddedModel):
+class Body(HowlerBaseModel):
     """Defines the body of a request/response."""
 
     bytes: Integer | None = None
@@ -16,7 +16,7 @@ class Body(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="These fields can represent errors of any kind.", embedded=True)
-class Request(HowlerEmbeddedModel):
+class Request(HowlerBaseModel):
     """Details about an HTTP request."""
 
     body: Body | None = None
@@ -34,7 +34,7 @@ class Request(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="These fields can represent errors of any kind.", embedded=True)
-class Response(HowlerEmbeddedModel):
+class Response(HowlerBaseModel):
     """Details about an HTTP response."""
 
     body: Body | None = None
@@ -48,7 +48,7 @@ class Response(HowlerEmbeddedModel):
 
 
 @register_model(index=True, store=True, description="These fields can represent errors of any kind.", embedded=True)
-class HTTP(HowlerEmbeddedModel):
+class HTTP(HowlerBaseModel):
     """Fields related to HTTP activity."""
 
     request: Request | None = None

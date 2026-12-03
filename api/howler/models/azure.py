@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerEmbeddedModel, Keyword, register_model
+from howler.models import HowlerBaseModel, Keyword, register_model
 
 
 @register_model(index=True, store=True, description="Fields related to Azure.", embedded=True)
-class Azure(HowlerEmbeddedModel):
+class Azure(HowlerBaseModel):
     """Fields related to Azure."""
 
     subscription_id: Keyword | None = None
