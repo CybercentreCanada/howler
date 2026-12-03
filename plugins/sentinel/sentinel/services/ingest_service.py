@@ -242,21 +242,9 @@ def _pending_create_set(root_hit_id: str) -> RedisSet:
     )
 
 
-def _persist_mapped_hit(
-    hit: Any,
-    stable_id: str,
-    *,
-    defer_post_write: bool = False,
-    pending_create_root_id: str | None = None,
-) -> Any:
-    if defer_post_write and pending_create_root_id is not None:
-        _pending_create_set(pending_create_root_id).add(stable_id)
-    hit_service.create_hit(
-        stable_id,
-        hit,
-        user=SYSTEM_USER,
-        defer_post_write=defer_post_write,
-    )
+def _persist_mapped_hit(hit: Any, stable_id: str, root_hit_id: str) -> Any:
+    _pending_create_set(root_hit_id).add(stable_id)
+    hit_service.create_hit(stable_id, hit, user=SYSTEM_USER, defer_post_write=True)
     return hit
 
 
@@ -288,37 +276,17 @@ def _dispatch_created_hits(root_hit_id: str, created_hits: list[Any]) -> None:
         "hit",
         dispatched_ids,
         post_write_service.WriteContext(
-            cause="create",
-            user=SYSTEM_USER,
-            records=tuple(hits_to_dispatch),
-            refresh="true",
+            cause="create", user=SYSTEM_USER, records=tuple(hits_to_dispatch), refresh="true"
         ),
     )
     pending_set.remove(*(pending_ids | set(dispatched_ids)))
 
 
-def _create_mapped_hit(
-    mapped_hit: dict[str, Any],
-    stable_id: str,
-    *,
-    defer_post_write: bool = False,
-    pending_create_root_id: str | None = None,
-) -> Any:
-    return _persist_mapped_hit(
-        _convert_mapped_hit(mapped_hit, stable_id),
-        stable_id,
-        defer_post_write=defer_post_write,
-        pending_create_root_id=pending_create_root_id,
-    )
+def _create_mapped_hit(mapped_hit: dict[str, Any], stable_id: str, root_hit_id: str) -> Any:
+    return _persist_mapped_hit(_convert_mapped_hit(mapped_hit, stable_id), stable_id, root_hit_id)
 
 
-def _create_evidence_hit(  # noqa C901
-    mapped_hit: dict[str, Any],
-    stable_id: str,
-    *,
-    defer_post_write: bool = False,
-    pending_create_root_id: str | None = None,
-) -> Any:
+def _create_evidence_hit(mapped_hit: dict[str, Any], stable_id: str, root_hit_id: str) -> Any:  # noqa C901
     """Convert evidence while retaining valid ECS projections if one is malformed."""
     try:
         hit = _convert_mapped_hit(mapped_hit, stable_id)
@@ -356,12 +324,7 @@ def _create_evidence_hit(  # noqa C901
                     valid_projections[namespace] = projection
 
         hit = _convert_mapped_hit({**base_fields, **valid_projections}, stable_id)
-    return _persist_mapped_hit(
-        hit,
-        stable_id,
-        defer_post_write=defer_post_write,
-        pending_create_root_id=pending_create_root_id,
-    )
+    return _persist_mapped_hit(hit, stable_id, root_hit_id)
 
 
 def _find_case_for_incident(root_hit: Any) -> tuple[Case | None, str | None]:
@@ -375,11 +338,7 @@ def _find_case_for_incident(root_hit: Any) -> tuple[Case | None, str | None]:
 
 
 def _ensure_incident_case(  # noqa: C901
-    root_hit: Any,
-    incident_identity: str,
-    tenant_id: str,
-    *,
-    allow_legacy_fallback: bool = True,
+    root_hit: Any, incident_identity: str, tenant_id: str, *, allow_legacy_fallback: bool = True
 ) -> tuple[Case, str, bool]:
     """Load and repair the incident's case, creating it only when absent.
 
@@ -466,11 +425,7 @@ def _ensure_incident_case(  # noqa: C901
         if case.case_id not in root_hit.howler.related:
             case_service.add_backreference(root_hit, case.case_id, user=SYSTEM_USER)
             try:
-                root_hit.save(
-                    version=root_hit_version,
-                    user=SYSTEM_USER,
-                    cause="link",
-                )
+                root_hit.save(version=root_hit_version, user=SYSTEM_USER, cause="link")
             except VersionConflictException:
                 if attempt + 1 == _CASE_RECONCILIATION_ATTEMPTS:
                     raise
@@ -597,12 +552,7 @@ def _reconcile_alerts(  # noqa C901
                 raise ValueError(f"Failed to map Sentinel alert {graph_alert_id or alert_identity}")
             mapped_alert["classification"] = root_hit.classification
             mapped_alert["sentinel"] = metadata
-            alert_hit = _create_mapped_hit(
-                mapped_alert,
-                alert_hit_id,
-                defer_post_write=True,
-                pending_create_root_id=root_hit.howler.id,
-            )
+            alert_hit = _create_mapped_hit(mapped_alert, alert_hit_id, root_hit.howler.id)
             created_hits.append(alert_hit)
 
         actual_alert_hit_id = alert_hit.howler.id
@@ -650,12 +600,7 @@ def _reconcile_alerts(  # noqa C901
                     classification=root_hit.classification,
                 )
                 mapped_evidence["sentinel"] = evidence_metadata
-                evidence_hit = _create_evidence_hit(
-                    mapped_evidence,
-                    evidence_hit_id,
-                    defer_post_write=True,
-                    pending_create_root_id=root_hit.howler.id,
-                )
+                evidence_hit = _create_evidence_hit(mapped_evidence, evidence_hit_id, root_hit.howler.id)
                 created_hits.append(evidence_hit)
             elif (
                 not _record_matches_incident(evidence_hit, tenant_id, incident_identity)
@@ -791,21 +736,13 @@ def _update_existing_incident(
     if new_status:
         status = incident_mapper.map_sentinel_status_to_howler(new_status)
         existing_hit.howler.status = status
-        existing_hit.save(
-            refresh="false",
-            user=SYSTEM_USER,
-            cause="update",
-        )
+        existing_hit.save(refresh="false", user=SYSTEM_USER, cause="update")
         updated_count = 1
         # Only Sentinel-owned descendants bearing this incident and tenant
         # metadata are managed. Analyst-added case hits are deliberately ignored.
         for descendant in descendants:
             descendant.howler.status = status
-            descendant.save(
-                refresh="false",
-                user=SYSTEM_USER,
-                cause="update",
-            )
+            descendant.save(refresh="false", user=SYSTEM_USER, cause="update")
             updated_count += 1
         _refresh_hit_alias()
 
@@ -840,12 +777,7 @@ def _create_new_incident(
 ) -> tuple[dict[str, Any], int]:
     incident_hit_data["sentinel"] = _incident_metadata(tenant_id, incident_identity, incident_source_id)
     root_hit_id = _stable_hit_id(tenant_id, incident_identity, "incident")
-    root_hit = _create_mapped_hit(
-        incident_hit_data,
-        root_hit_id,
-        defer_post_write=True,
-        pending_create_root_id=root_hit_id,
-    )
+    root_hit = _create_mapped_hit(incident_hit_data, root_hit_id, root_hit_id)
     _refresh_hit_alias()
     case, case_version, _ = _ensure_incident_case(root_hit, incident_identity, tenant_id, allow_legacy_fallback=False)
 

@@ -35,34 +35,6 @@ _TEST_RUN_ID = uuid4().hex
 _OWNED_CASE_IDS: set[str] = set()
 
 
-def test_persist_mapped_hit_uses_system_write_context_and_runs_side_effects():
-    from howler.odm.models.hit import Hit
-    from howler.odm.randomizer import random_model_obj
-    from howler.services import action_service, analytic_service, correlation_service
-
-    from sentinel.services import ingest_service
-
-    hit: Hit = random_model_obj(Hit)
-    storage = MagicMock()
-    storage.hit.exists.return_value = False
-
-    with (
-        patch.object(hit_service, "datastore", return_value=storage),
-        patch.object(correlation_service, "enqueue_for_correlation") as enqueue_correlation,
-        patch.object(action_service, "enqueue_action_execution") as enqueue_actions,
-        patch.object(analytic_service, "save_from_hits") as save_analytics,
-    ):
-        result = ingest_service._persist_mapped_hit(hit, hit.howler.id)
-
-    assert result is hit
-    assert hit.howler.log[0].user == ingest_service.SYSTEM_USER.uname
-    enqueue_correlation.assert_called_once_with([hit.howler.id])
-    enqueue_actions.assert_called_once_with(
-        [hit.howler.id], trigger="create", user=ingest_service.SYSTEM_USER, refresh=None
-    )
-    save_analytics.assert_called_once_with([hit], ingest_service.SYSTEM_USER, refresh=None)
-
-
 def mock_post(url: str, **kwargs):
     res = requests.Response()
     res.status_code = 200
@@ -440,11 +412,7 @@ def test_update_incident_status_only_updates_sentinel_owned_case_hits(client, te
         },
         unique=False,
     )
-    hit_service.create_hit(
-        analyst_hit.howler.id,
-        analyst_hit,
-        user=MagicMock(uname="system"),
-    )
+    hit_service.create_hit(analyst_hit.howler.id, analyst_hit, user=MagicMock(uname="system"))
     case_service.append_case_item(
         case,
         item_type="hit",
@@ -960,10 +928,7 @@ def test_replay_repairs_missing_root_case_link_without_duplicate_case(client, te
 
     if missing_link == "root-backreference":
         root.howler.related.remove(case.case_id)
-        root.save(
-            version=datastore().hit.get(root.howler.id, as_obj=True, version=True)[1],
-            cause="update",
-        )
+        root.save(version=datastore().hit.get(root.howler.id, as_obj=True, version=True)[1], cause="update")
     else:
         case.items = [item for item in case.items if item.value != root.howler.id]
         case.save(version=case_version)
