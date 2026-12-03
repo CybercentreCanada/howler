@@ -1,0 +1,95 @@
+api/howler/datastore/migrations/runner.py
+  s_07732ecd1148ca::t_e66321464432ba 186,190,206,216,233,256,326
+api/howler/services/hit_service.py
+  s_07732ecd1148ca::t_e66321464432ba 374-376,381-383,389,396-401,407,414,423,1050-1051
+api/test/unit/services/test_user_service.py
+  s_07732ecd1148ca::t_e66321464432ba 193,216
+api/howler/services/bundle_compat_service.py
+  s_07732ecd1148ca::t_e66321464432ba 35,41,84,125,185,191
+  s_07732ecd1148ca::t_7de61c1e64b818 47
+  s_07732ecd1148ca::t_57f40ad9bc8757 88
+api/test/unit/services/test_event_service.py
+  s_07732ecd1148ca::t_e66321464432ba 36,41-42
+api/howler/api/v1/dossier.py
+  s_07732ecd1148ca::t_e66321464432ba 205
+api/test/unit/endpoints/test_action_endpoint.py
+  s_07732ecd1148ca::t_e66321464432ba 162,176,194
+api/test/unit/test_access_control.py
+  s_07732ecd1148ca::t_e66321464432ba 184,194
+api/howler/services/auth_service.py
+  s_07732ecd1148ca::t_e66321464432ba 336
+api/howler/services/event_service.py
+  s_07732ecd1148ca::t_e66321464432ba 90
+api/test/integration/test_datastore.py
+  s_07732ecd1148ca::t_e66321464432ba 697,709
+api/howler/services/action_service.py
+  s_07732ecd1148ca::t_e66321464432ba 81
+api/howler/api/v1/auth.py
+  s_07732ecd1148ca::t_e66321464432ba 77,82,172-173
+api/howler/services/user_service.py
+  s_07732ecd1148ca::t_e66321464432ba 62,95-96,99,102,361
+api/test/integration/test_ilm.py
+  s_07732ecd1148ca::t_e66321464432ba 309-311
+api/test/unit/models/test_mixins.py
+  s_07732ecd1148ca::t_e66321464432ba 168,180
+api/howler/datastore/collection.py
+  s_07732ecd1148ca::t_e66321464432ba 1554,1559,1563-1565,1568,1572,1577,1581-1583,1585-1586,1589-1590,1595,1599,1649,1686,1894
+api/test/integration/api/test_access_control.py
+  s_07732ecd1148ca::t_e66321464432ba 73
+api/test/integration/test_datastore_odm.py
+  s_07732ecd1148ca::t_e66321464432ba 276,282
+api/howler/services/analytic_service.py
+  s_07732ecd1148ca::t_e66321464432ba 65
+api/howler/api/v1/user.py
+  s_07732ecd1148ca::t_e66321464432ba 119,277
+api/howler/services/dossier_service.py
+  s_07732ecd1148ca::t_e66321464432ba 111
+api/test/unit/endpoints/test_auth_endpoint.py
+  s_07732ecd1148ca::t_e66321464432ba 118
+api/test/unit/test_ilm_collection.py
+  s_07732ecd1148ca::t_e66321464432ba 660,716
+api/test/integration/api/test_hit.py
+  s_07732ecd1148ca::t_e66321464432ba 620
+api/test/unit/test_migrations.py
+  s_07732ecd1148ca::t_e66321464432ba 25,164,166,179
+api/test/integration/test_case_insensitive_metadata.py
+  s_07732ecd1148ca::t_e66321464432ba 456,594-596
+api/test/unit/services/test_case_service.py
+  s_07732ecd1148ca::t_7e489234b25c95 102,525,608,3164,3187
+api/test/unit/test_case_insensitive_metadata.py
+  s_07732ecd1148ca::t_e66321464432ba 210,377,394
+api/test/integration/service/test_hit_service.py
+  s_07732ecd1148ca::t_e66321464432ba 3,365,376-379
+api/howler/datastore/README.md
+  s_07732ecd1148ca::t_e66321464432ba 87
+api/howler/api/v1/view.py
+  s_07732ecd1148ca::t_e66321464432ba 108-109,149,203,251,263-264,295-296
+api/test/integration/test_migrations.py
+  s_07732ecd1148ca::t_e66321464432ba 78,88,103
+api/test/unit/services/test_auth_service.py
+  s_07732ecd1148ca::t_e66321464432ba 38,56,72,89
+api/test/unit/services/test_dossier_service.py
+  s_07732ecd1148ca::t_e66321464432ba 30
+api/howler/services/case_service.py
+  s_07732ecd1148ca::t_dd225fff2c7964 57,63,69,74-76,80,85,91,96-98,101
+  s_07732ecd1148ca::t_b96342896bc1c4 244
+  s_07732ecd1148ca::t_935ddbb567d3c2 108,117
+api/test/unit/test_get_retry.py
+  s_07732ecd1148ca::t_971ab0ac73c1be 1-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "84d67c44fbd63a83018982020b8805ea683f42ee",
+  "prompts": {},
+  "sessions": {
+    "s_07732ecd1148ca": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc2068c65ffeobQp82sla6CUo0",
+        "model": "claude-haiku-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
