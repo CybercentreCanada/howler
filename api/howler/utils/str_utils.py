@@ -1,7 +1,7 @@
 import os
 import re
 from copy import copy
-from typing import Any, Union
+from typing import Any
 
 import chardet
 
@@ -94,7 +94,7 @@ def _escape(t, reversible=True):
         return b"".join((b"\\x%02x" % x) for x in t[1])
 
 
-def dotdump(s: Union[bytes, str, list[int]]):
+def dotdump(s: bytes | str | list[int]):
     """Remove any non-ascii characters and replace them with periods
 
     https://www.cs.cmu.edu/~pattis/15-1XX/common/handouts/ascii.html
@@ -140,7 +140,7 @@ def is_safe_str(s: str) -> bool:
     return escape_str(copy(s), reversible=False) == s
 
 
-def translate_str(s: Union[str, bytes], min_confidence: float = 0.7) -> dict:
+def translate_str(s: str | bytes, min_confidence: float = 0.7) -> dict:
     """Translate a string from an arbitrary encoding to a python str"""
     if not isinstance(s, (str, bytes)):
         raise HowlerTypeError(f"Expected str or bytes got {type(s)}")
@@ -155,7 +155,7 @@ def translate_str(s: Union[str, bytes], min_confidence: float = 0.7) -> dict:
 
     if r["confidence"] > 0 and r["confidence"] >= min_confidence:
         try:
-            t: Union[str, bytes] = s.decode(r["encoding"] or "utf-8")
+            t: str | bytes = s.decode(r["encoding"] or "utf-8")
         except Exception:
             t = s
     else:
@@ -174,7 +174,7 @@ def unescape_str(s):
     return s.decode("string_escape")
 
 
-def truncate(data: Union[bytes, str], length: int = 100) -> str:
+def truncate(data: bytes | str, length: int = 100) -> str:
     """This method is a helper used to avoid cluttering output
 
     :param data: The buffer that will be determined if it needs to be sliced
@@ -209,7 +209,7 @@ def sanitize_lucene_query(query: str):
 class NamedConstants(object):
     """A class containing a list of named constants, as well as a reverse map for those constants to their name"""
 
-    def __init__(self, name: str, string_value_list: list[tuple[str, Union[str, int]]]):
+    def __init__(self, name: str, string_value_list: list[tuple[str, str | int]]):
         self._name = name
         self._value_map = dict(string_value_list)
         self._reverse_map = dict([(s[1], s[0]) for s in string_value_list])

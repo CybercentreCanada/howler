@@ -1,6 +1,6 @@
 from sys import exc_info
 from traceback import format_tb
-from typing import Any, Union
+from typing import Any
 
 from flask import Blueprint, Response, jsonify, make_response, request
 from flask import session as flsk_session
@@ -52,7 +52,7 @@ def _coerce_response_data(data: Any) -> Any:
 
 def _make_api_response(
     data: Any,
-    err: Union[str, Exception] = "",
+    err: str | Exception = "",
     warnings: list[str] | None = None,
     status_code: int = 200,
     cookies: Any = None,

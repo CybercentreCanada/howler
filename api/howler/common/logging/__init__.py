@@ -4,7 +4,7 @@ import logging.handlers
 import os
 import re
 from traceback import format_exception
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING
 
 from flask import request
 from typing_extensions import override  # type: ignore
@@ -199,7 +199,7 @@ def get_traceback_info(tb):
 
 def __dumb_log(log, msg, is_exception=False):
     """Dumb logger for use with log_with_traceback"""
-    args: Union[str, bytes] = request.query_string
+    args: str | bytes = request.query_string
     if isinstance(args, bytes):
         args = args.decode()
 
@@ -220,7 +220,7 @@ def log_with_traceback(traceback, msg, is_exception=False, audit=False):
     tb_info = get_traceback_info(traceback)
     if tb_info:
         tb_user, tb_file, tb_function, tb_line_no = tb_info
-        args: Union[str, bytes] | None = request.query_string
+        args: str | bytes | None = request.query_string
         if args:
             args = f"?{args if isinstance(args, str) else args.decode()}"
         else:

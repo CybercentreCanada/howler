@@ -3,7 +3,7 @@ import json
 import re
 import typing
 from hashlib import sha256
-from typing import Any, Literal, Union, cast, overload
+from typing import Any, Literal, cast, overload
 
 from opentelemetry import trace
 from prometheus_client import Counter
@@ -751,7 +751,7 @@ def transition_hit(
 
     if transition in transitions_requiring_bulk_actions:
         # Determine the trigger action (promote/demote) based on transition type
-        trigger: Union[Literal["promote"], Literal["demote"]]
+        trigger: Literal["promote"] | Literal["demote"]
 
         if transition == HitStatusTransition.ASSESS:
             # For assessments, determine promotion/demotion based on escalation level
@@ -762,7 +762,7 @@ def transition_hit(
             trigger = "promote"
         else:
             # For direct PROMOTE/DEMOTE transitions, use the transition name
-            trigger = cast(Union[Literal["promote"], Literal["demote"]], transition)
+            trigger = cast(Literal["promote"] | Literal["demote"], transition)
 
         # Commit database changes before executing bulk actions
         datastore().hit.commit()

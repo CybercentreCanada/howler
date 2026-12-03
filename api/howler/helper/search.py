@@ -1,4 +1,4 @@
-from typing import Any, Callable, Union
+from typing import Any, Callable
 
 from howler.common.loader import datastore
 from howler.datastore.collection import ESCollection
@@ -38,7 +38,7 @@ INDEX_ORDER_MAP: dict[str, str] = {
 }
 
 
-def get_collection(index: str, user: Union[User, dict[str, Any]]) -> Callable[[], ESCollection] | None:
+def get_collection(index: str, user: User | dict[str, Any]) -> Callable[[], ESCollection] | None:
     """Get the ESCollection for a given index
 
     Args:
@@ -51,7 +51,7 @@ def get_collection(index: str, user: Union[User, dict[str, Any]]) -> Callable[[]
     return INDEX_MAP.get(index, ADMIN_INDEX_MAP.get(index, None) if "admin" in user["type"] else None)
 
 
-def get_default_sort(index: str, user: Union[User, dict[str, Any]]) -> str | None:
+def get_default_sort(index: str, user: User | dict[str, Any]) -> str | None:
     """Retrieve the default sorting for a given index
 
     Args:

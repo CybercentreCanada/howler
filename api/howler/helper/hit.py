@@ -1,4 +1,4 @@
-from typing import Any, Union, cast
+from typing import Any, cast
 
 from howler.common.exceptions import InvalidDataException
 from howler.common.logging import get_logger
@@ -23,7 +23,7 @@ logger = get_logger(__name__)
 def assess_hit(
     assessment: str | None = None,
     rationale: str | None = None,
-    hit: Union[dict[str, Any], Hit] | None = None,
+    hit: dict[str, Any] | Hit | None = None,
     **kwargs,
 ) -> list[OdmUpdateOperation]:
     """Update the assessment and esclation of a hit

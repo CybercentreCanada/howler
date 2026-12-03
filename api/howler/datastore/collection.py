@@ -13,7 +13,7 @@ from copy import deepcopy
 from datetime import datetime
 from os import environ
 from random import random
-from typing import Any, Callable, Dict, Generic, Literal, TypeVar, Union, cast, overload
+from typing import Any, Callable, Dict, Generic, Literal, TypeVar, cast, overload
 
 import elasticsearch
 from datemath import dm
@@ -1207,7 +1207,7 @@ class ESCollection(Generic[ModelType]):
                 else:
                     out.append(self.normalize(data_output, as_obj=as_obj))  # type: ignore
 
-        out: Union[dict[str, Any], list[Any]]
+        out: dict[str, Any] | list[Any]
         if as_dictionary:
             out = {}
         else:
@@ -1492,12 +1492,9 @@ class ESCollection(Generic[ModelType]):
 
         return self.normalize(data, as_obj=as_obj)
 
-    def require(
-        self: Self, key, as_obj=True, version=False
-    ) -> Union[
-        tuple[Union[dict[str, Any], ModelType] | None, str],
-        Union[dict[str, Any], ModelType] | None,
-    ]:
+    def require(self: Self, key, as_obj=True, version=False) -> tuple[dict[str, Any] | ModelType | None, str] | (
+        dict[str, Any] | ModelType | None
+    ):
         """Get a document from the datastore and retry forever because we know for sure
         that this document should exist. If it does not right now, this will wait for the
         document to show up in the datastore.
@@ -2445,7 +2442,7 @@ class ESCollection(Generic[ModelType]):
         self: Self,
         eql_query: str,
         fl: str | None = None,
-        filters: Union[list[str], str] | None = None,
+        filters: list[str] | str | None = None,
         rows: int | None = None,
         timeout: int | None = None,
         as_obj=True,
