@@ -1310,7 +1310,7 @@ class ESCollection(Generic[ModelType]):
             base_query = query
         else:
             query_params = {"default_field": default_field} if default_field else {}
-            base_query = cast(dsl.query.Query, dsl.Q("query_string", query=query, **query_params))
+            base_query = dsl.Q("query_string", query=query, **query_params)
 
         if isinstance(filters, str):
             parsed_filters = [filters]
@@ -1325,13 +1325,10 @@ class ESCollection(Generic[ModelType]):
         if not parsed_filters:
             return base_query
 
-        return cast(
-            dsl.query.Query,
-            dsl.Q(
-                "bool",
-                must=[base_query],
-                filter=[dsl.Q("query_string", query=filter_query) for filter_query in parsed_filters],
-            ),
+        return dsl.Q(
+            "bool",
+            must=[base_query],
+            filter=[dsl.Q("query_string", query=filter_query) for filter_query in parsed_filters],
         )
 
     def _locate_ilm_documents(self: Self, keys: list[str]) -> dict[str, list[str]]:
