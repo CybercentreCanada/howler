@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Optional
 
 from howler import odm
 from howler.odm.constants import RELATIVE_PATH_REGEX
@@ -16,7 +15,7 @@ class Notification(odm.Model):
     resource_name: str = odm.Keyword(description="The display name of the referenced analytic.")
     read: bool = odm.Boolean(description="Whether the message has been read by recipient.", default=False)
     message: str = odm.Text(description="The message displayed to the recipient.")
-    url_path: Optional[str] = odm.Optional(
+    url_path: str | None = odm.Optional(
         odm.ValidatedKeyword(
             RELATIVE_PATH_REGEX,
             description="A UI path for the referenced resource. Must be a relative path, not a full URL.",
