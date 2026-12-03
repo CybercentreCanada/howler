@@ -15,6 +15,7 @@ api/howler/datastore/collection.py
 api/howler/services/hit_service.py
   s_e25081b2f4c515::t_a51b97ac37ce61 5,19,449,453,462,467,475-476,480-482,490-492,494,508-509,517-518,529,542,557,561-563,565,576-577,585-590,599,607-609,616-621,623-624,635,639,649,652,710,716,787-791,811,814-815,817-828,830-839,845
   h_f221159cc9f457 452,493,564,855
+  s_90b421a843ff0d::t_f99c850a29456c 446,448,450,486,488-489,495,525,528,530-531,582,584,591,631,634,636-637,794,797-798,808,810,812,816
 api/howler/services/permission_service.py
   h_f221159cc9f457 2,66,122
   h_f221159cc9f457 8
@@ -74,6 +75,7 @@ api/howler/services/analytic_service.py
 api/howler/services/event_service.py
   s_e25081b2f4c515::t_a51b97ac37ce61 2,4,13,204,208,217,221,229-230,234-236,245-247,249,263-266,274-275
   h_f221159cc9f457 206,248
+  s_90b421a843ff0d::t_f99c850a29456c 241,244,250
 api/howler/services/ingest_service.py
   h_f221159cc9f457 2,18
   s_e25081b2f4c515::t_a51b97ac37ce61 1,7-8,17,35-36
@@ -99,6 +101,14 @@ api/howler/odm/mixins.py
     }
   },
   "sessions": {
+    "s_90b421a843ff0d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc3498186ffeM2s3v5hiNwnJtA",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
     "s_e25081b2f4c515": {
       "agent_id": {
         "tool": "opencode",
