@@ -1,0 +1,21 @@
+api/howler/services/permission_service.py
+  s_01fe726e51ec7d::t_4bfabf8304e9d0 94-96,106,109,111,153
+api/test/unit/services/test_permission_service.py
+  s_01fe726e51ec7d::t_c9de9c142ad752 8,372-418
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f8cda08ba56e09b9a3d7106232bfa8c6623c8555",
+  "prompts": {},
+  "sessions": {
+    "s_01fe726e51ec7d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc295ac02ffeIHVj87w10DFK3g",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
