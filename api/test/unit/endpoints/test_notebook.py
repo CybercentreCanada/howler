@@ -1,10 +1,10 @@
 import json
+from unittest.mock import MagicMock, patch
 
 import pytest
 from authlib.integrations.flask_client import OAuth
 from flask import Flask
 from flask import Response as FlaskResponse
-from mock import MagicMock, patch
 
 from howler.config import cache
 

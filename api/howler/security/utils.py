@@ -1,7 +1,8 @@
 import base64
 import os
 import re
-from typing import TYPE_CHECKING, Any, Iterable, List
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 from opentelemetry import trace
@@ -238,7 +239,7 @@ def check_password_requirements(
     return True
 
 
-def get_random_password(alphabet: List | None = None, length: int = 24) -> str:
+def get_random_password(alphabet: list | None = None, length: int = 24) -> str:
     """Get a random password
 
     Args:

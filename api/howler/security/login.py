@@ -42,7 +42,7 @@ XSRF_ENABLED = True
 ####################################
 # API Helper func and decorators
 # noinspection PyPep8Naming
-class api_login(object):  # noqa: D101, N801
+class api_login:  # noqa: D101, N801
     def __init__(
         self,
         required_type: list[str] | None = None,

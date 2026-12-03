@@ -8,7 +8,7 @@ import sys
 import textwrap
 from os import path
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 import requests
 
@@ -127,7 +127,7 @@ def generate_structure():  # noqa: C901
     """Step 1: Generate the type structure based on the ES indexes, and validate it on an example object"""
     headers = {"Authorization": f"Basic {base64.b64encode(b'user:devkey:user').decode('utf-8')}"}
     config_req = requests.get(API_PATH + "configs", headers=headers)
-    indexes: Dict[str, Dict[str, dict]] = config_req.json()["api_response"]["indexes"]
+    indexes: dict[str, dict[str, dict]] = config_req.json()["api_response"]["indexes"]
 
     # This object will actually contain the links between our various generated classes, as well as any primitives
     # in each class.
@@ -303,7 +303,7 @@ def dedupe_objects(names, structure, existing_classes):
 
             # Luckily, we are working with pretty basic types so a simple == will check deep equality correctly.
             if existing_classes[names[-1]] == structure:
-                log.debug("Model Match: %s and %s" % (".".join(names), existing_names))
+                log.debug("Model Match: {} and {}".format(".".join(names), existing_names))
 
                 # If a class doesn't need to be generated (since it's a duplicate) we simply skip the rest of the
                 # tree, basically making it a leaf (but a special case leaf!)
@@ -374,7 +374,7 @@ def generate_class(name, structure):
             structure_name = re.sub(r"(.+)s$", r"\1", structure_name)
 
         # Generate the file name
-        file_name = "{}/{}.d.ts".format(TS_GENERATED_PATH, to_pascal_case(structure_name))
+        file_name = f"{TS_GENERATED_PATH}/{to_pascal_case(structure_name)}.d.ts"
         if not path.exists(file_name):
             with open(
                 file_name,

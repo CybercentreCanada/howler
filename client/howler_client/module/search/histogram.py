@@ -1,7 +1,7 @@
 from howler_client.common.utils import SEARCHABLE, ClientError, api_path
 
 
-class Histogram(object):
+class Histogram:
     "Module for getting histogram data of a given index"
 
     def __init__(self, connection):
@@ -9,7 +9,7 @@ class Histogram(object):
 
     def _do_histogram(self, index, field, **kwargs):
         if index not in SEARCHABLE:
-            raise ClientError("Index %s is not searchable" % index, 400)
+            raise ClientError(f"Index {index} is not searchable", 400)
 
         filters = kwargs.pop("filters", None)
         if filters is not None:

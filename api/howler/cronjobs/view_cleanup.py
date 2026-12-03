@@ -1,6 +1,6 @@
 import os
 from datetime import datetime
-from typing import Any, List
+from typing import Any
 
 from apscheduler.schedulers.base import BaseScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -22,13 +22,13 @@ def execute():
     # fetch the first result from user ds (needed to initialize total)
     user_result = ds.user.search("*:*", rows=250, fl="*")
     total_user_count = user_result["total"]
-    user_list: List[Any] = user_result["items"]
+    user_list: list[Any] = user_result["items"]
 
     # Do the same thing for the views
     view_result = ds.view.search("*:*", rows=250)
     total_view_count = view_result["total"]
-    view_list: List[Any] = view_result["items"]
-    view_ids: List[str] = []
+    view_list: list[Any] = view_result["items"]
+    view_ids: list[str] = []
 
     # Collect all views
     while len(view_list) < total_view_count:

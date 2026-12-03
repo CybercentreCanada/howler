@@ -13,7 +13,7 @@ class ClientError(Exception):
     "Generic Exception for the howler client"
 
     def __init__(self, message, status_code, api_response=None, api_version=None, resp_data=None):
-        super(ClientError, self).__init__(message)
+        super().__init__(message)
         self.api_response = api_response
         self.api_version = api_version
         self.status_code = status_code

@@ -269,7 +269,7 @@ def _release_claim(record_collection: ESCollection, migration_id: str, claim_id:
 
 
 def _execute_migration(
-    datastore: "HowlerDatastore",
+    datastore: HowlerDatastore,
     record_collection: ESCollection,
     migration: Migration,
     claim_id: str,
@@ -289,7 +289,7 @@ def _execute_migration(
     )
 
 
-def _run_migration(datastore: "HowlerDatastore", record_collection: ESCollection, migration: Migration) -> None:
+def _run_migration(datastore: HowlerDatastore, record_collection: ESCollection, migration: Migration) -> None:
     migration_id = migration.migration_id
     claim_id = uuid4().hex
 
@@ -308,7 +308,7 @@ def _run_migration(datastore: "HowlerDatastore", record_collection: ESCollection
 
 
 def run_migrations(
-    datastore: "HowlerDatastore",
+    datastore: HowlerDatastore,
     migrations: Sequence[Migration] | None = None,
 ) -> None:
     """Run selected migrations once, recording successful executions."""

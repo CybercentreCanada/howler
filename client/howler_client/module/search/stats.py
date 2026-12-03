@@ -1,7 +1,7 @@
 from howler_client.common.utils import SEARCHABLE, ClientError, api_path
 
 
-class Stats(object):
+class Stats:
     "Module for getting statistics on various indexes"
 
     def __init__(self, connection):
@@ -9,7 +9,7 @@ class Stats(object):
 
     def _do_stats(self, index, field, **kwargs):
         if index not in SEARCHABLE:
-            raise ClientError("Index %s is not searchable" % index, 400)
+            raise ClientError(f"Index {index} is not searchable", 400)
 
         filters = kwargs.pop("filters", None)
         if filters is not None:

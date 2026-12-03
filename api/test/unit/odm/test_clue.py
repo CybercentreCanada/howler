@@ -127,7 +127,7 @@ def test_add_clue_namespace_to_hit():
         "howler": {
             "id": "test-hit-id",
             "analytic": "test-analytic",
-            "hash": hashlib.sha256("example".encode()).hexdigest(),
+            "hash": hashlib.sha256(b"example").hexdigest(),
         },
     }
 
@@ -177,7 +177,7 @@ def test_hit_with_clue_modification():
             "howler": {
                 "id": "test-hit-id",
                 "analytic": "test-analytic",
-                "hash": hashlib.sha256("example".encode()).hexdigest(),
+                "hash": hashlib.sha256(b"example").hexdigest(),
             },
             "clue": {
                 "types": [
@@ -323,7 +323,7 @@ def test_hit_clue_primitives():
             "howler": {
                 "id": "test-hit-id",
                 "analytic": "test-analytic",
-                "hash": hashlib.sha256("example".encode()).hexdigest(),
+                "hash": hashlib.sha256(b"example").hexdigest(),
             },
             "clue": {
                 "types": [
@@ -358,7 +358,7 @@ def test_hit_clue_json_round_trip():
             "howler": {
                 "id": "test-hit-id",
                 "analytic": "test-analytic",
-                "hash": hashlib.sha256("example".encode()).hexdigest(),
+                "hash": hashlib.sha256(b"example").hexdigest(),
             },
             "clue": {
                 "types": [
@@ -414,7 +414,7 @@ def test_hit_without_clue_when_optional():
             "howler": {
                 "id": "test-hit-id",
                 "analytic": "test-analytic",
-                "hash": hashlib.sha256("example".encode()).hexdigest(),
+                "hash": hashlib.sha256(b"example").hexdigest(),
             },
         }
 

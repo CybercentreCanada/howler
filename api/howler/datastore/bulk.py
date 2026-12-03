@@ -9,7 +9,6 @@ to avoid overwriting unrelated stored data.
 import json
 import warnings
 from copy import deepcopy
-from typing import List
 
 from howler import odm
 from howler.config import config
@@ -21,7 +20,7 @@ ELASTIC_MAX_REQUEST_SIZE = config.datastore.max_request_size
 DEFAULT_BATCH_SIZE = config.datastore.request_batch_size
 
 
-class ElasticBulkPlan(object):
+class ElasticBulkPlan:
     """Accumulate and render Elasticsearch bulk API operations.
 
     Unless an operation supplies an explicit ``index``, insert, index, and
@@ -36,7 +35,7 @@ class ElasticBulkPlan(object):
             they are added to the request.
     """
 
-    def __init__(self, indexes: List[str], model: type[odm.Model] | None = None):
+    def __init__(self, indexes: list[str], model: type[odm.Model] | None = None):
         self.indexes = indexes
         self.model = model
         self.operations: list[_OPERATION_GROUP] = []
@@ -159,7 +158,7 @@ class ElasticBulkPlan(object):
             )
         )
 
-    def add_update_operation(self, doc_id, doc, index=None, fields: List[str] | None = None):
+    def add_update_operation(self, doc_id, doc, index=None, fields: list[str] | None = None):
         """Queue a partial-merge Elasticsearch ``update`` operation.
 
         Args:
@@ -230,7 +229,7 @@ class ElasticBulkPlan(object):
         for ptr in range(0, len(self.operations), batch_size):
             yield self._get_plan_for_operations(self.operations[ptr : ptr + batch_size])
 
-    def _flatten_operations(self, batch: List[_OPERATION_GROUP] | None = None) -> List[str]:
+    def _flatten_operations(self, batch: list[_OPERATION_GROUP] | None = None) -> list[str]:
         """Flatten queued action/body groups into their NDJSON lines.
 
         Args:
@@ -249,7 +248,7 @@ class ElasticBulkPlan(object):
 
         return flattened
 
-    def _get_plan_for_operations(self, batch: List[_OPERATION_GROUP] | None = None) -> str:
+    def _get_plan_for_operations(self, batch: list[_OPERATION_GROUP] | None = None) -> str:
         """Render operation groups as a newline-delimited JSON payload.
 
         Args:

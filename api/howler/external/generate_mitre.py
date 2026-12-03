@@ -31,7 +31,7 @@ def run(writepath):
         print("Done!")
 
     print("Processing mitre attack data")
-    with open(file_name, "r") as f:
+    with open(file_name) as f:
         data = json.load(f)["objects"]
 
         tactics_list = sorted(

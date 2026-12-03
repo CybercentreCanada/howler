@@ -69,7 +69,7 @@ def give_privileges(
 
     storage = datastore()
     index_name = object_type.__name__.lower()
-    collection: "ESCollection[Ownership]" = storage[index_name]
+    collection: ESCollection[Ownership] = storage[index_name]
 
     result, version = collection.get(id, as_obj=True, version=True)
     if not result:
@@ -125,7 +125,7 @@ def remove_privileges(  # noqa: C901
 
     storage = datastore()
     index_name = object_type.__name__.lower()
-    collection: "ESCollection[Ownership]" = storage[index_name]
+    collection: ESCollection[Ownership] = storage[index_name]
 
     result, version = collection.get(id, as_obj=True, version=True)
     if not result:

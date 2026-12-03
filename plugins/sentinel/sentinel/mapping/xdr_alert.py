@@ -1,7 +1,7 @@
 import json
 import logging
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from dateutil import parser
 
@@ -37,7 +37,7 @@ class XDRAlert:
 
     DEFAULT_CUSTOMER_NAME = "Unknown Customer"
 
-    def __init__(self, tid_mapping: Optional[dict[str, str]] = None, default_customer_name: Optional[str] = None):
+    def __init__(self, tid_mapping: dict[str, str] | None = None, default_customer_name: str | None = None):
         """Initialize XDRAlert mapper with optional tenant ID mapping and customer name.
 
         Args:
@@ -129,7 +129,7 @@ class XDRAlert:
         }
         return service_map.get(graph_service_source, "Unknown Service Source")
 
-    def map_alert(self, graph_alert: dict[str, Any], customer_id: str) -> Optional[dict[str, Any]]:
+    def map_alert(self, graph_alert: dict[str, Any], customer_id: str) -> dict[str, Any] | None:
         """Transform a Microsoft Graph alert into a Howler hit format.
 
         This is the main mapping function that converts a Graph API alert object

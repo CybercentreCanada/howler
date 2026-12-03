@@ -25,7 +25,7 @@ return false
 """
 
 
-class Set(object):
+class Set:
     def __init__(self, name, host=None, port=None):
         self.c: Any = get_client(host, port, False)
         self.name = name
@@ -87,7 +87,7 @@ class Set(object):
 
 class ExpiringSet(Set):
     def __init__(self, name, ttl=86400, host=None, port=None):
-        super(ExpiringSet, self).__init__(name, host, port)
+        super().__init__(name, host, port)
         self.ttl = ttl
         self.last_expire_time: float = 0
 
@@ -99,21 +99,21 @@ class ExpiringSet(Set):
                 self.last_expire_time = ctime
 
     def add(self, *values):
-        rval = super(ExpiringSet, self).add(*values)
+        rval = super().add(*values)
         self._conditional_expire()
         return rval
 
     def limited_add(self, value, size_limit):
-        rval = super(ExpiringSet, self).limited_add(value, size_limit)
+        rval = super().limited_add(value, size_limit)
         self._conditional_expire()
         return rval
 
     def members(self):
-        rval = super(ExpiringSet, self).members()
+        rval = super().members()
         self._conditional_expire()
         return rval
 
     def rand_member(self, number=1):
-        rval = super(ExpiringSet, self).rand_member(number)
+        rval = super().rand_member(number)
         self._conditional_expire()
         return rval

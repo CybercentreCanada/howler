@@ -5,7 +5,7 @@ from typing import Any, Callable
 from howler_client.common.utils import SEARCHABLE, ClientError, api_path
 
 
-class _ScrollContext(object):
+class _ScrollContext:
     """Request state for one active scroll token chain."""
 
     def __init__(self, index: str, query: str, search_kwargs: dict[str, Any]):
@@ -16,7 +16,7 @@ class _ScrollContext(object):
         self.lock = Lock()
 
 
-class Scroll(object):
+class Scroll:
     """Module for opening, advancing, and clearing v1 search scrolls.
 
     ``open`` returns the raw search response mapping. The returned
@@ -48,7 +48,7 @@ class Scroll(object):
             ``Scroll`` instance for ``next`` and ``clear``.
         """
         if index not in SEARCHABLE:
-            raise ClientError("Index %s is not searchable" % index, 400)
+            raise ClientError(f"Index {index} is not searchable", 400)
 
         search_kwargs = deepcopy(kwargs)
         search_kwargs.pop("deep_paging_id", None)
@@ -86,12 +86,12 @@ class Scroll(object):
             context = self._contexts.get(scroll_id)
 
         if context is None:
-            raise ClientError("Unknown or expired scroll ID: %s" % scroll_id, 400)
+            raise ClientError(f"Unknown or expired scroll ID: {scroll_id}", 400)
 
         with context.lock:
             with self._contexts_lock:
                 if self._contexts.get(scroll_id) is not context:
-                    raise ClientError("Unknown or expired scroll ID: %s" % scroll_id, 400)
+                    raise ClientError(f"Unknown or expired scroll ID: {scroll_id}", 400)
 
             request_kwargs = dict(context.search_kwargs)
             request_kwargs["scroll"] = keep_alive

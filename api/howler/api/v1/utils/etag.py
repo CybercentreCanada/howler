@@ -6,7 +6,8 @@ new data when the resource has actually changed.
 """
 
 import functools
-from typing import Any, Callable, Literal, Protocol, TypeAlias
+from collections.abc import Callable
+from typing import Any, Literal, Protocol, TypeAlias
 
 from flask import Response, request
 

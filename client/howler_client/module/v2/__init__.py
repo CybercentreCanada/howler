@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from howler_client import Connection
 
 
-class V2(object):
+class V2:
     """Access v2 API endpoints."""
 
     def __init__(self: Self, connection: "Connection"):

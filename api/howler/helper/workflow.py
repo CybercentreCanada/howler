@@ -1,4 +1,5 @@
-from typing import Callable, TypedDict
+from collections.abc import Callable
+from typing import TypedDict
 
 from howler.common.exceptions import HowlerException
 from howler.datastore.collection import ESCollection

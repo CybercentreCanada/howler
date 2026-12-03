@@ -200,6 +200,7 @@ select = [
     "PIE",
     "FLY",
     "TRY",
+    "UP",
 ]
 ignore = [
     "ANN003",

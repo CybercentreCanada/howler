@@ -76,7 +76,7 @@ def build_route_docs(version: str, user_types: list[str]):
                             "id": api_id,
                             "function": f"api.{version}.{rule.endpoint}",
                             "path": rule.rule,
-                            "ui_only": rule.rule.startswith("%sui/" % request.path),
+                            "ui_only": rule.rule.startswith(f"{request.path}ui/"),
                             "methods": sorted(methods),
                             "description": description,
                             "complete": "[INCOMPLETE]" not in description,

@@ -40,9 +40,9 @@ INDEXES = {
 ILM_ENABLED_INDEXES = {"hit", "event", "case"}
 
 
-class HowlerDatastore(object):
+class HowlerDatastore:
     def __init__(self, datastore_object: "ESStore"):
-        self.ds: "ESStore" = datastore_object
+        self.ds: ESStore = datastore_object
 
         for plugin in get_plugins():
             for _index, _odm in INDEXES.items():

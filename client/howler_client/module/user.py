@@ -9,7 +9,7 @@ else:
     from typing_extensions import Self
 
 
-class User(object):
+class User:
     """Methods related to Howler users"""
 
     def __init__(self, connection):

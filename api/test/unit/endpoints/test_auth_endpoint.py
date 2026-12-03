@@ -1,10 +1,10 @@
 import uuid
 from datetime import datetime, timedelta
 from typing import cast
+from unittest.mock import MagicMock, patch
 
 import pytest
 from flask import Flask, Response
-from mock import MagicMock, patch
 
 from howler.common.loader import datastore
 from howler.config import config

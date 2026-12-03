@@ -29,7 +29,7 @@ UPDATE_OPERATIONS = [
 ]
 
 
-class Ingest(object):
+class Ingest:
     """Operations for ingesting records via the v2 API.
 
     Unlike the v1 ``hit`` module, v2 ingest supports multiple indexes

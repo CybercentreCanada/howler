@@ -1,8 +1,9 @@
 import ipaddress
 import re
 import sys
+from collections.abc import Callable
 from datetime import datetime
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 
 from howler.api import Union
 

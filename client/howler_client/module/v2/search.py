@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from howler_client import Connection
 
 
-class SearchV2(object):
+class SearchV2:
     """Search operations via the v2 API.
 
     Unlike the v1 search module, v2 supports searching across multiple

@@ -19,7 +19,8 @@ in the same plan fails. Records whose items failed, or that were left unchanged,
 don't reach the hook.
 """
 
-from typing import TYPE_CHECKING, Iterable, Literal, TypedDict, cast
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Literal, TypedDict, cast
 
 if TYPE_CHECKING:
     from howler.datastore.bulk import ElasticBulkPlan

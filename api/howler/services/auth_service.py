@@ -454,12 +454,9 @@ def basic_auth(
     if auth_fail_queue.length() >= config.auth.internal.max_failures:
         # Failed 'max_failures' times, stop trying... This will timeout in 'failure_ttl' seconds
         raise AuthenticationException(
-            "Maximum password retry of {retry} was reached. "
-            "This account is locked for the next {ttl} "
-            "seconds...".format(
-                retry=config.auth.internal.max_failures,
-                ttl=config.auth.internal.failure_ttl,
-            )
+            f"Maximum password retry of {config.auth.internal.max_failures} was reached. "
+            f"This account is locked for the next {config.auth.internal.failure_ttl} "
+            "seconds..."
         )
 
     if not validated_user and not skip_password:

@@ -204,7 +204,7 @@ def setup_store(docstore, request):
             return collection
     except ConnectionError:
         pass
-    raise SetupException("Could not setup Datastore: %s" % docstore.__class__.__name__)
+    raise SetupException(f"Could not setup Datastore: {docstore.__class__.__name__}")
 
 
 @pytest.fixture(scope="module")
@@ -408,9 +408,9 @@ def _test_histogram(col, _):
 
     h_date = col.histogram(
         "birthday",
-        "{n}-10{d}/{d}".format(n=col.datastore.now, d=col.datastore.day),
-        "{n}+10{d}/{d}".format(n=col.datastore.now, d=col.datastore.day),
-        "+1{d}".format(d=col.datastore.day),
+        f"{col.datastore.now}-10{col.datastore.day}/{col.datastore.day}",
+        f"{col.datastore.now}+10{col.datastore.day}/{col.datastore.day}",
+        f"+1{col.datastore.day}",
         mincount=2,
     )
     for k, v in h_date.items():

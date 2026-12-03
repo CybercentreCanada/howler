@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from collections.abc import Mapping as ABCMapping
 from fnmatch import fnmatchcase
-from typing import TYPE_CHECKING, Any, Iterable
+from typing import TYPE_CHECKING, Any
 
 from howler import odm
 from howler.datastore.exceptions import SearchException
@@ -93,7 +94,7 @@ def field_paths_with_parents(field_names: Iterable[str]) -> set[str]:
     return paths
 
 
-def stored_field_paths(fields: ABCMapping[str, "_Field"]) -> set[str]:
+def stored_field_paths(fields: ABCMapping[str, _Field]) -> set[str]:
     """Return stored, non-internal source paths from ODM field metadata."""
     return {name for name, field in fields.items() if field.store and name not in BANNED_FIELDS}
 

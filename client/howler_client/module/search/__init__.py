@@ -10,7 +10,7 @@ from howler_client.module.search.stats import Stats
 from howler_client.module.search.stream import Stream
 
 
-class Search(object):
+class Search:
     "Module dedicated to searching collections and performing various other operations like group by or faceting"
 
     def __init__(self, connection):
@@ -25,7 +25,7 @@ class Search(object):
 
     def _do_search(self, index, query, track_total_hits=None, **kwargs):
         if index not in SEARCHABLE:
-            raise ClientError("Index %s is not searchable" % index, 400)
+            raise ClientError(f"Index {index} is not searchable", 400)
 
         filters = kwargs.pop("filters", None)
         if filters is not None:

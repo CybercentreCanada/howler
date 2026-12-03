@@ -349,7 +349,7 @@ def convert_hit(  # noqa: C901
         raise HowlerValueError(f"User {user.uname} cannot create hits at classification {odm.classification}")
 
     if unique and exists(odm.howler.id):
-        raise ResourceExists("Resource with id %s already exists" % odm.howler.id)
+        raise ResourceExists(f"Resource with id {odm.howler.id} already exists")
 
     return odm, warnings
 
@@ -489,7 +489,7 @@ def create_hits(hits: list[Hit], user: str | None = None, overwrite: bool = Fals
 
     for hit in hits:
         if not overwrite and storage.hit.exists(hit.howler.id):
-            raise ResourceExists("Hit %s already exists in datastore" % hit.howler.id)
+            raise ResourceExists(f"Hit {hit.howler.id} already exists in datastore")
 
         if user:
             hit.howler.log = [Log({"timestamp": "NOW", "explanation": "Created hit", "user": user})]

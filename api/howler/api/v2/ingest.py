@@ -293,11 +293,11 @@ def overwrite(
 
     record, server_version = ds[index].get(id, as_obj=False, version=True)
     if not record:
-        return not_found(err="Record %s does not exist" % id)
+        return not_found(err=f"Record {id} does not exist")
 
     if has_access_control(index) and not is_classification_accessible(user, record.get("classification")):
         # Generic 404 so classified records are indistinguishable from nonexistent ones
-        return not_found(err="Record %s does not exist" % id)
+        return not_found(err=f"Record {id} does not exist")
 
     new_fields = request.json
     if not isinstance(new_fields, dict):

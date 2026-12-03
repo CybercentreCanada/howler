@@ -27,7 +27,7 @@ console.setFormatter(logging.Formatter(HWL_LOG_FORMAT, HWL_DATE_FORMAT))
 logger.addHandler(console)
 
 
-class ESStore(object):
+class ESStore:
     """Elasticsearch multi-index datastore backed by one or more ES hosts.
 
     Manages connections, collection caching, model registration, and date-math
@@ -145,7 +145,7 @@ class ESStore(object):
         self.close()
 
     def __str__(self):
-        return "{0} - {1}".format(self.__class__.__name__, self._hosts)
+        return f"{self.__class__.__name__} - {self._hosts}"
 
     def __getitem__(self, name: str) -> ESCollection:
         return self.__getattr__(name)

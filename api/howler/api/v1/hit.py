@@ -757,10 +757,8 @@ def transition(
     try:
         if transition not in HitStatusTransition.list():
             return bad_request(
-                (
-                    f"Transition '{transition}' not supported. Please use one of the following: "
-                    f"{HitStatusTransition.list()}"
-                )
+                f"Transition '{transition}' not supported. Please use one of the following: "
+                f"{HitStatusTransition.list()}"
             )
 
         hit, version = hit_service.transition_hit(

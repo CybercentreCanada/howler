@@ -6,7 +6,7 @@ import redis
 from howler.remote.datatypes import decode, get_client, log, retry_call
 
 
-class CommsQueue(object):
+class CommsQueue:
     def __init__(self, names, host=None, port=None, private=False):
         self.c: Any = get_client(host, port, private)
         self.p = retry_call(self.c.pubsub)

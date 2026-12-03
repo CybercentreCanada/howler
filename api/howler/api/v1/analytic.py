@@ -170,7 +170,7 @@ def add_comment(id: str, user: dict[str, Any], **kwargs):
         return bad_request(err="Comment is too long.")
 
     if not analytic_service.does_analytic_exist(id):
-        return not_found(err="Analytic %s does not exist" % id)
+        return not_found(err=f"Analytic {id} does not exist")
 
     analytic = analytic_service.get_analytic(id, as_odm=True)
 
@@ -541,7 +541,7 @@ def add_notebook(id: str, user: dict[str, Any], **kwargs):
         return bad_request(err="Only nbgallery is supported for now.")
 
     if not analytic_service.does_analytic_exist(id):
-        return not_found(err="Analytic %s does not exist" % id)
+        return not_found(err=f"Analytic {id} does not exist")
 
     analytic = analytic_service.get_analytic(id, as_odm=True)
 

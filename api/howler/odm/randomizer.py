@@ -64,7 +64,7 @@ their product to market To learn more about selling testing an innovation visit 
 WORDS = list(set(WORDS))
 
 
-with open(os.path.join(os.path.dirname(__file__), "charter.txt"), "r") as f:
+with open(os.path.join(os.path.dirname(__file__), "charter.txt")) as f:
     SENTENCES = [line.strip() for line in f.readlines()]
 
 MAPPING_KEYS = ["key_a", "key_b", "key_c", "key_d", "key_e", "key_f"]
