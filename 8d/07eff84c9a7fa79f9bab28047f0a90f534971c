@@ -1,0 +1,52 @@
+api/howler/api/v1/overview.py
+  s_147f5e86724069::t_08111cb94b51f9 99-100
+api/howler/services/user_service.py
+  s_147f5e86724069::t_f9ddbabd2b7615 96
+  s_147f5e86724069::t_18c877ed8fd7e4 320,328,352-355,361
+  s_147f5e86724069::t_cbc27df86f9bb8 12
+api/howler/api/v1/template.py
+  s_147f5e86724069::t_aaaabb70f878ec 104
+  s_147f5e86724069::t_d395f6402a894d 36,53,66
+plugins/sentinel/test/unit/test_actions.py
+  s_147f5e86724069::t_ab05df5f1f8e7d 201
+api/howler/api/v2/__init__.py
+  s_147f5e86724069::t_ef2a5b47bc0d70 43
+  s_147f5e86724069::t_d320c621fde9ac 4,15
+api/howler/api/v1/__init__.py
+  s_147f5e86724069::t_abdd4fec02bddb 43
+  s_147f5e86724069::t_1ba7a2e496e3a5 4,15
+api/howler/api/v1/dossier.py
+  s_147f5e86724069::t_0eb2657ede4ad4 61,88
+api/howler/api/v1/view.py
+  s_147f5e86724069::t_afd7142457f853 231,256,262,276,293
+api/howler/api/v1/analytic.py
+  s_147f5e86724069::t_19f28bb5a7e2f5 183
+api/howler/models/registry.py
+  s_147f5e86724069::t_847e5c30752de9 6,10
+api/howler/plugins/config.py
+  s_147f5e86724069::t_4de80e0f654d7f 4-5
+api/howler/common/logging/__init__.py
+  s_147f5e86724069::t_9a4547681589c8 230-231,233
+api/howler/api/v1/user.py
+  s_147f5e86724069::t_9454564d02aea4 392
+  s_147f5e86724069::t_80b99466733d3b 312
+  s_147f5e86724069::t_3253cbf1d15ffe 355,372
+  s_147f5e86724069::t_0a3bedc10136dc 426
+  s_147f5e86724069::t_c23e9f138558bf 240,287
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8d07eff84c9a7fa79f9bab28047f0a90f534971c",
+  "prompts": {},
+  "sessions": {
+    "s_147f5e86724069": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc251c71dffegiCf2qhkvTK5Sv",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
