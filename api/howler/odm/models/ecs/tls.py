@@ -1,5 +1,3 @@
-from typing import Optional
-
 from howler import odm
 
 
@@ -12,7 +10,7 @@ from howler import odm
     ),
 )
 class Server(odm.Model):
-    ja3s: Optional[str] = odm.Optional(
+    ja3s: str | None = odm.Optional(
         odm.Keyword(description="A hash that identifies servers based on how they perform an SSL/TLS handshake.")
     )
 
@@ -26,7 +24,7 @@ class Server(odm.Model):
     ),
 )
 class Client(odm.Model):
-    server_name: Optional[str] = odm.Optional(
+    server_name: str | None = odm.Optional(
         odm.Keyword(
             description=(
                 "Also called an SNI, this tells the server which hostname to which the client is "
@@ -34,7 +32,7 @@ class Client(odm.Model):
             )
         )
     )
-    ja3: Optional[str] = odm.Optional(
+    ja3: str | None = odm.Optional(
         odm.Keyword(description="A hash that identifies clients based on how they perform an SSL/TLS handshake.")
     )
 
@@ -48,10 +46,10 @@ class Client(odm.Model):
     ),
 )
 class TLS(odm.Model):
-    version: Optional[str] = odm.Optional(
+    version: str | None = odm.Optional(
         odm.Keyword(description="Numeric part of the version parsed from the original string.")
     )
-    version_protocol: Optional[str] = odm.Optional(
+    version_protocol: str | None = odm.Optional(
         odm.Keyword(description="Normalized lowercase protocol name parsed from original string.")
     )
     client: Client = odm.Optional(odm.Compound(Client))

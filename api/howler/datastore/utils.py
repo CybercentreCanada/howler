@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping as ABCMapping
 from fnmatch import fnmatchcase
-from typing import TYPE_CHECKING, Any, Iterable, Optional
+from typing import TYPE_CHECKING, Any, Iterable
 
 from howler import odm
 from howler.datastore.exceptions import SearchException
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 def expand_field_patterns(
-    model: Optional[type[odm.Model]], patterns: Iterable[str], preserve_all: bool = False
+    model: type[odm.Model] | None, patterns: Iterable[str], preserve_all: bool = False
 ) -> set[str]:
     """Expand `*`-wildcard field patterns against a model's known dotted field paths.
 

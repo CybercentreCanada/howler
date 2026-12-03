@@ -1,5 +1,3 @@
-from typing import Optional
-
 from howler import odm
 
 
@@ -12,5 +10,5 @@ from howler import odm
     ),
 )
 class AS(odm.Model):
-    number: Optional[int] = odm.Optional(odm.Integer(description="Unique number allocated to the autonomous system"))
-    organization_name: Optional[str] = odm.Optional(odm.Keyword(description="Organization name"))
+    number: int | None = odm.Optional(odm.Integer(description="Unique number allocated to the autonomous system"))
+    organization_name: str | None = odm.Optional(odm.Keyword(description="Organization name"))

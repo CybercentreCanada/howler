@@ -1,6 +1,5 @@
 from datetime import datetime
 from math import ceil
-from typing import Optional
 
 from flask import request
 from opentelemetry import trace
@@ -38,7 +37,7 @@ def _get_apikey_max_duration():
     if not config.auth.oauth.strict_apikeys:
         return amount, unit
 
-    auth_header: Optional[str] = request.headers.get("Authorization", None)
+    auth_header: str | None = request.headers.get("Authorization", None)
 
     if not auth_header:
         return amount, unit

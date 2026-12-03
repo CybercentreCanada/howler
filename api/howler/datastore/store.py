@@ -5,7 +5,7 @@ import os
 import re
 from os import environ
 from pathlib import Path
-from typing import Any, Optional, cast
+from typing import Any, cast
 from urllib.parse import urlparse
 
 import elasticsearch
@@ -70,7 +70,7 @@ class ESStore(object):
     }
     ID = "id"
 
-    def __init__(self, config: Optional[Config] = None, archive_access=True):
+    def __init__(self, config: Config | None = None, archive_access=True):
         """Initialise the store and open an Elasticsearch connection.
 
         Host addresses, TLS certificates, API keys, and basic-auth credentials
@@ -86,9 +86,9 @@ class ESStore(object):
         if not config:
             config = _config
 
-        self._apikey: Optional[tuple[str, str]] = None
-        self._username: Optional[str] = None
-        self._password: Optional[str] = None
+        self._apikey: tuple[str, str] | None = None
+        self._username: str | None = None
+        self._password: str | None = None
         self._hosts = []
         self._cert: str | None = None
         self._fingerprint: str | None = None

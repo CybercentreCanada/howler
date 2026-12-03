@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import TYPE_CHECKING, Any, Generic, Optional, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
 from redis import RedisCluster
 
@@ -74,7 +74,7 @@ class Hash(Generic[T]):
         self,
         name: str,
         host: str | Redis | RedisCluster | None = None,
-        port: Optional[int] = None,
+        port: int | None = None,
     ):
         self.c: Any = get_client(host, port, False)
         self.name = name
@@ -121,7 +121,7 @@ class Hash(Generic[T]):
     def exists(self, key: str) -> bool:
         return retry_call(self.c.hexists, self.name, key)
 
-    def get(self, key: str) -> Optional[T]:
+    def get(self, key: str) -> T | None:
         item = retry_call(self.c.hget, self.name, key)
         if not item:
             return item

@@ -1,4 +1,4 @@
-from typing import Any, Iterator, Optional, Type
+from typing import Any, Iterator, Type
 
 from howler.common.exceptions import HowlerTypeError, HowlerValueError
 from howler.datastore.collection import ESCollection
@@ -6,7 +6,7 @@ from howler.odm.base import Model
 
 
 class OdmHelper:
-    def __init__(self, obj: Optional[Type[Model]] = None) -> None:
+    def __init__(self, obj: Type[Model] | None = None) -> None:
         self.model_name = obj.__name__ if obj else None
         self.valid_fields = list(obj.flat_fields().keys()) if obj else None
         self.fields = obj.flat_fields() if obj else {}
@@ -15,7 +15,7 @@ class OdmHelper:
         self,
         key: str,
         value: Any,
-        explanation: Optional[str] = None,
+        explanation: str | None = None,
         silent: bool = False,
         if_missing: bool = False,
     ):
@@ -36,7 +36,7 @@ class OdmHelper:
         self,
         key: str,
         value: Any,
-        explanation: Optional[str] = None,
+        explanation: str | None = None,
         silent: bool = False,
     ):
         if self.valid_fields and not any(
@@ -56,7 +56,7 @@ class OdmHelper:
         self,
         key: str,
         value: Any,
-        explanation: Optional[str] = None,
+        explanation: str | None = None,
         silent: bool = False,
     ):
         if self.valid_fields and key not in self.valid_fields:
@@ -85,7 +85,7 @@ class OdmUpdateOperation:
     operation: str
     key: str
     value: Any
-    explanation: Optional[str]
+    explanation: str | None
     silent: bool
 
     def __init__(
@@ -93,7 +93,7 @@ class OdmUpdateOperation:
         operation: str,
         key: str,
         value: Any,
-        explanation: Optional[str] = None,
+        explanation: str | None = None,
         silent: bool = False,
     ) -> None:
         if operation not in ESCollection.UPDATE_OPERATIONS:

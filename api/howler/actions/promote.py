@@ -1,4 +1,4 @@
-from typing import Annotated, Optional
+from typing import Annotated
 
 from pydantic import model_validator
 
@@ -39,8 +39,8 @@ class PromoteArguments(ActionArguments):
     """Arguments of the promote operation."""
 
     escalation: Annotated[str, one_of("escalation", ESCALATIONS)] = Escalation.ALERT.value
-    assessment: Annotated[Optional[str], EmptyToNone, one_of("assessment", Assessment.list)] = None
-    rationale: Annotated[Optional[str], EmptyToNone] = None
+    assessment: Annotated[str | None, EmptyToNone, one_of("assessment", Assessment.list)] = None
+    rationale: Annotated[str | None, EmptyToNone] = None
 
     @model_validator(mode="after")
     def _validate_assessment(self) -> "PromoteArguments":
@@ -61,8 +61,8 @@ class PromoteArguments(ActionArguments):
 def execute(
     query: str,
     escalation: Escalation = Escalation.ALERT,
-    assessment: Optional[str] = None,
-    rationale: Optional[str] = None,
+    assessment: str | None = None,
+    rationale: str | None = None,
     **kwargs,
 ):
     """Promote a hit.

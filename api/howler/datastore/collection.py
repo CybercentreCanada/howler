@@ -13,7 +13,7 @@ from copy import deepcopy
 from datetime import datetime
 from os import environ
 from random import random
-from typing import Any, Callable, Dict, Generic, Literal, Optional, TypeVar, Union, cast, overload
+from typing import Any, Callable, Dict, Generic, Literal, TypeVar, Union, cast, overload
 
 import elasticsearch
 from datemath import dm
@@ -598,7 +598,7 @@ class ESCollection(Generic[ModelType]):
             f"{self.MAX_VERSION_CONFLICT_ATTEMPTS} version-conflict attempt(s)."
         )
 
-    def _get_current_alias(self: Self, index: str) -> typing.Optional[str]:
+    def _get_current_alias(self: Self, index: str) -> str | None:
         if self.with_retries(self.datastore.client.indices.exists_alias, name=index):
             return next(
                 iter(self.with_retries(self.datastore.client.indices.get_alias, index=index)),
@@ -1495,8 +1495,8 @@ class ESCollection(Generic[ModelType]):
     def require(
         self: Self, key, as_obj=True, version=False
     ) -> Union[
-        tuple[Optional[Union[dict[str, Any], ModelType]], str],
-        Optional[Union[dict[str, Any], ModelType]],
+        tuple[Union[dict[str, Any], ModelType] | None, str],
+        Union[dict[str, Any], ModelType] | None,
     ]:
         """Get a document from the datastore and retry forever because we know for sure
         that this document should exist. If it does not right now, this will wait for the
@@ -2444,10 +2444,10 @@ class ESCollection(Generic[ModelType]):
     def raw_eql_search(
         self: Self,
         eql_query: str,
-        fl: Optional[str] = None,
-        filters: Optional[Union[list[str], str]] = None,
-        rows: Optional[int] = None,
-        timeout: Optional[int] = None,
+        fl: str | None = None,
+        filters: Union[list[str], str] | None = None,
+        rows: int | None = None,
+        timeout: int | None = None,
         as_obj=True,
     ):
         if filters is None:
@@ -2533,7 +2533,7 @@ class ESCollection(Generic[ModelType]):
             warnings.simplefilter("ignore")
 
             gaps_count = None
-            ret_type: Optional[type] = None
+            ret_type: type | None = None
 
             try:
                 start = int(start)

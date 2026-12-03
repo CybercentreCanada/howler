@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Optional
+from typing import Any
 
 from flask import has_request_context
 from pydantic import ValidationError
@@ -174,8 +174,8 @@ def execute(
     operation_id: str,
     query: str,
     user: User | None,
-    request_id: Optional[str] = None,
-    auth_token: Optional[str] = None,
+    request_id: str | None = None,
+    auth_token: str | None = None,
     **kwargs,
 ) -> list[dict[str, Any]]:
     """Execute an operation with strict validation of its arguments."""

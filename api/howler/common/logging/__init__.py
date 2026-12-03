@@ -4,7 +4,7 @@ import logging.handlers
 import os
 import re
 from traceback import format_exception
-from typing import TYPE_CHECKING, Optional, Union
+from typing import TYPE_CHECKING, Union
 
 from flask import request
 from typing_extensions import override  # type: ignore
@@ -103,7 +103,7 @@ def init_log_to_file(logger: logging.Logger, log_level: int, name: str, config: 
         logger.addHandler(err_file_handler)
 
 
-def init_logging(name: str, log_level: Optional[int] = None):
+def init_logging(name: str, log_level: int | None = None):
     """Initialize the logger"""
     from howler.config import config
 
@@ -220,7 +220,7 @@ def log_with_traceback(traceback, msg, is_exception=False, audit=False):
     tb_info = get_traceback_info(traceback)
     if tb_info:
         tb_user, tb_file, tb_function, tb_line_no = tb_info
-        args: Optional[Union[str, bytes]] = request.query_string
+        args: Union[str, bytes] | None = request.query_string
         if args:
             args = f"?{args if isinstance(args, str) else args.decode()}"
         else:

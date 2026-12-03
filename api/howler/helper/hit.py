@@ -1,4 +1,4 @@
-from typing import Any, Optional, Union, cast
+from typing import Any, Union, cast
 
 from howler.common.exceptions import InvalidDataException
 from howler.common.logging import get_logger
@@ -21,9 +21,9 @@ logger = get_logger(__name__)
 
 
 def assess_hit(
-    assessment: Optional[str] = None,
-    rationale: Optional[str] = None,
-    hit: Optional[Union[dict[str, Any], Hit]] = None,
+    assessment: str | None = None,
+    rationale: str | None = None,
+    hit: Union[dict[str, Any], Hit] | None = None,
     **kwargs,
 ) -> list[OdmUpdateOperation]:
     """Update the assessment and esclation of a hit
@@ -38,7 +38,7 @@ def assess_hit(
     Returns:
         list[OdmUpdateOperation]: A list of the opperations to run on the hit
     """
-    escalation: Optional[str] = None
+    escalation: str | None = None
     if not assessment:
         # In case the assessment is set to empty string
         assessment = None
@@ -82,7 +82,7 @@ def assess_hit(
 
 def unassign_hit(
     hit: dict[str, Any],
-    user: Optional[User] = None,
+    user: User | None = None,
     **kwargs,
 ) -> list[OdmUpdateOperation]:
     """Remove the assignment of a hit
@@ -105,9 +105,9 @@ def unassign_hit(
 
 def assign_hit(
     transition: Transition,
-    user: Optional[User] = None,
-    assignee: Optional[str] = None,
-    hit: Optional[dict[str, Any]] = None,
+    user: User | None = None,
+    assignee: str | None = None,
+    hit: dict[str, Any] | None = None,
     **kwargs,
 ) -> list[OdmUpdateOperation]:
     """Assign a hit to a user
@@ -144,7 +144,7 @@ def assign_hit(
 
 def check_ownership(
     hit: dict[str, Any],
-    user: Optional[dict[str, Any]] = None,
+    user: dict[str, Any] | None = None,
     **kwargs,
 ) -> list[OdmUpdateOperation]:
     """Check the ownership of a hit, and throw an exception if it doesnt match
@@ -187,7 +187,7 @@ def vote_hit(
     hit: dict[str, Any],
     vote: str,
     email: str,
-    user: Optional[dict[str, Any]] = None,
+    user: dict[str, Any] | None = None,
     **kwargs,
 ) -> list[OdmUpdateOperation]:
     """Add a vote to the given hit

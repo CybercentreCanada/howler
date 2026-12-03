@@ -1,11 +1,9 @@
-from typing import Optional
-
 from howler import odm
 
 
 @odm.model(index=True, store=True, description="Cloud account information.")
 class Account(odm.Model):
-    id: Optional[str] = odm.Optional(
+    id: str | None = odm.Optional(
         odm.Keyword(
             description="The cloud account or organization id used to identify different entities in a "
             "multi-tenant environment.",
@@ -17,7 +15,7 @@ class Account(odm.Model):
             ),
         ),
     )
-    name: Optional[str] = odm.Optional(
+    name: str | None = odm.Optional(
         odm.Keyword(
             description="The cloud account name or alias used to identify different entities in a "
             "multi-tenant environment.",

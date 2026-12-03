@@ -1,6 +1,5 @@
 # mypy: ignore-errors
 from datetime import datetime
-from typing import Optional
 
 from howler import odm
 from howler.odm.constants import Status
@@ -171,19 +170,19 @@ class HowlerData(odm.Model):
         odm.Keyword(description="Related records."),
         default=[],
     )
-    reliability: Optional[float] = odm.Optional(
+    reliability: float | None = odm.Optional(
         odm.Float(description="Metric decoupled from the value in the detection information.")
     )
-    severity: Optional[float] = odm.Optional(
+    severity: float | None = odm.Optional(
         odm.Float(description="Metric decoupled from the value in the detection information.")
     )
-    volume: Optional[float] = odm.Optional(
+    volume: float | None = odm.Optional(
         odm.Float(description="Metric decoupled from the value in the detection information.")
     )
-    confidence: Optional[float] = odm.Optional(
+    confidence: float | None = odm.Optional(
         odm.Float(description="Metric decoupled from the value in the detection information.")
     )
-    score: Optional[float] = odm.Optional(
+    score: float | None = odm.Optional(
         odm.Float(description="A score assigned by an enrichment to help prioritize triage.", default=0)
     )
     status: str = odm.Enum(values=Status, default=Status.OPEN, description="Status of the hit.")
@@ -210,7 +209,7 @@ class HowlerData(odm.Model):
             )
         )
     )
-    triaged: Optional[datetime] = odm.Optional(odm.Date(description="Timestamp at which the hit was triaged."))
+    triaged: datetime | None = odm.Optional(odm.Date(description="Timestamp at which the hit was triaged."))
     comment: list[Comment] = odm.List(
         odm.Compound(Comment),
         default=[],
@@ -226,7 +225,7 @@ class HowlerData(odm.Model):
     monitored: str | None = odm.Optional(odm.Keyword(description="Link to the incident monitoring dashboard."))
     reported: str | None = odm.Optional(odm.Keyword(description="Link to the incident report."))
     mitigated: str | None = odm.Optional(odm.Keyword(description="Link to the mitigation record (tool dependent)."))
-    outline: Optional[Header] = odm.Optional(odm.Compound(Header), description="The user specified header of the hit")
+    outline: Header | None = odm.Optional(odm.Compound(Header), description="The user specified header of the hit")
     incidents: list[Incident] = odm.List(
         odm.Compound(Incident), default=[], description="Fields describing an incident associated with this alert."
     )

@@ -1,7 +1,7 @@
 import itertools
 import logging
 from copy import copy
-from typing import TYPE_CHECKING, Any, Dict, KeysView, List, Optional, Set, Tuple, Union, cast
+from typing import TYPE_CHECKING, Any, Dict, KeysView, List, Set, Tuple, Union, cast
 
 from howler.common.exceptions import (
     HowlerKeyError,
@@ -224,7 +224,7 @@ class Classification(object):
     # Private functions
     ############################
     @staticmethod
-    def _build_combinations(items: Set, separator: str = "/", solitary_display: Optional[Dict] = None) -> Set:
+    def _build_combinations(items: Set, separator: str = "/", solitary_display: Dict | None = None) -> Set:
         if solitary_display is None:
             solitary_display = {}
 
@@ -630,7 +630,7 @@ class Classification(object):
         return combinations
 
     # noinspection PyUnusedLocal
-    def default_user_classification(self, user: Optional[str] = None, long_format: bool = True) -> str:
+    def default_user_classification(self, user: str | None = None, long_format: bool = True) -> str:
         """You can overload this function to specify a way to get the default classification of a user.
         By default, this function returns the UNRESTRICTED value of your classification definition.
 

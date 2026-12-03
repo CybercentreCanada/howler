@@ -2,12 +2,12 @@ import ipaddress
 import re
 import sys
 from datetime import datetime
-from typing import Any, Callable, Literal, Optional
+from typing import Any, Callable, Literal
 
 from howler.api import Union
 
 
-def try_parse_date(date: str) -> Optional[datetime]:
+def try_parse_date(date: str) -> datetime | None:
     "Try and parse an ISO-formatted string into a date. Returns None if string is invalid."
     try:
         # Check if the value is a ISO-formatted date
@@ -38,7 +38,7 @@ def try_parse_number(number: str | int | float | None) -> int | float | None:
             return None
 
 
-def try_parse_ip(ip: str) -> Optional[Union[ipaddress.IPv4Address, ipaddress.IPv6Address]]:
+def try_parse_ip(ip: str) -> Union[ipaddress.IPv4Address, ipaddress.IPv6Address] | None:
     "Try and parse an ipv4/ipv6 string into a date. Returns None if string is invalid."
     try:
         # Check if the value is an IP address

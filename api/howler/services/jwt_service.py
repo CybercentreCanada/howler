@@ -2,7 +2,7 @@
 # https://stackoverflow.com/a/67943659
 
 
-from typing import Any, Optional, cast
+from typing import Any, cast
 
 import jwt
 import requests
@@ -142,8 +142,8 @@ def get_audience(oauth_provider: str) -> str:
 def decode(
     access_token: str,
     key: str | bytes | None = None,
-    algorithms: Optional[list[str]] = None,
-    audience: Optional[str] = None,
+    algorithms: list[str] | None = None,
+    audience: str | None = None,
     validate_audience: bool = False,
     **kwargs,
 ) -> dict[str, Any]:

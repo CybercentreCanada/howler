@@ -1,6 +1,6 @@
 import re
 from hashlib import sha256
-from typing import Any, Optional
+from typing import Any
 
 from flask import request
 
@@ -153,7 +153,7 @@ def add_user_account(username, **kwargs):
 @user_api.route("/<username>", methods=["GET"])
 @api_login(audit=False, required_priv=["R"])
 @add_etag(getter=user_service.get_user, check_if_match=True)
-def get_user_account(username: str, user: User, record: User | None, server_version: Optional[str] = None, **kwargs):
+def get_user_account(username: str, user: User, record: User | None, server_version: str | None = None, **kwargs):
     """Load the user account information.
 
     Variables:

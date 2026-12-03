@@ -1,7 +1,7 @@
 import functools
 import json
 import uuid
-from typing import Any, Optional, cast
+from typing import Any, cast
 
 from flask import request
 from jwt import InvalidTokenError
@@ -20,7 +20,7 @@ def ws_response(type, data={}, error=False, status=200, message=""):
     return json.dumps({"error": error, "status": status, "message": message, "type": type, **data})
 
 
-def websocket_auth(required_type: Optional[list[str]] = None, required_priv: Optional[list[str]] = None):  # noqa: C901
+def websocket_auth(required_type: list[str] | None = None, required_priv: list[str] | None = None):  # noqa: C901
     """Authentication for a new websocket connection.
 
     Args:

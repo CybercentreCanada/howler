@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
-from typing import TYPE_CHECKING, Any, Callable, Generic, Optional, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, Generic, TypeVar
 
 from howler.common.logging import get_logger
 from howler.remote.datatypes import get_client, retry_call
@@ -47,7 +47,7 @@ class EventWatcher(Generic[MessageType]):
     ):
         client = get_client(host, port, bool(private))
         self.pubsub = retry_call(client.pubsub)
-        self.worker: Optional[threading.Thread] = None
+        self.worker: threading.Thread | None = None
         self.deserializer = deserializer
 
     def register(self, path: str, callback: Callable[[MessageType], None]):

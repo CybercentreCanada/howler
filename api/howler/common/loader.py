@@ -2,7 +2,7 @@ import logging
 import os
 from pathlib import Path
 from string import Template
-from typing import TYPE_CHECKING, Optional, Union
+from typing import TYPE_CHECKING, Union
 
 import yaml
 
@@ -34,7 +34,7 @@ def env_substitute(buffer):
 _CLASSIFICATIONS: dict[Union[str, Path], "Classification"] = {}
 
 
-def get_classification(yml_config: Optional[str] = None) -> "Classification":  # noqa: C901
+def get_classification(yml_config: str | None = None) -> "Classification":  # noqa: C901
     "Get the classification from a given classification.yml file, caching results"
     if yml_config in _CLASSIFICATIONS:
         return _CLASSIFICATIONS[yml_config]
@@ -104,7 +104,7 @@ def get_classification(yml_config: Optional[str] = None) -> "Classification":  #
     return _classification
 
 
-def get_lookups(lookup_folder: Optional[str] = None):
+def get_lookups(lookup_folder: str | None = None):
     """Get lookups from the specified lookup folder"""
     from howler.config import config
 

@@ -1,16 +1,15 @@
 from inspect import getmembers, isfunction
 from sys import exc_info
 from traceback import format_tb
-from typing import Optional
 
 
 class HowlerException(Exception):
     """Wrapper for all exceptions thrown in howler's code"""
 
     message: str
-    cause: Optional[Exception]
+    cause: Exception | None
 
-    def __init__(self, message: str = "Something went wrong", cause: Optional[Exception] = None) -> None:
+    def __init__(self, message: str = "Something went wrong", cause: Exception | None = None) -> None:
         super().__init__(message)
         self.message = message
         self.cause = cause
@@ -51,49 +50,49 @@ class ResourceExists(HowlerException):
 class VersionConflict(HowlerException):
     """Exception thrown due to a version conflict"""
 
-    def __init__(self, message: str = "Something went wrong", cause: Optional[Exception] = None) -> None:
+    def __init__(self, message: str = "Something went wrong", cause: Exception | None = None) -> None:
         HowlerException.__init__(self, message, cause)
 
 
 class HowlerTypeError(HowlerException, TypeError):
     """TypeError child specifically for exceptions thrown by us"""
 
-    def __init__(self, message: str = "Something went wrong", cause: Optional[Exception] = None) -> None:
+    def __init__(self, message: str = "Something went wrong", cause: Exception | None = None) -> None:
         HowlerException.__init__(self, message, cause if cause is not None else TypeError(message))
 
 
 class HowlerAttributeError(HowlerException, AttributeError):
     """AttributeError child specifically for exceptions thrown by us"""
 
-    def __init__(self, message: str = "Something went wrong", cause: Optional[Exception] = None) -> None:
+    def __init__(self, message: str = "Something went wrong", cause: Exception | None = None) -> None:
         HowlerException.__init__(self, message, cause if cause is not None else AttributeError(message))
 
 
 class HowlerValueError(HowlerException, ValueError):
     """ValueError child specifically for exceptions thrown by us"""
 
-    def __init__(self, message: str = "Something went wrong", cause: Optional[Exception] = None) -> None:
+    def __init__(self, message: str = "Something went wrong", cause: Exception | None = None) -> None:
         HowlerException.__init__(self, message, cause if cause is not None else ValueError(message))
 
 
 class HowlerNotImplementedError(HowlerException, NotImplementedError):
     """NotImplementedError child specifically for exceptions thrown by us"""
 
-    def __init__(self, message: str = "Something went wrong", cause: Optional[Exception] = None) -> None:
+    def __init__(self, message: str = "Something went wrong", cause: Exception | None = None) -> None:
         HowlerException.__init__(self, message, cause if cause is not None else NotImplementedError(message))
 
 
 class HowlerKeyError(HowlerException, KeyError):
     """KeyError child specifically for exceptions thrown by us"""
 
-    def __init__(self, message: str = "Something went wrong", cause: Optional[Exception] = None) -> None:
+    def __init__(self, message: str = "Something went wrong", cause: Exception | None = None) -> None:
         HowlerException.__init__(self, message, cause if cause is not None else KeyError(message))
 
 
 class HowlerRuntimeError(HowlerException, RuntimeError):
     """RuntimeError child specifically for exceptions thrown by us"""
 
-    def __init__(self, message: str = "Something went wrong", cause: Optional[Exception] = None) -> None:
+    def __init__(self, message: str = "Something went wrong", cause: Exception | None = None) -> None:
         HowlerException.__init__(self, message, cause if cause is not None else RuntimeError(message))
 
 

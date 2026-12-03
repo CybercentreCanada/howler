@@ -9,7 +9,7 @@ to avoid overwriting unrelated stored data.
 import json
 import warnings
 from copy import deepcopy
-from typing import List, Optional
+from typing import List
 
 from howler import odm
 from howler.config import config
@@ -36,7 +36,7 @@ class ElasticBulkPlan(object):
             they are added to the request.
     """
 
-    def __init__(self, indexes: List[str], model: Optional[type[odm.Model]] = None):
+    def __init__(self, indexes: List[str], model: type[odm.Model] | None = None):
         self.indexes = indexes
         self.model = model
         self.operations: list[_OPERATION_GROUP] = []
@@ -159,7 +159,7 @@ class ElasticBulkPlan(object):
             )
         )
 
-    def add_update_operation(self, doc_id, doc, index=None, fields: Optional[List[str]] = None):
+    def add_update_operation(self, doc_id, doc, index=None, fields: List[str] | None = None):
         """Queue a partial-merge Elasticsearch ``update`` operation.
 
         Args:

@@ -1,5 +1,5 @@
 import inspect
-from typing import Annotated, Optional, cast
+from typing import Annotated, cast
 
 from pydantic import model_validator
 
@@ -57,12 +57,12 @@ class TransitionArguments(ActionArguments):
 
     status: Annotated[str, one_of("status", Status.list)]
     transition: Annotated[str, one_of("transition", HitStatusTransition.list)]
-    escalation: Annotated[Optional[str], EmptyToNone, one_of("escalation", TRANSITION_ESCALATIONS)] = None
-    assessment: Annotated[Optional[str], EmptyToNone, one_of("assessment", Assessment.list)] = None
-    rationale: Annotated[Optional[str], EmptyToNone] = None
-    assignee: Annotated[Optional[str], EmptyToNone] = None
-    vote: Annotated[Optional[str], EmptyToNone, one_of("vote", Vote.list)] = None
-    email: Annotated[Optional[str], EmptyToNone] = None
+    escalation: Annotated[str | None, EmptyToNone, one_of("escalation", TRANSITION_ESCALATIONS)] = None
+    assessment: Annotated[str | None, EmptyToNone, one_of("assessment", Assessment.list)] = None
+    rationale: Annotated[str | None, EmptyToNone] = None
+    assignee: Annotated[str | None, EmptyToNone] = None
+    vote: Annotated[str | None, EmptyToNone, one_of("vote", Vote.list)] = None
+    email: Annotated[str | None, EmptyToNone] = None
 
     @model_validator(mode="after")
     def _validate_transition_arguments(self) -> "TransitionArguments":
@@ -145,7 +145,7 @@ def execute(
     status: str,
     transition: str,
     user: User,
-    request_id: Optional[str] = None,
+    request_id: str | None = None,
     **kwargs,
 ):
     """Attempt to excute a transition on a hit.

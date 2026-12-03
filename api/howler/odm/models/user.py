@@ -1,6 +1,5 @@
 # mypy: ignore-errors
 from datetime import datetime
-from typing import Optional
 
 from howler import odm
 from howler.common import loader
@@ -20,7 +19,7 @@ class ApiKey(odm.Model):
         description="List of user ids permitted to use this api key for impersonation",
     )
     password: str = odm.Keyword(description="BCrypt hash of the password for the apikey")
-    expiry_date: Optional[datetime] = odm.Optional(odm.Date(description="Expiry date for the apikey"))
+    expiry_date: datetime | None = odm.Optional(odm.Date(description="Expiry date for the apikey"))
 
 
 @odm.model(index=False, store=False, description="Model for user dashboard settings")

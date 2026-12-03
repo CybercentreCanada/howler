@@ -1,5 +1,3 @@
-from typing import Optional
-
 from howler import odm
 
 
@@ -9,7 +7,7 @@ from howler import odm
     description="The network is defined as the communication path over which a host or network event happens.",
 )
 class Network(odm.Model):
-    direction: Optional[str] = odm.Keyword(
+    direction: str | None = odm.Keyword(
         description=(
             "The direction of network traffic relative to the host it was collected on. "
             '(values: "OUTBOUND", "INBOUND", "LISTENING", "UNKNOWN")'

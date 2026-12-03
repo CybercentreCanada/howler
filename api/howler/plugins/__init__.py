@@ -1,5 +1,4 @@
 import importlib
-from typing import Optional
 
 from howler.common.logging import get_logger
 from howler.config import config as _config  # Python gets BIG mad if we don't alias this
@@ -7,7 +6,7 @@ from howler.plugins.config import BasePluginConfig
 
 logger = get_logger(__file__)
 
-PLUGINS: dict[str, Optional[BasePluginConfig]] = {}
+PLUGINS: dict[str, BasePluginConfig | None] = {}
 
 
 def get_plugins() -> list[BasePluginConfig]:

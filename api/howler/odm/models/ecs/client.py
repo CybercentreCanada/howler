@@ -1,5 +1,4 @@
 # mypy: ignore-errors
-from typing import Optional
 
 from howler import odm
 from howler.odm.models.ecs.autonomous_system import AS
@@ -24,7 +23,7 @@ class Nat(odm.Model):
     "for events regarding sessions, connections, or bidirectional flow records.",
 )
 class OriginalClient(odm.Model):
-    address: Optional[str] = odm.Optional(
+    address: str | None = odm.Optional(
         odm.Keyword(
             description=(
                 "The original client in a session that has changed clients. Some event client addresses "
@@ -42,14 +41,14 @@ class OriginalClient(odm.Model):
             ),
         )
     )
-    bytes: Optional[int] = odm.Optional(
+    bytes: int | None = odm.Optional(
         odm.Integer(
             description=(
                 "The original client in a session that has changed clients. Bytes sent from the client to the server."
             )
         )
     )
-    domain: Optional[str] = odm.Optional(
+    domain: str | None = odm.Optional(
         odm.Domain(
             description=(
                 "The original client in a session that has changed clients. The domain name of the client system."
@@ -65,14 +64,14 @@ class OriginalClient(odm.Model):
             ),
         )
     )
-    ip: Optional[str] = odm.Optional(
+    ip: str | None = odm.Optional(
         odm.IP(
             description=(
                 "The original client in a session that has changed clients. IP address of the client (IPv4 or IPv6)."
             )
         )
     )
-    mac: Optional[str] = odm.Optional(
+    mac: str | None = odm.Optional(
         odm.MAC(description=("The original client in a session that has changed clients. MAC address of the client."))
     )
     nat: Nat = odm.Optional(
@@ -84,7 +83,7 @@ class OriginalClient(odm.Model):
             ),
         )
     )
-    packets: Optional[int] = odm.Optional(
+    packets: int | None = odm.Optional(
         odm.Integer(
             description=(
                 "The original client in a session that has changed clients. Packets sent from the "
@@ -92,7 +91,7 @@ class OriginalClient(odm.Model):
             )
         )
     )
-    port: Optional[int] = odm.Optional(
+    port: int | None = odm.Optional(
         odm.Integer(description="The original client in a session that has changed clients. Port of the client.")
     )
 
@@ -104,7 +103,7 @@ class OriginalClient(odm.Model):
     "for events regarding sessions, connections, or bidirectional flow records.",
 )
 class Client(odm.Model):
-    address: Optional[str] = odm.Optional(
+    address: str | None = odm.Optional(
         odm.Keyword(
             description="Some event client addresses are defined ambiguously. The event will sometimes list an IP, "
             "a domain or a unix socket. You should always store the raw address in the .address field."
@@ -116,24 +115,24 @@ class Client(odm.Model):
             description="Collection of connected Internal Protocol routing prefixes",
         )
     )
-    bytes: Optional[int] = odm.Optional(odm.Long(description="Bytes sent from the client to the server."))
-    domain: Optional[str] = odm.Optional(odm.Keyword(description="The domain name of the client system."))
+    bytes: int | None = odm.Optional(odm.Long(description="Bytes sent from the client to the server."))
+    domain: str | None = odm.Optional(odm.Keyword(description="The domain name of the client system."))
     geo: Geo = odm.Optional(
         odm.Compound(
             Geo,
             description="Geo fields can carry data about a specific location related to an event.",
         )
     )
-    ip: Optional[str] = odm.Optional(odm.IP(description="IP address of the client (IPv4 or IPv6)."))
-    mac: Optional[str] = odm.Optional(odm.MAC(description="MAC address of the client."))
+    ip: str | None = odm.Optional(odm.IP(description="IP address of the client (IPv4 or IPv6)."))
+    mac: str | None = odm.Optional(odm.MAC(description="MAC address of the client."))
     nat: Nat = odm.Optional(
         odm.Compound(
             Nat,
             description="Translated NAT sessions (e.g. internal client to internet).",
         )
     )
-    packets: Optional[int] = odm.Optional(odm.Integer(description="Packets sent from the destination to the source."))
-    port: Optional[int] = odm.Optional(odm.Integer(description="Port of the client."))
+    packets: int | None = odm.Optional(odm.Integer(description="Packets sent from the destination to the source."))
+    port: int | None = odm.Optional(odm.Integer(description="Port of the client."))
     user: User = odm.Optional(
         odm.Compound(
             User,

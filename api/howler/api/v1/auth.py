@@ -1,6 +1,6 @@
 import typing
 from datetime import datetime, timedelta
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urlparse
 
 from authlib.integrations.base_client import OAuthError
@@ -106,7 +106,7 @@ def add_apikey(**kwargs):  # noqa: C901
         )
 
     if config.auth.oauth.strict_apikeys:
-        auth_header: Optional[str] = request.headers.get("Authorization", None)
+        auth_header: str | None = request.headers.get("Authorization", None)
 
         if auth_header and auth_header.startswith("Bearer") and "." in auth_header:
             oauth_token = auth_header.split(" ")[1]
@@ -241,7 +241,7 @@ def login(**_):  # noqa: C901
     logged_in_uname: str | None = None
     access_token: str | None = None
     refresh_token = data.get("refresh_token", None)
-    priv: Optional[list[str]] = []
+    priv: list[str] | None = []
 
     try:
         # First, we'll try oauth

@@ -1,6 +1,6 @@
 import json
 from hashlib import sha256
-from typing import Any, Literal, Optional, cast, overload
+from typing import Any, Literal, cast, overload
 
 from opentelemetry import trace
 from prometheus_client import Counter
@@ -199,7 +199,7 @@ CREATED_EVENTS = Counter(
 def create_event(
     id: str,
     event: Event,
-    user: Optional[str] = None,
+    user: str | None = None,
     skip_exists: bool = False,
     refresh: Literal["true", "false", "wait_for"] | None = None,
     **kwargs: Any,
@@ -235,7 +235,7 @@ def create_event(
 
 @tracer.start_as_current_span(f"{__name__}.create_events")
 def create_events(
-    events: list[Event], user: Optional[str] = None, overwrite: bool = False, refresh: str | None = None
+    events: list[Event], user: str | None = None, overwrite: bool = False, refresh: str | None = None
 ) -> bool:
     """Bulk create multiple events in the database.
 

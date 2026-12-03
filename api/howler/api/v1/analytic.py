@@ -1,5 +1,5 @@
 import typing
-from typing import Any, Optional
+from typing import Any
 
 from flask import Response, request
 
@@ -222,7 +222,7 @@ def edit_comment(id: str, comment_id: str, user: dict[str, Any], **kwargs):
     if not analytic_service.does_analytic_exist(id):
         return not_found(err=f"Analytic {id} does not exist")
 
-    comment_data: Optional[str] = updated_comment.get("value")
+    comment_data: str | None = updated_comment.get("value")
     if not comment_data:
         return bad_request(err="Value cannot be empty.")
 
@@ -231,7 +231,7 @@ def edit_comment(id: str, comment_id: str, user: dict[str, Any], **kwargs):
 
     analytic = analytic_service.get_analytic(id, as_odm=True)
 
-    comment: Optional[Comment] = next((c for c in analytic.comment if c.id == comment_id), None)
+    comment: Comment | None = next((c for c in analytic.comment if c.id == comment_id), None)
 
     if not comment:
         return not_found(err=f"Comment {comment_id} does not exist")
@@ -279,7 +279,7 @@ def react_comment(id: str, comment_id: str, user: dict[str, Any], **kwargs):
     if not isinstance(data, dict):
         return bad_request(err="Incorrect data format")
 
-    react_data: Optional[str] = data.get("type")
+    react_data: str | None = data.get("type")
     if not react_data:
         return bad_request(err="Type cannot be empty.")
 

@@ -1,13 +1,13 @@
 import random
 from datetime import datetime, timedelta
-from typing import Any, Optional, cast
+from typing import Any, cast
 
 from howler.odm import Model, flatten
 from howler.odm.models.hit import Hit
 from howler.odm.randomizer import random_model_obj
 
 
-def get_value(_value) -> Optional[str]:
+def get_value(_value) -> str | None:
     if _value is None:
         return None
 

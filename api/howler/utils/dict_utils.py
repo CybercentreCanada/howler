@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, AnyStr, Optional, cast
+from typing import TYPE_CHECKING, Any, AnyStr, cast
 from typing import Mapping as _Mapping
 
 if TYPE_CHECKING:
@@ -34,8 +34,8 @@ def remove_path(value: Any, path: str) -> None:
 
 
 def recursive_update(
-    d: Optional[dict[str, Any]],
-    u: Optional[_Mapping[str, Any]],
+    d: dict[str, Any] | None,
+    u: _Mapping[str, Any] | None,
     stop_keys: list[AnyStr] = [],
     allow_recursion: bool = True,
 ) -> dict[str, Any]:
@@ -56,11 +56,11 @@ def recursive_update(
 
 
 def get_recursive_delta(
-    d1: Optional[_Mapping[str, Any]],
-    d2: Optional[_Mapping[str, Any]],
+    d1: _Mapping[str, Any] | None,
+    d2: _Mapping[str, Any] | None,
     stop_keys: list[AnyStr] = [],
     allow_recursion: bool = True,
-) -> Optional[dict[str, Any]]:
+) -> dict[str, Any] | None:
     "Get the recursive difference between two objects"
     if d1 is None:
         return cast(dict, d2)
@@ -92,7 +92,7 @@ def get_recursive_delta(
     return out
 
 
-def flatten(data: _Mapping, parent_key: Optional[str] = None, odm: Optional[type["Model"]] = None) -> dict[str, Any]:
+def flatten(data: _Mapping, parent_key: str | None = None, odm: type["Model"] | None = None) -> dict[str, Any]:
     """Flatten a nested dict.
 
     Args:
@@ -201,7 +201,7 @@ def extra_keys(odm: type["Model"], data: _Mapping) -> set[str]:
 
 
 def prune(  # noqa: C901
-    data: _Mapping, keys: list[str], fields: dict[str, "_Field"], mapping_class: type, parent_key: Optional[str] = None
+    data: _Mapping, keys: list[str], fields: dict[str, "_Field"], mapping_class: type, parent_key: str | None = None
 ) -> dict[str, Any]:
     "Remove all keys in the given list from the dict if they exist"
     pruned_items: list[tuple[str, Any]] = []
