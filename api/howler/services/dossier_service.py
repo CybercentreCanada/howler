@@ -366,7 +366,7 @@ def get_matching_dossiers(
 
     dossier_list = cast(list[dict[str, Any]], dossiers)
     if not dossier_list:
-        return [] if is_single_hit else [[] for _ in hit_list]
+        return [] if is_single_hit else cast(list[list[dict[str, Any]]], [[] for _ in hit_list])
 
     hit_ids = [_extract_hit_id(hit) for hit in hit_list]
     queries: dict[str, str] = {}
