@@ -1,0 +1,79 @@
+api/howler/services/ingest_service.py
+  s_dcad301a510e4c::t_66d4267124368c 2
+  s_dcad301a510e4c::t_66e4c5e42c472e 17
+api/howler/datastore/collection.py
+  s_dcad301a510e4c::t_cbac206e075ba1 45,1514,1610,1846
+api/howler/services/bundle_compat_service.py
+  s_dcad301a510e4c::t_4634808d446bc7 12
+  s_dcad301a510e4c::t_c24e168718d534 60,151,206
+api/howler/api/v1/hit.py
+  s_dcad301a510e4c::t_2d089a80b17267 63,161,304,374,450,592,659,720,1105,1161,1215
+  s_dcad301a510e4c::t_55d25698de5f3f 3
+api/test/unit/services/test_enqueue_action.py
+  s_dcad301a510e4c::t_deed07011f9a63 202,204-206,211-213,218-219
+  s_dcad301a510e4c::t_236835500ad21f 201,203,207-208,215,217
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_dcad301a510e4c::t_b27137a75b642c 125
+  s_dcad301a510e4c::t_0235200acafb89 237-238
+  s_dcad301a510e4c::t_e139781ab4da93 95
+  s_dcad301a510e4c::t_4606d19a89a962 264-265,267,270,272-273,275-276,279-301,304,325,329-330,334
+  s_dcad301a510e4c::t_249bac69b3c509 686,691,695-696,726-727,752-753
+  s_dcad301a510e4c::t_a39f4140125214 14
+api/howler/services/hit_service.py
+  s_dcad301a510e4c::t_a1e874cc0e82eb 19
+  s_dcad301a510e4c::t_530091d44de36b 452,493,564,855
+api/howler/datastore/types.py
+  s_dcad301a510e4c::t_cbac206e075ba1 1
+api/howler/api/v2/case.py
+  s_dcad301a510e4c::t_cbac206e075ba1 1-2,35,105,138,171,220,299,372,449,495-497,526-528
+api/howler/services/permission_service.py
+  s_dcad301a510e4c::t_cbac206e075ba1 2,65,121
+api/howler/services/user_service.py
+  s_dcad301a510e4c::t_cbac206e075ba1 316,324
+api/howler/services/analytic_service.py
+  s_dcad301a510e4c::t_cbac206e075ba1 109,115
+api/howler/odm/mixins.py
+  s_dcad301a510e4c::t_f007f4f7650450 13
+  s_dcad301a510e4c::t_0c92a38adfd544 98
+api/test/unit/services/test_post_write_hook.py
+  s_dcad301a510e4c::t_08268a4c973b64 18-29,45-48,51-54,65,70-83,85,87-88,92-94,97,367,369,371,373,378,381,386,400
+api/howler/services/case_service.py
+  s_dcad301a510e4c::t_ae09bb36936c78 123,177,237-239,373,755,846,1208-1210,1267-1269,1315
+api/howler/services/dossier_service.py
+  s_dcad301a510e4c::t_cbac206e075ba1 117,183
+api/howler/services/post_write_service.py
+  s_dcad301a510e4c::t_283eed8ef6a78b 111
+  s_dcad301a510e4c::t_f279d570b98def 23-24,31,33-36,42-58
+api/howler/services/correlation_service.py
+  s_dcad301a510e4c::t_f68fe2c96a046d 468-473
+api/test/unit/services/test_case_service.py
+  s_dcad301a510e4c::t_b0ff4be7a7f646 1093,1469
+  s_dcad301a510e4c::t_6046300f14d005 1052
+  s_dcad301a510e4c::t_debe17203fb2ed 849,881,934,1440,2843,2872
+api/howler/api/v2/ingest.py
+  s_dcad301a510e4c::t_2852d0cba9a1e3 2
+  s_dcad301a510e4c::t_2e7fb6d7303e9c 44,129,271,350
+api/howler/services/event_service.py
+  s_dcad301a510e4c::t_868009d66613c1 205,247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0752144049706ea964714ce11ba69479ab85a3e1",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_dcad301a510e4c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc7fa1de6ffeoZH7auqQe0W94W",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
