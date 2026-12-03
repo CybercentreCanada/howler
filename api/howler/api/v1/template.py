@@ -33,7 +33,7 @@ template_helper = OdmHelper(Template)
 @generate_swagger_docs()
 @template_api.route("/", methods=["GET"])
 @api_login(required_priv=["R"])
-def get_templates(**kwargs):
+def get_templates(user: User, **kwargs):
     """Get a list of templates the user can use to render hits
 
     Variables:
@@ -50,7 +50,7 @@ def get_templates(**kwargs):
     try:
         return ok(
             datastore().template.search(
-                f"type:global OR owner:{kwargs['user']['uname']}",
+                f"type:global OR owner:{user.uname}",
                 as_obj=False,
                 rows=10000,
             )["items"]
@@ -63,7 +63,7 @@ def get_templates(**kwargs):
 @template_api.route("/", methods=["POST"])
 @api_login(required_priv=["R", "W"])
 @parse_parameters(refresh=parse_refresh)
-def create_template(**kwargs):
+def create_template(user: User, **kwargs):
     """Create a new template
 
     Variables:
@@ -101,7 +101,7 @@ def create_template(**kwargs):
         template = Template.model_validate(template_data)
 
         if template.type == "personal":
-            template.owner = kwargs["user"]["uname"]
+            template.owner = user.uname
         else:
             template.owner = None
 

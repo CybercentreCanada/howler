@@ -227,8 +227,10 @@ def log_with_traceback(traceback, msg, is_exception=False, audit=False):
             args = ""
 
         try:
+            uname = tb_user["uname"] if isinstance(tb_user, dict) else tb_user.uname
+            classification = tb_user["classification"] if isinstance(tb_user, dict) else tb_user.classification
             message = (
-                f"{tb_user['uname']} [{tb_user['classification']}] :: {msg} - {tb_file}:{tb_function}:{tb_line_no}"
+                f"{uname} [{classification}] :: {msg} - {tb_file}:{tb_function}:{tb_line_no}"
                 f"[{os.environ.get('HOWLER_VERSION', '0.0.0.dev0')}] ({request.path}{args})"
             )
             if is_exception:

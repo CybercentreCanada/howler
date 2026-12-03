@@ -9,6 +9,7 @@ from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION, config
 from howler.helper.oauth import fetch_avatar, parse_profile
+from howler.models.fields import format_datetime
 from howler.models.user import User
 from howler.models.view import View
 from howler.utils.str_utils import safe_str
@@ -92,7 +93,7 @@ def convert_user(user: User) -> dict[str, Any]:
     }
 
     user_data["apikeys"] = [
-        (key, value.acl, value.expiry_date)
+        (key, value.acl, format_datetime(value.expiry_date) if value.expiry_date else None)
         for key, value in datastore().user.get_if_exists(model_user.uname).apikeys.items()
     ]
 
@@ -316,7 +317,7 @@ def add_access_control(user: dict[str, Any]):
 def save_user_account(
     username: str,
     data: dict[str, Any],
-    user: dict[str, Any],
+    user: User | dict[str, Any],
     refresh: Literal["true", "false", "wait_for"] | None = None,
 ) -> bool:
     """Create or update a user in the database
@@ -324,7 +325,7 @@ def save_user_account(
     Args:
         username (str): The username to create or update the user under
         data (dict[str, Any]): The user's data
-        user (dict[str, Any]): The account that is creating this new user
+        user (User | dict[str, Any]): The account that is creating this new user
         refresh (Literal["true", "false", "wait_for"] | None): Refresh strategy used when saving the user.
 
     Raises:
@@ -348,13 +349,16 @@ def save_user_account(
     if username != data["uname"]:
         raise AccessDeniedException("You are not allowed to change the username.")
 
-    if username != user["uname"] and "admin" not in user["type"]:
+    user_uname = user["uname"] if isinstance(user, dict) else user.uname
+    user_types = user["type"] if isinstance(user, dict) else user.type
+
+    if username != user_uname and "admin" not in user_types:
         raise AccessDeniedException("You are not allowed to change another user than yourself.")
 
     storage = datastore()
     current = storage.user.get_if_exists(username, as_obj=False)
     if current:
-        if "admin" not in user["type"]:
+        if "admin" not in user_types:
             for key in current.keys():
                 if data[key] != current[key] and key not in ACCOUNT_USER_MODIFIABLE:
                     raise AccessDeniedException(f"Only Administrators can change the value of the field [{key}].")

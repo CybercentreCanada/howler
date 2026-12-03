@@ -228,7 +228,7 @@ def update_view(view_id: str, user: User, **kwargs):  # noqa: C901
 @generate_swagger_docs()
 @view_api.route("/<view_id>/favourite", methods=["POST"])
 @api_login(required_priv=["R", "W"])
-def set_as_favourite(view_id: str, **kwargs):
+def set_as_favourite(view_id: str, user: User, **kwargs):
     """Add a view to a list of the user's favourites
 
     Variables:
@@ -253,13 +253,13 @@ def set_as_favourite(view_id: str, **kwargs):
 
     if (
         existing_view.type == "personal"
-        and kwargs["user"]["uname"] not in [existing_view.owner, *existing_view.admins, *existing_view.members]
+        and user.uname not in [existing_view.owner, *existing_view.admins, *existing_view.members]
         and existing_view.owner != "none"
     ):
         return forbidden(err="You can only favourite global views, or views you have permission to use.")
 
     try:
-        current_user = storage.user.get_if_exists(kwargs["user"]["uname"])
+        current_user = storage.user.get_if_exists(user.uname)
 
         current_user.favourite_views = list(set(current_user.favourite_views + [view_id]))
 
@@ -273,7 +273,7 @@ def set_as_favourite(view_id: str, **kwargs):
 @generate_swagger_docs()
 @view_api.route("/<view_id>/favourite", methods=["DELETE"])
 @api_login(required_priv=["R", "W"])
-def remove_as_favourite(view_id: str, **kwargs):
+def remove_as_favourite(view_id: str, user: User, **kwargs):
     """Remove a view from a list of the user's favourites
 
     Variables:
@@ -290,7 +290,7 @@ def remove_as_favourite(view_id: str, **kwargs):
     storage = datastore()
 
     try:
-        current_user = storage.user.get_if_exists(kwargs["user"]["uname"])
+        current_user = storage.user.get_if_exists(user.uname)
 
         current_favourites: list[str] = current_user.favourite_views
 

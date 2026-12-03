@@ -96,7 +96,8 @@ def create_overview(**kwargs):
     try:
         overview = Overview.model_validate(overview_data)
 
-        overview.owner = kwargs["user"]["uname"]
+        request_user = kwargs["user"]
+        overview.owner = request_user["uname"] if isinstance(request_user, dict) else request_user.uname
 
         query_str = f"analytic:{sanitize_lucene_query(overview.analytic)}"
 

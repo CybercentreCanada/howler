@@ -180,7 +180,7 @@ def add_comment(id: str, user: User, **kwargs):
     except (DataStoreException, HowlerException) as e:
         return bad_request(err=str(e))
 
-    analytic_service.notify_owner_of_comment(analytic, user["uname"])
+    analytic_service.notify_owner_of_comment(analytic, user.uname)
 
     return ok(analytic)
 

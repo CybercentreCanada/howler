@@ -198,7 +198,7 @@ def test_update_defender_xdr_preserves_graph_disposition_without_assessment(
         sentinel=SimpleNamespace(id=record_id),
         rule=SimpleNamespace(id=record_id),
     )
-    assert "assessment" in hit.howler
+    assert "assessment" in hit.howler.model_fields_set
     assert hit.howler.assessment == assessment
 
     datastore = Mock()

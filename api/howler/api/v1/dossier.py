@@ -58,7 +58,7 @@ def get_dossiers(user: User, **kwargs):
 @dossier_api.route("/", methods=["POST"])
 @api_login(required_priv=["R", "W"])
 @parse_parameters(refresh=parse_refresh)
-def create_dossier(**kwargs):
+def create_dossier(user: User, **kwargs):
     """Create a new dossier
 
     Variables:
@@ -85,7 +85,7 @@ def create_dossier(**kwargs):
     refresh = kwargs.get("refresh")
 
     try:
-        return created(dossier_service.create_dossier(dossier_data, username=kwargs["user"]["uname"], refresh=refresh))
+        return created(dossier_service.create_dossier(dossier_data, username=user.uname, refresh=refresh))
     except InvalidDataException as e:
         return bad_request(err=str(e))
     except HowlerException:

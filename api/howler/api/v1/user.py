@@ -237,7 +237,7 @@ def remove_user_account(username, **kwargs):
 @user_api.route("/<username>", methods=["PUT"])
 @api_login(required_type=["admin", "user"], enforce_quota=False)
 @parse_parameters(refresh=parse_refresh)
-def set_user_account(username: str, **kwargs):  # noqa: C901
+def set_user_account(username: str, user: User, **kwargs):  # noqa: C901
     """Save the user account information.
 
     Variables:
@@ -284,7 +284,7 @@ def set_user_account(username: str, **kwargs):  # noqa: C901
         data["apikeys"] = old_user.get("apikeys", [])
 
         # Don't allow overwriting of api quota unless you're an admin
-        if "admin" not in kwargs["user"]["type"]:
+        if "admin" not in user.type:
             data["api_quota"] = old_user["api_quota"]
 
         if not data["name"]:
@@ -309,7 +309,7 @@ def set_user_account(username: str, **kwargs):  # noqa: C901
         # Apply dynamic classification
         data["classification"] = user_service.get_dynamic_classification(data)
 
-        ret_val = user_service.save_user_account(username, data, kwargs["user"], refresh=refresh)
+        ret_val = user_service.save_user_account(username, data, user, refresh=refresh)
         return ok({"success": ret_val})
     except AccessDeniedException as e:
         return forbidden(err=str(e))
@@ -352,7 +352,7 @@ def get_user_avatar(username, **_):
 @generate_swagger_docs()
 @user_api.route("/avatar/<username>", methods=["POST"])
 @api_login(audit=True)
-def set_user_avatar(username, **kwargs):
+def set_user_avatar(username: str, user: User, **kwargs):
     """Sets the user's Avatar
 
     Variables:
@@ -369,7 +369,7 @@ def set_user_avatar(username, **kwargs):
      "success": true    # Was saving the avatar successful ?
     }
     """
-    if username != kwargs["user"]["uname"]:
+    if username != user.uname:
         return forbidden(err="Cannot save the avatar of another user.")
 
     data = request.data
@@ -389,7 +389,7 @@ def set_user_avatar(username, **kwargs):
 @generate_swagger_docs()
 @user_api.route("/groups", methods=["GET"])
 @api_login(audit=False)
-def get_user_groups(**kwargs):
+def get_user_groups(user: User, **kwargs):
     """Gets the user's groups from an oauth provider
 
     Variables:
@@ -423,7 +423,7 @@ def get_user_groups(**kwargs):
 
     if group_data is None:
         group_data = []
-        for g in kwargs["user"].get("groups", []):
+        for g in user.groups:
             name = re.sub(r"^\w", lambda m: m.group(0).upper(), g)
             name = re.sub(r"[-_]", " ", name)
             name = re.sub(r" \w", lambda m: m.group(0).upper(), name)

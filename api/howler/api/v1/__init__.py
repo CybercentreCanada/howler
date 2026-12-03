@@ -1,6 +1,7 @@
 from flask import Blueprint
 
 from howler.api import ok
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.services import docs_service
 
@@ -11,7 +12,7 @@ apiv1._doc = "Api Documentation Version 1"  # type: ignore[attr-defined] # type:
 
 @apiv1.route("/")
 @api_login(audit=False, required_priv=["R", "W"], required_type=["user", "admin"])
-def get_api_documentation(**kwargs):
+def get_api_documentation(user: User, **kwargs):
     """Full API doc.
 
     Loop through all registered API paths and display their documentation.
@@ -39,6 +40,6 @@ def get_api_documentation(**kwargs):
         },
     ]
     """
-    user_types = kwargs["user"]["type"]
+    user_types = user.type
 
     return ok(docs_service.build_route_docs("v1", user_types))
