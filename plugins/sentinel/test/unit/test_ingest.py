@@ -17,7 +17,6 @@ from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import VersionConflictException
 from howler.odm.models.case import Case, CaseItem
 from howler.services import case_service, hit_service
-from howler.services.post_write_service import WriteContext
 
 from sentinel.mapping.xdr_alert import XDRAlert
 from sentinel.mapping.xdr_alert_evidence import XDRAlertEvidence
@@ -444,7 +443,7 @@ def test_update_incident_status_only_updates_sentinel_owned_case_hits(client, te
     hit_service.create_hit(
         analyst_hit.howler.id,
         analyst_hit,
-        WriteContext(cause="update", user=MagicMock(uname="system"), records=(analyst_hit,)),
+        user=MagicMock(uname="system"),
     )
     case_service.append_case_item(
         case,
@@ -625,9 +624,7 @@ def test_new_incident_establishes_deterministic_case_before_correlation_and_igno
         refreshed, version = datastore().hit.get(root_hit.howler.id, as_obj=True, version=True)
         assert refreshed is not None and version is not None
         refreshed.howler.related = [unrelated_case.case_id]
-        refreshed.save(
-            version=version, context=WriteContext(cause="link", user=ingest_service.SYSTEM_USER, records=(refreshed,))
-        )
+        refreshed.save(version=version, user=ingest_service.SYSTEM_USER, cause="link")
         return orig_ensure(root_hit, incident_identity, tenant_id, **kwargs)
 
     monkeypatch.setattr(ingest_service, "_ensure_incident_case", attach_unrelated_before_ensure)
@@ -965,7 +962,7 @@ def test_replay_repairs_missing_root_case_link_without_duplicate_case(client, te
         root.howler.related.remove(case.case_id)
         root.save(
             version=datastore().hit.get(root.howler.id, as_obj=True, version=True)[1],
-            context=WriteContext(cause="update", records=(root,)),
+            cause="update",
         )
     else:
         case.items = [item for item in case.items if item.value != root.howler.id]
@@ -1012,7 +1009,7 @@ def test_replay_prefers_deterministic_case_over_changed_root_association(client,
     root, root_version = datastore().hit.get(root.howler.id, as_obj=True, version=True)
     assert root and root_version
     root.howler.related = [analyst_case_id]
-    root.save(version=root_version, context=WriteContext(cause="update", records=(root,)))
+    root.save(version=root_version, cause="update")
 
     replay = copy.deepcopy(incident)
     replay.pop("alerts")
@@ -1061,7 +1058,7 @@ def test_legacy_case_fallback_is_used_when_deterministic_case_is_absent(client, 
     root, root_version = datastore().hit.get(root.howler.id, as_obj=True, version=True)
     assert root and root_version
     root.howler.related = [legacy_case.case_id]
-    root.save(version=root_version, context=WriteContext(cause="update", records=(root,)))
+    root.save(version=root_version, cause="update")
 
     replay = copy.deepcopy(incident)
     replay.pop("alerts")

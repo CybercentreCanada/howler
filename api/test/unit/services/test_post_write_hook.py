@@ -177,28 +177,29 @@ class TestHitService:
         from howler.services import hit_service
 
         mock_ds.return_value.hit.exists.return_value = False
-        context = WriteContext(cause="create", records=(_hit("hit-1"),))
+        hit = _hit("hit-1")
 
-        hit_service.create_hit("hit-1", context.records[0], context)
+        hit_service.create_hit("hit-1", hit)
 
-        hook.assert_called_once_with("hit", ["hit-1"], context)
+        hook.assert_called_once_with("hit", ["hit-1"], WriteContext(cause="create", records=(hit,)))
 
     @pytest.mark.parametrize(
-        ("overwrite", "context_refresh", "call_refresh"),
-        [(False, None, None), (True, None, None), (False, "wait_for", "true")],
+        ("overwrite", "refresh"),
+        [(False, None), (True, None), (False, "true")],
     )
     @patch("howler.services.hit_service.datastore")
-    def test_create_hits(self, mock_ds, hook, overwrite, context_refresh, call_refresh):
+    def test_create_hits(self, mock_ds, hook, overwrite, refresh):
         from howler.services import hit_service
 
         mock_ds.return_value.hit.exists.return_value = False
         _real_bulk(mock_ds.return_value.hit, [("hit-1", "created"), ("hit-2", "created")], model=Hit)
 
         hits = [_hit("hit-1"), _hit("hit-2")]
-        context = WriteContext(cause="create", records=hits, refresh=context_refresh)
-        hit_service.create_hits(hits, context, overwrite=overwrite, refresh=call_refresh)
+        hit_service.create_hits(hits, overwrite=overwrite, refresh=refresh)
 
-        hook.assert_called_once_with("hit", ["hit-1", "hit-2"], context)
+        hook.assert_called_once_with(
+            "hit", ["hit-1", "hit-2"], WriteContext(cause="create", records=tuple(hits), refresh=refresh)
+        )
 
     @pytest.mark.parametrize("defer_post_write", [False, True])
     @patch("howler.services.hit_service.datastore")
@@ -209,16 +210,15 @@ class TestHitService:
         _real_bulk(mock_ds.return_value.hit, [("hit-1", "error"), ("hit-2", "created")], model=Hit)
 
         hits, written_ids = [_hit("hit-1"), _hit("hit-2")], []
-        context = WriteContext(cause="create", records=hits)
         result = hit_service.create_hits(
-            hits, context, defer_post_write=defer_post_write, written_ids=written_ids if defer_post_write else None
+            hits, defer_post_write=defer_post_write, written_ids=written_ids if defer_post_write else None
         )
         assert result == (False, [])
         if defer_post_write:
             assert written_ids == ["hit-2"]
             hook.assert_not_called()
         else:
-            hook.assert_called_once_with("hit", ["hit-2"], context)
+            hook.assert_called_once_with("hit", ["hit-2"], WriteContext(cause="create", records=tuple(hits)))
 
     @patch("howler.services.hit_service.datastore")
     def test_create_hits_earlier_chunks_reach_hook_when_a_later_chunk_raises(self, mock_ds, hook):
@@ -229,9 +229,7 @@ class TestHitService:
         _real_bulk(mock_ds.return_value.hit, [("hit-1", "created")], HowlerRuntimeError("connection lost"), model=Hit)
 
         with pytest.raises(HowlerRuntimeError):
-            hit_service.create_hits(
-                [_hit("hit-1"), _hit("hit-2")], WriteContext(cause="create", records=(_hit("hit-1"), _hit("hit-2")))
-            )
+            hit_service.create_hits([_hit("hit-1"), _hit("hit-2")])
 
         hook.assert_called_once()
         assert hook.call_args.args[:2] == ("hit", ["hit-1"])
@@ -244,7 +242,7 @@ class TestHitService:
         mock_ds.return_value.hit.exists.side_effect = [False, True]
 
         with pytest.raises(ResourceExists):
-            hit_service.create_hits([_hit("hit-1"), _hit("hit-2")], WriteContext(cause="create"))
+            hit_service.create_hits([_hit("hit-1"), _hit("hit-2")])
 
         hook.assert_not_called()
 
@@ -261,7 +259,7 @@ class TestHitService:
         )
 
         with pytest.raises(HowlerRuntimeError):
-            hit_service.overwrite_hits([_hit("hit-1"), _hit("hit-2"), _hit("hit-3")], WriteContext(cause="update"))
+            hit_service.overwrite_hits([_hit("hit-1"), _hit("hit-2"), _hit("hit-3")])
 
         hook.assert_called_once()
         assert hook.call_args.args[:2] == ("hit", ["hit-1"])
@@ -273,7 +271,7 @@ class TestHitService:
 
         mock_ds.return_value.hit.get.return_value = ({}, "v2")
 
-        hit_service.save_hit(_hit("hit-1"), WriteContext(cause="update"), version="v1")
+        hit_service.save_hit(_hit("hit-1"), version="v1")
 
         hook.assert_called_once()
         assert hook.call_args.args[:2] == ("hit", ["hit-1"])
@@ -292,12 +290,14 @@ class TestHitService:
                 hit_service.odm_helper.update("howler.assignment", "user"),
                 hit_service.odm_helper.update("howler.rationale", "x"),
             ],
-            WriteContext(cause="add_label", user=MagicMock(uname="user")),
+            user=MagicMock(uname="user"),
             refresh="wait_for",
+            cause="add_label",
         )
 
         hook.assert_called_once()
         assert hook.call_args.args[:2] == ("hit", ["hit-1"])
+        assert hook.call_args.args[2].cause == "add_label"
         assert hook.call_args.args[2].refresh == "wait_for"
 
     @patch("howler.services.hit_service.comms_service")
@@ -311,7 +311,7 @@ class TestHitService:
         hit_service.update_hit(
             "hit-1",
             [hit_service.odm_helper.update("howler.assignment", "user")],
-            WriteContext(cause="update", user=MagicMock(uname="user")),
+            user=MagicMock(uname="user"),
         )
 
         hook.assert_not_called()
@@ -425,7 +425,7 @@ class TestEventService:
 
         mock_ds.return_value.event.exists.return_value = False
 
-        event_service.create_event("event-1", _event("event-1"), WriteContext(cause="create"))
+        event_service.create_event("event-1", _event("event-1"))
 
         hook.assert_called_once()
         assert hook.call_args.args[:2] == ("event", ["event-1"])
@@ -439,10 +439,11 @@ class TestEventService:
         _real_bulk(mock_ds.return_value.event, [("event-1", "created"), ("event-2", "created")], model=Event)
 
         events = [_event("event-1"), _event("event-2")]
-        context = WriteContext(cause="create", records=events)
-        event_service.create_events(events, context, overwrite=overwrite)
+        event_service.create_events(events, overwrite=overwrite)
 
-        hook.assert_called_once_with("event", ["event-1", "event-2"], context)
+        hook.assert_called_once_with(
+            "event", ["event-1", "event-2"], WriteContext(cause="create", records=tuple(events))
+        )
 
     @patch("howler.services.event_service.datastore")
     def test_create_events_only_written_records_reach_hook(self, mock_ds, hook):
@@ -458,9 +459,7 @@ class TestEventService:
         )
 
         with pytest.raises(HowlerRuntimeError):
-            event_service.create_events(
-                [_event("event-1"), _event("event-2"), _event("event-3")], WriteContext(cause="create")
-            )
+            event_service.create_events([_event("event-1"), _event("event-2"), _event("event-3")])
 
         hook.assert_called_once()
         assert hook.call_args.args[:2] == ("event", ["event-2"])
@@ -477,7 +476,6 @@ class TestIngestOverwrite:
             "record-1",
             {"howler.id": "record-1"},
             version="v1",
-            context=WriteContext(cause="update"),
         )
 
         mock_ds.return_value[index].save.assert_called_once_with(
@@ -490,9 +488,7 @@ class TestIngestOverwrite:
     def test_overwrite_other_index_does_not_reach_hook(self, mock_ds, hook):
         from howler.services import ingest_service
 
-        ingest_service.overwrite_record(
-            "case", "case-1", {"case_id": "case-1"}, version="v1", context=WriteContext(cause="update")
-        )
+        ingest_service.overwrite_record("case", "case-1", {"case_id": "case-1"}, version="v1")
 
         hook.assert_not_called()
 
@@ -504,18 +500,16 @@ class TestIngestOverwrite:
         mock_ds.return_value["hit"].save.side_effect = VersionConflictException("conflict")
 
         with pytest.raises(VersionConflictException):
-            ingest_service.overwrite_record(
-                "hit", "hit-1", {"howler.id": "hit-1"}, version="v1", context=WriteContext(cause="update")
-            )
+            ingest_service.overwrite_record("hit", "hit-1", {"howler.id": "hit-1"}, version="v1")
 
         hook.assert_not_called()
 
 
 class TestMixinSave:
     @patch("howler.odm.mixins.datastore")
-    def test_hit_and_event_saves_require_context(self, mock_ds, hook):
+    def test_hit_and_event_saves_require_cause(self, mock_ds, hook):
         for record in (_hit("hit-1"), _event("event-1")):
-            with pytest.raises(TypeError, match="write context is required"):
+            with pytest.raises(TypeError, match="write cause is required"):
                 record.save()
         mock_ds.return_value.hit.save.assert_not_called()
         mock_ds.return_value.event.save.assert_not_called()
@@ -524,7 +518,7 @@ class TestMixinSave:
     @patch("howler.odm.mixins.datastore")
     def test_hit_save(self, mock_ds, hook):
         hit = _hit("hit-1")
-        hit.save(version="v1", context=WriteContext(cause="link", records=(hit,)))
+        hit.save(version="v1", cause="link")
 
         hook.assert_called_once()
         assert hook.call_args.args[:2] == ("hit", ["hit-1"])
@@ -532,7 +526,7 @@ class TestMixinSave:
     @patch("howler.odm.mixins.datastore")
     def test_event_save(self, mock_ds, hook):
         event = _event("event-1")
-        event.save(version="v1", context=WriteContext(cause="link", records=(event,)))
+        event.save(version="v1", cause="link")
 
         hook.assert_called_once()
         assert hook.call_args.args[:2] == ("event", ["event-1"])

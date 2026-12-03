@@ -11,7 +11,6 @@ from howler.common.loader import datastore
 from howler.odm import Model
 from howler.odm.models.user import User
 from howler.odm.randomizer import random_model_obj
-from howler.services.post_write_service import WriteContext
 
 
 @pytest.fixture(scope="module")
@@ -91,9 +90,7 @@ class TestCreateEndpoint:
             assert result.status_code == 201
             body = result.get_json()
             assert body["api_response"] == ["hit-001"]
-            mock_hit_svc.create_hits.assert_called_once_with(
-                [mock_hit], WriteContext(cause="create", user=user, records=[mock_hit]), overwrite=False, refresh=None
-            )
+            mock_hit_svc.create_hits.assert_called_once_with([mock_hit], user=user, overwrite=False, refresh=None)
 
     @patch("howler.api.v2.ingest.event_service")
     @patch("howler.api.v2.ingest.hit_service")
@@ -121,9 +118,7 @@ class TestCreateEndpoint:
             assert result.status_code == 201
             body = result.get_json()
             assert body["api_response"] == ["event-001"]
-            mock_obs_svc.create_events.assert_called_once_with(
-                [mock_obs], WriteContext(cause="create", user=user, records=[mock_obs]), overwrite=False, refresh=None
-            )
+            mock_obs_svc.create_events.assert_called_once_with([mock_obs], user=user, overwrite=False, refresh=None)
             mock_hit_svc.convert_hit.assert_not_called()
 
     @patch("howler.api.v2.ingest.hit_service")
@@ -333,7 +328,7 @@ class TestV1WriteContextAndWarnings:
         )
         mock_tool_hit_svc.convert_hit.side_effect = [(root_odm, []), (child_ok, []), (child_fail, [])]
         mock_datastore.return_value.hit.facet.return_value = {}
-        mock_tool_hit_svc.create_hits.side_effect = lambda _h, _c, *, written_ids=None, **_kw: (
+        mock_tool_hit_svc.create_hits.side_effect = lambda _h, *, written_ids=None, **_kw: (
             written_ids.append("child-ok") if written_ids is not None else None,
             (False, []),
         )[1]
@@ -378,8 +373,8 @@ class TestV1WriteContextAndWarnings:
                 "hit-label", "generic", user=user, record=hit, server_version="v1"
             )
 
-        context = mock_hit_svc.update_hit.call_args.args[2]
-        assert context.cause == cause and context.user is user
+        assert mock_hit_svc.update_hit.call_args.kwargs["cause"] == cause
+        assert mock_hit_svc.update_hit.call_args.kwargs["user"] is user
 
     @patch("howler.api.v1.hit.hit_service")
     @patch("howler.security.login.auth_service")
@@ -751,7 +746,7 @@ class TestIngestionQueueing:
 
             mock_hit_svc.create_hits.assert_called_once_with(
                 [hit1, hit2],
-                WriteContext(cause="create", user=user, records=[hit1, hit2]),
+                user=user,
                 overwrite=False,
                 refresh=None,
             )
@@ -778,9 +773,7 @@ class TestIngestionQueueing:
 
             create(index="event")
 
-            mock_obs_svc.create_events.assert_called_once_with(
-                [obs], WriteContext(cause="create", user=user, records=[obs]), overwrite=False, refresh=None
-            )
+            mock_obs_svc.create_events.assert_called_once_with([obs], user=user, overwrite=False, refresh=None)
 
     @patch("howler.api.v2.ingest.hit_service")
     @patch("howler.security.login.auth_service")

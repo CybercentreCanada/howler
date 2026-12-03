@@ -76,7 +76,7 @@ def test_create_bundle_post_write_batching_and_warnings(with_children, expected_
     create_hit.assert_called_once_with(
         "root-hit",
         root_odm,
-        WriteContext(cause="create", user=user, records=(root_odm,)),
+        user=user,
         refresh="wait_for",
         defer_post_write=True,
     )

@@ -39,7 +39,6 @@ from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
 from howler.services import comms_service, hit_service
-from howler.services.post_write_service import WriteContext
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.str_utils import sanitize_lucene_query
 
@@ -140,7 +139,7 @@ def create_hits(user: User, refresh: Literal["true", "false", "wait_for"] | None
 
             _success, write_warnings = hit_service.create_hits(
                 odms,
-                WriteContext(cause="create", user=user, records=odms, refresh=refresh),
+                user=user,
                 refresh="true" if DEBUG_FORCE_REFRESH else refresh,
             )
             warnings.extend(write_warnings)
@@ -351,9 +350,9 @@ def overwrite_hit(
 
         new_hit, new_version = hit_service.save_hit(
             Hit(new_hit),
-            WriteContext(cause="update", user=user),
             server_version,
             refresh=refresh,
+            user=user,
         )
 
         return ok(new_hit), new_version
@@ -431,8 +430,8 @@ def update_hit(
         new_hit, new_version = hit_service.update_hit(
             record.howler.id,
             operations,
-            WriteContext(cause="update", user=user),
-            server_version,
+            user=user,
+            version=server_version,
             refresh=refresh,
         )
 
@@ -635,9 +634,10 @@ def add_label(
     hit_service.update_hit(
         id,
         [hit_helper.list_add(f"howler.labels.{label_set}", label) for label in labels],
-        WriteContext(cause="add_label", user=user),
+        user=user,
         version=server_version,
         refresh="true" if DEBUG_FORCE_REFRESH else refresh,
+        cause="add_label",
     )
 
     hit, version = hit_service.get_hit(id, as_odm=False, version=True)
@@ -697,9 +697,10 @@ def remove_labels(
     hit_service.update_hit(
         id,
         [hit_helper.list_remove(f"howler.labels.{label_set}", label) for label in labels],
-        WriteContext(cause="remove_label", user=user),
+        user=user,
         version=server_version,
         refresh="true" if DEBUG_FORCE_REFRESH else refresh,
+        cause="remove_label",
     )
 
     hit, version = hit_service.get_hit(id, as_odm=False, version=True)
@@ -858,7 +859,7 @@ def add_comment(id: str, user: User, record: Hit | None, server_version: str | N
                     if_missing=True,
                 ),
             ],
-            WriteContext(cause="update", user=user),
+            user=user,
             version=server_version,
         )
     except DataStoreException as e:
@@ -935,7 +936,7 @@ def edit_comment(id: str, comment_id: str, user: User, record: Hit | None, serve
                 explanation="Edited a comment. Changes:\n\n````diff\n" + "\n".join(diff) + "\n````",
             ),
         ],
-        WriteContext(cause="update", user=user),
+        user=user,
         version=server_version,
     )
 
@@ -992,7 +993,7 @@ def delete_comments(id: str, user: User, record: Hit | None, server_version: str
                 )
                 for comment in comments
             ],
-            WriteContext(cause="update", user=user),
+            user=user,
             version=server_version,
         )
 
@@ -1046,7 +1047,7 @@ def react_comment(id: str, comment_id: str, user: User, record: Hit | None, serv
                 user.uname: react_value,
             }
 
-    new_hit, version = hit_service.save_hit(record, WriteContext(cause="update", user=user), version=server_version)
+    new_hit, version = hit_service.save_hit(record, version=server_version, user=user)
 
     return ok(new_hit), version
 
@@ -1079,7 +1080,7 @@ def remove_react_comment(id: str, comment_id: str, user: User, record: Hit | Non
             reactions.pop(user["uname"], None)
             comment["reactions"] = {**reactions}
 
-    new_hit, version = hit_service.save_hit(record, WriteContext(cause="update", user=user), version=server_version)
+    new_hit, version = hit_service.save_hit(record, version=server_version, user=user)
 
     return ok(new_hit), version
 

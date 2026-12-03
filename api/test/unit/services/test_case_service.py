@@ -17,7 +17,6 @@ from howler.odm.models.case import Case, CaseItem, CaseRule
 from howler.odm.models.ecs.related import Related
 from howler.odm.models.user import User
 from howler.services import case_service
-from howler.services.post_write_service import WriteContext
 
 
 @pytest.fixture(autouse=True)
@@ -845,9 +844,7 @@ class TestAppendHit:
 
         assert mock_case.items == [item]
         assert mock_hit.howler.related == ["case-001"]
-        mock_hit.save.assert_called_once_with(
-            version="hit-version", context=WriteContext(cause="link", records=(mock_hit,))
-        )
+        mock_hit.save.assert_called_once_with(version="hit-version", user=None, cause="link")
         mock_case.save.assert_not_called()
 
     @patch("howler.services.case_service.hit_service.get_hit")
@@ -877,9 +874,7 @@ class TestAppendHit:
         assert mock_case.items == [item]
         assert mock_hit.howler.related == ["case-001"]
         mock_case.save.assert_not_called()
-        mock_hit.save.assert_called_once_with(
-            version="hit-version", context=WriteContext(cause="link", records=(mock_hit,))
-        )
+        mock_hit.save.assert_called_once_with(version="hit-version", user=None, cause="link")
 
     @patch.object(CLASSIFICATION, "is_accessible", return_value=False)
     @patch("howler.services.case_service.hit_service.get_hit")
@@ -930,9 +925,7 @@ class TestAppendHit:
         assert len(mock_case.items) == 1
         mock_backref.assert_called_once_with(mock_hit, "case-001", user=None)
         mock_sync.assert_called_once_with(mock_case)
-        mock_hit.save.assert_called_once_with(
-            version="howler-hit-000001---5---2", context=WriteContext(cause="link", records=(mock_hit,))
-        )
+        mock_hit.save.assert_called_once_with(version="howler-hit-000001---5---2", user=None, cause="link")
 
     @patch("howler.services.case_service.recompute_case_metadata")
     @patch("howler.services.case_service.add_backreference")
@@ -1048,9 +1041,7 @@ class TestAppendHits:
 
         assert mock_case.items == [item]
         assert hit.howler.related == ["case-001"]
-        hit.save.assert_called_once_with(
-            version="version-1", refresh="false", context=WriteContext(cause="link", records=(hit,))
-        )
+        hit.save.assert_called_once_with(version="version-1", refresh="false", user=None, cause="link")
         mock_ds.hit.commit.assert_called_once_with()
         mock_sync.assert_called_once_with(mock_case)
 
@@ -1089,9 +1080,7 @@ class TestAppendEvent:
         assert len(mock_case.items) == 1
         mock_backref.assert_called_once_with(mock_obs, "case-001", user=None)
         mock_sync.assert_called_once_with(mock_case)
-        mock_obs.save.assert_called_once_with(
-            version="howler-event-000001---5---2", context=WriteContext(cause="link", records=(mock_obs,))
-        )
+        mock_obs.save.assert_called_once_with(version="howler-event-000001---5---2", user=None, cause="link")
 
     @patch("howler.services.case_service.datastore")
     def test_append_event_missing_case_raises(self, mock_ds_fn):
@@ -1436,9 +1425,7 @@ class TestRemoveCaseItem:
 
         assert hit_item not in mock_case.items
         assert mock_hit.howler.related == []
-        mock_hit.save.assert_called_once_with(
-            version="howler-hit-000001---5---2", context=WriteContext(cause="link", records=(mock_hit,))
-        )
+        mock_hit.save.assert_called_once_with(version="howler-hit-000001---5---2", user=None, cause="link")
         mock_case.save.assert_called_once_with(refresh=None, version="case-version")
         mock_sync.assert_called_once_with(mock_case)
 
@@ -1465,9 +1452,7 @@ class TestRemoveCaseItem:
 
         assert obs_item not in mock_case.items
         assert mock_obs.howler.related == []
-        mock_obs.save.assert_called_once_with(
-            version="howler-event-000001---5---2", context=WriteContext(cause="link", records=(mock_obs,))
-        )
+        mock_obs.save.assert_called_once_with(version="howler-event-000001---5---2", user=None, cause="link")
         mock_case.save.assert_called_once_with(refresh=None, version="case-version")
         mock_sync.assert_called_once_with(mock_case)
 
@@ -2839,9 +2824,7 @@ class TestRemoveCaseItemsByIds:
         assert mock_case.items == []
         assert mock_hit.howler.related == []
         mock_ds.__getitem__.return_value.get.assert_called_once()
-        mock_hit.save.assert_called_once_with(
-            version="hit-version", context=WriteContext(cause="link", records=(mock_hit,))
-        )
+        mock_hit.save.assert_called_once_with(version="hit-version", user=None, cause="link")
         mock_case.save.assert_called_once_with(refresh=None, version="case-version")
 
     @patch("howler.services.case_service.recompute_case_metadata")
@@ -2868,9 +2851,7 @@ class TestRemoveCaseItemsByIds:
         assert mock_case.items == []
         assert mock_hit.howler.related == []
         mock_case.save.assert_not_called()
-        mock_hit.save.assert_called_once_with(
-            version="hit-version", context=WriteContext(cause="link", records=(mock_hit,))
-        )
+        mock_hit.save.assert_called_once_with(version="hit-version", user=None, cause="link")
 
     @patch("howler.services.case_service.recompute_case_metadata")
     @patch("howler.services.case_service.datastore")

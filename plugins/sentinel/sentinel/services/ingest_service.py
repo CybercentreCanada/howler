@@ -254,7 +254,7 @@ def _persist_mapped_hit(
     hit_service.create_hit(
         stable_id,
         hit,
-        post_write_service.WriteContext(cause="create", user=SYSTEM_USER, records=(hit,)),
+        user=SYSTEM_USER,
         defer_post_write=defer_post_write,
     )
     return hit
@@ -468,7 +468,8 @@ def _ensure_incident_case(  # noqa: C901
             try:
                 root_hit.save(
                     version=root_hit_version,
-                    context=post_write_service.WriteContext(cause="link", user=SYSTEM_USER, records=(root_hit,)),
+                    user=SYSTEM_USER,
+                    cause="link",
                 )
             except VersionConflictException:
                 if attempt + 1 == _CASE_RECONCILIATION_ATTEMPTS:
@@ -792,7 +793,8 @@ def _update_existing_incident(
         existing_hit.howler.status = status
         existing_hit.save(
             refresh="false",
-            context=post_write_service.WriteContext(cause="update", user=SYSTEM_USER, records=(existing_hit,)),
+            user=SYSTEM_USER,
+            cause="update",
         )
         updated_count = 1
         # Only Sentinel-owned descendants bearing this incident and tenant
@@ -801,7 +803,8 @@ def _update_existing_incident(
             descendant.howler.status = status
             descendant.save(
                 refresh="false",
-                context=post_write_service.WriteContext(cause="update", user=SYSTEM_USER, records=(descendant,)),
+                user=SYSTEM_USER,
+                cause="update",
             )
             updated_count += 1
         _refresh_hit_alias()

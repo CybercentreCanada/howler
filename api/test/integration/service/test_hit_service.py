@@ -16,7 +16,6 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.odm.randomizer import random_model_obj
 from howler.services import hit_service
-from howler.services.post_write_service import WriteContext
 
 
 def test_status_transitions_workflow():
@@ -282,7 +281,7 @@ def test_transition_hit_returns_new_version(mock_get_hit, mock_get_workflow, moc
 def test_create_hit_already_exists(mock_exists):
     """Test that create_hit raises ResourceExists if the hit exists and skip_exists is False."""
     with pytest.raises(ResourceExists):
-        hit_service.create_hit("some_id", Hit(SAMPLE_HIT_DATA), WriteContext(cause="create"))
+        hit_service.create_hit("some_id", Hit(SAMPLE_HIT_DATA))
 
 
 @pytest.mark.parametrize("refresh", [None, "false", "true", "wait_for"])
@@ -336,7 +335,6 @@ def test_update_hit_modifies_status(datastore_connection):
         hit_service.update_hit(
             "some_id",
             [OdmUpdateOperation(ESCollection.UPDATE_SET, "howler.status", "some_status")],
-            WriteContext(cause="update"),
         )
 
 
@@ -350,7 +348,6 @@ def test_update_hit_fetches_version_when_missing():
         hit_service._update_hit(
             hit.howler.id,
             [OdmUpdateOperation(ESCollection.UPDATE_SET, "howler.score", 100, silent=True)],
-            WriteContext(cause="update"),
         )
 
     storage.hit.get.assert_any_call(hit.howler.id, as_obj=True, version=True)
@@ -371,7 +368,6 @@ def test_update_hit_preserves_provided_version():
         hit_service._update_hit(
             hit.howler.id,
             [OdmUpdateOperation(ESCollection.UPDATE_SET, "howler.score", 100, silent=True)],
-            WriteContext(cause="update"),
             version=version,
         )
 

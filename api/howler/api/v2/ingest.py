@@ -21,7 +21,7 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import event_service, hit_service, ingest_service, post_write_service
+from howler.services import event_service, hit_service, ingest_service
 from howler.utils.dict_utils import flatten
 
 MAX_COMMENT_LEN = 5000
@@ -102,11 +102,10 @@ def create(index: str, user: User, *, refresh: Literal["true", "false", "wait_fo
             logger.exception("Ingestion failed.")
             return bad_request(err=f"Ingestion failure on record at index {i}: {e}")
 
-    context = post_write_service.WriteContext(cause="create", user=user, records=odms)
     if index == "event":
-        _success, write_warnings = event_service.create_events(odms, context, overwrite=False, refresh=refresh)
+        _success, write_warnings = event_service.create_events(odms, user=user, overwrite=False, refresh=refresh)
     else:
-        _success, write_warnings = hit_service.create_hits(odms, context, overwrite=False, refresh=refresh)
+        _success, write_warnings = hit_service.create_hits(odms, user=user, overwrite=False, refresh=refresh)
 
     warnings.extend(write_warnings)
     ids = [odm.howler.id for odm in odms]
@@ -330,7 +329,7 @@ def overwrite(
             id,
             odm(new_record) if odm else new_record,
             version=server_version,
-            context=post_write_service.WriteContext(cause="update", user=user),
+            user=user,
             refresh=refresh,
         )
 

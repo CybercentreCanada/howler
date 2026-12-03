@@ -29,7 +29,7 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.log import Log
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
-from howler.services import comms_service, event_service, hit_service, post_write_service
+from howler.services import comms_service, event_service, hit_service
 
 logger = get_logger(__file__)
 
@@ -815,7 +815,8 @@ def remove_case_items(  # noqa: C901
         remove_backreference(backing_obj, case.case_id, user=user)
         backing_obj.save(
             version=backing_obj_version,
-            context=post_write_service.WriteContext(cause="link", user=user, records=(backing_obj,)),
+            user=user,
+            cause="link",
         )
 
     recompute_case_metadata(case)
@@ -874,11 +875,10 @@ def append_hit(
     item.classification = hit.classification
     case.items.append(item)
     add_backreference(hit, case.case_id, user=user)
-    context = post_write_service.WriteContext(cause="link", user=user, records=(hit,))
     if refresh is None:
-        hit.save(version=hit_version, context=context)
+        hit.save(version=hit_version, user=user, cause="link")
     else:
-        hit.save(version=hit_version, refresh=refresh, context=context)
+        hit.save(version=hit_version, refresh=refresh, user=user, cause="link")
     if recompute_metadata:
         recompute_case_metadata(case)
     return case
@@ -962,7 +962,8 @@ def append_event(
     add_backreference(event, case.case_id, user=user)
     event.save(
         version=event_version,
-        context=post_write_service.WriteContext(cause="link", user=user, records=(event,)),
+        user=user,
+        cause="link",
     )
 
     recompute_case_metadata(case)

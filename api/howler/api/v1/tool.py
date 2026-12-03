@@ -13,7 +13,7 @@ from howler.odm.base import _Field
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import hit_service, post_write_service
+from howler.services import hit_service
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.dict_utils import flatten
 from howler.utils.isotime import now_as_iso
@@ -217,9 +217,7 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
             if child_odms:
                 hit_service.create_hits(
                     child_odms,
-                    post_write_service.WriteContext(
-                        cause="create", user=user, records=child_odms, refresh=child_refresh
-                    ),
+                    user=user,
                     refresh=child_refresh,
                     defer_post_write=True,
                     written_ids=written_child_ids,
@@ -250,7 +248,7 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
     if not bundle_created:
         _success, write_warnings = hit_service.create_hits(
             odms,
-            post_write_service.WriteContext(cause="create", user=user, records=odms, refresh=refresh),
+            user=user,
             refresh="true" if DEBUG_FORCE_REFRESH else refresh,
         )
         warnings.extend(write_warnings)

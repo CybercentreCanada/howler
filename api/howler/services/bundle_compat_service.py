@@ -130,7 +130,7 @@ def _create_bundle_case(
     root_created, _ = hit_service.create_hit(
         odm.howler.id,
         odm,
-        post_write_service.WriteContext(cause="create", user=user, records=(odm,)),
+        user=user,
         refresh=refresh,
         defer_post_write=True,
     )
