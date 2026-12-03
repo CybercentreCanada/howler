@@ -1,0 +1,19 @@
+api/howler/services/dossier_service.py
+  s_fb21292567a955::t_c68102f33f9c8f 369
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "98315e15d169fefe642c9d1f4f574fba0fff6884",
+  "prompts": {},
+  "sessions": {
+    "s_fb21292567a955": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc28b77baffe0Kf2J7iL1UWC56",
+        "model": "unknown"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
