@@ -32,6 +32,7 @@ def _format_api_error_message(err: Exception) -> str:
     """Format an exception for API responses using only the exception message."""
     return str(err)
 
+
 def _log_api_exception(err: Exception) -> None:
     """Log an exception with its original traceback, even outside its active handler."""
     _, active_exception, active_trace = exc_info()
