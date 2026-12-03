@@ -1,0 +1,35 @@
+api/test/unit/test_annotation_service.py
+  s_ecaba8cb8430cc::t_aca8687d860a10 29-30,36-40,42-44
+  s_ecaba8cb8430cc::t_1445a5ac8bdf17 7-11,154-156,158-178,180,182-184
+  s_ecaba8cb8430cc::t_e6925c93dd1088 107-109,111-122,124-128,130-131,133-135
+  s_ecaba8cb8430cc::t_2075e79c906bd4 132,143-145,147-151
+  s_ecaba8cb8430cc::t_52ee6e2186f86b 138,152-153
+  s_ecaba8cb8430cc::t_666299ae461a82 3,13,27-28,45-52,54-58,63-65,73
+  s_ecaba8cb8430cc::t_ec36b19f43e0f9 53
+  s_ecaba8cb8430cc::t_cf7c7da9111698 1-2,59-62,129,136-137,140-142
+  s_ecaba8cb8430cc::t_222a3c0979f149 4,12,14,16-26
+  s_ecaba8cb8430cc::t_6baa0e39056e8f 75-77,79-82
+  s_ecaba8cb8430cc::t_040461e0204a10 83-96,105
+  s_ecaba8cb8430cc::t_28eac88841855c 185-187,194-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7c8c46ecf57097a4c634bc9599265a56faf3403b",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_ecaba8cb8430cc": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dd2375e2fffeb1SYewVpDDQPz0",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
