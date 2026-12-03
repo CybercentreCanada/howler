@@ -13,11 +13,19 @@ from howler.api.search_utils import (
     validate_scroll_keep_alive,
 )
 from howler.datastore.exceptions import SearchException
+from howler.models.user import User
 from howler.services.search_service import clear_owned_scroll
 
 
-def _user(uname: str = "alice", access_control: str | None = "group:analysts") -> dict[str, str | None]:
-    return {"uname": uname, "access_control": access_control}
+def _user(uname: str = "alice", access_control: str | None = "group:analysts") -> User:
+    return User.model_validate(
+        {
+            "uname": uname,
+            "name": uname.title(),
+            "password": "unused-test-password",
+            "access_control": access_control,
+        }
+    )
 
 
 def _tamper_part(token: str, index: int) -> str:

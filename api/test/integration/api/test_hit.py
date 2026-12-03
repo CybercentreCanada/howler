@@ -1228,7 +1228,7 @@ def test_hit_worklog(datastore: HowlerDatastore, login_session):
 
     get_api_data(
         session=session,
-        url=f"{host}/api/v1/hit/{current_hit['howler']['id']}/comments",
+        url=f"{host}/api/v1/hit/{current_hit.howler.id}/comments",
         method="POST",
         data=json.dumps({"value": "hello", "version_no": None}),
         headers={
@@ -1237,7 +1237,7 @@ def test_hit_worklog(datastore: HowlerDatastore, login_session):
         },
     )
 
-    updated_hit = datastore.hit.get(current_hit["howler"]["id"])
+    updated_hit = datastore.hit.get(current_hit.howler.id)
     assert len(updated_hit.howler.log) > current_worklog_len
 
 

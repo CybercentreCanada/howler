@@ -1172,7 +1172,7 @@ def test_reindex_allow_failures(es_connection: ESCollection):
         assert test_collection.get("example3", as_obj=False) is not None
 
         # field_3 default from ReindexModel2 is applied to the migrated document
-        assert test_collection.get("example2")["field_3"] == 1
+        assert test_collection.get("example2").field_3 == 1
         assert test_collection.get("example3", as_obj=False)["field_3"] == 2
 
         # Returned objects use the new model

@@ -126,7 +126,7 @@ def test_add_apikey_saves_the_generated_key_on_the_user(request_context: Flask):
         patch.object(auth_api.config.auth, "max_apikey_duration_amount", None),
         patch.object(auth_api.config.auth, "max_apikey_duration_unit", None),
     ):
-        response: Response = inspect.unwrap(auth_api.add_apikey)(user={"uname": "user-1"})
+        response: Response = inspect.unwrap(auth_api.add_apikey)(user=user)
 
     assert response.status_code == 200
     assert response.get_json()["api_response"] == {"apikey": "automation:secret"}

@@ -254,9 +254,7 @@ def test_transition_hit_not_found(mock_get_hit):
 @patch("howler.services.hit_service.get_hit_workflow")
 @patch(
     "howler.services.hit_service.get_hit",
-    return_value=Hit.model_validate(
-        {"howler": {"id": "hit-id", "status": "open", "analytic": "example", "hash": "abc123"}}
-    ),
+    return_value={"howler": {"id": "hit-id", "status": "open", "analytic": "example", "hash": "abc123"}},
 )
 def test_transition_hit_returns_new_version(mock_get_hit, mock_get_workflow, mock_update_hit):
     mock_get_workflow.return_value.transition.return_value = [

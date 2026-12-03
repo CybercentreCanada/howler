@@ -266,7 +266,14 @@ def test_execute_operations_and_saved_action_report_invalid_data_json_and_contin
 ):
     from howler.services import action_service
 
-    user = {"uname": "test", "type": ["admin"]}
+    user = User.model_validate(
+        {
+            "uname": "test",
+            "name": "Test user",
+            "password": "__NO_PASSWORD__",
+            "type": ["admin"],
+        }
+    )
     audit_fn = lambda: None  # noqa: E731
     mock_datastore.return_value.action.get.return_value = SimpleNamespace(
         query="howler.id:*",
@@ -280,7 +287,7 @@ def test_execute_operations_and_saved_action_report_invalid_data_json_and_contin
         "action-id",
         query_override=None,
         request_id="request-1",
-        user=user,  # type: ignore[arg-type]
+        user=user,
         audit_fn=audit_fn,
     )
 

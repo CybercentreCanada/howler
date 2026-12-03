@@ -39,9 +39,9 @@ def test_socket(emit, mock_viewer_service, exists, update_hit):
             emit.assert_not_called()
 
         if action == "viewing":
-            mock_viewer_service.add_viewer.assert_called_once_with(_id, kwargs["user"]["uname"])
+            mock_viewer_service.add_viewer.assert_called_once_with(_id, kwargs["user"].uname)
         elif action == "stop_viewing":
-            mock_viewer_service.remove_viewer.assert_called_once_with(_id, kwargs["user"]["uname"])
+            mock_viewer_service.remove_viewer.assert_called_once_with(_id, kwargs["user"].uname)
 
         if action in ["typing", "viewing"]:
             assert len(new_outstanding_actions) == 1
