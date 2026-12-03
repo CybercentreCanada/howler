@@ -1,0 +1,33 @@
+api/test/unit/services/test_post_write_hook.py
+  s_90b421a843ff0d::t_5f5983eccfa45a 186-189,191,198-199,203,205,211,213-221,582,610-615
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_90b421a843ff0d::t_b13d4798292659 269-270,291
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_90b421a843ff0d::t_109e80ffd09eac 321-324,327
+plugins/sentinel/test/unit/test_ingest.py
+  s_90b421a843ff0d::t_e4397ee789175a 5
+  s_90b421a843ff0d::t_7f4c65d6579fb7 649-650,661,663-665,671-691,693-700,703,714-717,723-726,730,732-738,741-744,747-749,756-759,767-768,771,780,783,790,794,805,807-811,814
+api/test/unit/services/test_bundle_compat_service.py
+  s_90b421a843ff0d::t_6f9589dade62dc 32-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "280210cf677a638c461f617dd6188584a4334685",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  },
+  "sessions": {
+    "s_90b421a843ff0d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc3498186ffeM2s3v5hiNwnJtA",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
