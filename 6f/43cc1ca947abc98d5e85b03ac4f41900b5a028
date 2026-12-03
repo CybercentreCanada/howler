@@ -1,0 +1,19 @@
+api/howler/services/search_service.py
+  s_54adc7bcee9d5f::t_3ee40fa415de0a 228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6f43cc1ca947abc98d5e85b03ac4f41900b5a028",
+  "prompts": {},
+  "sessions": {
+    "s_54adc7bcee9d5f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc35e554affebBSZDMkyVN495c",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

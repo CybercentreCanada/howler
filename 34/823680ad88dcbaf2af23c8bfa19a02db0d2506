@@ -1,0 +1,17 @@
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "34823680ad88dcbaf2af23c8bfa19a02db0d2506",
+  "prompts": {},
+  "sessions": {
+    "s_baf96e17a56f9d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc3ef2be5ffekdt7FLB2SmtPR4",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
