@@ -25,7 +25,7 @@ import requests
 
 from howler.config import CLASSIFICATION
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.models.user import User
+from howler.models.user import User
 from howler.security.utils import get_password_hash
 from howler.services import user_service
 from test.conftest import get_api_data
@@ -70,7 +70,7 @@ def classified_hits(datastore: HowlerDatastore):
     # We read each user record, compute the Lucene filter from their
     # classification, write it back, then commit so the API server sees it.
     for uname in ["huey", "user"]:
-        user_doc = datastore.user.get_if_exists(uname, as_obj=False)
+        user_doc = datastore.user.get(uname, as_obj=False)
         if user_doc:
             user_service.add_access_control(user_doc)
             datastore.user.save(uname, user_doc)
@@ -341,7 +341,7 @@ def group_accounts(datastore: HowlerDatastore):
         (d2_uname, _C12N_D2, d2_pass),
     ]:
         pw_hash = get_password_hash(password)
-        user_data = User(
+        user_data = User.model_validate(
             {
                 "name": f"Group Test User ({uname})",
                 "email": f"{uname}@example.com",

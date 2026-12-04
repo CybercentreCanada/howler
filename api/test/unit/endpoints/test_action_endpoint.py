@@ -6,7 +6,8 @@ import pytest
 from flask import Flask, Response
 
 from howler.actions.models import DISPATCHER_ARGUMENTS
-from howler.odm.models.action import Action
+from howler.models.action import Action
+from howler.models.user import User
 
 
 @pytest.fixture(scope="module")
@@ -17,7 +18,7 @@ def request_context():
 
 
 def _build_action() -> Action:
-    return Action(
+    return Action.model_validate(
         {
             "action_id": "11111111-1111-4111-8111-111111111111",
             "owner": "test",
@@ -31,7 +32,15 @@ def _build_action() -> Action:
 
 def _configure_auth(mock_auth_service, mock_quota_tracker):
     mock_auth_service.bearer_auth.return_value = (
-        {"uname": "test", "type": ["admin"], "api_quota": 1000},
+        User.model_validate(
+            {
+                "uname": "test",
+                "name": "Test user",
+                "password": "__NO_PASSWORD__",
+                "type": ["admin"],
+                "api_quota": 1000,
+            }
+        ),
         ["R", "E"],
     )
     mock_quota_tracker.begin.return_value = True
@@ -150,7 +159,7 @@ def test_get_action_success(
     request_context: Flask,
 ):
     action = _build_action()
-    mock_datastore.return_value.action.get_if_exists.return_value = (action, "v1")
+    mock_datastore.return_value.action.get.return_value = (action, "v1")
     _configure_auth(mock_auth_service, mock_quota_tracker)
 
     with request_context.test_request_context(
@@ -164,7 +173,7 @@ def test_get_action_success(
     assert result.status_code == 200
     assert result.headers["ETag"] == "v1"
     assert result.get_json()["api_response"]["action_id"] == action.action_id
-    mock_datastore.return_value.action.get_if_exists.assert_called_once_with(
+    mock_datastore.return_value.action.get.assert_called_once_with(
         key=action.action_id,
         as_obj=True,
         version=True,
@@ -182,7 +191,7 @@ def test_get_action_not_found(
     mock_audit,
     request_context: Flask,
 ):
-    mock_datastore.return_value.action.get_if_exists.return_value = (None, "create")
+    mock_datastore.return_value.action.get.return_value = (None, "create")
     _configure_auth(mock_auth_service, mock_quota_tracker)
 
     with request_context.test_request_context(
@@ -257,7 +266,14 @@ def test_execute_operations_and_saved_action_report_invalid_data_json_and_contin
 ):
     from howler.services import action_service
 
-    user = {"uname": "test", "type": ["admin"]}
+    user = User.model_validate(
+        {
+            "uname": "test",
+            "name": "Test user",
+            "password": "__NO_PASSWORD__",
+            "type": ["admin"],
+        }
+    )
     audit_fn = lambda: None  # noqa: E731
     mock_datastore.return_value.action.get.return_value = SimpleNamespace(
         query="howler.id:*",
@@ -271,7 +287,7 @@ def test_execute_operations_and_saved_action_report_invalid_data_json_and_contin
         "action-id",
         query_override=None,
         request_id="request-1",
-        user=user,  # type: ignore[arg-type]
+        user=user,
         audit_fn=audit_fn,
     )
 

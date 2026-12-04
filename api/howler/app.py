@@ -12,7 +12,7 @@ load_dotenv()
 PLUGIN_PATH = Path(os.environ.get("HWL_PLUGIN_DIRECTORY", "/etc/howler/plugins"))
 sys.path.insert(0, str(PLUGIN_PATH))
 
-from howler.odm.models.config import config
+from howler.config_models import config
 
 if config.ui.debug and PLUGIN_PATH.exists():
     for _plugin in PLUGIN_PATH.iterdir():
@@ -21,12 +21,11 @@ if config.ui.debug and PLUGIN_PATH.exists():
         )
 
 import logging
-from typing import Any, cast
+from typing import Any
 
 from authlib.integrations.flask_client import OAuth
 from flasgger import Swagger
 from flask import Flask
-from flask.blueprints import Blueprint
 from flask.logging import default_handler
 from prometheus_client import make_wsgi_app
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
@@ -185,7 +184,7 @@ if HWL_USE_REST_API or DEBUG:
         if not plugin.modules.routes:
             continue
 
-        for route in cast(list[Blueprint], plugin.modules.routes):
+        for route in plugin.modules.routes:
             logger.info("Enabling additional endpoint: %s", route.url_prefix)
             app.register_blueprint(route)
 

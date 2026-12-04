@@ -30,7 +30,7 @@ from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
 from howler.config import config
-from howler.odm.models.user import ApiKey, User
+from howler.models.user import ApiKey
 from howler.security.login import api_login
 from howler.security.utils import generate_random_secret
 from howler.services import jwt_service
@@ -74,11 +74,12 @@ def add_apikey(**kwargs):  # noqa: C901
     """
     user = kwargs["user"]
     storage = datastore()
-    user_data = storage.user.get_if_exists(user["uname"])
+    user_data = storage.user.get(user.uname)
     apikey_data = request.json
     if not isinstance(apikey_data, dict):
         return bad_request(err="Invalid data format")
 
+    assert user_data is not None  # noqa: S101
     if apikey_data["name"] in user_data.apikeys:
         return bad_request(err=f"APIKey '{apikey_data['name']}' already exists")
 
@@ -140,12 +141,12 @@ def add_apikey(**kwargs):  # noqa: C901
         if expiry:
             new_key["expiry_date"] = expiry.isoformat()
 
-        user_data.apikeys[key_name] = ApiKey(new_key)
+        user_data.apikeys[key_name] = ApiKey.model_validate(new_key)
     except HowlerException as e:
         return bad_request(err=e.message)
 
-    auth_service.invalidate_apikey_cache(user["uname"], key_name)
-    storage.user.save(user["uname"], user_data)
+    auth_service.invalidate_apikey_cache(user.uname, key_name)
+    storage.user.save(user.uname, user_data)
 
     return ok({"apikey": f"{key_name}:{random_pass}"})
 
@@ -168,14 +169,15 @@ def delete_apikey(name, **kwargs):
     """
     user = kwargs["user"]
     storage = datastore()
-    user_data: User = storage.user.get_if_exists(user["uname"])
+    user_data = storage.user.get(user.uname)
+    assert user_data is not None  # noqa: S101
 
     if name not in user_data.apikeys:
         return not_found("Api key does not exist")
 
     user_data.apikeys.pop(name)
-    auth_service.invalidate_apikey_cache(user["uname"], name)
-    storage.user.save(user["uname"], user_data)
+    auth_service.invalidate_apikey_cache(user.uname, name)
+    storage.user.save(user.uname, user_data)
 
     return no_content()
 

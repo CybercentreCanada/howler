@@ -4,8 +4,8 @@ from typing import Any
 import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.models.view import View
-from howler.odm.random_data import create_views, wipe_views
+from howler.models.view import View
+from howler.sample_data.random_data import create_views, wipe_views
 from test.conftest import APIError, get_api_data
 
 
@@ -118,7 +118,7 @@ def test_remove_view(datastore: HowlerDatastore, login_session):
 def test_set_view(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    id = datastore.view.search("owner:admin AND type:(-readonly)")["items"][0]["view_id"]
+    id = datastore.view.search("owner:admin AND type:(-readonly)")["items"][0].view_id
 
     resp = get_api_data(
         session,
@@ -242,7 +242,7 @@ def test_visibility_change_allowed_for_shared_view(datastore: HowlerDatastore, u
 def test_set_view_error(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    id = datastore.view.search("owner:admin AND type:(-readonly)")["items"][0]["view_id"]
+    id = datastore.view.search("owner:admin AND type:(-readonly)")["items"][0].view_id
 
     with pytest.raises(APIError):
         get_api_data(
@@ -272,7 +272,7 @@ def test_favourite(datastore: HowlerDatastore, login_session):
 
     datastore.user.commit()
 
-    assert view.view_id in datastore.user.search(f"uname:{uname}")["items"][0]["favourite_views"]
+    assert view.view_id in datastore.user.search(f"uname:{uname}")["items"][0].favourite_views
 
     get_api_data(
         session,
@@ -282,7 +282,7 @@ def test_favourite(datastore: HowlerDatastore, login_session):
 
     datastore.user.commit()
 
-    assert view.view_id not in datastore.user.search(f"uname:{uname}")["items"][0]["favourite_views"]
+    assert view.view_id not in datastore.user.search(f"uname:{uname}")["items"][0].favourite_views
 
 
 def test_give_remove_membership(

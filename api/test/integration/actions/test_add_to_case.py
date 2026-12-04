@@ -1,12 +1,13 @@
 import json
 import time
+from collections.abc import Generator
 from uuid import uuid4
 
 import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.models.case import Case
-from howler.odm.random_data import create_hits, wipe_cases, wipe_hits
+from howler.models.case import Case
+from howler.sample_data.random_data import create_hits, wipe_cases, wipe_hits
 from test.conftest import get_api_data
 
 
@@ -61,7 +62,7 @@ def datastore(datastore_connection):
 
 
 @pytest.fixture()
-def test_case(datastore: HowlerDatastore, login_session) -> Case:
+def test_case(datastore: HowlerDatastore, login_session) -> Generator[Case, None, None]:
     """Create a fresh case for each test and clean it up afterward."""
     session, host = login_session
 
@@ -120,8 +121,7 @@ def test_add_to_case_happy_path(datastore: HowlerDatastore, login_session, test_
         for hit_id in datastore.hit.search(entry["query"], rows=100)["items"]
     ]
     for hit in successful_ids:
-        hit_id = hit.howler.id if hasattr(hit, "howler") else hit["howler"]["id"]
-        assert hit_id in item_values
+        assert hit.howler.id in item_values
 
 
 def test_add_to_case_custom_path_and_template(datastore: HowlerDatastore, login_session, test_case: Case):

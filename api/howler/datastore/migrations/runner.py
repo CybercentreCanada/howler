@@ -183,10 +183,11 @@ def _wait_for_existing_claim(record_collection: ESCollection, migration_id: str)
     poll_interval = _migration_poll_interval()
 
     while True:
-        record = record_collection.get_if_exists(migration_id, as_obj=False)
+        record = record_collection.get(migration_id, as_obj=False)
         status = _record_status(record, migration_id)
         if status is None:
             return "missing"
+        assert record is not None  # noqa: S101
         if status == "applied":
             return "applied"
         if _is_stale_claim(record, migration_id):
@@ -202,7 +203,7 @@ def _wait_for_existing_claim(record_collection: ESCollection, migration_id: str)
 
 def _acquire_claim(record_collection: ESCollection, migration_id: str, claim_id: str) -> bool:
     while True:
-        record, version = record_collection.get_if_exists(migration_id, as_obj=False, version=True)
+        record, version = record_collection.get(migration_id, as_obj=False, version=True)
         status = _record_status(record, migration_id)
         if status == "applied":
             return False
@@ -212,6 +213,7 @@ def _acquire_claim(record_collection: ESCollection, migration_id: str, claim_id:
                 return True
             continue
 
+        assert record is not None  # noqa: S101
         if _is_stale_claim(record, migration_id):
             if _replace_stale_claim(record_collection, migration_id, version, claim_id):
                 return True
@@ -228,7 +230,7 @@ def _mark_applied(
     claim_id: str,
     affected_documents: int,
 ) -> None:
-    record, version = record_collection.get_if_exists(migration_id, as_obj=False, version=True)
+    record, version = record_collection.get(migration_id, as_obj=False, version=True)
     if record is None or version == CREATE_TOKEN:
         raise DataStoreException(f"Migration claim for {migration_id} disappeared before it could be completed.")
     if _record_status(record, migration_id) != "running" or record.get("claim_id") != claim_id:
@@ -251,7 +253,7 @@ def _mark_applied(
 
 def _release_claim(record_collection: ESCollection, migration_id: str, claim_id: str) -> None:
     for _ in range(2):
-        record, version = record_collection.get_if_exists(migration_id, as_obj=False, version=True)
+        record, version = record_collection.get(migration_id, as_obj=False, version=True)
         if record is None or version == CREATE_TOKEN:
             raise DataStoreException(f"Migration claim for {migration_id} disappeared before it could be released.")
         if _record_status(record, migration_id) != "running" or record.get("claim_id") != claim_id:
@@ -321,7 +323,7 @@ def run_migrations(
         statuses = []
         active_claims = []
         for migration in selected_migrations:
-            record = record_collection.get_if_exists(migration.migration_id, as_obj=False)
+            record = record_collection.get(migration.migration_id, as_obj=False)
             status = _record_status(record, migration.migration_id)
             statuses.append(status)
             if status == "running" and record is not None and not _is_stale_claim(record, migration.migration_id):

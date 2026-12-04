@@ -1,5 +1,5 @@
 import json
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from pydantic import ValidationError
@@ -7,8 +7,9 @@ from pydantic import ValidationError
 from howler import actions
 from howler.actions import ai_triage
 from howler.config import CLASSIFICATION
+from howler.config_models import AITriage, config
 from howler.datastore.exceptions import VersionConflictException
-from howler.odm.models.config import AITriage, config
+from howler.models import mixins
 from howler.services import ai_service as service
 from howler.utils.dict_utils import remove_path
 
@@ -297,27 +298,30 @@ def test_save_emits_search_visible_dossier_after_wait_for_refresh(settings, monk
     read_hit = make_hit(id="hit-1")
     write_hit = make_hit(id="hit-1")
     visible_hit = {"hit": read_hit}
-    storage = Mock()
+    storage = MagicMock()
+    storage.__getitem__.return_value = storage.hit
 
     def save(_hit_id, hit, *, version=None, refresh=None):
         if refresh == "wait_for":
             visible_hit["hit"] = hit
 
     def search_get(_hit_id, **_kwargs):
-        return visible_hit["hit"].as_primitives(), "v2"
+        return visible_hit["hit"].as_primitives(), "13---3"
 
     storage.hit.save.side_effect = save
     storage.hit.get.side_effect = search_get
     emit = Mock()
-    monkeypatch.setattr(service.hit_service, "get_hit", Mock(return_value=(write_hit, "v1")))
+    monkeypatch.setattr(service.hit_service, "get_hit", Mock(return_value=(write_hit, "12---3")))
     monkeypatch.setattr(service.hit_service, "datastore", lambda: storage)
+    monkeypatch.setattr(mixins, "datastore", lambda: storage)
     monkeypatch.setattr(service.hit_service.comms_service, "emit", emit)
 
     assert service.save_ai_lead("hit-1", make_user(), "generated note")
 
-    storage.hit.save.assert_called_once()
-    assert storage.hit.save.call_args.kwargs == {"version": "v1", "refresh": "wait_for"}
+    storage.__getitem__.assert_called_once_with("hit")
+    storage.hit.save.assert_called_once_with("hit-1", write_hit, version="12---3", refresh="wait_for")
     assert storage.hit.get.call_args.kwargs == {"as_obj": False, "version": True}
+    assert emit.call_args.args[1]["version"] == "13---3"
     emitted_hit = emit.call_args.args[1]["hit"]
     assert any(lead["content"] == "generated note" for lead in emitted_hit["howler"]["dossier"])
 
@@ -353,4 +357,4 @@ def test_save_stops_after_retries_are_exhausted(settings, monkeypatch):
 def test_lead_owner_handles_malformed_or_non_object_metadata(metadata):
     lead = make_lead("bad metadata")
     lead["metadata"] = metadata
-    assert service._lead_owner(service.Lead(lead)) is None
+    assert service._lead_owner(service.Lead.model_validate(lead)) is None

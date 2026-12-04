@@ -12,7 +12,7 @@ from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import SearchException, SearchRetryException, SensitiveUserFieldsException
 from howler.datastore.utils import needs_internal_id_for_dossiers, strip_id_field
 from howler.helper.search import get_collection, has_access_control
-from howler.odm.models.user import User
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.services import hit_service, lucene_service, search_service
 from howler.utils.net_utils import generate_params
@@ -26,7 +26,7 @@ logger = get_logger(__file__)
 
 def _audit_request(user: User, func: Callable[..., Any], **fields):
     """Emit an audit event with search-specific request details."""
-    audit([], fields, user["uname"], user, func)
+    audit([], fields, user.uname, user, func)
 
 
 @generate_swagger_docs()
@@ -279,7 +279,7 @@ def count(index, **kwargs):
         }
     )
 
-    access_control = user["access_control"] if has_access_control(index) else None
+    access_control = user.access_control if has_access_control(index) else None
 
     query = req_data.get("query", None)
     if not query:

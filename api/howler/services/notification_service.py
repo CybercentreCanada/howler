@@ -4,7 +4,7 @@ from howler.common.exceptions import InvalidDataException, NotFoundException
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.datastore.exceptions import SearchException
-from howler.odm.models.notification import Notification
+from howler.models.notification import Notification
 from howler.services import comms_service
 from howler.utils.str_utils import sanitize_lucene_query
 

@@ -75,7 +75,7 @@ def test_action_owner_migration_moves_and_cleans_raw_owners(migration_datastore)
 
     legacy_document = _raw_document(datastore.action, "legacy-only")
     mixed_document = _raw_document(datastore.action, "mixed-fields")
-    record = datastore.migration.get_if_exists(migration.migration_id, as_obj=False)
+    record = datastore.migration.get(migration.migration_id, as_obj=False)
     assert legacy_document["owner"] == legacy_owner_id
     assert "owner_id" not in legacy_document
     assert mixed_document["owner"] == canonical_owner
@@ -85,7 +85,7 @@ def test_action_owner_migration_moves_and_cleans_raw_owners(migration_datastore)
 
     run_migrations(datastore, [migration])
 
-    assert datastore.migration.get_if_exists(migration.migration_id, as_obj=False)["affected_documents"] == 2
+    assert datastore.migration.get(migration.migration_id, as_obj=False)["affected_documents"] == 2
 
 
 def test_action_owner_migration_records_zero_matching_documents(migration_datastore):
@@ -100,7 +100,7 @@ def test_action_owner_migration_records_zero_matching_documents(migration_datast
     migration = ActionOwnerMigration()
     run_migrations(datastore, [migration])
 
-    record = datastore.migration.get_if_exists(migration.migration_id, as_obj=False)
+    record = datastore.migration.get(migration.migration_id, as_obj=False)
     assert record["status"] == "applied"
     assert record["affected_documents"] == 0
 

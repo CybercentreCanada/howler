@@ -81,13 +81,21 @@ modules:
     - action_name                    # Custom actions
   token_functions:
     application_name: true           # Custom token functions
+  models:
+    declare_extensions:
+      hit: true                      # Add typed fields to the Hit document model
   odm:
-    modify_odm:
-      hit: true                      # Modify existing ODM models
-      user: true
     generation:
       hit: true                      # Custom data generation
 ```
+
+Every module entry is a reference to plugin code, not an import. Howler validates the dotted path when it
+loads the manifest, but only imports the referenced module the first time the route, operation, token
+function, generator or extension hook is used. Loading a plugin's configuration therefore never imports
+the plugin's own code, so plugin modules can freely import Howler's models. A route, operation, token
+function or generator that cannot be imported is logged once (with the plugin name and dotted path) and
+skipped; the rest of the plugin keeps working. Extension hooks are the exception: a hook that fails stops
+Howler from starting, because skipping it would change the plugin's index mappings.
 
 ## Plugin Module Types
 
@@ -265,56 +273,77 @@ def process_request(data):
     return {"processed": True}
 ```
 
-### 3. ODM Modifications (`odm/`)
+### 3. Model Extensions (`models/`)
 
-Extend existing ODM models or provide custom data generation:
+Each Howler document model (`Hit`, `Event`, `Case`, `Overview`, ...) is defined as `Base<X>` in its module
+and exported as `<X>`. The first time a model module is imported, Howler calls every enabled plugin's
+`modules.models.declare_extensions[<index>]` hook (by default `your_plugin.models.<index>:declare_<index>_extension`)
+and then exports a finalized `<X>` class that includes the declared fields. Everything that imports
+`howler.models.hit.Hit`, including request validation and the datastore, uses that finalized class.
+
+Declare extensions against `Base<X>`, never `<X>`: the hook runs while `<X>` is still being created, so
+importing `<X>` from the hook module fails with an error explaining this. Import `Base<X>` inside the hook so
+the hook module can be imported in any order:
 
 ```python
-from typing import TYPE_CHECKING
-import howler.odm as odm
-from howler.common.logging import get_logger
+from typing import Annotated
 
-if TYPE_CHECKING:
-    from howler.odm.models.hit import Hit
+from howler.models import metadata, model_extensions
 
-logger = get_logger(__file__)
+from your_plugin.models.custom_model import CustomModel
 
-def modify_odm(target):
-    """Add additional fields to existing ODM models."""
-    from your_plugin.odm.models.custom_model import CustomModel
+PLUGIN_NAME = "your_plugin"
 
-    target.add_namespace(
+
+def declare_hit_extension() -> None:
+    """Add the ``your_namespace`` field to the Hit document model."""
+    from howler.models.hit import BaseHit
+
+    model_extensions.declare(
+        BaseHit,
         "your_namespace",
-        odm.Optional(odm.Compound(CustomModel, description="Your custom metadata")),
+        Annotated[CustomModel | None, metadata(default=None, description="Your custom metadata")],
+        plugin=PLUGIN_NAME,
     )
+```
 
-def generate(hit: "Hit") -> "Hit":
+Extension fields must have a default (for example `metadata(default=None)` or `metadata(default=[])`),
+because existing documents and other plugins' clients do not send them. Only document models can be
+extended; embedded models such as `HowlerData` cannot. Static type checkers only see the `Base<X>` fields,
+so access extension fields with `hit["your_namespace"]` or `getattr`.
+
+Plugin configuration, including `core.plugins` and `core.clue.enabled`, must be in place before the first
+model import, because each exported model is finalized exactly once. Plugins that still only declare
+`modules.odm.modify_odm` for a document model fail when that model is exported.
+
+Generators in `modules.odm.generation` add plugin data to synthetic hits:
+
+```python
+def generate(hit):
     """Add plugin-specific data during hit generation."""
-    from your_plugin.odm.models.custom_model import CustomModel
+    from your_plugin.models.custom_model import CustomModel
 
-    # Add your custom data
-    hit.your_namespace = CustomModel({
-        "custom_field": "example_value"
-    })
+    hit["your_namespace"] = CustomModel(custom_field="example_value")
 
     return ["your_namespace"], hit
 ```
 
-### 4. Custom ODM Models (`odm/models/`)
+### 4. Custom Models (`models/`)
 
-Define custom data models for your plugin:
+Define the embedded models your extensions use:
 
 ```python
-import howler.odm as odm
+from howler.models import HowlerBaseModel, Integer, Keyword, register_model
 
-@odm.model(index=False, store=False)
-class CustomModel(odm.Model):
+
+@register_model(index=True, store=True, description="Custom data model for your plugin.", embedded=True)
+class CustomModel(HowlerBaseModel):
     """Custom data model for your plugin."""
 
-    custom_field = odm.Optional(odm.Keyword(description="A custom field"))
-    another_field = odm.Optional(odm.Integer(description="Another custom field"))
-
-    # Add validation and other model methods as needed
+    custom_field: Keyword | None = None
+    """A custom field"""
+    another_field: Integer | None = None
+    """Another custom field"""
 ```
 
 ## Plugin Registration
@@ -484,14 +513,14 @@ Note the double underscore (`__`) used to separate nested configuration levels.
 
 ### Simple Evidence Plugin
 
-The `evidence` plugin demonstrates a minimal plugin that only extends the hit ODM:
+The `evidence` plugin demonstrates a minimal plugin that only extends the Hit document model:
 
 ```yaml
 # evidence/manifest.yml
 name: evidence
 modules:
-  odm:
-    modify_odm:
+  models:
+    declare_extensions:
       hit: true
 ```
 
@@ -501,7 +530,7 @@ The `sentinel` plugin demonstrates a full-featured plugin with:
 
 - Custom actions for sending data to Microsoft Sentinel
 - API routes for ingesting Sentinel incidents
-- ODM modifications for Sentinel metadata
+- Typed Hit extensions for Sentinel metadata
 - Custom authentication and token handling
 
 ```yaml
@@ -509,9 +538,10 @@ The `sentinel` plugin demonstrates a full-featured plugin with:
 name: sentinel
 modules:
   odm:
-    modify_odm:
-      hit: true
     generation:
+      hit: true
+  models:
+    declare_extensions:
       hit: true
   operations:
     - azure_emit_hash
