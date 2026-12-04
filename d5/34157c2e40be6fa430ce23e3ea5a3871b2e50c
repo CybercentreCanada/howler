@@ -1,0 +1,99 @@
+api/howler/datastore/collection.py
+  s_2530e1515c5aff::t_c3ab1e43358c83 50,1843
+api/howler/models/__init__.py
+  s_2530e1515c5aff::t_358e7ffd5d1acf 31,51,55,57,70,106,113,115
+api/howler/models/action.py
+  s_2530e1515c5aff::t_3c2cbeee401cf4 5,16,45
+api/howler/models/analytic.py
+  s_2530e1515c5aff::t_cb80141cf80ffd 14,21,47,108
+api/howler/models/base.py
+  s_2530e1515c5aff::t_be16d45401660c 34,620
+api/howler/models/case.py
+  s_2530e1515c5aff::t_2c61de80d36f8f 22,97,148,211,213
+api/howler/models/dossier.py
+  s_2530e1515c5aff::t_6b4e8c608cc24d 5,9,35
+api/howler/models/ecs/code_signature.py
+  s_2530e1515c5aff::t_01b9e0e3966938 5-7,19-21
+api/howler/models/ecs/container.py
+  s_2530e1515c5aff::t_890369625acd40 5-7,43
+api/howler/models/ecs/event.py
+  s_2530e1515c5aff::t_a48406196890c2 5-6,9,73,97,109,135
+api/howler/models/ecs/faas.py
+  s_2530e1515c5aff::t_b4e6db81a4b22f 5-7,18
+api/howler/models/ecs/file.py
+  s_2530e1515c5aff::t_802cbd70115557 5-7,65
+api/howler/models/ecs/hash.py
+  s_2530e1515c5aff::t_5a125062081615 5-6,14-15,35,37
+api/howler/models/ecs/process.py
+  s_2530e1515c5aff::t_e666c06eaf5e4c 5-17,81,129,179
+api/howler/models/event.py
+  s_2530e1515c5aff::t_56d72655fc0fb1 18,62
+api/howler/models/fields.py
+  s_2530e1515c5aff::t_8548539559bfb4 12,19,25,89,92-98,282,284,290,294,463-471,476,691-703,706-709,712-713,715-716,718-721,725-726,728-735
+api/howler/models/howler_data.py
+  s_2530e1515c5aff::t_19246d03d81016 13,20,132,232,234,236,240
+api/howler/models/log.py
+  s_2530e1515c5aff::t_932a80048481f7 5,9,35
+api/howler/models/migration.py
+  s_2530e1515c5aff::t_c9429ef3a23be1 7,21
+api/howler/models/notification.py
+  s_2530e1515c5aff::t_aacee4afdad2c3 5,17-18,53
+api/howler/models/permission_request.py
+  s_2530e1515c5aff::t_bf1fd383627a06 5-7,19
+api/howler/models/record.py
+  s_2530e1515c5aff::t_f4f7b84223a96c 13,77
+api/howler/models/schema.py
+  s_2530e1515c5aff::t_ee5ae984936592 81,155-156,158
+api/howler/models/template.py
+  s_2530e1515c5aff::t_3a84fbb93b2c69 5,9,23
+api/howler/models/user.py
+  s_2530e1515c5aff::t_d7433b042bd156 17,21,33,49,61,77
+api/howler/models/view.py
+  s_2530e1515c5aff::t_9bd427dfe5f17b 19,46,67
+api/pyproject.toml
+  s_2530e1515c5aff::t_a0108644480163 55-56
+api/test/integration/actions/test_add_to_case.py
+  s_2530e1515c5aff::t_bcc5e8429fd5db 3,65
+api/test/integration/test_datastore_odm.py
+  s_2530e1515c5aff::t_8267388427676d 16,28-34,57,62,64-66,69,544
+api/test/unit/endpoints/test_hit_endpoint.py
+  s_2530e1515c5aff::t_fc8a09726c2857 7,37
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_2530e1515c5aff::t_363831d87f6066 11,728
+api/test/unit/models/test_fields.py
+  s_2530e1515c5aff::t_237286d3df9d46 22-23,27,47,50,53-54,57,61-65,80,95,103-104,123,138,147,162-163,168-169,179,187,194,204,218,244,301,331-374
+api/test/unit/models/test_json_schema_export.py
+  s_2530e1515c5aff::t_94266b9dca94f9 17,141-153,192
+api/test/unit/models/test_registry_cache.py
+  s_2530e1515c5aff::t_f352fc917190fc 11,17,31,71-72
+api/test/unit/models/test_schema.py
+  s_2530e1515c5aff::t_0923d126b0c67d 3-4,7,14-16,35
+api/test/unit/services/test_case_service.py
+  s_2530e1515c5aff::t_a3c6aa9ba5b0b6 2375-2376,2379-2380
+api/test/unit/services/test_ingest_service.py
+  s_2530e1515c5aff::t_9d43df82db2d8b 9,37-39,42-43,126-128
+api/test/unit/test_datastore_field_selection.py
+  s_2530e1515c5aff::t_b7c221e70739c9 10,22,29
+api/test/unit/test_ilm_collection.py
+  s_2530e1515c5aff::t_5c7b52b98427af 22,90
+plugins/evidence/evidence/models/evidence.py
+  s_2530e1515c5aff::t_e66d469e715ee1 7,48
+plugins/sync/test/unit/iceberg/test_build_schema.py
+  s_2530e1515c5aff::t_c8e89e0e11e7d5 18,32,40-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d534157c2e40be6fa430ce23e3ea5a3871b2e50c",
+  "prompts": {},
+  "sessions": {
+    "s_2530e1515c5aff": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbf1c20eeffeHztKAwFGHpGKC1",
+        "model": "claude-sonnet-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

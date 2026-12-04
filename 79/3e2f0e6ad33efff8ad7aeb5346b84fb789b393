@@ -1,0 +1,20 @@
+api/build_scripts/docker_health.py
+  s_6da6cebbc1a60e::t_3126f0e3ee6126 54-59,62
+  s_6da6cebbc1a60e::t_e77135be2ecb99 63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "793e2f0e6ad33efff8ad7aeb5346b84fb789b393",
+  "prompts": {},
+  "sessions": {
+    "s_6da6cebbc1a60e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbed45669ffePfy081hSA3UB1h",
+        "model": "claude-sonnet-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
