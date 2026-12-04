@@ -25,11 +25,11 @@ from pydantic import (
 )
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
-from typing_extensions import Self
 
 from howler.common.exceptions import HowlerModelValidationError
 from howler.models.fields import ClassificationValue, format_datetime, mapping_key_sanitizer
 from howler.models.registry import field_metadata, model_annotation, unwrap_annotation
+from howler.utils.compat import Self
 
 ModelType = TypeVar("ModelType", bound=BaseModel)
 ADAPTER_CONFIG = ConfigDict(arbitrary_types_allowed=True)

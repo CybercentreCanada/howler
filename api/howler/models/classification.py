@@ -1,6 +1,7 @@
-from typing import Any, Self
+from typing import Any
 
 from howler.common.classification import Classification as ClassificationEngine
+from howler.utils.compat import Self
 
 
 class ClassificationValue(str):
