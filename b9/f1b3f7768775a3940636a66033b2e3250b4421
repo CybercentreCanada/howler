@@ -1,0 +1,36 @@
+api/howler/api/v1/tool.py
+  s_2bd1a868fe71f4::t_6776b84d19771e 16
+  s_2bd1a868fe71f4::t_4c919b1c716808 226-246
+api/test/unit/services/test_bundle_compat_service.py
+  s_2bd1a868fe71f4::t_6b2fe0dddf8bdb 41-42,44,48,63-68,72-87,91,93-95,99,102,117-118,121-127
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_2bd1a868fe71f4::t_8ad75b4e3dc95a 369-418
+  s_2bd1a868fe71f4::t_c66eeb35919787 312,318-324,327,333,344-348,360-367
+  s_585bf6ddbe0f82::t_8f151c816dfa47 368
+api/howler/services/bundle_compat_service.py
+  s_2bd1a868fe71f4::t_f78f154c95ce3e 61-62,71-77,79-80,82,87-89,93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b9f1b3f7768775a3940636a66033b2e3250b4421",
+  "prompts": {},
+  "sessions": {
+    "s_2bd1a868fe71f4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbdb802fcffeZi0dEkpSbxS3vu",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_585bf6ddbe0f82": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbebab588ffePScmbZj33352GR",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
