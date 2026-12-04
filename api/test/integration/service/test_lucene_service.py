@@ -192,3 +192,18 @@ def test_lucene_malformed_query_does_not_break_valid_queries(datastore: HowlerDa
         },
     )
     assert matched[test_hit.howler.id] == {"valid"}
+
+
+@pytest.mark.parametrize(
+    ("query", "error"),
+    [
+        ('howler.analytic:"Some Analytic" AND howler.status:open', None),
+        ('source.ip:"2001:db8::1" OR source.ip:"10.0.0.1"', None),
+        ('source.ip:"not-an-ip"', "'not-an-ip' is not an IP string literal"),
+        ('howler.analytic:"Some Analytic" AND howler.status:(open AND', '"Some Analytic" AND howler.status:(open AND'),
+    ],
+)
+def test_validation_error_checks_the_query_as_searched(datastore: HowlerDatastore, query, error):
+    result = lucene_service.validation_error(query, timeout=10)
+
+    assert result is None if error is None else error in result

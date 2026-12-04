@@ -8,6 +8,12 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict, YamlConfigSettingsSource
 
 from howler.common.logging.format import HWL_DATE_FORMAT, HWL_LOG_FORMAT
+from howler.utils.constants import (
+    AI_LUCENE_MAX_ATTEMPTS,
+    AI_LUCENE_MAX_ERROR_CHARS,
+    AI_LUCENE_MAX_PROMPT_CHARS,
+    AI_LUCENE_TIMEOUT_SECONDS,
+)
 
 APP_NAME = os.environ.get("APP_NAME", "howler")
 
@@ -601,6 +607,37 @@ AI_RESERVED_HEADERS = frozenset(
 )
 
 
+class AILucene(BaseModel):
+    """Natural-language to Lucene query generation, using the core.ai provider settings."""
+
+    enabled: bool = Field(
+        default=False,
+        description="Expose AI query generation in the search bar, independently of the AI triage action",
+    )
+    model: str | None = Field(default=None, description="Optional model override; defaults to core.ai.model")
+    instructions: str | None = Field(
+        default=None, description="Deployment-specific instructions appended to the built-in query generation prompt"
+    )
+    timeout_seconds: int = Field(
+        default=AI_LUCENE_TIMEOUT_SECONDS,
+        ge=1,
+        le=600,
+        description="Maximum time in seconds to generate a query, shared by all attempts",
+    )
+    max_attempts: int = Field(
+        default=AI_LUCENE_MAX_ATTEMPTS,
+        ge=1,
+        le=10,
+        description="Attempts the model gets to produce a valid query before the analyst is asked to rephrase",
+    )
+    max_prompt_chars: int = Field(
+        default=AI_LUCENE_MAX_PROMPT_CHARS, ge=1, description="Maximum length of an analyst's request"
+    )
+    max_error_chars: int = Field(
+        default=AI_LUCENE_MAX_ERROR_CHARS, ge=1, description="Maximum length of a validation error sent to the model"
+    )
+
+
 class AITriage(BaseModel):
     """Server-side configuration for the optional AI triage operation.
 
@@ -645,10 +682,11 @@ class AITriage(BaseModel):
         default_factory=lambda: ["howler.dossier", "howler.log"],
         description="Fields omitted from alert data sent to the provider",
     )
+    lucene: AILucene = Field(default_factory=AILucene, description="AI query generation settings")
 
     @model_validator(mode="after")
     def validate_enabled_configuration(self) -> "AITriage":
-        if not self.enabled:
+        if not self.enabled and not self.lucene.enabled:
             return self
 
         from urllib.parse import urlparse
