@@ -1,0 +1,51 @@
+api/howler/api/v1/tool.py
+  s_f4c322d5873202::t_d9c44664d65512 12,243
+api/howler/services/post_write_service.py
+  s_f4c322d5873202::t_4c7f9c4f4098c4 27
+  s_f4c322d5873202::t_2834138f846884 23
+api/howler/odm/mixins.py
+  s_f4c322d5873202::t_0499575a98c71a 17,22,129
+api/howler/services/ingest_service.py
+  s_f4c322d5873202::t_6e3b2f4ec72c07 4
+  s_f4c322d5873202::t_c56ff89bc99e88 37
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_f4c322d5873202::t_781973c83cbdc5 11
+api/howler/services/event_service.py
+  s_f4c322d5873202::t_a48e0207fcb4aa 12
+  s_f4c322d5873202::t_c56ff89bc99e88 234,267
+api/howler/services/hit_service.py
+  s_f4c322d5873202::t_52cc3aeca34992 19,844
+  s_f4c322d5873202::t_c56ff89bc99e88 482,530,549,593,622,633,648,734
+api/howler/services/bundle_compat_service.py
+  s_f4c322d5873202::t_a34fcd0e5674e9 18
+  s_f4c322d5873202::t_c56ff89bc99e88 94
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_f4c322d5873202::t_c56ff89bc99e88 327
+  s_f4c322d5873202::t_781973c83cbdc5 9
+api/test/unit/services/test_bundle_compat_service.py
+  s_f4c322d5873202::t_4c7f9c4f4098c4 6
+api/howler/services/correlation_service.py
+  s_f4c322d5873202::t_3e04c69f0ceff8 23
+  s_f4c322d5873202::t_c56ff89bc99e88 475
+api/test/unit/services/test_post_write_hook.py
+  s_f4c322d5873202::t_c56ff89bc99e88 14
+  s_f4c322d5873202::t_781973c83cbdc5 9
+api/howler/datastore/write_context.py
+  s_f4c322d5873202::t_31124bddf67c98 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e002bf037480ea1ae32d433069bbe542ce1f2dbc",
+  "prompts": {},
+  "sessions": {
+    "s_f4c322d5873202": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbd061c3dffeI6tm6Bn4ap7xtr",
+        "model": "us.anthropic.claude-haiku-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
