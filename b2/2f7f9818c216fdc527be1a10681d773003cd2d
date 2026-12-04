@@ -1,0 +1,22 @@
+mcp/test/test_tools.py
+  s_d8576d4d38a784::t_da934b3f1d0dee 64-75
+  s_d8576d4d38a784::t_c222da2605d9fb 13
+mcp/howler_mcp/tools.py
+  s_d8576d4d38a784::t_331c6311f03afc 191-204,216-227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b22f7f9818c216fdc527be1a10681d773003cd2d",
+  "prompts": {},
+  "sessions": {
+    "s_d8576d4d38a784": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbe8c2b65ffefUveeKp9wuB8IM",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
