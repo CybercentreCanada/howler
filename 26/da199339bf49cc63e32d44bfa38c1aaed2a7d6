@@ -1,0 +1,23 @@
+api/howler/datastore/collection.py
+  s_1f87028ec3ab91::t_9b3450aa114ad4 170
+api/howler/datastore/utils.py
+  s_1f87028ec3ab91::t_9b3450aa114ad4 18-20,70,85,212
+api/howler/datastore/bulk.py
+  s_1f87028ec3ab91::t_9b3450aa114ad4 109,114,126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "26da199339bf49cc63e32d44bfa38c1aaed2a7d6",
+  "prompts": {},
+  "sessions": {
+    "s_1f87028ec3ab91": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbe35fd62ffeATS6NBDKFpavhg",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
