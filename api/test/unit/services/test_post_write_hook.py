@@ -1,21 +1,272 @@
-"""Every hit and event write path reaches the single post-write hook exactly once per changed record."""
+"""Hit and event write paths reach the cause-aware hook once per batch."""
 
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import ANY, MagicMock, call, patch
 
 import pytest
 
+from howler.common.exceptions import HowlerRuntimeError
 from howler.config import CLASSIFICATION
+from howler.datastore.write_context import WriteContext
 from howler.odm.models.case import CaseRule
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
 from howler.odm.randomizer import random_model_obj
+from howler.services.post_write_service import deferred, record_written, records_written
 
-HOOK = "howler.services.post_write_service.record_written"
+HOOK = "howler.services.post_write_service.records_written"
+
+
+@pytest.fixture
+def side_effects():
+    from howler.services import action_service, analytic_service, correlation_service
+
+    with (
+        patch.object(correlation_service, "enqueue_for_correlation") as enqueue_correlation,
+        patch.object(action_service, "enqueue_action_execution") as enqueue_action,
+        patch.object(analytic_service, "save_from_hits") as save_analytics,
+    ):
+        yield enqueue_correlation, enqueue_action, save_analytics
+
+
+@pytest.mark.parametrize(
+    ("record_type", "cause", "trigger", "correlates", "analyzes"),
+    [
+        ("hit", "create", "create", True, True),
+        ("hit", "add_label", "add_label", False, False),
+        ("hit", "remove_label", "remove_label", False, False),
+        ("hit", "promote", "promote", False, False),
+        ("hit", "demote", "demote", False, False),
+        ("hit", "update", None, False, False),
+        ("hit", "link", None, False, False),
+        ("event", "create", None, True, False),
+        ("event", "update", None, False, False),
+        ("event", "link", None, False, False),
+    ],
+)
+def test_records_written_side_effect_matrix(side_effects, record_type, cause, trigger, correlates, analyzes):
+    enqueue_correlation, enqueue_action, save_analytics = side_effects
+    record = _hit("hit-1") if record_type == "hit" else _event("event-1")
+    ids = [record.howler.id]
+    user = MagicMock(uname="analyst")
+
+    assert (
+        records_written(record_type, ids, WriteContext(cause=cause, user=user, records=[record], refresh="wait_for"))
+        == []
+    )
+    assert enqueue_correlation.call_args_list == ([call(ids)] if correlates else [])
+    assert enqueue_action.call_args_list == (
+        [call(ids, trigger=trigger, user=user, refresh="wait_for")] if trigger else []
+    )
+    assert save_analytics.call_args_list == ([call([record], user, refresh="wait_for")] if analyzes else [])
+
+
+@pytest.mark.parametrize(
+    ("ids", "with_user", "with_records", "correlates", "enqueues_action"),
+    [
+        (["hit-1"], False, True, True, False),
+        (["hit-1"], True, False, True, True),
+        ([], True, True, False, False),
+    ],
+)
+def test_records_written_skips_inapplicable_side_effects(
+    side_effects, ids, with_user, with_records, correlates, enqueues_action
+):
+    enqueue_correlation, enqueue_action, save_analytics = side_effects
+    user = MagicMock(uname="analyst") if with_user else None
+    records = [_hit("hit-1")] if with_records else ()
+
+    assert records_written("hit", ids, WriteContext(cause="create", user=user, records=records)) == []
+
+    assert enqueue_correlation.called is correlates
+    assert enqueue_action.called is enqueues_action
+    save_analytics.assert_not_called()
+
+
+def test_records_written_batches_each_side_effect_once_and_filters_unwritten_records(side_effects):
+    enqueue_correlation, enqueue_action, save_analytics = side_effects
+    written_hit, unwritten_hit = _hit("hit-1"), _hit("hit-2")
+    user = MagicMock(uname="analyst")
+
+    records_written("hit", ["hit-1"], WriteContext(cause="create", user=user, records=[written_hit, unwritten_hit]))
+
+    enqueue_correlation.assert_called_once_with(["hit-1"])
+    enqueue_action.assert_called_once_with(["hit-1"], trigger="create", user=user, refresh=None)
+    save_analytics.assert_called_once_with([written_hit], user, refresh=None)
+
+
+def test_records_written_returns_warning_if_correlation_enqueue_fails():
+    from howler.services import correlation_service
+
+    with patch.object(correlation_service, "enqueue_for_correlation", side_effect=HowlerRuntimeError("redis down")):
+        warnings = records_written("event", ["event-1"], WriteContext(cause="create"))
+
+    assert warnings == ["Correlation processing could not be scheduled."]
+
+
+def test_records_written_correlates_mixed_batch_but_skips_create_effects_for_retry_ids(side_effects):
+    enqueue_correlation, enqueue_action, save_analytics = side_effects
+    new_record, retry_record = _hit("new-hit"), _hit("retry-hit")
+    user = MagicMock(uname="analyst")
+    context = WriteContext(
+        cause="create",
+        user=user,
+        records=[new_record, retry_record],
+        correlation_only_ids=frozenset({"retry-hit"}),
+    )
+
+    warnings = records_written("hit", ["new-hit", "retry-hit"], context)
+
+    assert warnings == []
+    enqueue_correlation.assert_called_once_with(["new-hit", "retry-hit"])
+    enqueue_action.assert_called_once_with(["new-hit"], trigger="create", user=user, refresh=None)
+    save_analytics.assert_called_once_with([new_record], user, refresh=None)
+
+
+def test_record_written_delegates_once_to_batch_hook():
+    context = WriteContext(cause="update")
+    with patch(HOOK, return_value=["warning"]) as batch_hook:
+        warnings = record_written({"type": "hit", "id": "hit-1"}, context)
+
+    assert warnings == ["warning"]
+    batch_hook.assert_called_once_with("hit", ["hit-1"], context)
+
+
+def _boom():
+    raise ValueError("boom")
+
+
+class TestDeferredScope:
+    def test_collects_writes_and_runs_hook_once_per_context(self):
+        context = WriteContext(cause="create", refresh="true")
+        with patch(HOOK, side_effect=[["w1"], ["w2"]]) as batch_hook:
+            with deferred() as pending:
+                assert record_written({"type": "hit", "id": "a"}, context) == []
+                record_written({"type": "hit", "id": "b"}, context)
+                record_written({"type": "hit", "id": "a"}, context)
+                record_written({"type": "event", "id": "e"}, context)
+                batch_hook.assert_not_called()
+
+        assert batch_hook.call_args_list == [
+            call("hit", ["a", "b"], context),
+            call("event", ["e"], context),
+        ]
+        assert pending.warnings == ["w1", "w2"]
+
+    def test_keeps_different_causes_separate_and_merges_records(self):
+        first, second = _hit("a"), _hit("b")
+        with patch(HOOK, return_value=[]) as batch_hook:
+            with deferred():
+                record_written({"type": "hit", "id": "a"}, WriteContext(cause="create", records=(first,)))
+                record_written({"type": "hit", "id": "b"}, WriteContext(cause="create", records=(second,)))
+                record_written({"type": "hit", "id": "a"}, WriteContext(cause="link"))
+
+        assert batch_hook.call_args_list == [
+            call("hit", ["a", "b"], WriteContext(cause="create", records=(first, second))),
+            call("hit", ["a"], WriteContext(cause="link")),
+        ]
+
+    def test_refresh_override_applies_to_everything_processed(self):
+        with patch(HOOK, return_value=[]) as batch_hook:
+            with deferred(refresh="true"):
+                record_written({"type": "hit", "id": "a"}, WriteContext(cause="promote", refresh="wait_for"))
+
+        assert batch_hook.call_args.args[2].refresh == "true"
+
+    def test_runs_hook_and_reraises_when_the_block_raises(self):
+        with patch(HOOK, return_value=[]) as batch_hook:
+            with pytest.raises(ValueError, match="boom"):
+                with deferred():
+                    record_written({"type": "hit", "id": "a"}, WriteContext(cause="create"))
+                    _boom()
+
+        batch_hook.assert_called_once_with("hit", ["a"], WriteContext(cause="create"))
+
+    def test_discards_collected_writes_when_flush_on_error_is_false(self):
+        with patch(HOOK, return_value=[]) as batch_hook:
+            with pytest.raises(ValueError, match="boom"):
+                with deferred(flush_on_error=False):
+                    record_written({"type": "hit", "id": "a"}, WriteContext(cause="promote"))
+                    _boom()
+
+        batch_hook.assert_not_called()
+
+    def test_one_failing_group_does_not_drop_the_others(self):
+        def hook(record_type, *_args):
+            if record_type == "hit":
+                raise RuntimeError("hit hook failed")
+            return ["event warning"]
+
+        with patch(HOOK, side_effect=hook) as batch_hook:
+            with pytest.raises(RuntimeError, match="hit hook failed"):
+                with deferred():
+                    record_written({"type": "hit", "id": "a"}, WriteContext(cause="create"))
+                    record_written({"type": "event", "id": "e"}, WriteContext(cause="create"))
+
+        assert batch_hook.call_count == 2
+
+    def test_hook_failure_does_not_mask_the_original_error(self):
+        with patch(HOOK, side_effect=RuntimeError("hook failed")):
+            with pytest.raises(ValueError, match="boom"):
+                with deferred():
+                    record_written({"type": "hit", "id": "a"}, WriteContext(cause="create"))
+                    _boom()
+
+    def test_nested_scopes_hand_their_writes_to_the_outermost(self):
+        with patch(HOOK, return_value=[]) as batch_hook:
+            with deferred():
+                with deferred() as inner:
+                    record_written({"type": "hit", "id": "a"}, WriteContext(cause="create"))
+                batch_hook.assert_not_called()
+                assert inner.warnings == []
+
+        batch_hook.assert_called_once_with("hit", ["a"], WriteContext(cause="create"))
+
+    def test_nested_refresh_override_merges_with_the_inner_scopes_own_writes(self):
+        with patch(HOOK, return_value=[]) as batch_hook:
+            with deferred():
+                with deferred(refresh="true"):
+                    record_written({"type": "hit", "id": "a"}, WriteContext(cause="promote"))
+                    record_written({"type": "hit", "id": "a"}, WriteContext(cause="promote", refresh="true"))
+
+        batch_hook.assert_called_once_with("hit", ["a"], WriteContext(cause="promote", refresh="true"))
+
+    def test_nested_scope_that_discards_on_error_keeps_the_outer_scopes_writes(self):
+        with patch(HOOK, return_value=[]) as batch_hook:
+            with deferred():
+                record_written({"type": "hit", "id": "outer"}, WriteContext(cause="create"))
+                with pytest.raises(ValueError, match="boom"):
+                    with deferred(flush_on_error=False):
+                        record_written({"type": "hit", "id": "inner"}, WriteContext(cause="promote"))
+                        _boom()
+
+        batch_hook.assert_called_once_with("hit", ["outer"], WriteContext(cause="create"))
+
+    def test_writes_made_while_flushing_are_not_collected_again(self):
+        calls = []
+
+        def hook_that_writes(record_type, record_ids, _context):
+            calls.append(record_ids)
+            if record_ids == ["a"]:
+                assert record_written({"type": "hit", "id": "from-hook"}, WriteContext(cause="link")) == []
+            return []
+
+        with patch(HOOK, side_effect=hook_that_writes):
+            with deferred():
+                record_written({"type": "hit", "id": "a"}, WriteContext(cause="create"))
+
+        assert calls == [["a"], ["from-hook"]]
+
+    def test_without_a_scope_the_hook_runs_immediately(self):
+        with patch(HOOK, return_value=["warning"]) as batch_hook:
+            assert record_written({"type": "hit", "id": "a"}, WriteContext(cause="create")) == ["warning"]
+
+        batch_hook.assert_called_once()
 
 
 @pytest.fixture
 def hook():
     with patch(HOOK) as mock_hook:
+        mock_hook.return_value = []
         yield mock_hook
 
 
@@ -73,38 +324,101 @@ def _real_bulk(collection_mock: MagicMock, *responses, model: type | None = None
 
 
 class TestHitService:
+    @pytest.mark.parametrize("defer_post_write,expected", [(False, "wait_for"), (True, None)])
+    @patch("howler.services.hit_service.datastore")
+    def test_create_hit_waits_only_for_immediate_action_dispatch(self, mock_ds, hook, defer_post_write, expected):
+        from howler.services import hit_service
+
+        mock_ds.return_value.hit.exists.return_value = False
+        hit_service.create_hit(
+            "hit-1", _hit("hit-1"), user=MagicMock(uname="analyst"), defer_post_write=defer_post_write
+        )
+
+        assert mock_ds.return_value.hit.save.call_args.kwargs["refresh"] == expected
+        assert hook.called is not defer_post_write
+        if not defer_post_write:
+            assert hook.call_args.args[2].refresh == expected
+
+    @pytest.mark.parametrize("refresh", ["false", "true", "wait_for"])
+    @patch("howler.services.hit_service.datastore")
+    def test_create_hits_preserves_explicit_refresh(self, mock_ds, side_effects, refresh):
+        from howler.services import hit_service
+
+        mock_ds.return_value.hit.exists.return_value = False
+        _real_bulk(mock_ds.return_value.hit, [("hit-1", "created")], model=Hit)
+        user = MagicMock(uname="analyst")
+        hit_service.create_hits([_hit("hit-1")], user=user, refresh=refresh)
+
+        assert mock_ds.return_value.hit.bulk.call_args.kwargs["refresh"] == refresh
+        assert side_effects[1].call_args.kwargs["refresh"] == refresh
+
+    @patch("howler.services.hit_service.datastore")
+    def test_create_hits_defaults_action_visibility_to_wait_for(self, mock_ds, side_effects):
+        from howler.services import hit_service
+
+        mock_ds.return_value.hit.exists.return_value = False
+        _real_bulk(mock_ds.return_value.hit, [("hit-1", "created")], model=Hit)
+        user = MagicMock(uname="analyst")
+        hit = _hit("hit-1")
+
+        hit_service.create_hits([hit], user=user)
+
+        assert mock_ds.return_value.hit.bulk.call_args.kwargs["refresh"] == "wait_for"
+        _, enqueue_action, save_analytics = side_effects
+        enqueue_action.assert_called_once_with(["hit-1"], trigger="create", user=user, refresh="wait_for")
+        save_analytics.assert_called_once_with([hit], user, refresh="wait_for")
+
     @patch("howler.services.hit_service.datastore")
     def test_create_hit(self, mock_ds, hook):
         from howler.services import hit_service
 
         mock_ds.return_value.hit.exists.return_value = False
+        hit = _hit("hit-1")
 
-        hit_service.create_hit("hit-1", _hit("hit-1"))
+        hit_service.create_hit("hit-1", hit)
 
-        hook.assert_called_once_with({"type": "hit", "id": "hit-1"})
+        hook.assert_called_once_with("hit", ["hit-1"], WriteContext(cause="create", records=(hit,)))
 
-    @pytest.mark.parametrize("overwrite", [False, True])
+    @pytest.mark.parametrize(("overwrite", "refresh"), [(False, None), (True, None), (False, "true")])
     @patch("howler.services.hit_service.datastore")
-    def test_create_hits(self, mock_ds, hook, overwrite):
+    def test_create_hits(self, mock_ds, hook, overwrite, refresh):
         from howler.services import hit_service
 
         mock_ds.return_value.hit.exists.return_value = False
         _real_bulk(mock_ds.return_value.hit, [("hit-1", "created"), ("hit-2", "created")], model=Hit)
 
-        hit_service.create_hits([_hit("hit-1"), _hit("hit-2")], overwrite=overwrite)
+        hits = [_hit("hit-1"), _hit("hit-2")]
+        hit_service.create_hits(hits, overwrite=overwrite, refresh=refresh)
 
-        assert hook.call_args_list == [call({"type": "hit", "id": "hit-1"}), call({"type": "hit", "id": "hit-2"})]
+        hook.assert_called_once_with(
+            "hit", ["hit-1", "hit-2"], WriteContext(cause="create", records=tuple(hits), refresh=refresh)
+        )
 
     @patch("howler.services.hit_service.datastore")
-    def test_create_hits_failed_records_do_not_reach_hook(self, mock_ds, hook):
+    def test_create_hits_returns_only_written_hits(self, mock_ds, hook):
         from howler.services import hit_service
 
         mock_ds.return_value.hit.exists.return_value = False
         _real_bulk(mock_ds.return_value.hit, [("hit-1", "error"), ("hit-2", "created")], model=Hit)
 
-        assert hit_service.create_hits([_hit("hit-1"), _hit("hit-2")]) is False
+        hits = [_hit("hit-1"), _hit("hit-2")]
+        assert hit_service.create_hits(hits) == [hits[1]]
+        hook.assert_called_once_with("hit", ["hit-2"], WriteContext(cause="create", records=tuple(hits)))
 
-        hook.assert_called_once_with({"type": "hit", "id": "hit-2"})
+    @patch("howler.services.hit_service.datastore")
+    def test_create_hits_inside_scope_defers_hook_but_keeps_wait_for_default(self, mock_ds, hook):
+        from howler.services import hit_service
+
+        mock_ds.return_value.hit.exists.return_value = False
+        _real_bulk(mock_ds.return_value.hit, [("hit-1", "created")], model=Hit)
+        hits = [_hit("hit-1")]
+
+        with deferred():
+            hit_service.create_hits(hits, user=MagicMock(uname="analyst"))
+            hook.assert_not_called()
+
+        assert mock_ds.return_value.hit.bulk.call_args.kwargs["refresh"] == "wait_for"
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
 
     @patch("howler.services.hit_service.datastore")
     def test_create_hits_earlier_chunks_reach_hook_when_a_later_chunk_raises(self, mock_ds, hook):
@@ -117,7 +431,7 @@ class TestHitService:
         with pytest.raises(HowlerRuntimeError):
             hit_service.create_hits([_hit("hit-1"), _hit("hit-2")])
 
-        hook.assert_called_once_with({"type": "hit", "id": "hit-1"})
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
 
     @patch("howler.services.hit_service.datastore")
     def test_create_hits_rejected_batch_does_not_reach_hook(self, mock_ds, hook):
@@ -146,7 +460,7 @@ class TestHitService:
         with pytest.raises(HowlerRuntimeError):
             hit_service.overwrite_hits([_hit("hit-1"), _hit("hit-2"), _hit("hit-3")])
 
-        hook.assert_called_once_with({"type": "hit", "id": "hit-1"})
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
 
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.datastore")
@@ -157,7 +471,7 @@ class TestHitService:
 
         hit_service.save_hit(_hit("hit-1"), version="v1")
 
-        hook.assert_called_once_with({"type": "hit", "id": "hit-1"})
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
 
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.datastore")
@@ -173,10 +487,34 @@ class TestHitService:
                 hit_service.odm_helper.update("howler.assignment", "user"),
                 hit_service.odm_helper.update("howler.rationale", "x"),
             ],
-            user="user",
+            user=MagicMock(uname="user"),
+            refresh="wait_for",
+            cause="add_label",
         )
 
-        hook.assert_called_once_with({"type": "hit", "id": "hit-1"})
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
+        assert hook.call_args.args[2].cause == "add_label"
+        assert hook.call_args.args[2].refresh == "wait_for"
+
+    @pytest.mark.parametrize("refresh,expected", [(None, "wait_for"), ("false", "false"), ("true", "true")])
+    @patch("howler.services.hit_service.comms_service")
+    @patch("howler.services.hit_service.datastore")
+    def test_label_action_uses_wait_for_by_default(self, mock_ds, mock_comms, hook, refresh, expected):
+        from howler.services import hit_service
+
+        mock_ds.return_value.hit.get.return_value = (_hit("hit-1"), "v1")
+        mock_ds.return_value.hit.update.return_value = (True, "v2")
+
+        hit_service.update_hit(
+            "hit-1",
+            [hit_service.odm_helper.update("howler.assignment", "user")],
+            user=MagicMock(uname="user"),
+            refresh=refresh,
+            cause="add_label",
+        )
+
+        assert mock_ds.return_value.hit.update.call_args.kwargs["refresh"] == expected
+        assert hook.call_args.args[2].refresh == expected
 
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.datastore")
@@ -186,26 +524,153 @@ class TestHitService:
         mock_ds.return_value.hit.get.return_value = (_hit("hit-1"), "v1")
         mock_ds.return_value.hit.update.return_value = False
 
-        hit_service.update_hit("hit-1", [hit_service.odm_helper.update("howler.assignment", "user")], user="user")
+        hit_service.update_hit(
+            "hit-1",
+            [hit_service.odm_helper.update("howler.assignment", "user")],
+            user=MagicMock(uname="user"),
+        )
 
         hook.assert_not_called()
 
-    @pytest.mark.parametrize("transition", ["release", "promote"])
-    @patch("howler.services.hit_service.action_service")
+    @pytest.mark.parametrize(
+        ("transition", "transition_kwargs", "expected_cause"),
+        [
+            ("release", {}, "update"),
+            ("promote", {}, "promote"),
+            ("assess", {"assessment": "attempt"}, "promote"),
+            ("assess", {"assessment": "security"}, "demote"),
+            ("re_evaluate", {}, "promote"),
+        ],
+    )
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.get_hit_workflow")
     @patch("howler.services.hit_service.datastore")
-    def test_transition_hit(self, mock_ds, mock_workflow, mock_comms, mock_actions, hook, transition):
+    def test_transition_hit(
+        self, mock_ds, mock_workflow, mock_comms, hook, transition, transition_kwargs, expected_cause
+    ):
         from howler.services import hit_service
 
         hit = _hit("hit-1")
-        mock_ds.return_value.hit.get.return_value = (hit, "v1")
+        user = MagicMock(uname="user")
+        mock_ds.return_value.hit.get.return_value = (hit, "v2")
         mock_ds.return_value.hit.update.return_value = (True, "v2")
         mock_workflow.return_value.transition.return_value = [hit_service.odm_helper.update("howler.assignment", "u")]
 
-        hit_service.transition_hit("hit-1", transition, MagicMock(uname="user"), hit=hit.as_primitives())
+        hit_service.transition_hit("hit-1", transition, user, hit=hit.as_primitives(), **transition_kwargs)
 
-        hook.assert_called_once_with({"type": "hit", "id": "hit-1"})
+        hook.assert_called_once()
+        record_type, ids, context = hook.call_args.args
+        assert (record_type, ids, context.cause) == ("hit", ["hit-1"], expected_cause)
+        assert context.user is user
+
+    @pytest.mark.parametrize("transition", ["promote", "demote"])
+    @patch("howler.services.hit_service.comms_service")
+    @patch("howler.services.hit_service.get_hit_workflow")
+    @patch("howler.services.hit_service.datastore")
+    def test_transition_refreshes_before_action_and_emits_post_action_state(
+        self, mock_ds, mock_workflow, comms, side_effects, transition
+    ):
+        from howler.services import hit_service
+
+        _, enqueue_action, _ = side_effects
+        hit, stored, events = _hit("hit-1"), {"version": "v2"}, []
+
+        def read_hit(*_a, **_kw):
+            events.append(f"read-{stored['version']}")
+            return hit, stored["version"]
+
+        def run_action(_hit_ids, *, trigger, user, refresh=None):
+            assert (trigger, user.uname, refresh) == (transition, "analyst", None)
+            events.append("action")
+            stored["version"] = "v3"
+
+        enqueue_action.side_effect = run_action
+        mock_ds.return_value.hit.get.side_effect = read_hit
+        mock_ds.return_value.hit.refresh_all.side_effect = lambda: events.append("refresh")
+        mock_workflow.return_value.transition.return_value = []
+
+        updated_hit, version = hit_service.transition_hit(
+            "hit-1", transition, MagicMock(uname="analyst"), hit=hit.as_primitives()
+        )
+
+        assert (updated_hit, version, events) == (hit, "v3", ["refresh", "action", "read-v3"])
+        comms.emit.assert_called_once_with("hits", {"hit": hit.as_primitives(), "version": "v3"})
+
+    @pytest.mark.parametrize("with_updates", [False, True])
+    @patch("howler.services.hit_service.comms_service")
+    @patch("howler.services.hit_service.get_hit_workflow")
+    @patch("howler.services.hit_service.datastore")
+    def test_transition_does_not_reach_hook_if_refresh_fails(
+        self, mock_ds, mock_workflow, mock_comms, hook, with_updates
+    ):
+        from howler.services import hit_service
+
+        hit = _hit("hit-1")
+        mock_ds.return_value.hit.get.return_value = (hit, "v2")
+        mock_ds.return_value.hit.update.return_value = (True, "v2")
+        mock_ds.return_value.hit.refresh_all.side_effect = RuntimeError("refresh failed")
+        mock_workflow.return_value.transition.return_value = (
+            [hit_service.odm_helper.update("howler.assignment", "u")] if with_updates else []
+        )
+
+        with pytest.raises(RuntimeError, match="refresh failed"):
+            hit_service.transition_hit("hit-1", "promote", MagicMock(uname="user"), hit=hit.as_primitives())
+
+        hook.assert_not_called()
+
+    @patch("howler.services.hit_service.comms_service")
+    @patch("howler.services.hit_service.get_hit_workflow")
+    @patch("howler.services.hit_service.datastore")
+    def test_transition_inside_an_outer_scope_reaches_hook_once(self, mock_ds, mock_workflow, mock_comms, hook):
+        from howler.services import hit_service
+
+        hit = _hit("hit-1")
+        mock_ds.return_value.hit.get.return_value = (hit, "v2")
+        mock_ds.return_value.hit.update.return_value = (True, "v2")
+        mock_workflow.return_value.transition.return_value = [hit_service.odm_helper.update("howler.assignment", "u")]
+
+        with deferred():
+            hit_service.transition_hit("hit-1", "promote", MagicMock(uname="user"), hit=hit.as_primitives())
+
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
+        assert hook.call_args.args[2].refresh is None
+
+    @pytest.mark.parametrize("refresh", ["false", "wait_for"])
+    @patch("howler.services.hit_service.comms_service")
+    @patch("howler.services.hit_service.get_hit_workflow")
+    @patch("howler.services.hit_service.datastore")
+    def test_transition_keeps_the_requests_refresh_and_reaches_hook_once(
+        self, mock_ds, mock_workflow, mock_comms, hook, refresh
+    ):
+        from howler.services import hit_service
+
+        hit = _hit("hit-1")
+        mock_ds.return_value.hit.get.return_value = (hit, "v2")
+        mock_ds.return_value.hit.update.return_value = (True, "v2")
+        mock_workflow.return_value.transition.return_value = [hit_service.odm_helper.update("howler.assignment", "u")]
+
+        hit_service.transition_hit(
+            "hit-1", "promote", MagicMock(uname="user"), hit=hit.as_primitives(), refresh=refresh
+        )
+
+        hook.assert_called_once_with("hit", ["hit-1"], WriteContext(cause="promote", user=ANY, refresh=refresh))
+        mock_ds.return_value.hit.refresh_all.assert_called_once()
+
+    def test_invalid_assessment_keeps_domain_exception(self):
+        from howler.common.exceptions import InvalidDataException
+        from howler.odm.models.howler_data import HitStatusTransition, Status
+        from howler.services import hit_service
+
+        hit = _hit("hit-1")
+        hit.howler.status = Status.OPEN
+        with pytest.raises(InvalidDataException, match="Must set assessment"):
+            hit_service.transition_hit(
+                "hit-1",
+                HitStatusTransition.ASSESS,
+                MagicMock(uname="analyst"),
+                hit=hit.as_primitives(),
+                assessment="not-a-valid-assessment",
+            )
 
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.get_hit_workflow")
@@ -238,7 +703,7 @@ class TestEventService:
 
         event_service.create_event("event-1", _event("event-1"))
 
-        hook.assert_called_once_with({"type": "event", "id": "event-1"})
+        hook.assert_called_once_with("event", ["event-1"], ANY)
 
     @pytest.mark.parametrize("overwrite", [False, True])
     @patch("howler.services.event_service.datastore")
@@ -248,12 +713,12 @@ class TestEventService:
         mock_ds.return_value.event.exists.return_value = False
         _real_bulk(mock_ds.return_value.event, [("event-1", "created"), ("event-2", "created")], model=Event)
 
-        event_service.create_events([_event("event-1"), _event("event-2")], overwrite=overwrite)
+        events = [_event("event-1"), _event("event-2")]
+        event_service.create_events(events, overwrite=overwrite)
 
-        assert hook.call_args_list == [
-            call({"type": "event", "id": "event-1"}),
-            call({"type": "event", "id": "event-2"}),
-        ]
+        hook.assert_called_once_with(
+            "event", ["event-1", "event-2"], WriteContext(cause="create", records=tuple(events))
+        )
 
     @patch("howler.services.event_service.datastore")
     def test_create_events_only_written_records_reach_hook(self, mock_ds, hook):
@@ -271,7 +736,7 @@ class TestEventService:
         with pytest.raises(HowlerRuntimeError):
             event_service.create_events([_event("event-1"), _event("event-2"), _event("event-3")])
 
-        hook.assert_called_once_with({"type": "event", "id": "event-2"})
+        hook.assert_called_once_with("event", ["event-2"], ANY)
 
 
 class TestIngestOverwrite:
@@ -285,7 +750,7 @@ class TestIngestOverwrite:
         mock_ds.return_value[index].save.assert_called_once_with(
             "record-1", {"howler.id": "record-1"}, version="v1", refresh=None
         )
-        hook.assert_called_once_with({"type": index, "id": "record-1"})
+        hook.assert_called_once_with(index, ["record-1"], ANY)
 
     @patch("howler.services.ingest_service.datastore")
     def test_overwrite_other_index_does_not_reach_hook(self, mock_ds, hook):
@@ -310,16 +775,27 @@ class TestIngestOverwrite:
 
 class TestMixinSave:
     @patch("howler.odm.mixins.datastore")
-    def test_hit_save(self, mock_ds, hook):
-        _hit("hit-1").save(version="v1")
+    def test_hit_and_event_saves_require_cause(self, mock_ds, hook):
+        for record in (_hit("hit-1"), _event("event-1")):
+            with pytest.raises(TypeError, match="write cause is required"):
+                record.save()
+        mock_ds.return_value.hit.save.assert_not_called()
+        mock_ds.return_value.event.save.assert_not_called()
+        hook.assert_not_called()
 
-        hook.assert_called_once_with({"type": "hit", "id": "hit-1"})
+    @patch("howler.odm.mixins.datastore")
+    def test_hit_save(self, mock_ds, hook):
+        hit = _hit("hit-1")
+        hit.save(version="v1", cause="link")
+
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
 
     @patch("howler.odm.mixins.datastore")
     def test_event_save(self, mock_ds, hook):
-        _event("event-1").save(version="v1")
+        event = _event("event-1")
+        event.save(version="v1", cause="link")
 
-        hook.assert_called_once_with({"type": "event", "id": "event-1"})
+        hook.assert_called_once_with("event", ["event-1"], ANY)
 
     @patch("howler.odm.mixins.datastore")
     def test_case_save_does_not_reach_hook(self, mock_ds, hook):
@@ -386,11 +862,9 @@ class TestCorrelation:
                 correlation_service.process_batch(["hit-1", "event-1"])
 
         # The hit and event plans are flushed in an arbitrary order, and a failed flush raises before the next.
-        written = [c.args[0] for c in hook.call_args_list]
+        written = [(c.args[0], record_id) for c in hook.call_args_list for record_id in c.args[1]]
         event_flushed = mock_ds.event.bulk.called
-        expected = ([{"type": "hit", "id": "hit-1"}] if hit_bulk_succeeds else []) + (
-            [{"type": "event", "id": "event-1"}] if event_flushed else []
-        )
-        assert sorted(written, key=lambda r: r["type"]) == sorted(expected, key=lambda r: r["type"])
+        expected = ([("hit", "hit-1")] if hit_bulk_succeeds else []) + ([("event", "event-1")] if event_flushed else [])
+        assert sorted(written) == sorted(expected)
         if hit_bulk_succeeds:
             assert event_flushed

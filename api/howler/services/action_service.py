@@ -1,6 +1,6 @@
 from collections import defaultdict
 from collections.abc import Callable, Mapping
-from typing import Any, Literal, TypedDict, overload
+from typing import Any, Literal, overload
 
 from cryptography.exceptions import InvalidTag
 from flask import Response
@@ -21,7 +21,9 @@ from howler.config import config
 from howler.odm.models.action import VALID_TRIGGERS, Action
 from howler.odm.models.user import User
 from howler.remote.datatypes.queues.named import NamedQueue
+from howler.security.system_user import SYSTEM_USER
 from howler.services import auth_service
+from howler.utils.compat import NotRequired, TypedDict
 from howler.utils.constants import TESTING
 from howler.utils.str_utils import sanitize_lucene_query
 
@@ -34,6 +36,8 @@ class TriggeredAction(TypedDict):
     hit_ids: list[str]
     uname: str | None
     auth_token: str | None
+    is_system: NotRequired[bool]
+    search_visible: NotRequired[bool]
 
 
 # Per-trigger persistent queues for buffering action execution requests.
@@ -178,7 +182,33 @@ def get_action_queue(trigger: str) -> NamedQueue[TriggeredAction]:
     return _action_queues[trigger]
 
 
-def enqueue_action_execution(hit_ids: str | list[str], trigger: str = "create", user: User | None = None) -> None:
+def _refresh_action_hits() -> None:
+    """Refresh the hit search alias, including historical ILM indices."""
+    hits = datastore().hit
+    hits.with_retries(hits.datastore.client.indices.refresh, index=hits.name)
+
+
+def _execute_actions_directly(
+    hit_ids: list[str],
+    trigger: str,
+    user: User | None,
+    auth_token: str | None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> None:
+    """Run query-based actions synchronously, ensuring newly written hits are searchable first."""
+    if refresh not in ("true", "wait_for"):
+        _refresh_action_hits()
+
+    query = f"howler.id:({' OR '.join(sanitize_lucene_query(h) for h in hit_ids)})"
+    bulk_execute_on_query(query, trigger=trigger, user=user, auth_token=auth_token)
+
+
+def enqueue_action_execution(
+    hit_ids: str | list[str],
+    trigger: str = "create",
+    user: User | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> None:
     """Buffer action execution by pushing to a Redis queue.
 
     When the action queue is disabled in configuration, falls back to
@@ -188,6 +218,9 @@ def enqueue_action_execution(hit_ids: str | list[str], trigger: str = "create", 
         hit_ids: List of hit IDs to execute actions against.
         trigger: The trigger type (create, promote, demote, add_label, remove_label).
         user: The user initiating the action.
+        refresh: Refresh policy already applied by the caller's write. When not
+            ``"true"`` or ``"wait_for"``, synchronous execution refreshes the hit
+            index once before searching.
     """
     if not hit_ids:
         return
@@ -208,8 +241,7 @@ def enqueue_action_execution(hit_ids: str | list[str], trigger: str = "create", 
             user.uname if user else "NO_USER",
         )
 
-        query = f"howler.id:({' OR '.join(sanitize_lucene_query(h) for h in hit_ids)})"
-        bulk_execute_on_query(query, trigger=trigger, user=user, auth_token=auth_token)
+        _execute_actions_directly(hit_ids, trigger=trigger, user=user, auth_token=auth_token, refresh=refresh)
         return
 
     try:
@@ -224,34 +256,41 @@ def enqueue_action_execution(hit_ids: str | list[str], trigger: str = "create", 
                 "hit_ids": hit_ids,
                 "uname": user.uname if user else None,
                 "auth_token": auth_service.encrypt_token(auth_token),
+                "is_system": user is SYSTEM_USER,
+                "search_visible": refresh in ("true", "wait_for"),
             }
         )
     except Exception:
         logger.exception("Failed to enqueue action execution, falling back to direct execution")
-        query = f"howler.id:({' OR '.join(sanitize_lucene_query(h) for h in hit_ids)})"
-        bulk_execute_on_query(query, trigger=trigger, user=user, auth_token=auth_token)
+        _execute_actions_directly(hit_ids, trigger=trigger, user=user, auth_token=auth_token, refresh=refresh)
 
 
 def process_action_batch(trigger: str, items: list[TriggeredAction]) -> None:
     """Process a batch of queued action execution requests for a single trigger.
 
     Groups items by user and issues a single coalesced
-    ``bulk_execute_on_query`` call per group, reducing Elasticsearch load.
+    ``bulk_execute_on_query`` call per group, reducing Elasticsearch load. Items
+    without confirmed search visibility cause one refresh of the hit alias.
 
     Args:
         trigger: The trigger type this batch belongs to.
-        items: List of dicts with keys ``hit_ids`` and ``user``.
+        items: Queued action requests, optionally carrying search visibility metadata.
     """
     if not items:
         return
 
-    groups: dict[tuple[str | None, str | None], list[str]] = defaultdict(list)
+    # Older queue items and writes explicitly made without a refresh need one
+    # visibility barrier for the whole batch. A completed wait_for write needs none.
+    if any(not item.get("search_visible", False) for item in items):
+        _refresh_action_hits()
+
+    groups: dict[tuple[str | None, str | None, bool], list[str]] = defaultdict(list)
 
     for item in items:
         uname = item.get("uname")
-        groups[(uname, item.get("auth_token"))].extend(item["hit_ids"])
+        groups[(uname, item.get("auth_token"), bool(item.get("is_system")))].extend(item["hit_ids"])
 
-    for (uname, encrypted_auth_token), hit_ids in groups.items():
+    for (uname, encrypted_auth_token, is_system), hit_ids in groups.items():
         # Deduplicate IDs within a batch group
         unique_ids = list(dict.fromkeys(hit_ids))
         query = f"howler.id:({' OR '.join(sanitize_lucene_query(h) for h in unique_ids)})"
@@ -270,7 +309,7 @@ def process_action_batch(trigger: str, items: list[TriggeredAction]) -> None:
             auth_token = None
 
         try:
-            user = datastore().user.get(uname)
+            user = SYSTEM_USER if is_system else datastore().user.get(uname)
             bulk_execute_on_query(query, trigger=trigger, user=user, auth_token=auth_token)
         except Exception:
             logger.exception("Error processing action batch for trigger=%s user=%s", trigger, uname)

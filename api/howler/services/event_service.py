@@ -9,6 +9,7 @@ from howler.common.exceptions import HowlerTypeError, HowlerValueError, Resource
 from howler.common.loader import APP_NAME, datastore
 from howler.common.logging import get_logger
 from howler.datastore.collection import CREATE_TOKEN
+from howler.datastore.write_context import WriteContext
 from howler.odm.models.ecs.event import ECSEvent
 from howler.odm.models.event import Event
 from howler.odm.models.event import Log as EventLog
@@ -199,11 +200,11 @@ CREATED_EVENTS = Counter(
 def create_event(
     id: str,
     event: Event,
-    user: str | None = None,
+    user: User | None = None,
     skip_exists: bool = False,
     refresh: Literal["true", "false", "wait_for"] | None = None,
     **kwargs: Any,
-) -> bool:
+) -> tuple[bool, list[str]]:
     """Create a new event in the database.
 
     This function saves an event to the datastore, optionally adding a creation
@@ -212,11 +213,12 @@ def create_event(
     Args:
         id: The unique identifier for the event
         event: The Event ODM object to save
-        user: Optional username to record in the creation log
+        user: Optional acting user for logging and post-write processing
         skip_exists: Whether to skip the existence check
+        refresh: Optional datastore refresh strategy ("true", "false", "wait_for")
 
     Returns:
-        bool: True if the event was successfully created
+        Tuple of whether the event was saved and post-write warnings.
 
     Raises:
         ResourceExists: If an event with the same ID already exists and skip_exists=False
@@ -224,23 +226,37 @@ def create_event(
     if not skip_exists and exists(id):
         raise ResourceExists(f"Event {id} already exists in datastore")
 
-    if user:
-        event.howler.log = [EventLog({"timestamp": "NOW", "explanation": "Created event", "user": user})]
+    if user is not None:
+        event.howler.log = [EventLog({"timestamp": "NOW", "explanation": "Created event", "user": user.uname})]
 
     CREATED_EVENTS.inc()
     result = datastore().event.save(id, event, refresh=refresh)
-    post_write_service.record_written({"type": "event", "id": id})
-    return result
+    write_context = WriteContext(cause="create", user=user, records=(event,), refresh=refresh)
+    warnings = post_write_service.record_written({"type": "event", "id": id}, write_context)
+    return result, warnings
 
 
 @tracer.start_as_current_span(f"{__name__}.create_events")
 def create_events(
-    events: list[Event], user: str | None = None, overwrite: bool = False, refresh: str | None = None
-) -> bool:
+    events: list[Event],
+    user: User | None = None,
+    overwrite: bool = False,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> list[Event]:
     """Bulk create multiple events in the database.
 
     Similar to create_event for batch.
     Will raise and abort the entire batch if any event already exists and overwrite=False.
+    Post-write warnings are reported through the enclosing ``post_write_service.deferred`` scope.
+
+    Args:
+        events: Event records to create.
+        user: Optional acting user for logging and post-write processing.
+        overwrite: Whether existing events may be replaced.
+        refresh: Datastore refresh strategy.
+
+    Returns:
+        The events that were actually written, in the order they were supplied.
     """
     storage = datastore()
     bulk_plan = storage.event.get_bulk_plan()
@@ -249,8 +265,8 @@ def create_events(
         if not overwrite and storage.event.exists(event.howler.id):
             raise ResourceExists(f"Event {event.howler.id} already exists in datastore")
 
-        if user:
-            event.howler.log = [EventLog({"timestamp": "NOW", "explanation": "Created event", "user": user})]
+        if user is not None:
+            event.howler.log = [EventLog({"timestamp": "NOW", "explanation": "Created event", "user": user.uname})]
 
         CREATED_EVENTS.inc()
         if overwrite:
@@ -258,4 +274,7 @@ def create_events(
         else:
             bulk_plan.add_insert_operation(event.howler.id, event)
 
-    return post_write_service.bulk_write("event", storage.event, bulk_plan, refresh=refresh)
+    write_context = WriteContext(cause="create", user=user, records=tuple(events), refresh=refresh)
+    result = post_write_service.bulk_write("event", storage.event, bulk_plan, write_context, refresh=refresh)
+    written_ids = set(result.written_ids)
+    return [event for event in events if event.howler.id in written_ids]

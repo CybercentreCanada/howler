@@ -7,7 +7,7 @@ from mergedeep import Strategy, merge
 from howler.api import bad_request, created, forbidden, internal_error, make_subapi_blueprint, no_content, not_found, ok
 from howler.api.v1.utils.etag import add_etag
 from howler.api.v1.utils.params import parse_parameters, parse_refresh
-from howler.common.exceptions import HowlerException, HowlerRuntimeError, HowlerValueError
+from howler.common.exceptions import HowlerException, HowlerValueError
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
@@ -21,7 +21,7 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import correlation_service, event_service, hit_service, ingest_service
+from howler.services import event_service, hit_service, ingest_service, post_write_service
 from howler.utils.dict_utils import flatten
 
 MAX_COMMENT_LEN = 5000
@@ -102,20 +102,19 @@ def create(index: str, user: User, *, refresh: Literal["true", "false", "wait_fo
             logger.exception("Ingestion failed.")
             return bad_request(err=f"Ingestion failure on record at index {i}: {e}")
 
-    if index == "event":
-        event_service.create_events(odms, user.uname, overwrite=False, refresh=refresh)
-    else:
-        hit_service.create_hits(odms, user.uname, overwrite=False, refresh=refresh)
+    written_odms: list[Hit] | list[Event]
+    with post_write_service.deferred() as pending:
+        if index == "event":
+            written_odms = event_service.create_events(odms, user=user, overwrite=False, refresh=refresh)
+        else:
+            written_odms = hit_service.create_hits(odms, user=user, overwrite=False, refresh=refresh)
 
-    # Enqueue newly created hit IDs for the correlation worker.
-    ids = [odm.howler.id for odm in odms]
-    if ids:
-        try:
-            correlation_service.enqueue_for_correlation(ids)
-        except HowlerRuntimeError:
-            # The records are already persisted. Keep ingestion successful, but
-            # tell the caller that asynchronous correlation could not be scheduled.
-            warnings.append("Correlation processing could not be scheduled.")
+    warnings.extend(pending.warnings)
+    ids = [odm.howler.id for odm in written_odms]
+    written_ids = set(ids)
+    for odm in odms:
+        if odm.howler.id not in written_ids:
+            warnings.append(f"Record {odm.howler.id} could not be written and was skipped.")
 
     return created(ids, warnings=warnings)
 
@@ -336,6 +335,7 @@ def overwrite(
             id,
             odm(new_record) if odm else new_record,
             version=server_version,
+            user=user,
             refresh=refresh,
         )
 

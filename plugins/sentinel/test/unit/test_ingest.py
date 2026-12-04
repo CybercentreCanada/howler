@@ -2,9 +2,10 @@ import copy
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 from uuid import uuid4
 
 import pytest
@@ -411,7 +412,7 @@ def test_update_incident_status_only_updates_sentinel_owned_case_hits(client, te
         },
         unique=False,
     )
-    hit_service.create_hit(analyst_hit.howler.id, analyst_hit, user="system")
+    hit_service.create_hit(analyst_hit.howler.id, analyst_hit, user=MagicMock(uname="system"))
     case_service.append_case_item(
         case,
         item_type="hit",
@@ -493,9 +494,15 @@ def test_incident_without_alerts_still_has_one_case(client, tenant_mapping, aler
 
 
 def test_refresh_barriers_surround_root_creation_child_attachment_and_response(client, tenant_mapping, monkeypatch):
+    from howler.services import action_service
+
     from sentinel.services import ingest_service
 
     events = []
+    action_dispatch = Mock()
+    direct_action_execution = Mock()
+    created_hit_ids = []
+    original_persist_hit = ingest_service._persist_mapped_hit
     original_create_hit = ingest_service._create_mapped_hit
     original_find_incident = ingest_service._find_existing_incident
     original_create_case = case_service.create_case
@@ -508,10 +515,19 @@ def test_refresh_barriers_surround_root_creation_child_attachment_and_response(c
         events.append("lookup")
         return original_find_incident(*args, **kwargs)
 
-    def record_hit_create(mapped_hit, stable_id):
-        result = original_create_hit(mapped_hit, stable_id)
+    def record_hit_create(mapped_hit, stable_id, *args, **kwargs):
+        result = original_create_hit(mapped_hit, stable_id, *args, **kwargs)
         events.append(f"create:{mapped_hit['sentinel']['record_type']}")
         return result
+
+    def record_persist_hit(hit, stable_id, *args, **kwargs):
+        result = original_persist_hit(hit, stable_id, *args, **kwargs)
+        created_hit_ids.append(stable_id)
+        return result
+
+    def record_action_dispatch(*args, **kwargs):
+        events.append("dispatch-actions")
+        return action_dispatch(*args, **kwargs)
 
     def record_case_create(*args, **kwargs):
         events.append("create-case")
@@ -524,13 +540,11 @@ def test_refresh_barriers_surround_root_creation_child_attachment_and_response(c
     monkeypatch.setattr(ingest_service, "_refresh_hit_alias", record_refresh)
     monkeypatch.setattr(ingest_service, "_find_existing_incident", record_find)
     monkeypatch.setattr(ingest_service, "_create_mapped_hit", record_hit_create)
+    monkeypatch.setattr(ingest_service, "_persist_mapped_hit", record_persist_hit)
     monkeypatch.setattr(case_service, "create_case", record_case_create)
     monkeypatch.setattr(case_service, "append_hits", record_append_hits)
-    monkeypatch.setattr(
-        ingest_service.action_service,
-        "bulk_execute_on_query",
-        lambda *_args, **_kwargs: events.append("actions"),
-    )
+    monkeypatch.setattr(action_service, "enqueue_action_execution", record_action_dispatch)
+    monkeypatch.setattr(action_service, "bulk_execute_on_query", direct_action_execution)
 
     response = _post(client, _incident("refresh-barriers"))
 
@@ -539,14 +553,308 @@ def test_refresh_barriers_surround_root_creation_child_attachment_and_response(c
     root_index = events.index("create:incident")
     case_index = events.index("create-case")
     append_index = events.index("append-hits")
-    action_index = events.index("actions")
+    dispatch_index = events.index("dispatch-actions")
     assert events[root_index + 1] == "refresh"
-    assert root_index < case_index < append_index
+    assert root_index < case_index < append_index < dispatch_index
     assert events[append_index - 1] == "refresh"
     assert events[append_index + 1] == "refresh"
-    assert events[action_index + 1] == "refresh"
+    assert events[dispatch_index - 1] == "refresh"
     assert events.count("refresh") == 5
     assert events[-1] == "refresh"
+
+    assert len(set(created_hit_ids)) == len(created_hit_ids)
+    action_dispatch.assert_called_once_with(
+        created_hit_ids, trigger="create", user=ingest_service.SYSTEM_USER, refresh="true"
+    )
+    direct_action_execution.assert_not_called()
+
+
+def test_new_incident_establishes_deterministic_case_before_correlation_and_ignores_unrelated_case(
+    client, tenant_mapping, monkeypatch
+):
+    from howler.services import correlation_service
+
+    from sentinel.services import ingest_service
+
+    events: list[str] = []
+    orig_create_case, orig_corr, orig_ensure = (
+        case_service.create_case,
+        correlation_service.enqueue_for_correlation,
+        ingest_service._ensure_incident_case,
+    )
+    unrelated_case = case_service.create_case(
+        {"title": "Unrelated", "summary": "Ignore"}, user=ingest_service.SYSTEM_USER
+    )
+    _OWNED_CASE_IDS.add(unrelated_case.case_id)
+    datastore().case.commit()
+
+    def attach_unrelated_before_ensure(root_hit, incident_identity, tenant_id, **kwargs):
+        refreshed, version = datastore().hit.get(root_hit.howler.id, as_obj=True, version=True)
+        assert refreshed is not None and version is not None
+        refreshed.howler.related = [unrelated_case.case_id]
+        refreshed.save(version=version, user=ingest_service.SYSTEM_USER, cause="link")
+        return orig_ensure(root_hit, incident_identity, tenant_id, **kwargs)
+
+    monkeypatch.setattr(ingest_service, "_ensure_incident_case", attach_unrelated_before_ensure)
+    monkeypatch.setattr(
+        case_service, "create_case", lambda *a, **kw: (events.append("create-case"), orig_create_case(*a, **kw))[1]
+    )
+    monkeypatch.setattr(
+        correlation_service,
+        "enqueue_for_correlation",
+        lambda ids: (events.append("enqueue-correlation"), orig_corr(ids))[1],
+    )
+
+    response = _post(client, _incident("deterministic-case-before-correlation"))
+    assert response.status_code == 201
+    assert response.get_json()["api_response"]["case_id"] != unrelated_case.case_id
+    assert events.index("create-case") < events.index("enqueue-correlation")
+
+
+@contextmanager
+def _sync_action(monkeypatch, query: str, *, data: dict | None = None, record_queries: bool = True):
+    from howler.odm.models.action import Action, Operation
+    from howler.services import action_service
+
+    action_id = f"sentinel-sync-action-{uuid4().hex}"
+    matched_queries: list[str] = []
+    action = Action(
+        {
+            "action_id": action_id,
+            "name": "Sentinel Sync Action",
+            "owner": "system",
+            "query": query,
+            "triggers": ["create"],
+            "operations": [
+                Operation({"operation_id": "add_label", "data_json": json.dumps(data or {"label": "synced"})})
+            ],
+        }
+    )
+    datastore().action.save(action_id, action, refresh="true")
+    try:
+        monkeypatch.setattr(action_service.config.system.action_queue, "enabled", False)
+        if record_queries:
+            monkeypatch.setattr(
+                action_service, "_execute_bulk_operation", lambda _a, _o, q, _u, _t: matched_queries.append(q)
+            )
+        yield matched_queries
+    finally:
+        datastore().action.delete(action_id, refresh="true")
+
+
+def _fail_once(monkeypatch, target, attr: str, events: list | None = None):
+    original, failed = getattr(target, attr), False
+
+    def wrapper(*args, **kwargs):
+        nonlocal failed
+        if not failed:
+            failed = True
+            raise RuntimeError(f"simulated {attr} failure")
+        if events is not None:
+            events.append((attr, None))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(target, attr, wrapper)
+
+
+def test_new_incident_synchronous_action_dispatch_sees_refreshed_hits(client, tenant_mapping, monkeypatch):
+    from howler.utils.str_utils import sanitize_lucene_query
+
+    incident_payload = _incident(f"sync-action-dispatch-{uuid4().hex}")
+    with _sync_action(monkeypatch, f"sentinel.incident_id:{incident_payload['id']}") as matched_queries:
+        response = _post(client, incident_payload)
+        assert response.status_code == 201
+        body = _api_response(response)
+        assert len(matched_queries) == 1
+        expected_ids = (body["incident_hit_id"], *body["source_alert_hit_ids"], *body["evidence_hit_ids"])
+        assert all(sanitize_lucene_query(hid) in matched_queries[0] for hid in expected_ids)
+
+
+def test_replay_and_conflict_retry_refresh_backlinks_before_synchronous_action_dispatch(
+    client, tenant_mapping, monkeypatch
+):
+    from howler.utils.str_utils import sanitize_lucene_query
+
+    from sentinel.services import ingest_service
+
+    base_incident = _incident(f"sync-backlink-refresh-{uuid4().hex}")
+    initial_alerts, base_incident["alerts"] = base_incident["alerts"], []
+    first_response = _post(client, base_incident)
+    assert first_response.status_code == 201
+    case_id = _api_response(first_response)["case_id"]
+
+    query = f"howler.related:{sanitize_lucene_query(case_id)} AND sentinel.record_type:alert"
+    with _sync_action(monkeypatch, query, data={"label": "linked"}) as matched_queries:
+        replay_payload = {**copy.deepcopy(base_incident), "alerts": [copy.deepcopy(initial_alerts[0])]}
+        replay_response = _post(client, replay_payload)
+        assert replay_response.status_code == 200
+        assert len(matched_queries) == 1
+        assert sanitize_lucene_query(_api_response(replay_response)["source_alert_hit_ids"][0]) in matched_queries[0]
+
+        retry_alert = {
+            **copy.deepcopy(initial_alerts[0]),
+            "id": f"{initial_alerts[0]['id']}-conflict-retry",
+            "evidence": [],
+        }
+        orig_save, orig_reconcile = Case.save, ingest_service._reconcile_alerts
+        conflict_raised, reconcile_calls = False, 0
+
+        def reconcile_with_retry_alert(case, alerts, tenant_id, incident_identity, root_hit, alert_mapper):
+            nonlocal reconcile_calls
+            reconcile_calls += 1
+            return orig_reconcile(
+                case,
+                [*alerts, retry_alert] if reconcile_calls == 2 else alerts,
+                tenant_id,
+                incident_identity,
+                root_hit,
+                alert_mapper,
+            )
+
+        def save_with_one_conflict(self, *args, **kwargs):
+            nonlocal conflict_raised
+            if self.case_id == case_id and not conflict_raised:
+                conflict_raised = True
+                raise VersionConflictException("simulated case conflict")
+            return orig_save(self, *args, **kwargs)
+
+        monkeypatch.setattr(ingest_service, "_reconcile_alerts", reconcile_with_retry_alert)
+        monkeypatch.setattr(Case, "save", save_with_one_conflict)
+
+        retry_payload = copy.deepcopy(replay_payload)
+        retry_payload["alerts"].append({**copy.deepcopy(initial_alerts[0]), "id": f"{initial_alerts[0]['id']}-second"})
+        retry_response = _post(client, retry_payload)
+        assert retry_response.status_code == 200
+        assert conflict_raised is True and len(matched_queries) == 2
+        # The second alert and its evidence, plus the alert created by the conflict retry
+        assert _api_response(retry_response)["total_hits_created"] == 3
+        retry_alert_hit_id = ingest_service._stable_hit_id(
+            retry_payload["tenantId"], base_incident["id"], "alert", retry_alert["id"]
+        )
+        assert sanitize_lucene_query(retry_alert_hit_id) in matched_queries[-1]
+
+
+@pytest.mark.parametrize("failing_attr", ["create_case", "append_hits"])
+def test_failure_preserves_deferred_create_hooks_until_replay(client, tenant_mapping, monkeypatch, failing_attr):
+    from howler.services import post_write_service
+
+    payload = _incident(f"{failing_attr}-fail-replay-{uuid4().hex}")
+    events: list[tuple[str, list[str] | None]] = []
+    original_records_written = post_write_service.records_written
+
+    def record_written(record_type, record_ids, context):
+        if context.cause == "create":
+            events.append(("records-written", list(record_ids)))
+        return original_records_written(record_type, record_ids, context)
+
+    _fail_once(monkeypatch, case_service, failing_attr, events)
+    monkeypatch.setattr(post_write_service, "records_written", record_written)
+
+    assert _post(client, payload).status_code == 500
+    assert events == []
+
+    replay = _post(client, payload)
+    assert replay.status_code == 200
+    body = _api_response(replay)
+    expected_ids = {body["incident_hit_id"], *body["source_alert_hit_ids"], *body["evidence_hit_ids"]}
+    assert [name for name, _ in events] == [failing_attr, "records-written"]
+    assert set(events[1][1]) == expected_ids
+
+    events.clear()
+    assert _post(client, payload).status_code == 200
+    assert events == []
+
+
+def test_correlation_retry_uses_one_hook_and_does_not_repeat_create_side_effects(client, tenant_mapping, monkeypatch):
+    from howler.common.exceptions import HowlerRuntimeError
+    from howler.services import action_service, analytic_service, correlation_service, post_write_service
+    from howler.services.post_write_service import CORRELATION_WARNING
+
+    incident_key = f"correlation-retry-{uuid4().hex}"
+    initial_payload = _incident(incident_key, alerts=[])
+    correlation_attempts: list[list[str]] = []
+    hook_calls: list[tuple[list[str], object]] = []
+    original_enqueue = correlation_service.enqueue_for_correlation
+    original_records_written = post_write_service.records_written
+    action_spy = Mock()
+    analytics_spy = Mock()
+
+    def fail_then_enqueue(record_ids):
+        correlation_attempts.append(list(record_ids))
+        if len(correlation_attempts) == 1:
+            raise HowlerRuntimeError("simulated correlation queue outage")
+        return original_enqueue(record_ids)
+
+    def record_written(record_type, record_ids, context):
+        if context.cause == "create":
+            hook_calls.append((list(record_ids), context))
+        return original_records_written(record_type, record_ids, context)
+
+    monkeypatch.setattr(correlation_service, "enqueue_for_correlation", fail_then_enqueue)
+    monkeypatch.setattr(post_write_service, "records_written", record_written)
+    monkeypatch.setattr(action_service, "enqueue_action_execution", action_spy)
+    monkeypatch.setattr(analytic_service, "save_from_hits", analytics_spy)
+
+    first_response = _post(client, initial_payload)
+
+    assert first_response.status_code == 201
+    first_body = _api_response(first_response)
+    root_hit_id = first_body["incident_hit_id"]
+    assert first_response.json["api_warning"] == [CORRELATION_WARNING]
+    assert "warnings" not in first_body
+    assert correlation_attempts == [[root_hit_id]]
+    assert len(hook_calls) == 1
+    assert action_spy.call_count == analytics_spy.call_count == 1
+    assert action_spy.call_args.args[0] == [root_hit_id]
+    assert [record.howler.id for record in analytics_spy.call_args.args[0]] == [root_hit_id]
+
+    replay_payload = _incident(incident_key, alerts=copy.deepcopy(SENTINEL_ALERT["alerts"][:1]))
+    replay_response = _post(client, replay_payload)
+
+    assert replay_response.status_code == 200
+    replay_body = _api_response(replay_response)
+    assert replay_body["incident_hit_id"] == root_hit_id
+    assert replay_response.json["api_warning"] == []
+    newly_created_ids = {*replay_body["source_alert_hit_ids"], *replay_body["evidence_hit_ids"]}
+    assert newly_created_ids
+    assert len(hook_calls) == 2
+    assert set(hook_calls[1][0]) == {root_hit_id, *newly_created_ids}
+    assert hook_calls[1][1].correlation_only_ids == frozenset({root_hit_id})
+    assert set(correlation_attempts[1]) == {root_hit_id, *newly_created_ids}
+    assert action_spy.call_count == analytics_spy.call_count == 2
+    assert set(action_spy.call_args.args[0]) == newly_created_ids
+    assert {record.howler.id for record in analytics_spy.call_args.args[0]} == newly_created_ids
+
+    successful_replay = _post(client, replay_payload)
+    successful_body = _api_response(successful_replay)
+    assert successful_replay.status_code == 200
+    assert successful_replay.json["api_warning"] == []
+    assert successful_body["incident_hit_id"] == root_hit_id
+    assert set(successful_body["source_alert_hit_ids"]) == set(replay_body["source_alert_hit_ids"])
+    assert set(successful_body["evidence_hit_ids"]) == set(replay_body["evidence_hit_ids"])
+    assert len(hook_calls) == len(correlation_attempts) == 2
+    assert action_spy.call_count == analytics_spy.call_count == 2
+
+
+def test_replay_recovery_preserves_root_mutations_from_synchronous_create_action(client, tenant_mapping, monkeypatch):
+    from howler.remote.datatypes.set import ExpiringSet
+    from howler.remote.datatypes.set import Set as RedisSet
+
+    from sentinel.services import ingest_service
+
+    pending_set = ingest_service._pending_create_set("test-root-id")
+    assert isinstance(pending_set, RedisSet) and not isinstance(pending_set, ExpiringSet)
+
+    payload = {**_incident(f"replay-sync-root-mutation-{uuid4().hex}"), "status": "active"}
+    query = f"sentinel.incident_id:{payload['id']} AND sentinel.record_type:incident"
+    with _sync_action(monkeypatch, query, data={"category": "generic", "label": "recovered"}, record_queries=False):
+        _fail_once(monkeypatch, case_service, "create_case")
+        assert _post(client, payload).status_code == 500
+        replay = _post(client, payload)
+        assert replay.status_code == 200
+        root_hit = datastore().hit.get(_api_response(replay)["incident_hit_id"], as_obj=True)
+        assert root_hit is not None
+        assert "recovered" in root_hit.howler.labels.generic
 
 
 def test_refresh_hit_alias_targets_collection_alias_with_retries():
@@ -694,7 +1002,7 @@ def test_replay_repairs_missing_root_case_link_without_duplicate_case(client, te
 
     if missing_link == "root-backreference":
         root.howler.related.remove(case.case_id)
-        root.save(version=datastore().hit.get(root.howler.id, as_obj=True, version=True)[1])
+        root.save(version=datastore().hit.get(root.howler.id, as_obj=True, version=True)[1], cause="update")
     else:
         case.items = [item for item in case.items if item.value != root.howler.id]
         case.save(version=case_version)
@@ -740,7 +1048,7 @@ def test_replay_prefers_deterministic_case_over_changed_root_association(client,
     root, root_version = datastore().hit.get(root.howler.id, as_obj=True, version=True)
     assert root and root_version
     root.howler.related = [analyst_case_id]
-    root.save(version=root_version)
+    root.save(version=root_version, cause="update")
 
     replay = copy.deepcopy(incident)
     replay.pop("alerts")
@@ -789,7 +1097,7 @@ def test_legacy_case_fallback_is_used_when_deterministic_case_is_absent(client, 
     root, root_version = datastore().hit.get(root.howler.id, as_obj=True, version=True)
     assert root and root_version
     root.howler.related = [legacy_case.case_id]
-    root.save(version=root_version)
+    root.save(version=root_version, cause="update")
 
     replay = copy.deepcopy(incident)
     replay.pop("alerts")

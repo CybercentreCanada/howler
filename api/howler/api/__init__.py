@@ -101,13 +101,34 @@ def _make_api_response(
 DEFAULT_DATA = {True: {"success": True}, False: {"success": False}}
 
 
-def ok(data=DEFAULT_DATA[True], cookies=None):
-    """Returns response with status code 200"""
-    return _make_api_response(data, status_code=200, cookies=cookies)
+def ok(
+    data: Any = DEFAULT_DATA[True],
+    cookies: Any = None,
+    *,
+    warnings: list[str] | None = None,
+):
+    """Return a response with status code 200 and optional warnings.
+
+    Args:
+        data: The response payload.
+        cookies: Cookies to set on the response.
+        warnings: Warnings to place in the standard API response envelope.
+    """
+    return _make_api_response(data, warnings=warnings, status_code=200, cookies=cookies)
 
 
-def created(data=DEFAULT_DATA[True], warnings=[], cookies=None):
-    """Returns response with status code 201"""
+def created(
+    data: Any = DEFAULT_DATA[True],
+    warnings: list[str] = [],
+    cookies: Any = None,
+):
+    """Return a response with status code 201 and optional warnings.
+
+    Args:
+        data: The response payload.
+        warnings: Warnings to place in the standard API response envelope.
+        cookies: Cookies to set on the response.
+    """
     return _make_api_response(data, warnings=warnings, status_code=201, cookies=cookies)
 
 

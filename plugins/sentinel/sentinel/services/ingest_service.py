@@ -5,28 +5,19 @@ from uuid import NAMESPACE_URL, uuid5
 
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
-from howler.config import CLASSIFICATION
 from howler.datastore.exceptions import VersionConflictException
+from howler.datastore.write_context import WriteContext
 from howler.odm.models.case import Case, CaseItem
-from howler.odm.models.user import User
 from howler.remote.datatypes.lock import Lock as RedisLock
-from howler.services import action_service, analytic_service, case_service, comms_service, hit_service
+from howler.remote.datatypes.set import Set as RedisSet
+from howler.security.system_user import SYSTEM_USER
+from howler.services import case_service, comms_service, hit_service, post_write_service
 from howler.utils.str_utils import sanitize_lucene_query
 
 from sentinel.mapping.sentinel_incident import SentinelIncident
 from sentinel.mapping.xdr_alert import XDRAlert
 
 logger = get_logger(__file__)
-
-SYSTEM_USER = User(
-    {
-        "uname": "system",
-        "name": "system",
-        "type": ["admin", "user"],
-        "classification": CLASSIFICATION.RESTRICTED,
-        "password": "__NO_PASSWORD__",
-    }
-)
 
 _EVIDENCE_LIFECYCLE_FIELDS = {
     "createdDateTime",
@@ -241,17 +232,127 @@ def _convert_mapped_hit(mapped_hit: dict[str, Any], stable_id: str) -> Any:
     return hit
 
 
-def _persist_mapped_hit(hit: Any, stable_id: str) -> Any:
-    hit_service.create_hit(stable_id, hit, user="system")
-    analytic_service.save_from_hits(hit, SYSTEM_USER)
+def _pending_create_set(root_hit_id: str) -> RedisSet:
+    """Return the non-expiring Redis set tracking persisted Sentinel hits awaiting deferred create hooks."""
+    from howler.config import config
+
+    return RedisSet(
+        f"sentinel-ingest-pending-create:{datastore().hit.name}:{root_hit_id}",
+        host=config.core.redis.persistent.host,
+        port=config.core.redis.persistent.port,
+    )
+
+
+def _pending_correlation_set(root_hit_id: str) -> RedisSet:
+    """Return the non-expiring Redis set tracking create hooks awaiting correlation."""
+    from howler.config import config
+
+    return RedisSet(
+        f"sentinel-ingest-pending-correlation:{datastore().hit.name}:{root_hit_id}",
+        host=config.core.redis.persistent.host,
+        port=config.core.redis.persistent.port,
+    )
+
+
+def _persist_mapped_hit(hit: Any, stable_id: str, root_hit_id: str) -> Any:
+    _pending_create_set(root_hit_id).add(stable_id)
+    hit_service.create_hit(stable_id, hit, user=SYSTEM_USER, defer_post_write=True)
     return hit
 
 
-def _create_mapped_hit(mapped_hit: dict[str, Any], stable_id: str) -> Any:
-    return _persist_mapped_hit(_convert_mapped_hit(mapped_hit, stable_id), stable_id)
+def _dispatch_created_hits(root_hit_id: str, created_hits: list[Any]) -> list[str]:
+    """Dispatch persisted create hooks and retry correlation without replaying other side effects.
+
+    Enqueue and Redis acknowledgement cannot be atomic: a crash after enqueue but
+    before acknowledgement can cause correlation to be enqueued again on replay.
+    A crash after the hook returns but before the create phase is marked can also
+    repeat create actions and analytics. These cross-system effects are
+    deliberately at-least-once, not exactly-once.
+    """
+    pending_create = _pending_create_set(root_hit_id)
+    pending_correlation = _pending_correlation_set(root_hit_id)
+    pending_create_ids = set(pending_create.members())
+    pending_correlation_ids = set(pending_correlation.members())
+    created_by_id = {hit.howler.id: hit for hit in created_hits}
+    pending_ids = pending_create_ids | pending_correlation_ids
+    missing_pending_ids = pending_ids - set(created_by_id)
+    recovered_hits: list[Any] = []
+    if missing_pending_ids:
+        ds = datastore()
+        ordered_missing = sorted(missing_pending_ids, key=lambda hit_id: (hit_id != root_hit_id, hit_id))
+        recovered_hits = [hit for hit_id in ordered_missing if (hit := ds.hit.get(hit_id, as_obj=True)) is not None]
+
+    hits_to_dispatch = [*recovered_hits, *created_hits]
+    available_ids = {hit.howler.id for hit in hits_to_dispatch}
+    missing_ids = pending_ids - available_ids
+    if missing_ids:
+        # These IDs were registered before persistence so they survive a crash
+        # during create. Drop stale registrations only after confirming that no
+        # record was established; never submit an absent or not-yet-written hit.
+        missing_create_ids = missing_ids & pending_create_ids
+        missing_correlation_ids = missing_ids & pending_correlation_ids
+        if missing_create_ids:
+            pending_create.remove(*missing_create_ids)
+        if missing_correlation_ids:
+            pending_correlation.remove(*missing_correlation_ids)
+    if not hits_to_dispatch:
+        return []
+
+    # A correlation marker is written only after create actions and analytics
+    # complete. If the process stopped before removing the create marker, this
+    # overlap proves those side effects must not be repeated.
+    completed_create_ids = pending_create_ids & pending_correlation_ids & available_ids
+    if completed_create_ids:
+        pending_create.remove(*completed_create_ids)
+
+    # Ensure newly written hits and their case back-references are search-visible
+    # before post-write actions query for them (including synchronous execution).
+    _refresh_hit_alias()
+    ordered_ids = [hit.howler.id for hit in hits_to_dispatch]
+    hits_by_id = {hit.howler.id: hit for hit in hits_to_dispatch}
+    create_ids = [
+        hit_id
+        for hit_id in ordered_ids
+        if hit_id not in pending_correlation_ids and (hit_id in pending_create_ids or hit_id in created_by_id)
+    ]
+    correlation_ids = [hit_id for hit_id in ordered_ids if hit_id in pending_correlation_ids or hit_id in create_ids]
+    if not correlation_ids:
+        return []
+
+    # One post-write hook handles this complete batch. Previously completed IDs
+    # still correlate, but their actions and analytics are filtered by the seam.
+    warnings = post_write_service.records_written(
+        "hit",
+        correlation_ids,
+        WriteContext(
+            cause="create",
+            user=SYSTEM_USER,
+            records=tuple(hits_by_id[hit_id] for hit_id in correlation_ids),
+            refresh="true",
+            correlation_only_ids=frozenset(pending_correlation_ids & set(correlation_ids)),
+        ),
+    )
+
+    if create_ids:
+        # The hook and this Redis transition are not atomic, so a crash before
+        # this marker can repeat create side effects. Once present, the marker
+        # proves those effects completed; overlap is correlation-only on replay.
+        pending_correlation.add(*create_ids)
+        pending_create.remove(*create_ids)
+
+    if not warnings:
+        # Enqueue and Redis acknowledgement are not atomic, so a crash before
+        # this removal can enqueue these IDs again. Remove only IDs acknowledged
+        # by this batch; IDs added concurrently remain durable for later dispatch.
+        pending_correlation.remove(*correlation_ids)
+    return warnings
 
 
-def _create_evidence_hit(mapped_hit: dict[str, Any], stable_id: str) -> Any:  # noqa C901
+def _create_mapped_hit(mapped_hit: dict[str, Any], stable_id: str, root_hit_id: str) -> Any:
+    return _persist_mapped_hit(_convert_mapped_hit(mapped_hit, stable_id), stable_id, root_hit_id)
+
+
+def _create_evidence_hit(mapped_hit: dict[str, Any], stable_id: str, root_hit_id: str) -> Any:  # noqa C901
     """Convert evidence while retaining valid ECS projections if one is malformed."""
     try:
         hit = _convert_mapped_hit(mapped_hit, stable_id)
@@ -289,7 +390,7 @@ def _create_evidence_hit(mapped_hit: dict[str, Any], stable_id: str) -> Any:  # 
                     valid_projections[namespace] = projection
 
         hit = _convert_mapped_hit({**base_fields, **valid_projections}, stable_id)
-    return _persist_mapped_hit(hit, stable_id)
+    return _persist_mapped_hit(hit, stable_id, root_hit_id)
 
 
 def _find_case_for_incident(root_hit: Any) -> tuple[Case | None, str | None]:
@@ -303,13 +404,14 @@ def _find_case_for_incident(root_hit: Any) -> tuple[Case | None, str | None]:
 
 
 def _ensure_incident_case(  # noqa: C901
-    root_hit: Any, incident_identity: str, tenant_id: str
+    root_hit: Any, incident_identity: str, tenant_id: str, *, allow_legacy_fallback: bool = True
 ) -> tuple[Case, str, bool]:
     """Load and repair the incident's case, creating it only when absent.
 
     The deterministic tenant/incident case ID is authoritative when that case
     exists, even if the root hit has a different case back-reference. Legacy
-    related-case lookup is used only when the deterministic case is absent.
+    related-case lookup is used only when the deterministic case is absent and
+    *allow_legacy_fallback* is enabled (existing-incident recovery).
 
     Creation is needed only for the first delivery or recovery when an earlier
     attempt persisted the root hit but not its case, even with no alerts. On a
@@ -332,7 +434,7 @@ def _ensure_incident_case(  # noqa: C901
         # moved to an unrelated analyst case; following it first would silently
         # detach Sentinel's deterministic case from future replays.
         case, case_version = ds.case.get(stable_case_id, as_obj=True, version=True)
-        if case is None:
+        if case is None and allow_legacy_fallback:
             case, case_version = _find_case_for_incident(root_hit)
 
         case_created = False
@@ -389,7 +491,7 @@ def _ensure_incident_case(  # noqa: C901
         if case.case_id not in root_hit.howler.related:
             case_service.add_backreference(root_hit, case.case_id, user=SYSTEM_USER)
             try:
-                root_hit.save(version=root_hit_version)
+                root_hit.save(version=root_hit_version, user=SYSTEM_USER, cause="link")
             except VersionConflictException:
                 if attempt + 1 == _CASE_RECONCILIATION_ATTEMPTS:
                     raise
@@ -478,11 +580,11 @@ def _reconcile_alerts(  # noqa C901
     incident_identity: str,
     root_hit: Any,
     alert_mapper: XDRAlert,
-) -> tuple[list[str], list[str], int]:
+) -> tuple[list[str], list[str], list[Any]]:
     """Create or reconcile source alerts and their Graph evidence hits."""
     alert_hit_ids: list[str] = []
     evidence_hit_ids: list[str] = []
-    created_count = 0
+    created_hits: list[Any] = []
     anonymous_alert_counts: dict[str, int] = {}
     pending_case_items: list[CaseItem] = []
 
@@ -516,8 +618,8 @@ def _reconcile_alerts(  # noqa C901
                 raise ValueError(f"Failed to map Sentinel alert {graph_alert_id or alert_identity}")
             mapped_alert["classification"] = root_hit.classification
             mapped_alert["sentinel"] = metadata
-            alert_hit = _create_mapped_hit(mapped_alert, alert_hit_id)
-            created_count += 1
+            alert_hit = _create_mapped_hit(mapped_alert, alert_hit_id, root_hit.howler.id)
+            created_hits.append(alert_hit)
 
         actual_alert_hit_id = alert_hit.howler.id
         alert_hit_ids.append(actual_alert_hit_id)
@@ -564,8 +666,8 @@ def _reconcile_alerts(  # noqa C901
                     classification=root_hit.classification,
                 )
                 mapped_evidence["sentinel"] = evidence_metadata
-                evidence_hit = _create_evidence_hit(mapped_evidence, evidence_hit_id)
-                created_count += 1
+                evidence_hit = _create_evidence_hit(mapped_evidence, evidence_hit_id, root_hit.howler.id)
+                created_hits.append(evidence_hit)
             elif (
                 not _record_matches_incident(evidence_hit, tenant_id, incident_identity)
                 or getattr(evidence_hit.sentinel, "record_type", None) != "evidence"
@@ -585,7 +687,7 @@ def _reconcile_alerts(  # noqa C901
     if pending_case_items:
         case_service.append_hits(case, pending_case_items, user=SYSTEM_USER, refresh=False)
 
-    return alert_hit_ids, evidence_hit_ids, created_count
+    return alert_hit_ids, evidence_hit_ids, created_hits
 
 
 def _save_reconciled_case(
@@ -596,7 +698,7 @@ def _save_reconciled_case(
     tenant_id: str,
     incident_identity: str,
     tenant_mapping: dict[str, str],
-) -> tuple[Case, bool]:
+) -> tuple[Case, bool, list[Any]]:
     """Persist updates to an existing case using its loaded datastore version.
 
     Both first-delivery ingestion, after case creation, and ordinary replays
@@ -609,7 +711,7 @@ def _save_reconciled_case(
     """
     try:
         case.save(version=case_version)
-        return case, True
+        return case, True, []
     except VersionConflictException:
         case, case_version = datastore().case.get(case.case_id, as_obj=True, version=True)
         if case is None or case_version is None:
@@ -623,8 +725,9 @@ def _save_reconciled_case(
                 item_name=root_hit.howler.analytic or "Sentinel",
                 user=SYSTEM_USER,
             )
+        retry_created_hits: list[Any] = []
         if isinstance(alerts, list):
-            _reconcile_alerts(
+            _, _, retry_created_hits = _reconcile_alerts(
                 case,
                 alerts,
                 tenant_id,
@@ -635,7 +738,7 @@ def _save_reconciled_case(
         changed = _case_item_membership(case) != case_items_before
         if changed:
             case.save(version=case_version)
-        return case, changed
+        return case, changed, retry_created_hits
 
 
 def _update_existing_incident(
@@ -655,11 +758,11 @@ def _update_existing_incident(
     if case.case_id not in existing_hit.howler.related:
         raise ValueError(f"Sentinel incident hit {existing_hit.howler.id} is missing its case back-reference")
 
-    created_count = 0
+    created_hits: list[Any] = []
     alerts = xdr_incident.get("alerts")
     if isinstance(alerts, list):
         case_items_before = _case_item_membership(case)
-        _, _, created_count = _reconcile_alerts(
+        _, _, created_hits = _reconcile_alerts(
             case,
             alerts,
             tenant_id,
@@ -673,7 +776,7 @@ def _update_existing_incident(
     # the conflict path the returned case is the latest persisted membership,
     # including items added by a concurrent analyst or writer.
     if case_reconciliation_needed:
-        case, _case_saved = _save_reconciled_case(
+        case, _case_saved, retry_created_hits = _save_reconciled_case(
             case,
             case_version,
             existing_hit,
@@ -682,6 +785,7 @@ def _update_existing_incident(
             incident_identity,
             tenant_mapping,
         )
+        created_hits.extend(retry_created_hits)
         # A conflict may mean the competing writer already saved all items, but
         # that final case still needs a visibility barrier and completion event.
         ds.case.commit()
@@ -696,15 +800,17 @@ def _update_existing_incident(
     if new_status:
         status = incident_mapper.map_sentinel_status_to_howler(new_status)
         existing_hit.howler.status = status
-        existing_hit.save(refresh="false")
+        existing_hit.save(refresh="false", user=SYSTEM_USER, cause="update")
         updated_count = 1
         # Only Sentinel-owned descendants bearing this incident and tenant
         # metadata are managed. Analyst-added case hits are deliberately ignored.
         for descendant in descendants:
             descendant.howler.status = status
-            descendant.save(refresh="false")
+            descendant.save(refresh="false", user=SYSTEM_USER, cause="update")
             updated_count += 1
         _refresh_hit_alias()
+
+    correlation_warnings = _dispatch_created_hits(existing_hit.howler.id, created_hits)
 
     alert_ids, evidence_ids = _case_record_ids(descendants)
 
@@ -716,10 +822,12 @@ def _update_existing_incident(
         "evidence_hit_ids": evidence_ids,
         "case_id": case.case_id,
         "total_hits_updated": updated_count,
-        "total_hits_created": created_count,
+        "total_hits_created": len({hit.howler.id for hit in created_hits}),
         "organization": existing_hit.organization.name,
         "updated": True,
     }
+    if correlation_warnings:
+        response_body["warnings"] = correlation_warnings
     if case_reconciliation_needed:
         comms_service.emit("cases", {"case": case.as_primitives()})
     return response_body, 200
@@ -735,14 +843,14 @@ def _create_new_incident(
 ) -> tuple[dict[str, Any], int]:
     incident_hit_data["sentinel"] = _incident_metadata(tenant_id, incident_identity, incident_source_id)
     root_hit_id = _stable_hit_id(tenant_id, incident_identity, "incident")
-    root_hit = _create_mapped_hit(incident_hit_data, root_hit_id)
+    root_hit = _create_mapped_hit(incident_hit_data, root_hit_id, root_hit_id)
     _refresh_hit_alias()
-    case, case_version, _ = _ensure_incident_case(root_hit, incident_identity, tenant_id)
+    case, case_version, _ = _ensure_incident_case(root_hit, incident_identity, tenant_id, allow_legacy_fallback=False)
 
     alerts = xdr_incident.get("alerts", [])
     if not isinstance(alerts, list):
         alerts = []
-    _, _, child_hits_created = _reconcile_alerts(
+    _, _, child_created_hits = _reconcile_alerts(
         case,
         alerts,
         tenant_id,
@@ -750,11 +858,7 @@ def _create_new_incident(
         root_hit,
         XDRAlert(tid_mapping=tenant_mapping),
     )
-    # Child backlink writes are deferred; refresh their physical indexes before
-    # later action searches and any response-side descendant reads.
-    _refresh_hit_alias()
-
-    case, _ = _save_reconciled_case(
+    case, _, retry_created_hits = _save_reconciled_case(
         case,
         case_version,
         root_hit,
@@ -766,9 +870,8 @@ def _create_new_incident(
     ds = datastore()
     ds.case.commit()
 
-    if alerts:
-        action_service.bulk_execute_on_query(f"howler.id:{root_hit.howler.id}", user=SYSTEM_USER)
-
+    created_hits = [root_hit, *child_created_hits, *retry_created_hits]
+    correlation_warnings = _dispatch_created_hits(root_hit_id, created_hits)
     _refresh_hit_alias()
     descendants = _case_descendants(case, tenant_id, incident_identity)
     alert_ids, evidence_ids = _case_record_ids(descendants)
@@ -781,8 +884,10 @@ def _create_new_incident(
         "source_alert_hit_ids": alert_ids,
         "evidence_hit_ids": evidence_ids,
         "case_id": case.case_id,
-        "total_hits_created": 1 + child_hits_created,
+        "total_hits_created": len({hit.howler.id for hit in created_hits}),
         "organization": root_hit.organization.name,
     }
+    if correlation_warnings:
+        response_body["warnings"] = correlation_warnings
     comms_service.emit("cases", {"case": case.as_primitives()})
     return response_body, 201

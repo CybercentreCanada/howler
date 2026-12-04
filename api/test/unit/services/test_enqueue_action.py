@@ -10,6 +10,7 @@ from howler.actions.models import DISPATCHER_ARGUMENTS
 from howler.cronjobs import action_queue_worker
 from howler.odm.models.action import Action, Operation
 from howler.odm.randomizer import random_model_obj
+from howler.security.system_user import SYSTEM_USER
 from howler.services import action_service, auth_service
 
 
@@ -44,6 +45,17 @@ class TestEnqueueActionExecution:
         assert pushed["hit_ids"] == ["id1", "id2"]
         assert "trigger" not in pushed
         assert pushed["uname"] == "testuser"
+
+    @pytest.mark.parametrize("refresh", [None, "false", "true", "wait_for"])
+    @patch.object(action_service, "get_action_queue")
+    @patch("howler.services.action_service.config")
+    def test_enqueue_records_search_visibility(self, mock_config, mock_get_queue, refresh):
+        mock_config.system.action_queue.enabled = True
+
+        action_service.enqueue_action_execution(["id1"], user=MagicMock(), refresh=refresh)
+
+        pushed = mock_get_queue.return_value.push.call_args.args[0]
+        assert pushed["search_visible"] is (refresh in ("true", "wait_for"))
 
     @patch.object(action_service, "get_action_queue")
     @patch("howler.security.utils.config")
@@ -83,22 +95,43 @@ class TestEnqueueActionExecution:
         action_service.enqueue_action_execution(["id2"], trigger="demote", user=user)
         mock_get_queue.assert_called_with("demote")
 
+    @patch("howler.services.action_service.datastore")
     @patch.object(action_service, "bulk_execute_on_query")
     @patch("howler.services.action_service.config")
-    def test_enqueue_fallback_when_disabled(self, mock_config, mock_bulk):
-        """With action_queue.enabled=False, call bulk_execute_on_query directly."""
+    def test_enqueue_fallback_when_disabled(self, mock_config, mock_bulk, mock_datastore):
+        """With action_queue.enabled=False, refresh unrefreshed hits then call bulk_execute_on_query directly."""
         mock_config.system.action_queue.enabled = False
+        events: list[str] = []
+        mock_datastore.return_value.hit.with_retries.side_effect = lambda *args, **kwargs: events.append("refresh")
+        mock_bulk.side_effect = lambda *args, **kwargs: events.append("bulk")
 
         user = MagicMock()
         user.__getitem__ = MagicMock(return_value="testuser")
 
         action_service.enqueue_action_execution(["id1"], trigger="promote", user=user)
 
+        assert events == ["refresh", "bulk"]
+        hits = mock_datastore.return_value.hit
+        hits.with_retries.assert_called_once_with(hits.datastore.client.indices.refresh, index=hits.name)
         mock_bulk.assert_called_once()
         call_kwargs = mock_bulk.call_args
         assert "howler.id:" in call_kwargs[0][0]
         assert call_kwargs[1]["trigger"] == "promote"
         assert call_kwargs[1]["user"] is user
+
+    @patch("howler.services.action_service.datastore")
+    @patch.object(action_service, "bulk_execute_on_query")
+    @patch("howler.services.action_service.config")
+    @pytest.mark.parametrize("refresh", ["true", "wait_for"])
+    def test_enqueue_direct_skips_refresh_when_already_refreshed(self, mock_config, mock_bulk, mock_datastore, refresh):
+        """Direct execution skips a redundant refresh when the write is already visible."""
+        mock_config.system.action_queue.enabled = False
+        user = MagicMock()
+
+        action_service.enqueue_action_execution(["id1"], trigger="create", user=user, refresh=refresh)
+
+        mock_datastore.return_value.hit.with_retries.assert_not_called()
+        mock_bulk.assert_called_once()
 
     @patch.object(action_service, "get_action_queue")
     @patch("howler.services.action_service.config")
@@ -110,21 +143,26 @@ class TestEnqueueActionExecution:
 
         mock_get_queue.assert_not_called()
 
+    @patch("howler.services.action_service.datastore")
     @patch.object(action_service, "bulk_execute_on_query")
     @patch.object(action_service, "get_action_queue")
     @patch("howler.services.action_service.config")
-    def test_enqueue_fallback_on_push_error(self, mock_config, mock_get_queue, mock_bulk):
-        """If queue push fails, fall back to direct execution."""
+    def test_enqueue_fallback_on_push_error(self, mock_config, mock_get_queue, mock_bulk, mock_datastore):
+        """If queue push fails, refresh unrefreshed hits and fall back to direct execution."""
         mock_config.system.action_queue.enabled = True
         mock_queue = MagicMock()
         mock_queue.push.side_effect = ConnectionError("Redis down")
         mock_get_queue.return_value = mock_queue
+        events: list[str] = []
+        mock_datastore.return_value.hit.with_retries.side_effect = lambda *args, **kwargs: events.append("refresh")
+        mock_bulk.side_effect = lambda *args, **kwargs: events.append("bulk")
 
         user = MagicMock()
         user.__getitem__ = MagicMock(return_value="testuser")
 
         action_service.enqueue_action_execution(["id1"], trigger="create", user=user)
 
+        assert events == ["refresh", "bulk"]
         mock_bulk.assert_called_once()
 
     @patch.object(action_service, "get_action_queue")
@@ -184,6 +222,36 @@ class TestActionQueueWorker:
 class TestProcessActionBatch:
     """Tests for process_action_batch."""
 
+    @pytest.mark.parametrize(
+        "items,expected_refreshes",
+        [
+            ([{"hit_ids": ["id1"], "uname": "admin", "search_visible": True}], 0),
+            ([{"hit_ids": ["id1"], "uname": "admin"}], 1),
+            (
+                [
+                    {"hit_ids": ["id1"], "uname": "admin", "search_visible": False},
+                    {"hit_ids": ["id2"], "uname": "other", "search_visible": True},
+                ],
+                1,
+            ),
+        ],
+    )
+    @patch.object(action_service, "datastore")
+    @patch.object(action_service, "bulk_execute_on_query")
+    def test_process_batch_refreshes_unverified_hits_once_before_search(
+        self, mock_bulk, mock_datastore, items, expected_refreshes
+    ):
+        events = []
+        mock_datastore.return_value.hit.with_retries.side_effect = lambda *args, **kwargs: events.append("refresh")
+        mock_bulk.side_effect = lambda *args, **kwargs: events.append("search")
+
+        action_service.process_action_batch("create", items)
+
+        assert events.count("refresh") == expected_refreshes
+        if expected_refreshes:
+            assert events[0] == "refresh"
+        assert events.count("search") == len(items)
+
     @patch.object(action_service, "datastore")
     @patch.object(action_service, "bulk_execute_on_query")
     def test_process_batch_fetches_odm_user(self, mock_bulk, mock_datastore):
@@ -196,6 +264,30 @@ class TestProcessActionBatch:
         mock_datastore.return_value.user.get.assert_called_once_with("admin")
         mock_bulk.assert_called_once()
         assert mock_bulk.call_args.kwargs["user"] is user
+
+    @pytest.mark.parametrize(
+        ("uname", "is_system", "has_stored", "expected"),
+        [
+            (SYSTEM_USER.uname, True, False, "system"),
+            (SYSTEM_USER.uname, False, False, None),
+            (SYSTEM_USER.uname, False, True, "stored"),
+            ("missing-user", False, False, None),
+        ],
+    )
+    @patch.object(action_service, "datastore")
+    @patch.object(action_service, "bulk_execute_on_query")
+    def test_process_batch_resolves_user(self, mock_bulk, mock_datastore, uname, is_system, has_stored, expected):
+        stored = MagicMock(uname=uname) if has_stored else None
+        mock_datastore.return_value.user.get.return_value = stored
+
+        action_service.process_action_batch("create", [{"hit_ids": ["id1"], "uname": uname, "is_system": is_system}])
+
+        if is_system:
+            mock_datastore.return_value.user.get.assert_not_called()
+        else:
+            mock_datastore.return_value.user.get.assert_called_once_with(uname)
+        expected_user = {"system": SYSTEM_USER, "stored": stored, None: None}[expected]
+        assert mock_bulk.call_args.kwargs["user"] is expected_user
 
     @patch("howler.security.utils.config")
     @patch.object(action_service, "datastore")
