@@ -1,0 +1,53 @@
+api/test/unit/services/test_enqueue_action.py
+  s_67ba7a762dfe1d::t_d546dd8a3bce70 126-127
+  s_67ba7a762dfe1d::t_7bdf9b1150273d 105,113-115,133,157,165,245
+  s_67ba7a762dfe1d::t_ff5affab575dd8 49-59,225-244,246-253
+  s_67ba7a762dfe1d::t_cb67961aa4d49d 254
+api/test/unit/services/test_post_write_hook.py
+  s_67ba7a762dfe1d::t_29efaabbacc72b 190-203,340-358
+  s_67ba7a762dfe1d::t_ff5affab575dd8 204-218
+  s_67ba7a762dfe1d::t_cf8ac00b15efc1 175-189
+  s_2530e1515c5aff::t_ea4d785a9ec778 359
+api/howler/services/action_service.py
+  s_67ba7a762dfe1d::t_7bdf9b1150273d 185-190,200,285
+  s_67ba7a762dfe1d::t_dddf22783700ee 272-273,277
+  s_67ba7a762dfe1d::t_e15cd83ee9853f 40,260,282-284
+  s_67ba7a762dfe1d::t_2aa22aa6610e6b 286
+api/howler/services/hit_service.py
+  s_67ba7a762dfe1d::t_dddf22783700ee 460,499-509
+  s_67ba7a762dfe1d::t_a9d65a33cceb41 527-528
+  s_67ba7a762dfe1d::t_b72c3b4f99bf9e 731
+  s_67ba7a762dfe1d::t_e15cd83ee9853f 475-476
+  s_67ba7a762dfe1d::t_29efaabbacc72b 725-730
+api/test/integration/api/test_wait_for_refresh.py
+  s_67ba7a762dfe1d::t_f6f5a416fe56f8 24,28,302-323,376-395
+  s_67ba7a762dfe1d::t_066c1e851d1a33 157-159
+  s_67ba7a762dfe1d::t_7aa20cf33ffa6b 324,341,343,398,417,419
+  s_67ba7a762dfe1d::t_96623807410f4d 396-397
+api/test/integration/service/test_action_service.py
+  s_67ba7a762dfe1d::t_86a59b46599d18 230-270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fef088a78a7d12adfbc8d26cbbd3cf3b03741cfb",
+  "prompts": {},
+  "sessions": {
+    "s_2530e1515c5aff": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbf1c20eeffeHztKAwFGHpGKC1",
+        "model": "claude-sonnet-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_67ba7a762dfe1d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbf2b0d43ffetMHp43IpXfhXhU",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
