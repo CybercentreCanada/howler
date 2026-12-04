@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 from fastmcp import Client, FastMCP
 from mcp.server.auth.provider import AccessToken
+from mcp.server.fastmcp import FastMCP as ServerFastMCP
 
 from howler_mcp.tools import MAXIMUM_TICKET, register_tools
 
@@ -58,6 +59,18 @@ def test_registered_tool_surface(tools_and_api):
         "create_dossier_for_hit",
         "update_dossier",
     }
+
+
+@pytest.mark.asyncio
+async def test_registered_tools_have_non_empty_descriptions():
+    server_mcp = ServerFastMCP("Howler MCP Test")
+    register_tools(server_mcp, AsyncMock())
+
+    tools = await server_mcp.list_tools()
+    assert tools
+    for tool in tools:
+        assert isinstance(tool.description, str)
+        assert tool.description.strip(), f"Tool {tool.name!r} must have a non-empty description"
 
 
 @pytest.mark.parametrize(

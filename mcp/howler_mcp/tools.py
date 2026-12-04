@@ -188,6 +188,20 @@ def register_tools(mcp, api_client: HowlerApiClient):
 
     @mcp.tool(name="query_iconify")
     def query_iconify(query: str, limit: int = 30, prefix: str | None = None) -> set[str]:
+        """Search Iconify for valid icon identifiers matching a query string.
+
+        Use this tool to discover valid Iconify icon IDs (such as
+        ``mdi:file-document``) when building dossier leads or pivots.
+
+        Args:
+            query: Search keywords describing the desired icon.
+            limit: Maximum number of matching icon IDs to return.
+            prefix: Optional Iconify collection prefix (for example, ``mdi``)
+                to restrict the search results.
+
+        Returns:
+            set[str]: Matching Iconify icon identifiers in ``prefix:name`` form.
+        """
         params: dict[str, str | int] = {"query": query, "limit": limit}
         if prefix is not None:
             params["prefix"] = prefix
@@ -199,6 +213,18 @@ def register_tools(mcp, api_client: HowlerApiClient):
 
     @mcp.tool(name="get_iconify_exist")
     def get_iconify_exist(icon_id: str) -> bool:
+        """Check whether an Iconify icon identifier exists.
+
+        Use this tool to validate an icon ID (such as ``mdi:alarm``) before
+        using it in a dossier, lead, or pivot.
+
+        Args:
+            icon_id: Iconify icon identifier to check, typically in
+                ``prefix:name`` format.
+
+        Returns:
+            bool: ``True`` if the icon exists in Iconify, otherwise ``False``.
+        """
         prefix, _, name = icon_id.partition(":")
         url = f"{ICONIFY.API_URL}/{prefix}/{name}.svg" if name else f"{ICONIFY.API_URL}/{icon_id}"
         return httpx.get(url, timeout=10).status_code == 200
