@@ -1,0 +1,33 @@
+api/howler/api/__init__.py
+  s_67ba7a762dfe1d::t_aeb233888fac68 104-110,112-117,119-131
+plugins/sentinel/test/unit/test_ingest.py
+  s_67ba7a762dfe1d::t_aeb233888fac68 765-835
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_67ba7a762dfe1d::t_aeb233888fac68 245-255,262-263,265-274,276,285-296,298-305,310-323,325,327-331,334-347,814,830-831,874,890-891
+api/howler/services/post_write_service.py
+  s_67ba7a762dfe1d::t_aeb233888fac68 45-54,60,88-90,96,98
+api/test/unit/test_response_functions.py
+  s_67ba7a762dfe1d::t_aeb233888fac68 92-111
+api/test/unit/services/test_post_write_hook.py
+  s_67ba7a762dfe1d::t_aeb233888fac68 105-123
+plugins/sentinel/test/unit/test_correlation_retry.py
+  s_67ba7a762dfe1d::t_aeb233888fac68 1-342
+plugins/sentinel/sentinel/routes/ingest.py
+  s_67ba7a762dfe1d::t_aeb233888fac68 86-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4e6d0e1a94cc6b8b0b6abee68c77ac219b746ae0",
+  "prompts": {},
+  "sessions": {
+    "s_67ba7a762dfe1d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbf2b0d43ffetMHp43IpXfhXhU",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
