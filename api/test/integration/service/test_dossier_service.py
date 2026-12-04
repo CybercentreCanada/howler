@@ -164,6 +164,7 @@ def test_pivot_with_duplicates(datastore: HowlerDatastore):
 def _index_test_hit(datastore: HowlerDatastore, **overrides: Any) -> dict[str, Any]:
     hit: Hit = random_model_obj(Hit)
     data = hit.as_primitives()
+    data.pop("__index", None)
     merge(data, overrides)
     indexed_hit = Hit.model_validate(data)
     datastore.hit.save(indexed_hit.howler.id, indexed_hit)

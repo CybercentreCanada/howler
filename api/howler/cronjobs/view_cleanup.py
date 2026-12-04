@@ -36,7 +36,7 @@ def execute():
 
     # Collect all users
     while len(user_list) < total_user_count:
-        user_list.extend(ds.user.search("*:*", rows=250, offset=len(user_list))["items"])
+        user_list.extend(ds.user.search("*:*", rows=250, fl="*", offset=len(user_list))["items"])
 
     for view in view_list:
         view_ids.add(view.view_id)
