@@ -759,7 +759,6 @@ def _update_existing_incident(
         raise ValueError(f"Sentinel incident hit {existing_hit.howler.id} is missing its case back-reference")
 
     created_hits: list[Any] = []
-    created_count = 0
     alerts = xdr_incident.get("alerts")
     if isinstance(alerts, list):
         case_items_before = _case_item_membership(case)
@@ -771,7 +770,6 @@ def _update_existing_incident(
             existing_hit,
             XDRAlert(tid_mapping=tenant_mapping),
         )
-        created_count = len(created_hits)
         case_reconciliation_needed = case_reconciliation_needed or _case_item_membership(case) != case_items_before
 
     # Finish case version reconciliation before loading managed descendants. In
@@ -824,7 +822,7 @@ def _update_existing_incident(
         "evidence_hit_ids": evidence_ids,
         "case_id": case.case_id,
         "total_hits_updated": updated_count,
-        "total_hits_created": created_count,
+        "total_hits_created": len({hit.howler.id for hit in created_hits}),
         "organization": existing_hit.organization.name,
         "updated": True,
     }
@@ -872,7 +870,8 @@ def _create_new_incident(
     ds = datastore()
     ds.case.commit()
 
-    correlation_warnings = _dispatch_created_hits(root_hit_id, [root_hit, *child_created_hits, *retry_created_hits])
+    created_hits = [root_hit, *child_created_hits, *retry_created_hits]
+    correlation_warnings = _dispatch_created_hits(root_hit_id, created_hits)
     _refresh_hit_alias()
     descendants = _case_descendants(case, tenant_id, incident_identity)
     alert_ids, evidence_ids = _case_record_ids(descendants)
@@ -885,7 +884,7 @@ def _create_new_incident(
         "source_alert_hit_ids": alert_ids,
         "evidence_hit_ids": evidence_ids,
         "case_id": case.case_id,
-        "total_hits_created": 1 + len(child_created_hits),
+        "total_hits_created": len({hit.howler.id for hit in created_hits}),
         "organization": root_hit.organization.name,
     }
     if correlation_warnings:

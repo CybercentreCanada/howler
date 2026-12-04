@@ -723,8 +723,11 @@ def test_replay_and_conflict_retry_refresh_backlinks_before_synchronous_action_d
 
         retry_payload = copy.deepcopy(replay_payload)
         retry_payload["alerts"].append({**copy.deepcopy(initial_alerts[0]), "id": f"{initial_alerts[0]['id']}-second"})
-        assert _post(client, retry_payload).status_code == 200
+        retry_response = _post(client, retry_payload)
+        assert retry_response.status_code == 200
         assert conflict_raised is True and len(matched_queries) == 2
+        # The second alert and its evidence, plus the alert created by the conflict retry
+        assert _api_response(retry_response)["total_hits_created"] == 3
         retry_alert_hit_id = ingest_service._stable_hit_id(
             retry_payload["tenantId"], base_incident["id"], "alert", retry_alert["id"]
         )
