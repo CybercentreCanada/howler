@@ -120,12 +120,12 @@ def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(pr
 
 def test_generate_query_gives_up_after_the_configured_attempts(monkeypatch, provider):
     calls, replies = provider
-    replies.append("```lucene\nhowler.status:(open AND\n```")
+    replies.append("```lucene\nhowler.made_up:x\n```")
     use_settings(monkeypatch, max_attempts=2, max_error_chars=20)
 
     with pytest.raises(
         ai_lucene_service.InvalidQueryError,
-        match=r"after 2 attempts\. Last problem: The query is not val\. Try rephrasing",
+        match=r"after 2 attempts\. Last problem: The query uses field\. Try rephrasing",
     ):
         ai_lucene_service.generate_query("open hits", None, ANALYST, "token")
 
@@ -159,20 +159,20 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
         ('howler.status:open AND labels.generic:"a b" AND _exists_:timestamp', None),
         ("*:*", None),
         ("", "The answer did not contain a query"),
-        ("howler.status:(open AND", "The query is not valid Lucene syntax"),
         ("howler.status:open AND foo:bar AND label.x:y", "The query uses fields that don't exist: foo, label.x."),
-        ("howler.assignment:(goose OR unassigned OR us*) AND howler.votes.benign:user@howler.invalid", None),
+        ('NOT howler.status:open AND -foo:"a:b" AND (bar:[1 TO 2] OR baz\\:qux)', "fields that don't exist: bar, foo."),
         (
-            'howler.assignment:goos OR howler.votes.benign:"me"',
+            'howler.assignment:(goose OR goos~1 OR "goos") AND howler.votes.benign:me',
             "These users don't exist: goos in howler.assignment (the most similar user is goose); "
             "me in howler.votes.benign (no similar user exists).",
         ),
+        ("howler.assignment:(goose OR unassigned OR us*) AND howler.votes.benign:user@howler.invalid", None),
     ],
 )
-def test_validate_query_checks_syntax_fields_and_users(query, error):
+def test_validate_query_checks_fields_and_users(query, error):
     result = ai_lucene_service.validate_query(query)
 
-    assert result is None if error is None else result.startswith(error)
+    assert result is None if error is None else error in result
 
 
 def test_similar_user_only_sends_words_to_the_user_search():

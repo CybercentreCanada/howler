@@ -8,10 +8,6 @@ from collections.abc import Iterator
 from functools import lru_cache
 from typing import Any
 
-from luqum.exceptions import ParseError
-from luqum.parser import parser
-from luqum.tree import Fuzzy, Phrase, Proximity, Range, Regex, SearchField, Word
-
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.config import config
@@ -105,28 +101,67 @@ def _field_context() -> str:
     return "\n".join(f"{parent}: {', '.join(leaves)}" for parent, leaves in sorted(groups.items()))
 
 
-def _search_fields(node: Any) -> Iterator[str]:
-    if isinstance(node, SearchField):
-        yield node.name
+def _read_term(query: str, start: int) -> tuple[str | None, str, bool, int]:
+    """Read a word or phrase, returning its field, its unescaped text, whether it was quoted, and where it ends.
 
-    for child in node.children:
-        yield from _search_fields(child)
+    A field followed by a phrase, group, or range is returned with empty text, as the value is read next.
+    """
+    quoted = query[start] == '"'
+    i = start + 1 if quoted else start
+    field: str | None = None
+    text: list[str] = []
+    while i < len(query):
+        char = query[i]
+        if char == "\\" and i + 1 < len(query):
+            text.append(query[i + 1])
+            i += 2
+        elif quoted and char == '"':
+            return field, "".join(text), True, i + 1
+        elif not quoted and (char.isspace() or char in '()"[{'):
+            break
+        elif not quoted and char == ":" and field is None:
+            field, text, i = "".join(text), [], i + 1
+            if i < len(query) and query[i] in '"([{':
+                break
+        else:
+            text.append(char)
+            i += 1
+
+    return field, "".join(text), quoted, i
 
 
-def _user_values(node: Any, field: str | None = None) -> Iterator[tuple[str, str]]:
-    """Yield the exact values searched in user fields, skipping wildcards, ranges, and fuzzy terms."""
-    if isinstance(node, (Range, Fuzzy, Proximity, Regex)):
-        return
+def _terms(query: str) -> Iterator[tuple[str | None, str, bool]]:
+    """Yield the field, value, and whether the value is exact for each term of a Lucene query.
 
-    if isinstance(node, SearchField):
-        field = node.name if node.name in USER_FIELDS else None
-    elif field and isinstance(node, (Word, Phrase)):
-        value = node.value.strip('"').replace("\\", "")
-        if value and "*" not in value and "?" not in value:
-            yield field, value
-
-    for child in node.children:
-        yield from _user_values(child, field)
+    The field is ``None`` for terms searched in the default field. Syntax isn't checked here, as Elasticsearch
+    validates it.
+    """
+    scopes: list[str | None] = [None]
+    pending: str | None = None
+    i = 0
+    while i < len(query):
+        char = query[i]
+        if char.isspace() or char in "+-!":
+            # Whitespace and the required, prohibited, and NOT prefixes of a term
+            i += 1
+        elif char in "()":
+            if char == "(":
+                scopes.append(pending or scopes[-1])
+            elif len(scopes) > 1:
+                scopes.pop()
+            pending, i = None, i + 1
+        elif char in "[{":
+            closing = query.find("]" if char == "[" else "}", i)
+            end = len(query) if closing == -1 else closing + 1
+            yield pending or scopes[-1], query[i:end], False
+            pending, i = None, end
+        else:
+            field, text, quoted, i = _read_term(query, i)
+            if field is not None and not text:
+                pending = field
+            elif quoted or field is not None or text not in ("AND", "OR", "NOT", "&&", "||"):
+                yield field or pending or scopes[-1], text, quoted or not any(c in text for c in "*?~/")
+                pending = None
 
 
 def _similar_user(value: str, attribute: str) -> str | None:
@@ -143,10 +178,11 @@ def _similar_user(value: str, attribute: str) -> str | None:
     return result["items"][0][attribute] if result["items"] else None
 
 
-def _unknown_users(tree: Any) -> str | None:
+def _unknown_users(query: str) -> str | None:
     """Describe the users searched in user fields that don't exist, suggesting the most similar existing user."""
     problems = []
-    for field, value in sorted(set(_user_values(tree))):
+    users = {(field, value) for field, value, exact in _terms(query) if field in USER_FIELDS and exact and value}
+    for field, value in sorted(users):
         if field == "howler.assignment" and value == DEFAULT_ASSIGNMENT:
             continue
 
@@ -170,7 +206,7 @@ def _unknown_users(tree: Any) -> str | None:
 
 
 def validate_query(query: str, timeout: float | None = None) -> str | None:
-    """Check that a query is valid Lucene that only uses known hit fields and existing users.
+    """Check that Elasticsearch accepts a query, and that it only uses known hit fields and existing users.
 
     Args:
         query: The generated query.
@@ -184,37 +220,33 @@ def validate_query(query: str, timeout: float | None = None) -> str | None:
         return "The answer did not contain a query in a ```lucene code block."
 
     try:
-        tree = parser.parse(query)
-    except ParseError as exc:
-        return f"The query is not valid Lucene syntax: {exc}"[:max_error_chars]
+        if error := lucene_service.validation_error(query, timeout=timeout):
+            return f"Elasticsearch rejected the query: {error}"[:max_error_chars]
+    except Exception:
+        # Keep checking fields and users, so generation doesn't fail because the cluster is unavailable
+        logger.warning("Unable to validate a generated Lucene query with Elasticsearch", exc_info=True)
 
     fields, namespaces = _hit_fields()
     unknown = sorted(
         {
             name
-            for name in _search_fields(tree)
-            if name not in fields
+            for name, _, _ in _terms(query)
+            if name is not None
+            and name not in fields
             and name not in SPECIAL_FIELDS
             and not any(name.startswith(f"{namespace}.") for namespace in namespaces)
         }
     )
     if unknown:
-        return f"The query uses fields that don't exist: {', '.join(unknown)}. Use only the listed fields."
+        return f"The query uses fields that don't exist: {', '.join(unknown)}. Use only the listed fields."[
+            :max_error_chars
+        ]
 
     try:
-        if users_error := _unknown_users(tree):
-            return users_error[:max_error_chars]
+        return users_error[:max_error_chars] if (users_error := _unknown_users(query)) else None
     except Exception:
         logger.warning("Unable to check the users in a generated Lucene query", exc_info=True)
-
-    try:
-        error = lucene_service.validation_error(query, timeout=timeout)
-    except Exception:
-        # The local checks passed, so don't fail generation because the cluster is unavailable
-        logger.warning("Unable to validate a generated Lucene query with Elasticsearch", exc_info=True)
         return None
-
-    return f"Elasticsearch rejected the query: {error}"[:max_error_chars] if error else None
 
 
 def _parse_answer(answer: str) -> tuple[str, str]:

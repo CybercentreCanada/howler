@@ -10,4 +10,4 @@ export const uri = () => {
   return '/api/v2';
 };
 
-export { ai, case_ as case, fuzzy, ingest,notification, search, task };
+export { ai, case_ as case, fuzzy, ingest, notification, search, task };
