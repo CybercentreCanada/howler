@@ -1,19 +1,16 @@
-import re
 from collections.abc import Callable
-from copy import deepcopy
 from typing import Any
 
 from elasticsearch import BadRequestError
-from elasticsearch._sync.client.indices import IndicesClient
 from flask import request
 
 from howler.api import bad_request, forbidden, internal_error, make_subapi_blueprint, ok, service_unavailable
 from howler.api.search_utils import InvalidScrollTokenException
-from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.logging.audit import audit
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import SearchException, SearchRetryException, SensitiveUserFieldsException
+from howler.datastore.utils import needs_internal_id_for_dossiers, strip_id_field
 from howler.helper.search import get_collection, has_access_control
 from howler.odm.models.user import User
 from howler.security.login import api_login
@@ -35,7 +32,7 @@ def _audit_request(user: User, func: Callable[..., Any], **fields):
 @generate_swagger_docs()
 @search_api.route("/<indexes>", methods=["GET", "POST"])
 @api_login(required_priv=["R"])
-def search(indexes: str, user: User, **kwargs):
+def search(indexes: str, user: User, **kwargs):  # noqa: C901
     """Search through specified index for a given query. Uses lucene search syntax for query.
 
     Variables:
@@ -106,7 +103,7 @@ def search(indexes: str, user: User, **kwargs):
     )
 
     if params.get("sort"):
-        params["sort"] = [entry for entry in params["sort"].split(",") if entry]
+        params["sort"] = list(filter(None, params["sort"].split(",")))
     else:
         params.pop("sort", None)
 
@@ -120,10 +117,18 @@ def search(indexes: str, user: User, **kwargs):
     scroll = params.pop("scroll", None)
 
     try:
+        strip_internal_id = "hit" in index_list and needs_internal_id_for_dossiers(params.get("fl"), metadata)
+        if strip_internal_id:
+            params["include_id"] = True
         if params.get("deep_paging_id") is not None:
             result = search_service.scroll_search(indexes, query, user, params, scroll)
         else:
             result = search_service.search(indexes, query, user=user, **params)
+
+        if metadata and "hit" in index_list:
+            hit_service.augment_metadata(result["items"], metadata, user)
+
+        strip_id_field(result["items"], enabled=strip_internal_id)
     except SensitiveUserFieldsException as e:
         return forbidden(err=e.message)
     except InvalidScrollTokenException:
@@ -136,9 +141,6 @@ def search(indexes: str, user: User, **kwargs):
     except Exception as e:
         logger.exception(f"Exception on search with query {query}")
         return internal_error(f"Exception on search with query {query}: {e}")
-
-    if metadata and "hit" in index_list:
-        hit_service.augment_metadata(result["items"], metadata, user)
 
     return ok(result)
 
@@ -222,23 +224,8 @@ def explain_query(index, **kwargs):
 
     _audit_request(user, explain_query, index=index, query=query)
 
-    # This regex checks for lucene phrases (i.e. the "Example Analytic" part of howler.analytic:"Example Analytic")
-    # And then escapes them.
-    # https://regex101.com/r/8u5F6a/1
-    escaped_lucene = re.sub(r'((:\()?(".+?")(\)?))', lucene_service.replace_lucene_phrase, query)
-
     try:
-        indices_client = IndicesClient(datastore().hit.datastore.client)
-
-        result = deepcopy(
-            indices_client.validate_query(q=escaped_lucene, explain=True, index=collection().index_name).body
-        )
-
-        del result["_shards"]
-
-        for explanation in result["explanations"]:
-            del explanation["index"]
-
+        result = lucene_service.explain_query(query, collection().index_name)
         return ok(result)
     except Exception as e:  # pragma: no cover
         logger.exception(f"Exception on query {query}")

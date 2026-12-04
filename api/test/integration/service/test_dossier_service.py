@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -6,9 +6,12 @@ from mergedeep.mergedeep import merge
 
 from howler.common.exceptions import ForbiddenException, InvalidDataException, NotFoundException
 from howler.datastore.howler_store import HowlerDatastore
+from howler.odm import Model
 from howler.odm.helper import create_users_with_username, generate_useful_dossier
 from howler.odm.models.dossier import Dossier
+from howler.odm.models.hit import Hit
 from howler.odm.random_data import create_dossiers, wipe_dossiers
+from howler.odm.randomizer import random_model_obj
 from howler.services import dossier_service
 
 
@@ -159,13 +162,24 @@ def test_pivot_with_duplicates(datastore: HowlerDatastore):
         dossier_service.create_dossier(dossier, username="admin")
 
 
+def _index_test_hit(datastore: HowlerDatastore, **overrides: Any) -> dict[str, Any]:
+    hit: Hit = random_model_obj(cast(Model, Hit))
+    data = hit.as_primitives()
+    merge(data, overrides)
+    indexed_hit = Hit(data)
+    datastore.hit.save(indexed_hit.howler.id, indexed_hit)
+    datastore.hit.commit()
+    return indexed_hit.as_primitives()
+
+
 def test_get_matching_dossiers_with_provided_dossiers(datastore: HowlerDatastore):
     """Test get_matching_dossiers when dossiers are explicitly provided."""
-    # Create test hit data
-    test_hit = {
-        "howler": {"analytic": "test_analytic", "detection": "test_detection", "id": "test_hit_123"},
-        "event": {"action": "network_connection", "dataset": "security_logs"},
-    }
+    # Create and index test hit data
+    test_hit = _index_test_hit(
+        datastore,
+        howler={"analytic": "test_analytic", "detection": "test_detection", "id": "test_hit_123"},
+        event={"action": "network_connection", "dataset": "security_logs"},
+    )
 
     # Create test dossiers with different query scenarios
     test_dossiers: list[dict[str, Any]] = [
@@ -201,18 +215,22 @@ def test_get_matching_dossiers_with_provided_dossiers(datastore: HowlerDatastore
         },
     ]
 
-    # Test the function
-    matching_dossiers = dossier_service.get_matching_dossiers(test_hit, test_dossiers)
+    try:
+        # Test the function
+        matching_dossiers = dossier_service.get_matching_dossiers(test_hit, test_dossiers)
 
-    # Verify results
-    assert len(matching_dossiers) == 4  # Should match dossiers 1, 2, 4, and 5
+        # Verify results
+        assert len(matching_dossiers) == 4  # Should match dossiers 1, 2, 4, and 5
 
-    matching_ids = [d["dossier_id"] for d in matching_dossiers]
-    assert "dossier_1" in matching_ids  # Catch-all (None query)
-    assert "dossier_2" in matching_ids  # Matching analytic query
-    assert "dossier_3" not in matching_ids  # Non-matching query
-    assert "dossier_4" in matching_ids  # Matching event action query
-    assert "dossier_5" in matching_ids  # Missing query field
+        matching_ids = [d["dossier_id"] for d in matching_dossiers]
+        assert "dossier_1" in matching_ids  # Catch-all (None query)
+        assert "dossier_2" in matching_ids  # Matching analytic query
+        assert "dossier_3" not in matching_ids  # Non-matching query
+        assert "dossier_4" in matching_ids  # Matching event action query
+        assert "dossier_5" in matching_ids  # Missing query field
+    finally:
+        datastore.hit.delete("test_hit_123")
+        datastore.hit.commit()
 
 
 def test_get_matching_dossiers_without_provided_dossiers(datastore: HowlerDatastore):
@@ -245,12 +263,13 @@ def test_get_matching_dossiers_empty_dossier_list(datastore: HowlerDatastore):
 
 def test_get_matching_dossiers_complex_queries(datastore: HowlerDatastore):
     """Test get_matching_dossiers with complex Lucene queries."""
-    # Create test hit with multiple fields
-    test_hit = {
-        "howler": {"analytic": "malware_detection", "detection": "trojan_horse", "id": "complex_hit_001", "score": 85},
-        "event": {"action": "file_creation", "outcome": "success", "category": ["malware"]},
-        "source": {"ip": "192.168.1.100"},
-    }
+    # Create and index test hit with multiple fields
+    test_hit = _index_test_hit(
+        datastore,
+        howler={"analytic": "malware_detection", "detection": "trojan_horse", "id": "complex_hit_001", "score": 85},
+        event={"action": "file_creation", "outcome": "success", "category": ["malware"]},
+        source={"ip": "192.168.1.100"},
+    )
 
     # Test dossiers with complex queries
     complex_dossiers = [
@@ -280,14 +299,18 @@ def test_get_matching_dossiers_complex_queries(datastore: HowlerDatastore):
         },
     ]
 
-    matching_dossiers = dossier_service.get_matching_dossiers(test_hit, complex_dossiers)
+    try:
+        matching_dossiers = dossier_service.get_matching_dossiers(test_hit, complex_dossiers)
 
-    # Verify complex query matching
-    matching_ids = [d["dossier_id"] for d in matching_dossiers]
-    assert "complex_1" in matching_ids  # Should match high score malware query
-    assert "complex_2" in matching_ids  # Should match file operations query
-    assert "complex_3" in matching_ids  # Should match internal network query
-    assert "complex_4" not in matching_ids  # Should not match phishing query
+        # Verify complex query matching
+        matching_ids = [d["dossier_id"] for d in matching_dossiers]
+        assert "complex_1" in matching_ids  # Should match high score malware query
+        assert "complex_2" in matching_ids  # Should match file operations query
+        assert "complex_3" in matching_ids  # Should match internal network query
+        assert "complex_4" not in matching_ids  # Should not match phishing query
+    finally:
+        datastore.hit.delete("complex_hit_001")
+        datastore.hit.commit()
 
 
 def test_get_matching_dossiers_with_malformed_data(datastore: HowlerDatastore):
@@ -321,10 +344,11 @@ def test_get_matching_dossiers_with_malformed_data(datastore: HowlerDatastore):
 
 def test_get_matching_dossiers_query_validation_scenarios(datastore: HowlerDatastore):
     """Test various query validation scenarios with get_matching_dossiers."""
-    test_hit = {
-        "howler": {"analytic": "test_validation", "detection": "test_rule", "id": "validation_hit"},
-        "tags": ["suspicious", "network"],
-    }
+    test_hit = _index_test_hit(
+        datastore,
+        howler={"analytic": "test_validation", "detection": "test_rule", "id": "validation_hit"},
+        tags=["suspicious", "network"],
+    )
 
     validation_dossiers = [
         {
@@ -344,16 +368,20 @@ def test_get_matching_dossiers_query_validation_scenarios(datastore: HowlerDatas
         {"dossier_id": "valid_5", "title": "Non-existent Field", "query": "nonexistent.field:value", "type": "global"},
     ]
 
-    matching_dossiers = dossier_service.get_matching_dossiers(test_hit, validation_dossiers)
+    try:
+        matching_dossiers = dossier_service.get_matching_dossiers(test_hit, validation_dossiers)
 
-    # Verify that valid queries are processed correctly
-    matching_ids = [d["dossier_id"] for d in matching_dossiers]
-    assert "valid_1" in matching_ids  # Exact field match
-    assert "valid_2" in matching_ids  # Wildcard match
-    assert "valid_3" in matching_ids  # Array field match
-    assert "valid_4" in matching_ids  # Boolean AND match
+        # Verify that valid queries are processed correctly
+        matching_ids = [d["dossier_id"] for d in matching_dossiers]
+        assert "valid_1" in matching_ids  # Exact field match
+        assert "valid_2" in matching_ids  # Wildcard match
+        assert "valid_3" in matching_ids  # Array field match
+        assert "valid_4" in matching_ids  # Boolean AND match
 
-    assert "valid_5" not in matching_ids  # Invalid field query
+        assert "valid_5" not in matching_ids  # Invalid field query
+    finally:
+        datastore.hit.delete("validation_hit")
+        datastore.hit.commit()
 
 
 def test_get_matching_dossiers_with_lucene_service_mock(datastore: HowlerDatastore):
@@ -366,32 +394,20 @@ def test_get_matching_dossiers_with_lucene_service_mock(datastore: HowlerDatasto
         {"dossier_id": "mock_3", "title": "No Query Dossier", "query": None, "type": "global"},
     ]
 
-    # Mock the lucene_service.match function to control return values
-    with patch("howler.services.dossier_service.lucene_service.match") as mock_match:
-        # Configure mock to return True for "always_match_query" and False for "never_match_query"
-        def mock_match_side_effect(query, hit):
-            if query == "always_match_query":
-                return True
-            elif query == "never_match_query":
-                return False
-            else:
-                return False
+    with patch("howler.services.dossier_service.lucene_service.match_queries") as mock_match_queries:
+        mock_match_queries.return_value = {"mock_test_hit": {"0"}}
 
-        mock_match.side_effect = mock_match_side_effect
-
-        # Test the function
         matching_dossiers = dossier_service.get_matching_dossiers(test_hit, test_dossiers)
 
-        # Verify results
         matching_ids = [d["dossier_id"] for d in matching_dossiers]
-        assert "mock_1" in matching_ids  # Should match due to mocked True return
-        assert "mock_2" not in matching_ids  # Should not match due to mocked False return
+        assert "mock_1" in matching_ids  # Matched via named query key "0"
+        assert "mock_2" not in matching_ids  # Not in matched set
         assert "mock_3" in matching_ids  # Should match due to None query
 
-        # Verify that lucene_service.match was called correctly
-        assert mock_match.call_count == 2  # Should be called for mock_1 and mock_2
-        mock_match.assert_any_call("always_match_query", test_hit)
-        mock_match.assert_any_call("never_match_query", test_hit)
+        mock_match_queries.assert_called_once_with(
+            ["mock_test_hit"],
+            {"0": "always_match_query", "1": "never_match_query"},
+        )
 
 
 @patch("howler.services.dossier_service.datastore")
@@ -417,8 +433,10 @@ def test_get_matching_dossiers_datastore_integration(mock_datastore, datastore: 
     }
     mock_dossier_collection.search.return_value = mock_search_response
 
-    # Mock lucene_service.match to return True for our test query
-    with patch("howler.services.dossier_service.lucene_service.match", return_value=True):
+    with patch(
+        "howler.services.dossier_service.lucene_service.match_queries",
+        return_value={"datastore_hit": {"1"}},
+    ):
         # Test the function with no dossiers provided (should fetch from datastore)
         matching_dossiers = dossier_service.get_matching_dossiers(test_hit)
 
@@ -477,3 +495,41 @@ def test_get_matching_dossiers_username_filters_personal_dossiers(mock_datastore
     matching_ids = [d["dossier_id"] for d in matching]
     assert "global_1" in matching_ids
     assert "alice_1" in matching_ids
+
+
+def test_get_matching_dossiers_multiple_hits(datastore: HowlerDatastore):
+    """Test get_matching_dossiers when given a list of hits."""
+    test_hits = [
+        {"howler": {"analytic": "analytic_a", "id": "batch_hit_1"}},
+        {"howler": {"analytic": "analytic_b", "id": "batch_hit_2"}},
+    ]
+    test_dossiers: list[dict[str, Any]] = [
+        {"dossier_id": "d_all", "title": "Catch-all", "query": None, "type": "global"},
+        {"dossier_id": "d_a", "title": "Analytic A", "query": "howler.analytic:analytic_a", "type": "global"},
+        {"dossier_id": "d_b", "title": "Analytic B", "query": "howler.analytic:analytic_b", "type": "personal"},
+    ]
+
+    with patch("howler.services.dossier_service.lucene_service.match_queries") as mock_match_queries:
+        mock_match_queries.return_value = {
+            "batch_hit_1": {"1"},
+            "batch_hit_2": {"2"},
+        }
+
+        results = dossier_service.get_matching_dossiers(test_hits, test_dossiers)
+
+        assert len(results) == 2
+        assert [d["dossier_id"] for d in results[0]] == ["d_all", "d_a"]
+        assert [d["dossier_id"] for d in results[1]] == ["d_all", "d_b"]
+        mock_match_queries.assert_called_once_with(
+            ["batch_hit_1", "batch_hit_2"],
+            {"1": "howler.analytic:analytic_a", "2": "howler.analytic:analytic_b"},
+        )
+
+
+def test_get_matching_dossiers_empty_hits_and_empty_dossiers(datastore: HowlerDatastore):
+    """Test get_matching_dossiers with empty hits list, empty dossiers, and empty hit dict."""
+    assert dossier_service.get_matching_dossiers([], [{"dossier_id": "d_all", "query": None}]) == []
+    assert dossier_service.get_matching_dossiers([{"howler": {"id": "h1"}}, {"howler": {"id": "h2"}}], []) == [[], []]
+    assert dossier_service.get_matching_dossiers({}, [{"dossier_id": "d_all", "query": None}]) == [
+        {"dossier_id": "d_all", "query": None}
+    ]

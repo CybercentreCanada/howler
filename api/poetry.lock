@@ -1473,21 +1473,6 @@ files = [
 ]
 
 [[package]]
-name = "luqum"
-version = "1.0.0"
-description = "A Lucene query parser generating ElasticSearch queries and more !"
-optional = false
-python-versions = "*"
-groups = ["main"]
-files = [
-    {file = "luqum-1.0.0-py3-none-any.whl", hash = "sha256:25e8723aa7b4a522f296eaf8553f7c887b75a29cc92479293cb44333a3b0bc2b"},
-    {file = "luqum-1.0.0.tar.gz", hash = "sha256:3e7bf3a94eaf8dc936c63de3019b306ee96e63575bc19372dad56114b194f8e0"},
-]
-
-[package.dependencies]
-ply = ">=3.11"
-
-[[package]]
 name = "markdown-it-py"
 version = "4.2.0"
 description = "Python port of markdown-it. Markdown parsing, done right!"
@@ -2370,18 +2355,6 @@ files = [
 [package.extras]
 dev = ["pre-commit", "tox"]
 testing = ["coverage", "pytest", "pytest-benchmark"]
-
-[[package]]
-name = "ply"
-version = "3.11"
-description = "Python Lex & Yacc"
-optional = false
-python-versions = "*"
-groups = ["main"]
-files = [
-    {file = "ply-3.11-py2.py3-none-any.whl", hash = "sha256:096f9b8350b65ebd2fd1346b12452efe5b9607f7482813ffca50c22722a807ce"},
-    {file = "ply-3.11.tar.gz", hash = "sha256:00c7c1aaa88358b9c765b6d3000c6eec0ba42abca5351b095321aef446081da3"},
-]
 
 [[package]]
 name = "pre-commit"
@@ -3968,4 +3941,4 @@ testing = ["coverage[toml]", "zope.event", "zope.testing"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.10"
-content-hash = "a6c941edbb8e34ebe760738021754f0104ba92c2aac37c29f1e48f38b036d402"
+content-hash = "18b3da49a74a22460c5bfdd5a477beb0677909204cfd3d72922831fcff2e7e82"
