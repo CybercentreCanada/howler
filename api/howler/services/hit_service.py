@@ -774,7 +774,7 @@ def transition_hit(
 
     if transition in transitions_requiring_bulk_actions:
         # Determine the trigger action (promote/demote) based on transition type
-        trigger: Literal["promote"] | Literal["demote"]
+        trigger: str
 
         if transition == HitStatusTransition.ASSESS:
             # For assessments, determine promotion/demotion based on escalation level
@@ -784,8 +784,8 @@ def transition_hit(
             # Re-evaluation always promotes the hit
             trigger = "promote"
         else:
-            # For direct PROMOTE/DEMOTE transitions, use the transition name
-            trigger = cast(Literal["promote"] | Literal["demote"], transition)
+            # For direct PROMOTE/DEMOTE transitions, preserve the transition value.
+            trigger = transition
 
         # Commit database changes before executing bulk actions
         datastore().hit.commit()
@@ -880,7 +880,7 @@ def search(
     deep_paging_id=None,
     track_total_hits=False,
     filters=None,
-):
+) -> SearchResult[Hit] | SearchResult[dict[str, Any]]:
     """Search for hits in the datastore using a query.
 
     This function provides a flexible search interface for finding hits based on
@@ -902,7 +902,7 @@ def search(
         HitSearchResult containing the matching hits and metadata
     """
     return cast(
-        Any,
+        SearchResult[Hit] | SearchResult[dict[str, Any]],
         datastore().hit.search(
             query=query,
             offset=offset,

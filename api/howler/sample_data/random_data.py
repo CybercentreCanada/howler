@@ -19,7 +19,7 @@ import importlib
 import json
 import random
 import textwrap
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from random import choice, randint, sample
 from typing import Any, cast
@@ -43,7 +43,7 @@ from howler.models.hit import Hit
 from howler.models.howler_data import Assessment, Escalation, Scrutiny, Status
 from howler.models.overview import Overview
 from howler.models.pivot import Pivot
-from howler.models.registry import model_registry
+from howler.models.registry import FieldDefinition, model_registry
 from howler.models.template import Template
 from howler.models.user import User
 from howler.models.view import View
@@ -91,7 +91,7 @@ def _get_ownership_data(users: list[User], owner: str) -> dict[str, Any]:
     }
 
 
-def _keyword_fields(fields: dict[str, Any]) -> list[str]:
+def _keyword_fields(fields: Mapping[str, FieldDefinition]) -> list[str]:
     return [key for key, field in fields.items() if field.metadata and field.metadata.kind == "Keyword"]
 
 

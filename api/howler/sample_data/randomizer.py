@@ -3,7 +3,7 @@
 import random
 import string
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, Any, get_args, get_origin
+from typing import Annotated, Any, Literal, TypeVar, get_args, get_origin, overload
 
 from pydantic import BaseModel
 
@@ -12,6 +12,7 @@ from howler.models.registry import field_metadata, unwrap_annotation
 from howler.utils.uid import get_random_id
 
 WORDS = "cyber security technology network infrastructure detection investigation analyst service cloud".split()
+_ModelT = TypeVar("_ModelT", bound=BaseModel)
 
 
 def get_random_word() -> str:
@@ -147,13 +148,37 @@ def _random_model_data(model: type[BaseModel], minimal: bool) -> dict[str, Any]:
     return data
 
 
-def random_model_obj(model: type[BaseModel], as_json: bool = False) -> Any:
+@overload
+def random_model_obj(model: type[_ModelT], as_json: Literal[False] = False) -> _ModelT: ...
+
+
+@overload
+def random_model_obj(model: type[_ModelT], as_json: Literal[True]) -> dict[str, Any]: ...
+
+
+@overload
+def random_model_obj(model: type[_ModelT], as_json: bool) -> _ModelT | dict[str, Any]: ...
+
+
+def random_model_obj(model: type[_ModelT], as_json: bool = False) -> _ModelT | dict[str, Any]:
     """Create and validate a fully populated sample model."""
     data = _random_model_data(model, False)
     return data if as_json else model.model_validate(data)
 
 
-def random_minimal_obj(model: type[BaseModel], as_json: bool = False) -> Any:
+@overload
+def random_minimal_obj(model: type[_ModelT], as_json: Literal[False] = False) -> _ModelT: ...
+
+
+@overload
+def random_minimal_obj(model: type[_ModelT], as_json: Literal[True]) -> dict[str, Any]: ...
+
+
+@overload
+def random_minimal_obj(model: type[_ModelT], as_json: bool) -> _ModelT | dict[str, Any]: ...
+
+
+def random_minimal_obj(model: type[_ModelT], as_json: bool = False) -> _ModelT | dict[str, Any]:
     """Create a sample with only required fields and model defaults."""
     data = _random_model_data(model, True)
     return data if as_json else model.model_validate(data)

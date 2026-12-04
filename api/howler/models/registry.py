@@ -66,7 +66,7 @@ KIND_MAPPING_PROPERTIES: dict[str, dict[str, Any]] = {
     "UpperKeyword": _KEYWORD_DEFAULT,
     "ValidatedKeyword": _KEYWORD_DEFAULT,
 }
-_PYTHON_TYPE_MAPPINGS: dict[Any, str] = {
+_PYTHON_TYPE_MAPPINGS: dict[type[object], str] = {
     str: "text",
     int: "long",
     float: "float",
@@ -125,7 +125,7 @@ class FieldDefinition:
     metadata: _DeclaredValue[HowlerFieldMetadata | None] = _DeclaredValue()
     required: bool
     default: _DeclaredValue[Any] = _DeclaredValue()
-    default_factory: Any
+    default_factory: Callable[..., Any] | None
     description: str | None
     multivalued: bool = False
     compound_model: type[BaseModel] | None = None

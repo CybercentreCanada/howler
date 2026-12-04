@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from howler.datastore.collection import ESCollection
 
 
+_FieldList = str | list[str] | None
+
+
 def expand_field_patterns(model: type | None, patterns: Iterable[str], preserve_all: bool = False) -> set[str]:
     """Expand `*`-wildcard field patterns against a model's known dotted field paths.
 
@@ -64,7 +67,7 @@ def prune_to_paths(value: Any, allowed: set[str], prefix: str = "") -> Any:
     return value
 
 
-def normalize_field_list(fields: Any) -> list[str]:
+def normalize_field_list(fields: _FieldList) -> list[str]:
     """Normalize a search field selection into comma-separated field names."""
     if fields is None:
         return []
@@ -79,7 +82,7 @@ def normalize_field_list(fields: Any) -> list[str]:
     return [field.strip() for entry in entries for field in entry.split(",") if field.strip()]
 
 
-def needs_internal_id_for_dossiers(fl: Any, metadata: Sequence[str], *, allow_id_wildcard: bool = True) -> bool:
+def needs_internal_id_for_dossiers(fl: _FieldList, metadata: Sequence[str], *, allow_id_wildcard: bool = True) -> bool:
     """Return True when dossier metadata needs a temporary synthetic document ID for hit matching."""
     if "dossiers" not in metadata or fl is None:
         return False
@@ -206,7 +209,7 @@ def _validate_explicit_fields(collections: ABCMapping[str, ESCollection], reques
 
 def select_stored_fields(
     collections: ABCMapping[str, ESCollection],
-    fields: Any,
+    fields: _FieldList,
 ) -> tuple[list[str], dict[str, list[str]], bool]:
     """Select only stored source paths and build a per-index output allowlist.
 

@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Literal
 
 from flask import request
 from werkzeug.exceptions import UnsupportedMediaType
@@ -410,7 +410,7 @@ def rename_item(
     item_id = body["id"]
 
     try:
-        result: Any = None
+        result: Case | None = None
         if "name" in body:
             result = case_service.rename_case_item(
                 record,

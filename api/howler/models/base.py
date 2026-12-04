@@ -21,6 +21,7 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
+from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
 from typing_extensions import Self
 
@@ -470,9 +471,9 @@ class HowlerESModel(HowlerBaseModel):
     meta: ESMeta = Field(default_factory=ESMeta, exclude=True)
 
 
-def _field_input_map(model_type: type[BaseModel]) -> dict[str, tuple[str, Any]]:
+def _field_input_map(model_type: type[BaseModel]) -> dict[str, tuple[str, FieldInfo]]:
     """Map each accepted field name and alias on a model to its Python name and field info."""
-    fields: dict[str, tuple[str, Any]] = {}
+    fields: dict[str, tuple[str, FieldInfo]] = {}
     for python_name, info in model_type.model_fields.items():
         if python_name == "meta":
             continue
@@ -629,14 +630,14 @@ def _mapping_value_annotation(annotation: Any, component: str, path: str) -> Any
     return args[1]
 
 
-def _field_annotation_for_path(model_type: type[BaseModel], path: str) -> tuple[Any, Any]:
+def _field_annotation_for_path(model_type: type[BaseModel], path: str) -> tuple[Any, FieldInfo | None]:
     """Resolve a dotted field path on a model to its full annotation and field info."""
     components = path.split(".")
     if not path or any(not component for component in components):
         raise ValueError(f"Invalid field for model: {path}")
 
     current: Any = model_type
-    current_info: Any = None
+    current_info: FieldInfo | None = None
     position = 0
     while position < len(components):
         full_annotation = current

@@ -97,46 +97,6 @@ class HowlerFieldMetadata:
         return core_schema.no_info_before_validator_function(self.validator, schema)
 
 
-def _explicit_metadata(
-    *,
-    index: bool | None,
-    store: bool | None,
-    resolved_copy_to: tuple[str, ...],
-    reference: str | None,
-    deprecated: bool | None,
-    deprecated_description: str | None,
-    sync: bool | None,
-    optional: bool | None,
-    es_name: str | None,
-) -> HowlerFieldMetadata | None:
-    values: dict[str, TypingAny] = {
-        "index": index,
-        "store": store,
-        "copy_to": resolved_copy_to,
-        "reference": reference,
-        "deprecated": deprecated,
-        "deprecated_description": deprecated_description,
-        "sync": sync,
-        "optional": optional,
-        "es_name": es_name,
-    }
-    explicit = {key for key, value in values.items() if (bool(value) if key == "copy_to" else value is not None)}
-    if not explicit:
-        return None
-    return HowlerFieldMetadata(
-        index=index,
-        store=store,
-        copy_to=resolved_copy_to,
-        reference=reference,
-        deprecated=bool(deprecated) if deprecated is not None else False,
-        deprecated_description=deprecated_description,
-        sync=sync if sync is not None else True,
-        optional=bool(optional) if optional is not None else False,
-        es_name=es_name,
-        _explicit=frozenset(explicit),
-    )
-
-
 def metadata(
     *,
     index: bool | None = None,
@@ -167,19 +127,34 @@ def metadata(
         pydantic_options["default"] = default
 
     field_info = PydanticField(**pydantic_options)
-    howler_meta = _explicit_metadata(
-        index=index,
-        store=store,
-        resolved_copy_to=_copy_to(copy_to if copy_to is not None else copyto),
-        reference=reference,
-        deprecated=deprecated,
-        deprecated_description=deprecated_description,
-        sync=sync,
-        optional=optional,
-        es_name=es_name,
-    )
-    if howler_meta is not None:
-        field_info.metadata.append(howler_meta)
+    resolved_copy_to = _copy_to(copy_to if copy_to is not None else copyto)
+    values: dict[str, TypingAny] = {
+        "index": index,
+        "store": store,
+        "copy_to": resolved_copy_to,
+        "reference": reference,
+        "deprecated": deprecated,
+        "deprecated_description": deprecated_description,
+        "sync": sync,
+        "optional": optional,
+        "es_name": es_name,
+    }
+    explicit = {key for key, value in values.items() if (bool(value) if key == "copy_to" else value is not None)}
+    if explicit:
+        field_info.metadata.append(
+            HowlerFieldMetadata(
+                index=index,
+                store=store,
+                copy_to=resolved_copy_to,
+                reference=reference,
+                deprecated=bool(deprecated) if deprecated is not None else False,
+                deprecated_description=deprecated_description,
+                sync=sync if sync is not None else True,
+                optional=bool(optional) if optional is not None else False,
+                es_name=es_name,
+                _explicit=frozenset(explicit),
+            )
+        )
     return field_info
 
 

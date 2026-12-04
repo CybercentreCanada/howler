@@ -106,12 +106,12 @@ class ElasticBulkPlan:
         self._pending.clear()
 
     @staticmethod
-    def _input_primitives(doc: Any) -> Any:
+    def _input_primitives(doc: object) -> object:
         if isinstance(doc, BaseModel):
             return doc.model_dump(by_alias=True)
         return doc
 
-    def _serialize_full(self, doc: Any) -> dict[str, Any]:
+    def _serialize_full(self, doc: object) -> dict[str, Any]:
         if self.model:
             model_type = cast(Any, self.model)
             raw = self._input_primitives(doc)
@@ -123,7 +123,7 @@ class ElasticBulkPlan:
             return {"__non_doc_raw__": doc}
         return deepcopy(doc)
 
-    def _serialize_partial(self, doc: Any) -> dict[str, Any]:
+    def _serialize_partial(self, doc: object) -> dict[str, Any]:
         if self.model:
             model_type = cast(Any, self.model)
             if isinstance(doc, model_type):

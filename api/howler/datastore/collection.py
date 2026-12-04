@@ -167,7 +167,7 @@ def parse_sort(sort, ret_list=True):
     raise SearchException("Unknown sort parameter " + sort)
 
 
-def _complete_eql_response(response: Any) -> dict[str, Any]:
+def _complete_eql_response(response: object) -> dict[str, Any]:
     """Normalize an EQL response and reject running/partial result sets."""
     result = response_body(response)
     shards = result.get("_shards")
