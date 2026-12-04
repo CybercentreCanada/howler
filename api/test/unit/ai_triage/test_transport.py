@@ -1,4 +1,7 @@
 import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import MagicMock, Mock
 
 import pytest
@@ -280,3 +283,36 @@ def test_reading_stops_at_the_deadline_while_the_provider_keeps_sending(provider
 
     with pytest.raises(transport.AITransportError, match="Provider response timed out"):
         transport.generate(AITriage(endpoint="https://ai.invalid/chat", model="m"), "token", "prompt", {}, deadline=10)
+
+
+def test_deadline_interrupts_a_small_response_sent_one_byte_at_a_time():
+    body = json.dumps(OK).encode()
+
+    class Trickle(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            try:
+                for byte in body:
+                    self.wfile.write(bytes([byte]))
+                    self.wfile.flush()
+                    time.sleep(0.1)
+            except OSError:
+                pass
+
+        def log_message(self, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Trickle) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        settings = AITriage(endpoint=f"http://127.0.0.1:{server.server_address[1]}/chat", model="m", timeout_seconds=5)
+        start = time.monotonic()
+        try:
+            # Each byte restarts the socket timeout, and the whole body fits in a single read
+            with pytest.raises(transport.AITransportError, match="Provider response timed out"):
+                transport.generate(settings, "token", "prompt", {}, deadline=start + 0.5)
+            assert time.monotonic() - start < 2
+        finally:
+            server.shutdown()

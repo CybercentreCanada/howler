@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 import pytest
 from flask import Flask
 
+from howler.common.exceptions import RecoverableError
 from howler.config import config
 from howler.odm.models.config import AITriage
 from howler.odm.models.user import User
@@ -69,6 +70,7 @@ def test_route_rejects_invalid_requests(body, authorization, error):
         ({"query": "howler.status:open", "explanation": "Because"}, 200, ""),
         (ai_lucene_service.InvalidQueryError("Try rephrasing your request."), 400, "Try rephrasing your request."),
         (AITransportError("Provider response timed out"), 502, "Provider response timed out"),
+        (RecoverableError("Elasticsearch is unavailable."), 502, "Elasticsearch is unavailable."),
     ],
 )
 def test_route_returns_the_generated_query_or_a_safe_error(monkeypatch, outcome, status, message):

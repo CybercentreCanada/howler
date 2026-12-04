@@ -7,9 +7,11 @@ from collections import defaultdict
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
+from fnmatch import fnmatchcase
 from functools import lru_cache
 from typing import Any
 
+from howler.common.exceptions import RecoverableError
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.config import config
@@ -20,8 +22,8 @@ from howler.services import ai_service, lucene_service
 
 logger = get_logger(__file__)
 
-# Lucene field names that aren't hit fields, as in *:* and _exists_:howler.assessment
-SPECIAL_FIELDS = {"*", "_exists_"}
+# Lucene field names that aren't hit fields, as in *:*, _exists_:howler.assessment, and the default search field
+SPECIAL_FIELDS = {"*", "_exists_", lucene_service.DEFAULT_SEARCH_FIELD}
 # Hit fields that store users, mapped to the user attribute they hold
 USER_FIELDS = {
     "howler.assignment": "uname",
@@ -33,6 +35,8 @@ USER_FIELDS = {
 }
 # Words of an unknown user that are compared with existing users
 MAX_SIMILAR_USER_WORDS = 5
+# Ends a boost or proximity modifier
+_MODIFIER_DELIMITER = re.compile(r"[\s()]")
 # Loads the cached hit field metadata, so a request can stop waiting for a slow first lookup at its deadline
 _FIELD_LOOKUP = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ai-lucene-fields")
 
@@ -93,12 +97,20 @@ def _hit_fields() -> tuple[dict[str, str], frozenset[str]]:
     return fields, frozenset(namespaces)
 
 
+def _unavailable(exc: Exception) -> RecoverableError:
+    """Log a datastore failure and describe it, as a query can't be validated without Elasticsearch."""
+    logger.warning("Unable to validate a generated Lucene query with Elasticsearch", exc_info=exc)
+    return RecoverableError("Elasticsearch is unavailable to validate the generated query.", cause=exc)
+
+
 def _field_context(deadline: float) -> str:
     """List the fields grouped by parent path, which keeps the prompt within small models' input limits."""
     try:
         fields, namespaces = _FIELD_LOOKUP.submit(_hit_fields).result(timeout=max(deadline - time.monotonic(), 0))
-    except FutureTimeoutError:
+    except (TimeoutError, FutureTimeoutError):
         raise TimeoutError("The hit fields couldn't be loaded before the query generation deadline") from None
+    except Exception as exc:
+        raise _unavailable(exc) from exc
 
     groups: dict[str, list[str]] = defaultdict(list)
     for name, field_type in sorted(fields.items()):
@@ -112,7 +124,8 @@ def _field_context(deadline: float) -> str:
 def _read_term(query: str, start: int) -> tuple[str | None, str, bool, int]:
     """Read a word or phrase, returning its field, its unescaped text, whether it was quoted, and where it ends.
 
-    A field followed by a phrase, group, or range is returned with empty text, as the value is read next.
+    A field followed by a phrase, group, range, or regular expression is returned with empty text, as the value
+    is read next. A boost (``^2``) after a word isn't part of its text.
     """
     quoted = query[start] == '"'
     i = start + 1 if quoted else start
@@ -125,11 +138,11 @@ def _read_term(query: str, start: int) -> tuple[str | None, str, bool, int]:
             i += 2
         elif quoted and char == '"':
             return field, "".join(text), True, i + 1
-        elif not quoted and (char.isspace() or char in '()"[{'):
+        elif not quoted and (char.isspace() or char in '()"[{^'):
             break
         elif not quoted and char == ":" and field is None:
             field, text, i = "".join(text), [], i + 1
-            if i < len(query) and query[i] in '"([{':
+            if i < len(query) and query[i] in '"([{/':
                 break
         else:
             text.append(char)
@@ -138,38 +151,71 @@ def _read_term(query: str, start: int) -> tuple[str | None, str, bool, int]:
     return field, "".join(text), quoted, i
 
 
-def _terms(query: str) -> Iterator[tuple[str | None, str, bool]]:
-    """Yield the field, value, and whether the value is exact for each term of a Lucene query.
+def _closing(query: str, start: int, closers: str) -> int:
+    """Return where a range or regular expression opened at ``start`` ends, skipping escapes and quoted text."""
+    quoted = False
+    i = start + 1
+    while i < len(query):
+        char = query[i]
+        if char == "\\":
+            i += 2
+            continue
+        if char == '"':
+            quoted = not quoted
+        elif not quoted and char in closers:
+            return i + 1
+        i += 1
 
-    The field is ``None`` for terms searched in the default field. Syntax isn't checked here, as Elasticsearch
-    validates it.
+    return len(query)
+
+
+def _modifier_end(query: str, start: int) -> int:
+    """Return where a boost or proximity modifier, as in ``^2`` or ``~1``, ends."""
+    delimiter = _MODIFIER_DELIMITER.search(query, start + 1)
+    return delimiter.start() if delimiter else len(query)
+
+
+def _terms(query: str) -> Iterator[tuple[str | None, str, bool, bool]]:
+    """Yield the field and value of each term of a Lucene query, whether the value is exact, and whether it's excluded.
+
+    The field is ``None`` for terms searched in the default field. A term is excluded when it, or a group containing
+    it, is prefixed with ``-``, ``!``, or ``NOT``. Syntax isn't checked here, as Elasticsearch validates it.
     """
-    scopes: list[str | None] = [None]
+    # The field and exclusion applied by each enclosing group
+    scopes: list[tuple[str | None, bool]] = [(None, False)]
     pending: str | None = None
+    negated = False
     i = 0
     while i < len(query):
         char = query[i]
+        field = pending or scopes[-1][0]
+        excluded = negated or scopes[-1][1]
         if char.isspace() or char in "+-!":
             # Whitespace and the required, prohibited, and NOT prefixes of a term
-            i += 1
+            negated, i = negated or char in "-!", i + 1
+        elif char in "^~":
+            # The boost or proximity of the preceding phrase or group
+            i = _modifier_end(query, i)
         elif char in "()":
             if char == "(":
-                scopes.append(pending or scopes[-1])
+                scopes.append((field, excluded))
             elif len(scopes) > 1:
                 scopes.pop()
-            pending, i = None, i + 1
-        elif char in "[{":
-            closing = query.find("]" if char == "[" else "}", i)
-            end = len(query) if closing == -1 else closing + 1
-            yield pending or scopes[-1], query[i:end], False
-            pending, i = None, end
+            pending, negated, i = None, False, i + 1
+        elif char in "[{/":
+            # Ranges can mix inclusive and exclusive bounds, as in [now-1d TO now}
+            end = _closing(query, i, "/" if char == "/" else "]}")
+            yield field, query[i:end], False, excluded
+            pending, negated, i = None, False, end
         else:
-            field, text, quoted, i = _read_term(query, i)
-            if field is not None and not text:
-                pending = field
-            elif quoted or field is not None or text not in ("AND", "OR", "NOT", "&&", "||"):
-                yield field or pending or scopes[-1], text, quoted or not any(c in text for c in "*?~/")
-                pending = None
+            name, text, quoted, i = _read_term(query, i)
+            if name is not None and not text:
+                pending = name
+            elif not quoted and name is None and text in ("AND", "OR", "NOT", "&&", "||"):
+                negated = negated or text == "NOT"
+            else:
+                yield name or field, text, quoted or not any(c in text for c in "*?~/"), excluded
+                pending, negated = None, False
 
 
 def _user_search(deadline: float | None, **kwargs: Any) -> dict[str, Any]:
@@ -197,16 +243,27 @@ def _similar_user(value: str, attribute: str, deadline: float | None = None) -> 
 
 
 def _unknown_users(query: str, deadline: float | None = None) -> str | None:
-    """Describe the users searched in user fields that don't exist, suggesting the most similar existing user."""
+    """Describe the users searched in user fields that don't exist, suggesting the most similar existing user.
+
+    Excluded users aren't checked, as excluding a removed user is still a meaningful search.
+    """
     problems = []
-    users = {(field, value) for field, value, exact in _terms(query) if field in USER_FIELDS and exact and value}
+    users = {
+        (field, value)
+        for field, value, exact, excluded in _terms(query)
+        if field in USER_FIELDS and exact and value and not excluded
+    }
     for field, value in sorted(users):
         if field == "howler.assignment" and value == DEFAULT_ASSIGNMENT:
             continue
 
         attribute = USER_FIELDS[field]
-        searched = value.lower() if attribute == "email" else value
-        escaped = searched.replace("\\", "\\\\").replace('"', '\\"')
+        # Emails are stored in lowercase and user fields are case-sensitive, so other emails match no hits
+        if attribute == "email" and value != value.lower():
+            problems.append(f"{value} in {field} (emails are stored in lowercase, as in {value.lower()})")
+            continue
+
+        escaped = value.replace("\\", "\\\\").replace('"', '\\"')
         if _user_search(deadline, q=f'{attribute}:"{escaped}"', size=0, track_total_hits=1)["hits"]["total"]["value"]:
             continue
 
@@ -223,6 +280,27 @@ def _unknown_users(query: str, deadline: float | None = None) -> str | None:
     )
 
 
+def _unknown_fields(query: str, fields: dict[str, str], namespaces: frozenset[str]) -> set[str]:
+    """Return the fields searched by a query that aren't hit fields."""
+    parents = {name.rsplit(".", i)[0] for name in fields for i in range(1, name.count(".") + 1)}
+
+    def known(name: str) -> bool:
+        if name in fields or any(name.startswith(f"{namespace}.") for namespace in namespaces):
+            return True
+        # Elasticsearch searches every field a wildcard field name matches, as in howler.*:open
+        return ("*" in name or "?" in name) and any(fnmatchcase(field, name) for field in fields)
+
+    unknown: set[str] = set()
+    for name, value, exact, _ in _terms(query):
+        if name is not None and name not in SPECIAL_FIELDS and not known(name):
+            unknown.add(name)
+        # Elasticsearch accepts existence checks on any field, so check what _exists_ is given as well
+        elif name == "_exists_" and exact and not (known(value) or value in parents):
+            unknown.add(value)
+
+    return unknown
+
+
 def validate_query(query: str, deadline: float | None = None) -> str | None:
     """Check that Elasticsearch accepts a query, and that it only uses known hit fields and existing users.
 
@@ -232,6 +310,10 @@ def validate_query(query: str, deadline: float | None = None) -> str | None:
 
     Returns:
         Why the query can't be used, or ``None`` when it is valid.
+
+    Raises:
+        RecoverableError: If Elasticsearch can't be reached to validate the query.
+        TimeoutError: If the deadline is reached before the validation searches are answered.
     """
     max_error_chars = config.core.ai.lucene.max_error_chars
     if not query:
@@ -239,36 +321,29 @@ def validate_query(query: str, deadline: float | None = None) -> str | None:
 
     try:
         timeout = None if deadline is None else deadline - time.monotonic()
-        if error := lucene_service.validation_error(query, timeout=timeout):
-            return f"Elasticsearch rejected the query: {error}"[:max_error_chars]
-    except Exception:
-        # Keep checking fields and users, so generation doesn't fail because the cluster is unavailable
-        logger.warning("Unable to validate a generated Lucene query with Elasticsearch", exc_info=True)
+        rejection = lucene_service.validation_error(query, timeout=timeout)
+        fields, namespaces = _hit_fields()
+    except TimeoutError:
+        raise
+    except Exception as exc:
+        raise _unavailable(exc) from exc
 
-    fields, namespaces = _hit_fields()
-    parents = {name.rsplit(".", i)[0] for name in fields for i in range(1, name.count(".") + 1)}
+    if rejection:
+        return f"Elasticsearch rejected the query: {rejection}"[:max_error_chars]
 
-    def known(name: str) -> bool:
-        return name in fields or any(name.startswith(f"{namespace}.") for namespace in namespaces)
-
-    unknown: set[str] = set()
-    for name, value, exact in _terms(query):
-        if name is not None and name not in SPECIAL_FIELDS and not known(name):
-            unknown.add(name)
-        # Elasticsearch accepts existence checks on any field, so check what _exists_ is given as well
-        elif name == "_exists_" and exact and not (known(value) or value in parents):
-            unknown.add(value)
-
-    if unknown:
+    if unknown := _unknown_fields(query, fields, namespaces):
         return f"The query uses fields that don't exist: {', '.join(sorted(unknown))}. Use only the listed fields."[
             :max_error_chars
         ]
 
     try:
-        return users_error[:max_error_chars] if (users_error := _unknown_users(query, deadline)) else None
-    except Exception:
-        logger.warning("Unable to check the users in a generated Lucene query", exc_info=True)
-        return None
+        users_error = _unknown_users(query, deadline)
+    except TimeoutError:
+        raise
+    except Exception as exc:
+        raise _unavailable(exc) from exc
+
+    return users_error[:max_error_chars] if users_error else None
 
 
 def _parse_answer(answer: str) -> tuple[str, str]:
@@ -288,6 +363,22 @@ def _parse_answer(answer: str) -> tuple[str, str]:
     return block.strip(), (answer[:start] + answer[end + 3 :]).strip()
 
 
+def _validate_in_time(query: str, deadline: float) -> str | None:
+    """Validate a query, raising ``TimeoutError`` when the deadline passes before it is validated."""
+    try:
+        error = validate_query(query, deadline)
+    except RecoverableError:
+        # Validation searches interrupted by the deadline mean time ran out, not that Elasticsearch is down
+        if time.monotonic() >= deadline:
+            raise TimeoutError("The query generation deadline was reached") from None
+        raise
+
+    # A query that is only ready after the deadline is not accepted, even when valid
+    if time.monotonic() >= deadline:
+        raise TimeoutError("The query generation deadline was reached")
+    return error
+
+
 def generate_query(prompt: str, query: str | None, user: User, token: str | None) -> dict[str, str]:
     """Ask the AI triage provider for a query, sending validation errors back to it until the query is valid.
 
@@ -304,6 +395,7 @@ def generate_query(prompt: str, query: str | None, user: User, token: str | None
         AITransportError: If a provider request fails.
         InvalidQueryError: If no valid query is produced within ``core.ai.lucene.max_attempts`` attempts or
             ``core.ai.lucene.timeout_seconds`` seconds.
+        RecoverableError: If Elasticsearch can't be reached to list the hit fields or validate a query.
     """
     lucene = config.core.ai.lucene
     deadline = time.monotonic() + lucene.timeout_seconds
@@ -345,9 +437,9 @@ def generate_query(prompt: str, query: str | None, user: User, token: str | None
             raise
 
         generated, explanation = _parse_answer(answer)
-        error = validate_query(generated, deadline)
-        # A query that is only ready after the deadline is not accepted, even when valid
-        if time.monotonic() >= deadline:
+        try:
+            error = _validate_in_time(generated, deadline)
+        except TimeoutError:
             break
 
         if error is None:

@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from howler.common.exceptions import RecoverableError
 from howler.config import config
 from howler.odm.models.config import AITriage
 from howler.odm.models.hit import Hit
@@ -173,6 +174,21 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
             "me in howler.votes.benign (no similar user exists).",
         ),
         ("howler.assignment:(goose OR unassigned OR us*) AND howler.votes.benign:user@howler.invalid", None),
+        (
+            'timestamp:{now-1d TO now] AND timestamp:["a]" TO b} AND howler.made_up:x',
+            "fields that don't exist: howler.made_up.",
+        ),
+        (
+            'howler.*:open AND howler.\\*:open AND __text__:x AND howler.assignment:goose^2 AND "a b"~2^3 '
+            "AND howler.assignment:/(goos|gander)/",
+            None,
+        ),
+        ("howler.made_up*:x", "fields that don't exist: howler.made_up*."),
+        ("NOT howler.assignment:former AND -howler.votes.benign:(nobody) AND !(howler.assignment:ghost)", None),
+        (
+            "howler.votes.benign:User@howler.invalid",
+            "User@howler.invalid in howler.votes.benign (emails are stored in lowercase, as in user@howler.invalid)",
+        ),
     ],
 )
 def test_validate_query_checks_fields_and_users(query, error):
@@ -187,15 +203,46 @@ def test_similar_user_only_sends_words_to_the_user_search():
     assert client.search.call_args.kwargs["q"] == "__text__:(a OR or OR dwight~2 OR schrute~2)"
 
 
-def test_validate_query_reports_elasticsearch_rejections_and_tolerates_outages(hit_index):
+def test_validate_query_reports_elasticsearch_rejections_and_fails_when_it_is_unavailable(hit_index):
     hit_index.return_value = "Cannot parse 'howler.status:(open AND'"
     assert ai_lucene_service.validate_query("howler.status:open") == (
         "Elasticsearch rejected the query: Cannot parse 'howler.status:(open AND'"
     )
 
+    hit_index.return_value = None
     ai_lucene_service.datastore().user.datastore.client.search.side_effect = ConnectionError("cluster unavailable")
+    with pytest.raises(RecoverableError, match="Elasticsearch is unavailable"):
+        ai_lucene_service.validate_query("howler.assignment:goos")
+
     hit_index.side_effect = ConnectionError("cluster unavailable")
-    assert ai_lucene_service.validate_query("howler.assignment:goos") is None
+    with pytest.raises(RecoverableError, match="Elasticsearch is unavailable"):
+        ai_lucene_service.validate_query("howler.status:open")
+
+
+def test_generate_query_stops_when_elasticsearch_is_unavailable_unless_time_ran_out(monkeypatch, provider, hit_index):
+    calls, replies = provider
+    replies.append(VALID)
+    hit_index.side_effect = ConnectionError("cluster unavailable")
+
+    with pytest.raises(RecoverableError):
+        ai_lucene_service.generate_query("open hits", None, ANALYST, "token")
+    assert len(calls) == 1
+
+    # An Elasticsearch request interrupted by the deadline means the time limit was reached
+    now = [100.0]
+    monkeypatch.setattr(ai_lucene_service.time, "monotonic", lambda: now[0])
+
+    def times_out(*_, **__):
+        now[0] += 60
+        raise ConnectionError("request timed out")
+
+    hit_index.side_effect = times_out
+    with pytest.raises(ai_lucene_service.InvalidQueryError, match="within 60 seconds"):
+        ai_lucene_service.generate_query("open hits", None, ANALYST, "token")
+
+    monkeypatch.setattr(ai_lucene_service, "_hit_fields", Mock(side_effect=ConnectionError("cluster unavailable")))
+    with pytest.raises(RecoverableError):
+        ai_lucene_service._field_context(time.monotonic() + 5)
 
 
 def test_lookups_stop_at_the_deadline(monkeypatch, provider):

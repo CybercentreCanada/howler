@@ -2,7 +2,10 @@
 
 import json
 import os
+import socket
+import threading
 import time
+from collections.abc import Callable
 from typing import Any, cast
 
 import requests
@@ -220,15 +223,90 @@ def _read_response_body(
 ) -> bytearray:
     """Read a decompressed provider response without buffering past its configured limit or deadline."""
     response_body = bytearray()
-    for chunk in response.iter_content(chunk_size=AI_RESPONSE_CHUNK_SIZE):
-        if deadline is not None and time.monotonic() >= deadline:
-            raise AITransportError("Provider response timed out")
-        if not chunk:
-            continue
-        if len(response_body) + len(chunk) > max_response_bytes:
-            raise AITransportError("Provider response exceeded the size limit")
-        response_body.extend(chunk)
+    try:
+        for chunk in response.iter_content(chunk_size=AI_RESPONSE_CHUNK_SIZE):
+            if _expired(deadline):
+                raise AITransportError("Provider response timed out")
+            if not chunk:
+                continue
+            if len(response_body) + len(chunk) > max_response_bytes:
+                raise AITransportError("Provider response exceeded the size limit")
+            response_body.extend(chunk)
+    except requests.exceptions.RequestException as exc:
+        # The connection is shut down at the deadline, which fails the read in progress
+        if _expired(deadline):
+            raise AITransportError("Provider response timed out") from exc
+        raise
+
+    # A shut down connection can also end the body early, as if it were complete
+    if _expired(deadline):
+        raise AITransportError("Provider response timed out")
     return response_body
+
+
+def _expired(deadline: float | None) -> bool:
+    """Return whether a ``time.monotonic()`` deadline has passed."""
+    return deadline is not None and time.monotonic() >= deadline
+
+
+def _shutdown_connection(response: requests.Response) -> None:
+    """Shut down a response's socket, which interrupts a read blocked waiting for more data."""
+    try:
+        # A duplicate descriptor shuts down the same connection without touching the TLS state a read is using
+        descriptor = os.dup(response.raw.fileno())
+    except (OSError, ValueError):
+        return
+
+    with socket.socket(fileno=descriptor) as sock:
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+
+def _shutdown_at_deadline(response: requests.Response, deadline: float | None) -> Callable[[], None]:
+    """Shut down the response's connection at the deadline, as socket timeouts restart with every byte read.
+
+    Args:
+        response: The streamed provider response.
+        deadline: Optional ``time.monotonic()`` value at which to shut down the connection.
+
+    Returns:
+        A function that cancels the shutdown. It waits for a shutdown in progress, so the shutdown can't reach a
+        descriptor reused once the response is closed.
+    """
+    if deadline is None:
+        return lambda: None
+
+    lock = threading.Lock()
+    cancelled = threading.Event()
+
+    def shutdown() -> None:
+        with lock:
+            if not cancelled.is_set():
+                _shutdown_connection(response)
+
+    timer = threading.Timer(max(deadline - time.monotonic(), 0), shutdown)
+    timer.daemon = True
+    timer.start()
+
+    def cancel() -> None:
+        with lock:
+            cancelled.set()
+        timer.cancel()
+
+    return cancel
+
+
+def _read_timeout(config: AITriage, deadline: float | None) -> float:
+    """Return the socket read timeout, which applies to each wait for data, so it can't outlast the deadline."""
+    if deadline is None:
+        return config.timeout_seconds
+
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise AITransportError("Provider response timed out")
+    return min(config.timeout_seconds, remaining)
 
 
 def generate(
@@ -245,7 +323,8 @@ def generate(
         token: Fallback bearer token sent when no provider API key is configured.
         system_prompt: Instructions sent as the system message.
         alert_data: Filtered alert data sent as the user message.
-        deadline: Optional ``time.monotonic()`` value after which reading the response fails as a timeout.
+        deadline: Optional ``time.monotonic()`` value by which the provider must answer; the connection is shut
+            down when it passes.
 
     Returns:
         The provider's generated message content.
@@ -271,6 +350,8 @@ def generate(
         ],
         "stream": False,
     }
+    read_timeout = _read_timeout(config, deadline)
+
     try:
         with requests.Session() as session:
             # Do not inherit proxy, CA bundle, or .netrc settings from the environment.
@@ -284,12 +365,16 @@ def generate(
                     "Content-Type": "application/json",
                     "Accept": "application/json",
                 },
-                timeout=(min(10, config.timeout_seconds), config.timeout_seconds),
+                timeout=(min(10, read_timeout), read_timeout),
                 allow_redirects=False,
                 stream=True,
                 hooks={"response": _check_status},
             ) as response:
-                payload = json.loads(_read_response_body(response, config.max_response_bytes, deadline))
+                cancel_shutdown = _shutdown_at_deadline(response, deadline)
+                try:
+                    payload = json.loads(_read_response_body(response, config.max_response_bytes, deadline))
+                finally:
+                    cancel_shutdown()
 
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise AITransportError("Provider returned an invalid response") from exc

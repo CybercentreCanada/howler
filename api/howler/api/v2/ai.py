@@ -1,6 +1,7 @@
 from flask import request
 
 from howler.api import bad_gateway, bad_request, make_subapi_blueprint, ok
+from howler.common.exceptions import RecoverableError
 from howler.common.swagger import generate_swagger_docs
 from howler.config import config
 from howler.security.login import api_login
@@ -68,3 +69,5 @@ def generate_lucene(**kwargs):
         return bad_request(err=str(exc))
     except AITransportError as exc:
         return bad_gateway(err=exc.reason)
+    except RecoverableError as exc:
+        return bad_gateway(err=exc.message)
