@@ -1,0 +1,55 @@
+plugins/sentinel/test/unit/test_ingest.py
+  s_e777aed7367101::t_b0197bcb594668 786-787
+  s_e777aed7367101::t_261090f1bbebfa 765-785,788-835
+plugins/sentinel/test/unit/test_correlation_retry.py
+  s_e777aed7367101::t_1533bd55e8e756 261-262,264-290,292-313
+  s_e777aed7367101::t_4939b124632451 230-244,246-247
+  s_e777aed7367101::t_aaaec78ae8583c 210-214
+  s_e777aed7367101::t_4677dfe01fa182 78,92-94,102-104,115,125,142-143,151,176,245
+  s_e777aed7367101::t_239eb1fb6605c9 263,291
+  s_e777aed7367101::t_44c726b69b705f 341-342
+  s_e777aed7367101::t_106c4642a9c2f1 200-209,215-229
+  s_e777aed7367101::t_e193ca6a82f647 314-315,328,340
+  s_e777aed7367101::t_144e287a08c6fe 1-24,47-77,79-91,95-101,105-114,116-124,126-141,144-150,152-175,177-199,248-260,316-327,329-339
+  s_e777aed7367101::t_8b96616164a63a 25-46
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_e777aed7367101::t_0aa0431fb5f6e6 291-296,814,830-831,874,890-891
+  s_e777aed7367101::t_6e8ee0546a670b 300-305
+  s_e777aed7367101::t_8eb003281f5b07 263,265-266,270,343-345
+  s_e777aed7367101::t_e7af010e59af74 321-322,331,334-335,339-341
+  s_e777aed7367101::t_da9d85f2c413aa 245-255,262,271-274,276,285-290,298,310-320,323,325,327-330,342,346-347
+  s_e777aed7367101::t_75165d3c2319f4 267-269,336-338
+  s_e777aed7367101::t_fc5d8c9f28a625 299
+api/howler/api/__init__.py
+  s_e777aed7367101::t_2d8b4f26c966ed 110,112-116,125-131
+  s_e777aed7367101::t_1b8cda9f9ad65b 104-109,120-121,123-124
+  s_e777aed7367101::t_143642ae38f05e 117
+  s_e777aed7367101::t_2abf77631f14a6 122
+  s_e777aed7367101::t_66dbc2bd7f60e6 119
+api/howler/services/post_write_service.py
+  s_e777aed7367101::t_6018f22c8b4dbd 46-51,54
+  s_e777aed7367101::t_bf00f1e24e5454 45,52-53,60,88-90,96,98
+api/test/unit/services/test_post_write_hook.py
+  s_e777aed7367101::t_48e4e35632e807 105-123
+api/test/unit/test_response_functions.py
+  s_e777aed7367101::t_43dcea67ebe765 98
+  s_e777aed7367101::t_9c34fc346c0683 92-97,99-111
+plugins/sentinel/sentinel/routes/ingest.py
+  s_e777aed7367101::t_186d7c8dbca00f 86-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ad0df1edeea928fc034bb9bbfc811817357e9330",
+  "prompts": {},
+  "sessions": {
+    "s_e777aed7367101": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbee90cbaffeSQcG1KAIxOW8hz",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
