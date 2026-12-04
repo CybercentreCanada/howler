@@ -1,0 +1,21 @@
+api/howler/models/classification.py
+  s_42bbd760c2ef5a::t_79ae523d3badcc 1,4
+api/howler/models/base.py
+  s_42bbd760c2ef5a::t_9eac5c9cc25b2c 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b30b248de628d9d40ceb7193f985995ad283d87c",
+  "prompts": {},
+  "sessions": {
+    "s_42bbd760c2ef5a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbd6c2542ffe1XhkXiHtoS8E7i",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
