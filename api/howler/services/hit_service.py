@@ -457,7 +457,7 @@ def create_hit(
         hit: The Hit ODM object to save
         user: Optional acting user for logging and post-write processing
         skip_exists: Whether to check for an existing record
-        refresh: Optional datastore refresh strategy ("true", "false", "wait_for")
+        refresh: Datastore refresh strategy. Defaults to "wait_for" for non-deferred creates with a user.
         defer_post_write: Defer the post-write hook so a caller can batch or establish invariants first.
 
     Returns:
@@ -472,6 +472,8 @@ def create_hit(
     if user is not None:
         hit.howler.log = [Log({"timestamp": "NOW", "explanation": "Created hit", "user": user.uname})]
 
+    if refresh is None and user is not None and not defer_post_write:
+        refresh = "wait_for"
     CREATED_HITS.labels(hit.howler.analytic).inc()
     result = datastore().hit.save(id, hit, refresh=refresh)
     if defer_post_write:
@@ -494,6 +496,17 @@ def create_hits(
 
     Similar to create_hit for batch.
     Will raise and abort the entire batch if any hit already exists and overwrite=False.
+
+    Args:
+        hits: Hit records to create.
+        user: Optional acting user for logging and post-write processing.
+        overwrite: Whether existing hits may be replaced.
+        refresh: Datastore refresh strategy. Defaults to "wait_for" for non-deferred creates with a user.
+        defer_post_write: Defer post-write processing for callers that batch it separately.
+        written_ids: Optional list to receive IDs successfully written by the bulk plan.
+
+    Returns:
+        The bulk success flag and post-write warnings.
     """
     storage = datastore()
     bulk_plan = storage.hit.get_bulk_plan()
@@ -511,6 +524,8 @@ def create_hits(
         else:
             bulk_plan.add_insert_operation(hit.howler.id, hit)
 
+    if refresh is None and user is not None and not defer_post_write:
+        refresh = "wait_for"
     write_context = post_write_service.WriteContext(cause="create", user=user, records=tuple(hits), refresh=refresh)
     return post_write_service.bulk_write(
         "hit",
@@ -707,6 +722,13 @@ def _update_hit(
                 )
             )
 
+    if (
+        refresh is None
+        and user is not None
+        and not defer_post_write
+        and cause in ("add_label", "remove_label", "promote", "demote")
+    ):
+        refresh = "wait_for"
     update_result = datastore().hit.update(hit_id, final_operations, version, refresh=refresh)
     hook_context = post_write_service.WriteContext(cause=cause, user=user, refresh=refresh)
     _record_updated(hit_id, update_result, hook_context, defer_post_write=defer_post_write)

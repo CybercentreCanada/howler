@@ -37,6 +37,7 @@ class TriggeredAction(TypedDict):
     uname: str | None
     auth_token: str | None
     is_system: NotRequired[bool]
+    search_visible: NotRequired[bool]
 
 
 # Per-trigger persistent queues for buffering action execution requests.
@@ -181,6 +182,12 @@ def get_action_queue(trigger: str) -> NamedQueue[TriggeredAction]:
     return _action_queues[trigger]
 
 
+def _refresh_action_hits() -> None:
+    """Refresh the hit search alias, including historical ILM indices."""
+    hits = datastore().hit
+    hits.with_retries(hits.datastore.client.indices.refresh, index=hits.name)
+
+
 def _execute_actions_directly(
     hit_ids: list[str],
     trigger: str,
@@ -190,7 +197,7 @@ def _execute_actions_directly(
 ) -> None:
     """Run query-based actions synchronously, ensuring newly written hits are searchable first."""
     if refresh not in ("true", "wait_for"):
-        datastore().hit.commit()
+        _refresh_action_hits()
 
     query = f"howler.id:({' OR '.join(sanitize_lucene_query(h) for h in hit_ids)})"
     bulk_execute_on_query(query, trigger=trigger, user=user, auth_token=auth_token)
@@ -250,6 +257,7 @@ def enqueue_action_execution(
                 "uname": user.uname if user else None,
                 "auth_token": auth_service.encrypt_token(auth_token),
                 "is_system": user is SYSTEM_USER,
+                "search_visible": refresh in ("true", "wait_for"),
             }
         )
     except Exception:
@@ -261,14 +269,20 @@ def process_action_batch(trigger: str, items: list[TriggeredAction]) -> None:
     """Process a batch of queued action execution requests for a single trigger.
 
     Groups items by user and issues a single coalesced
-    ``bulk_execute_on_query`` call per group, reducing Elasticsearch load.
+    ``bulk_execute_on_query`` call per group, reducing Elasticsearch load. Items
+    without confirmed search visibility cause one refresh of the hit alias.
 
     Args:
         trigger: The trigger type this batch belongs to.
-        items: List of dicts with keys ``hit_ids`` and ``user``.
+        items: Queued action requests, optionally carrying search visibility metadata.
     """
     if not items:
         return
+
+    # Older queue items and writes explicitly made without a refresh need one
+    # visibility barrier for the whole batch. A completed wait_for write needs none.
+    if any(not item.get("search_visible", False) for item in items):
+        _refresh_action_hits()
 
     groups: dict[tuple[str | None, str | None, bool], list[str]] = defaultdict(list)
 

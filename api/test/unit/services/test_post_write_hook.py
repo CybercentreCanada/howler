@@ -172,6 +172,50 @@ def _real_bulk(collection_mock: MagicMock, *responses, model: type | None = None
 
 
 class TestHitService:
+    @pytest.mark.parametrize("defer_post_write,expected", [(False, "wait_for"), (True, None)])
+    @patch("howler.services.hit_service.datastore")
+    def test_create_hit_waits_only_for_immediate_action_dispatch(self, mock_ds, hook, defer_post_write, expected):
+        from howler.services import hit_service
+
+        mock_ds.return_value.hit.exists.return_value = False
+        hit_service.create_hit(
+            "hit-1", _hit("hit-1"), user=MagicMock(uname="analyst"), defer_post_write=defer_post_write
+        )
+
+        assert mock_ds.return_value.hit.save.call_args.kwargs["refresh"] == expected
+        assert hook.called is not defer_post_write
+        if not defer_post_write:
+            assert hook.call_args.args[2].refresh == expected
+
+    @pytest.mark.parametrize("refresh", ["false", "true", "wait_for"])
+    @patch("howler.services.hit_service.datastore")
+    def test_create_hits_preserves_explicit_refresh(self, mock_ds, side_effects, refresh):
+        from howler.services import hit_service
+
+        mock_ds.return_value.hit.exists.return_value = False
+        _real_bulk(mock_ds.return_value.hit, [("hit-1", "created")], model=Hit)
+        user = MagicMock(uname="analyst")
+        hit_service.create_hits([_hit("hit-1")], user=user, refresh=refresh)
+
+        assert mock_ds.return_value.hit.bulk.call_args.kwargs["refresh"] == refresh
+        assert side_effects[1].call_args.kwargs["refresh"] == refresh
+
+    @patch("howler.services.hit_service.datastore")
+    def test_create_hits_defaults_action_visibility_to_wait_for(self, mock_ds, side_effects):
+        from howler.services import hit_service
+
+        mock_ds.return_value.hit.exists.return_value = False
+        _real_bulk(mock_ds.return_value.hit, [("hit-1", "created")], model=Hit)
+        user = MagicMock(uname="analyst")
+        hit = _hit("hit-1")
+
+        hit_service.create_hits([hit], user=user)
+
+        assert mock_ds.return_value.hit.bulk.call_args.kwargs["refresh"] == "wait_for"
+        _, enqueue_action, save_analytics = side_effects
+        enqueue_action.assert_called_once_with(["hit-1"], trigger="create", user=user, refresh="wait_for")
+        save_analytics.assert_called_once_with([hit], user, refresh="wait_for")
+
     @patch("howler.services.hit_service.datastore")
     def test_create_hit(self, mock_ds, hook):
         from howler.services import hit_service
@@ -292,6 +336,26 @@ class TestHitService:
         hook.assert_called_once_with("hit", ["hit-1"], ANY)
         assert hook.call_args.args[2].cause == "add_label"
         assert hook.call_args.args[2].refresh == "wait_for"
+
+    @pytest.mark.parametrize("refresh,expected", [(None, "wait_for"), ("false", "false"), ("true", "true")])
+    @patch("howler.services.hit_service.comms_service")
+    @patch("howler.services.hit_service.datastore")
+    def test_label_action_uses_wait_for_by_default(self, mock_ds, mock_comms, hook, refresh, expected):
+        from howler.services import hit_service
+
+        mock_ds.return_value.hit.get.return_value = (_hit("hit-1"), "v1")
+        mock_ds.return_value.hit.update.return_value = (True, "v2")
+
+        hit_service.update_hit(
+            "hit-1",
+            [hit_service.odm_helper.update("howler.assignment", "user")],
+            user=MagicMock(uname="user"),
+            refresh=refresh,
+            cause="add_label",
+        )
+
+        assert mock_ds.return_value.hit.update.call_args.kwargs["refresh"] == expected
+        assert hook.call_args.args[2].refresh == expected
 
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.datastore")

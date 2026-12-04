@@ -46,6 +46,17 @@ class TestEnqueueActionExecution:
         assert "trigger" not in pushed
         assert pushed["uname"] == "testuser"
 
+    @pytest.mark.parametrize("refresh", [None, "false", "true", "wait_for"])
+    @patch.object(action_service, "get_action_queue")
+    @patch("howler.services.action_service.config")
+    def test_enqueue_records_search_visibility(self, mock_config, mock_get_queue, refresh):
+        mock_config.system.action_queue.enabled = True
+
+        action_service.enqueue_action_execution(["id1"], user=MagicMock(), refresh=refresh)
+
+        pushed = mock_get_queue.return_value.push.call_args.args[0]
+        assert pushed["search_visible"] is (refresh in ("true", "wait_for"))
+
     @patch.object(action_service, "get_action_queue")
     @patch("howler.security.utils.config")
     @patch("howler.services.action_service.config")
@@ -91,7 +102,7 @@ class TestEnqueueActionExecution:
         """With action_queue.enabled=False, refresh unrefreshed hits then call bulk_execute_on_query directly."""
         mock_config.system.action_queue.enabled = False
         events: list[str] = []
-        mock_datastore.return_value.hit.commit.side_effect = lambda: events.append("commit")
+        mock_datastore.return_value.hit.with_retries.side_effect = lambda *args, **kwargs: events.append("refresh")
         mock_bulk.side_effect = lambda *args, **kwargs: events.append("bulk")
 
         user = MagicMock()
@@ -99,7 +110,9 @@ class TestEnqueueActionExecution:
 
         action_service.enqueue_action_execution(["id1"], trigger="promote", user=user)
 
-        assert events == ["commit", "bulk"]
+        assert events == ["refresh", "bulk"]
+        hits = mock_datastore.return_value.hit
+        hits.with_retries.assert_called_once_with(hits.datastore.client.indices.refresh, index=hits.name)
         mock_bulk.assert_called_once()
         call_kwargs = mock_bulk.call_args
         assert "howler.id:" in call_kwargs[0][0]
@@ -110,14 +123,14 @@ class TestEnqueueActionExecution:
     @patch.object(action_service, "bulk_execute_on_query")
     @patch("howler.services.action_service.config")
     @pytest.mark.parametrize("refresh", ["true", "wait_for"])
-    def test_enqueue_direct_skips_commit_when_already_refreshed(self, mock_config, mock_bulk, mock_datastore, refresh):
-        """Direct execution skips redundant hit.commit() when the write already refreshed."""
+    def test_enqueue_direct_skips_refresh_when_already_refreshed(self, mock_config, mock_bulk, mock_datastore, refresh):
+        """Direct execution skips a redundant refresh when the write is already visible."""
         mock_config.system.action_queue.enabled = False
         user = MagicMock()
 
         action_service.enqueue_action_execution(["id1"], trigger="create", user=user, refresh=refresh)
 
-        mock_datastore.return_value.hit.commit.assert_not_called()
+        mock_datastore.return_value.hit.with_retries.assert_not_called()
         mock_bulk.assert_called_once()
 
     @patch.object(action_service, "get_action_queue")
@@ -141,7 +154,7 @@ class TestEnqueueActionExecution:
         mock_queue.push.side_effect = ConnectionError("Redis down")
         mock_get_queue.return_value = mock_queue
         events: list[str] = []
-        mock_datastore.return_value.hit.commit.side_effect = lambda: events.append("commit")
+        mock_datastore.return_value.hit.with_retries.side_effect = lambda *args, **kwargs: events.append("refresh")
         mock_bulk.side_effect = lambda *args, **kwargs: events.append("bulk")
 
         user = MagicMock()
@@ -149,7 +162,7 @@ class TestEnqueueActionExecution:
 
         action_service.enqueue_action_execution(["id1"], trigger="create", user=user)
 
-        assert events == ["commit", "bulk"]
+        assert events == ["refresh", "bulk"]
         mock_bulk.assert_called_once()
 
     @patch.object(action_service, "get_action_queue")
@@ -208,6 +221,36 @@ class TestActionQueueWorker:
 
 class TestProcessActionBatch:
     """Tests for process_action_batch."""
+
+    @pytest.mark.parametrize(
+        "items,expected_refreshes",
+        [
+            ([{"hit_ids": ["id1"], "uname": "admin", "search_visible": True}], 0),
+            ([{"hit_ids": ["id1"], "uname": "admin"}], 1),
+            (
+                [
+                    {"hit_ids": ["id1"], "uname": "admin", "search_visible": False},
+                    {"hit_ids": ["id2"], "uname": "other", "search_visible": True},
+                ],
+                1,
+            ),
+        ],
+    )
+    @patch.object(action_service, "datastore")
+    @patch.object(action_service, "bulk_execute_on_query")
+    def test_process_batch_refreshes_unverified_hits_once_before_search(
+        self, mock_bulk, mock_datastore, items, expected_refreshes
+    ):
+        events = []
+        mock_datastore.return_value.hit.with_retries.side_effect = lambda *args, **kwargs: events.append("refresh")
+        mock_bulk.side_effect = lambda *args, **kwargs: events.append("search")
+
+        action_service.process_action_batch("create", items)
+
+        assert events.count("refresh") == expected_refreshes
+        if expected_refreshes:
+            assert events[0] == "refresh"
+        assert events.count("search") == len(items)
 
     @patch.object(action_service, "datastore")
     @patch.object(action_service, "bulk_execute_on_query")
