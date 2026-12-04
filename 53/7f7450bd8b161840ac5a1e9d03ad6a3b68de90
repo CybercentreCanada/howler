@@ -1,0 +1,43 @@
+api/howler/models/base.py
+  s_42bbd760c2ef5a::t_ff94e2009596a7 6,8
+  s_42bbd760c2ef5a::t_843f18644f155a 31,45-81
+  s_42bbd760c2ef5a::t_25de4035caf3f3 290,303,524,562,685
+  s_42bbd760c2ef5a::t_ba810169285811 82-83
+api/test/unit/models/test_fields.py
+  s_42bbd760c2ef5a::t_93114e134a1d89 130-131
+  s_42bbd760c2ef5a::t_223adf59a13fa8 85
+  s_42bbd760c2ef5a::t_e52799ff8638da 13
+api/howler/models/fields.py
+  s_42bbd760c2ef5a::t_47355872ce63ab 335-341
+  s_42bbd760c2ef5a::t_6fd7b8e9234cc1 279,288
+  s_42bbd760c2ef5a::t_750f62ba0ecd68 58,63-71
+  s_42bbd760c2ef5a::t_ec2ab228fed149 157-162,165-168,180,184,199-205,227-233,235
+  s_42bbd760c2ef5a::t_cd3c6a078c07c8 73
+  s_42bbd760c2ef5a::t_354ad0586ea74c 355,360,380,396-397,417,422,427,432,437,442,447,452,457,477,482,487,492,524,564-575,579
+  s_42bbd760c2ef5a::t_88c006baaa572e 246-253
+  s_42bbd760c2ef5a::t_19f14f8efd6f28 102-109,129-133,140,143,151,153
+  s_42bbd760c2ef5a::t_7abedf0ab8e68c 5
+  s_42bbd760c2ef5a::t_83e71779cf3e23 30,72
+api/howler/services/fuzzy_service.py
+  s_42bbd760c2ef5a::t_cd3b1e5cba1db3 45-47
+api/test/unit/models/test_base.py
+  s_42bbd760c2ef5a::t_66b85c2880d1ac 9
+api/test/unit/test_ilm_collection.py
+  s_42bbd760c2ef5a::t_14bb86d792c463 17,234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "537f7450bd8b161840ac5a1e9d03ad6a3b68de90",
+  "prompts": {},
+  "sessions": {
+    "s_42bbd760c2ef5a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbd6c2542ffe1XhkXiHtoS8E7i",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
