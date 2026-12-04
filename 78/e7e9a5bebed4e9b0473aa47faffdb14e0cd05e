@@ -1,0 +1,14 @@
+api/howler/api/__init__.py
+  h_f221159cc9f457 35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "78e7e9a5bebed4e9b0473aa47faffdb14e0cd05e",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

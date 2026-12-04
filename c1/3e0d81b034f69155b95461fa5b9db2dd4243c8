@@ -1,0 +1,183 @@
+api/test/unit/models/test_extensions.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 14,72
+plugins/sentinel/sentinel/models/sentinel.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 8,12
+api/howler/models/azure.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,9
+api/howler/models/ecs/elf.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 7,11,21,45,72
+api/howler/models/ecs/host.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 7,11
+api/howler/models/ecs/hash.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 9,23
+api/howler/models/ecs/interface.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,18
+api/test/unit/models/test_registry_cache.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 11,24
+api/howler/models/ecs/network.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,14
+api/howler/models/aws.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,9,19,29
+api/howler/utils/notebook_utils.py
+  s_3d66c728fa2374::t_734f46be45c198 10,79
+api/howler/models/ecs/tls.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,17,33,54
+api/howler/models/ecs/faas.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,11,27
+api/howler/models/ecs/autonomous_system.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,17
+api/test/unit/models/test_base.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 15,32,83
+api/howler/models/ecs/registry.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,14,26
+api/howler/api/__init__.py
+  s_3d66c728fa2374::t_4c0594c4116b51 11,51,54
+api/howler/models/ecs/http.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,9,19,37,51
+docs/api/plugins.md
+  s_3d66c728fa2374::t_14f856a2f6d1e5 336,340
+api/howler/models/clue.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 7,13,23
+api/howler/models/ecs/process.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,13,26,34,44,52,100,150
+api/test/unit/models/test_json_schema_export.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 17,96,181
+api/test/integration/test_datastore_add_namespace.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 10,16
+api/howler/models/ecs/egress.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,14
+api/howler/models/ecs/agent.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,15
+api/howler/models/ecs/client.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,17,33,78
+api/howler/models/ecs/os.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,14
+api/howler/models/user.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 13,30,44
+api/howler/models/ecs/cloud.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 7,17,27,37,47,55,71
+api/howler/models/ecs/email.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 7,13,21,42,50,79
+api/howler/models/ecs/error.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,17
+api/howler/models/ecs/group.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,14,26
+api/howler/models/lead.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,15
+api/howler/models/assemblyline.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 7,13,23,36
+api/howler/models/pivot.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 10,15,47
+api/test/integration/test_datastore_odm.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 16,32,38,44
+api/howler/models/ecs/event.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 7,66
+api/howler/models/__init__.py
+  s_3d66c728fa2374::t_f623484fcfae91 5,79
+api/howler/models/ecs/url.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,15
+api/howler/models/ecs/vulnerability.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,14
+plugins/sync/test/unit/iceberg/test_build_schema.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 16,22,49
+api/howler/models/ecs/threat.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,12,22,36,50,64,90,116,138,171,179,193
+api/howler/models/log.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 9,22
+api/howler/models/ecs/rule.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,15
+api/test/unit/models/test_fields.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 28,151,284
+api/howler/models/ecs/related.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 9,18
+api/howler/models/analytic.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 14,32,52,66
+api/howler/models/ecs/observer.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 7,22
+api/howler/models/event.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 13,44
+api/test/unit/models/test_mixins.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 8,19
+api/howler/models/ecs/pe.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,14
+api/test/unit/models/test_validation_errors.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 8,15,20
+api/howler/models/permission_request.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,14
+api/test/unit/test_datastore_field_selection.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 10,15,21
+api/howler/models/ecs/user.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 7,17,42,64
+api/howler/models/header.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,9
+api/test/unit/services/test_ingest_service.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 9,23
+api/howler/models/ecs/container.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,9,17,34
+api/howler/models/localized_label.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,14
+api/howler/models/base.py
+  s_3d66c728fa2374::t_48c848b44b94df 223-224,246,266
+  s_3d66c728fa2374::t_85713cee5769ce 613
+  s_702e99ceffc297::t_4c479954454b1c 360,400,439,461,468
+api/howler/models/action.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 12,26
+plugins/evidence/evidence/models/evidence.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 7,42
+api/howler/models/gcp.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,9
+api/howler/models/howler_data.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 14,107,119,142,154,178,200
+api/howler/models/ecs/dns.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 7,11,32,50
+api/howler/models/record.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 14,60
+api/howler/models/cbs.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,9,21,31,46
+api/howler/models/ecs/geo.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,9,24
+api/howler/models/ecs/user_agent.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,10,23
+api/test/unit/test_expand_fl.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 6,10
+api/howler/models/case.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 15,58,88,129,166,184
+api/howler/models/ecs/code_signature.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,14
+api/howler/models/ecs/ingress.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,15
+api/howler/models/ecs/server.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,17
+api/howler/models/ecs/file.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,20
+api/test/unit/test_datastore_utils.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 6,10
+api/howler/models/view.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 13,31,41
+api/howler/models/ecs/organization.py
+  s_3d66c728fa2374::t_14f856a2f6d1e5 5,15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c13e0d81b034f69155b95461fa5b9db2dd4243c8",
+  "prompts": {},
+  "sessions": {
+    "s_3d66c728fa2374": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc2271f21ffe9eP2XRvy2HP51Z",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_702e99ceffc297": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc21dbacaffeXmnIF6Q0bLn63e",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

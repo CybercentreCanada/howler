@@ -1,0 +1,33 @@
+api/test/unit/models/test_model_exports.py
+  s_39910e5f2afa66::t_f6264549378f48 42-51
+api/test/integration/api/test_hit.py
+  s_39910e5f2afa66::t_152a84d4b12e17 1231,1240
+api/test/integration/service/test_hit_service.py
+  s_39910e5f2afa66::t_f2e5224b73bf13 257
+api/test/unit/test_socket.py
+  s_39910e5f2afa66::t_e35d3d38fe80b5 42,44
+api/test/unit/test_search_api_utils.py
+  s_39910e5f2afa66::t_f9a20470151f4d 16,20-28
+api/test/unit/endpoints/test_action_endpoint.py
+  s_39910e5f2afa66::t_c2066be4b4e413 269-276,290
+api/test/unit/endpoints/test_auth_endpoint.py
+  s_39910e5f2afa66::t_f8ec970c55fd70 129
+api/test/integration/test_datastore.py
+  s_39910e5f2afa66::t_cfa6d77b0a3d07 1175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ca0f8701f521eb3f1e2971e896282203d2862d28",
+  "prompts": {},
+  "sessions": {
+    "s_39910e5f2afa66": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc1ad7233ffe5Iqu0mrUsMoqKF",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
