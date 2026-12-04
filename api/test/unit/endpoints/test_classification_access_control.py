@@ -655,7 +655,7 @@ class TestCreateHitsClassification:
         accessible_hit.classification = "RESTRICTED"
         accessible_hit.event = None
         mock_hit_service.convert_hit.return_value = (accessible_hit, [])
-        mock_hit_service.create_hits.return_value = (True, [])
+        mock_hit_service.create_hits.return_value = [accessible_hit]
 
         with request_context.test_request_context(
             method="POST",

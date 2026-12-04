@@ -21,7 +21,7 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import event_service, hit_service, ingest_service
+from howler.services import event_service, hit_service, ingest_service, post_write_service
 from howler.utils.dict_utils import flatten
 
 MAX_COMMENT_LEN = 5000
@@ -102,13 +102,19 @@ def create(index: str, user: User, *, refresh: Literal["true", "false", "wait_fo
             logger.exception("Ingestion failed.")
             return bad_request(err=f"Ingestion failure on record at index {i}: {e}")
 
-    if index == "event":
-        _success, write_warnings = event_service.create_events(odms, user=user, overwrite=False, refresh=refresh)
-    else:
-        _success, write_warnings = hit_service.create_hits(odms, user=user, overwrite=False, refresh=refresh)
+    written_odms: list[Hit] | list[Event]
+    with post_write_service.deferred() as pending:
+        if index == "event":
+            written_odms = event_service.create_events(odms, user=user, overwrite=False, refresh=refresh)
+        else:
+            written_odms = hit_service.create_hits(odms, user=user, overwrite=False, refresh=refresh)
 
-    warnings.extend(write_warnings)
-    ids = [odm.howler.id for odm in odms]
+    warnings.extend(pending.warnings)
+    ids = [odm.howler.id for odm in written_odms]
+    written_ids = set(ids)
+    for odm in odms:
+        if odm.howler.id not in written_ids:
+            warnings.append(f"Record {odm.howler.id} could not be written and was skipped.")
 
     return created(ids, warnings=warnings)
 

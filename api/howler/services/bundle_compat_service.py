@@ -15,7 +15,6 @@ from howler.common.exceptions import HowlerException, InvalidDataException, NotF
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.datastore.exceptions import DataStoreException
-from howler.datastore.write_context import WriteContext
 from howler.odm.models.case import Case, CaseItemTypes
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
@@ -59,8 +58,6 @@ def create_bundle(
     child_hit_ids: list[str],
     user: User,
     refresh: Literal["true", "false", "wait_for"] | None = "wait_for",
-    defer_post_write: bool = False,
-    written_records: list[Hit] | None = None,
 ) -> dict[str, Any]:
     """Create a hit + case that together represent a legacy bundle.
 
@@ -69,31 +66,22 @@ def create_bundle(
     3. Append the root hit at path ``""`` (root).
     4. Append each child hit under ``hits/``.
 
+    Post-write processing for the root hit runs once the case exists, or is left to an enclosing
+    ``post_write_service.deferred`` scope.
+
     Args:
         bundle_hit_data: Raw hit dictionary used as the template for the root bundle hit.
         child_hit_ids: IDs of existing hits to attach under ``hits/``.
         user: Acting user for hit/case creation and post-write processing.
         refresh: Datastore refresh strategy applied to the root hit write and post-write hooks.
-        defer_post_write: Defer post-write processing so a caller can batch it with other writes.
-        written_records: Optional list populated with the created root ``Hit`` once persisted.
 
     Returns:
         A synthesized legacy bundle response.
     """
-    written: list[Hit] = []
-    write_warnings: list[str] = []
-    try:
-        case, odm, warnings = _create_bundle_case(bundle_hit_data, child_hit_ids, user, refresh, written)
-    finally:
-        if written_records is not None:
-            written_records.extend(written)
-        if written and not defer_post_write:
-            write_warnings = post_write_service.records_written(
-                "hit",
-                [record.howler.id for record in written],
-                WriteContext(cause="create", user=user, records=tuple(written), refresh=refresh),
-            )
-    return synthesize_bundle_response(case, odm, warnings=[*warnings, *write_warnings], user=user)
+    with post_write_service.deferred() as pending:
+        case, odm, warnings = _create_bundle_case(bundle_hit_data, child_hit_ids, user, refresh)
+
+    return synthesize_bundle_response(case, odm, warnings=[*warnings, *pending.warnings], user=user)
 
 
 def _create_bundle_case(
@@ -101,7 +89,6 @@ def _create_bundle_case(
     child_hit_ids: list[str],
     user: User,
     refresh: Literal["true", "false", "wait_for"] | None,
-    written: list[Hit],
 ) -> tuple[Case, Hit, list[str]]:
     """Validate children, create the root hit and backing case, and commit back-references."""
     # Strip bundle-specific fields the ODM no longer recognises
@@ -127,9 +114,7 @@ def _create_bundle_case(
             )
 
     odm, warnings = hit_service.convert_hit(bundle_hit_data, unique=True, ignore_extra_values=True)
-    root_created, _ = hit_service.create_hit(odm.howler.id, odm, user=user, refresh=refresh, defer_post_write=True)
-    if root_created:
-        written.append(odm)
+    hit_service.create_hit(odm.howler.id, odm, user=user, refresh=refresh)
 
     analytic = odm.howler.analytic or "Unknown"
     detection = odm.howler.detection or "Alert"

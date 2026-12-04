@@ -459,7 +459,9 @@ def create_hit(
         user: Optional acting user for logging and post-write processing
         skip_exists: Whether to check for an existing record
         refresh: Datastore refresh strategy. Defaults to "wait_for" for non-deferred creates with a user.
-        defer_post_write: Defer the post-write hook so a caller can batch or establish invariants first.
+        defer_post_write: Skip the post-write hook entirely, for callers that run it themselves later (for example
+            after durable bookkeeping). Callers that only need the hook to run after other writes should use
+            ``post_write_service.deferred`` instead.
 
     Returns:
         Tuple of whether the hit was saved and post-write warnings.
@@ -490,24 +492,21 @@ def create_hits(
     user: User | None = None,
     overwrite: bool = False,
     refresh: Literal["true", "false", "wait_for"] | None = None,
-    defer_post_write: bool = False,
-    written_ids: list[str] | None = None,
-) -> tuple[bool, list[str]]:
+) -> list[Hit]:
     """Bulk create multiple hits in the database.
 
     Similar to create_hit for batch.
     Will raise and abort the entire batch if any hit already exists and overwrite=False.
+    Post-write warnings are reported through the enclosing ``post_write_service.deferred`` scope.
 
     Args:
         hits: Hit records to create.
         user: Optional acting user for logging and post-write processing.
         overwrite: Whether existing hits may be replaced.
-        refresh: Datastore refresh strategy. Defaults to "wait_for" for non-deferred creates with a user.
-        defer_post_write: Defer post-write processing for callers that batch it separately.
-        written_ids: Optional list to receive IDs successfully written by the bulk plan.
+        refresh: Datastore refresh strategy. Defaults to "wait_for" for creates with a user.
 
     Returns:
-        The bulk success flag and post-write warnings.
+        The hits that were actually written, in the order they were supplied.
     """
     storage = datastore()
     bulk_plan = storage.hit.get_bulk_plan()
@@ -525,18 +524,13 @@ def create_hits(
         else:
             bulk_plan.add_insert_operation(hit.howler.id, hit)
 
-    if refresh is None and user is not None and not defer_post_write:
+    if refresh is None and user is not None:
         refresh = "wait_for"
     write_context = WriteContext(cause="create", user=user, records=tuple(hits), refresh=refresh)
-    return post_write_service.bulk_write(
-        "hit",
-        storage.hit,
-        bulk_plan,
-        write_context,
-        refresh=refresh,
-        defer_post_write=defer_post_write,
-        written_ids=written_ids,
-    )
+    result = post_write_service.bulk_write("hit", storage.hit, bulk_plan, write_context, refresh=refresh)
+
+    written_ids = set(result.written_ids)
+    return [hit for hit in hits if hit.howler.id in written_ids]
 
 
 @tracer.start_as_current_span(f"{__name__}.update_hit")
@@ -591,7 +585,8 @@ def overwrite_hits(
         bulk_plan.add_index_operation(hit.howler.id, hit)
 
     write_context = WriteContext(cause="update", user=user, records=tuple(hits), refresh=refresh)
-    return post_write_service.bulk_write("hit", storage.hit, bulk_plan, write_context, refresh=refresh)
+    result = post_write_service.bulk_write("hit", storage.hit, bulk_plan, write_context, refresh=refresh)
+    return result.success, result.warnings
 
 
 @typing.no_type_check
@@ -631,10 +626,9 @@ def _record_updated(
     hit_id: str,
     update_result: tuple[bool, str] | bool,
     context: WriteContext,
-    defer_post_write: bool = False,
 ) -> None:
     """Call the post-write hook if a partial update changed the hit."""
-    if not defer_post_write and isinstance(update_result, tuple) and update_result[0]:
+    if isinstance(update_result, tuple) and update_result[0]:
         post_write_service.record_written({"type": "hit", "id": hit_id}, context)
 
 
@@ -646,7 +640,6 @@ def _update_hit(
     version: str | None = None,
     refresh: Literal["true", "false", "wait_for"] | None = None,
     cause: WriteCause = "update",
-    defer_post_write: bool = False,
 ) -> tuple[Hit | None, str | None]:
     """Internal function to update a hit with proper logging and event emission.
 
@@ -660,7 +653,6 @@ def _update_hit(
         version: Optional version string for optimistic locking
         refresh: Optional refresh parameter for the datastore
         cause: Write cause passed to post-write processing (defaults to "update")
-        defer_post_write: Defer the hook until a caller completes a visibility barrier.
 
     Returns:
         Tuple of (updated_hit_data, new_version)
@@ -726,13 +718,13 @@ def _update_hit(
     if (
         refresh is None
         and user is not None
-        and not defer_post_write
+        and not post_write_service.is_deferred()  # a deferring caller establishes visibility itself
         and cause in ("add_label", "remove_label", "promote", "demote")
     ):
         refresh = "wait_for"
     update_result = datastore().hit.update(hit_id, final_operations, version, refresh=refresh)
     hook_context = WriteContext(cause=cause, user=user, refresh=refresh)
-    _record_updated(hit_id, update_result, hook_context, defer_post_write=defer_post_write)
+    _record_updated(hit_id, update_result, hook_context)
     # Need to fetch the new data of the hit for the comms_service
     data, _version = datastore().hit.get(hit_id, as_obj=True, version=True) or (None, None)
     if data and _version:
@@ -821,28 +813,23 @@ def transition_hit(
             # For direct PROMOTE/DEMOTE transitions, use the transition name
             trigger = cast(Literal["promote", "demote"], transition)
 
-    # Apply updates if any were generated by the workflow; defer the hook for
-    # promote/demote until after the visibility commit.
+    # The post-write hook for promote/demote must only run once the visibility commit has succeeded, so it is
+    # deferred to the end of the scope and discarded if anything in it fails. It runs even if the workflow produced
+    # no updates.
     updated_hit: Hit | None = None
-    if updates:
-        updated_hit, new_version = _update_hit(
-            hit_id,
-            updates,
-            user=user,
-            version=version,
-            refresh=refresh,
-            cause=trigger or "update",
-            defer_post_write=trigger is not None,
-        )
+    with post_write_service.deferred(refresh="true", flush_on_error=False):
+        if updates:
+            updated_hit, new_version = _update_hit(
+                hit_id, updates, user=user, version=version, refresh=refresh, cause=trigger or "update"
+            )
+
+        if trigger is not None:
+            post_write_service.record_written(
+                {"type": "hit", "id": hit_id}, WriteContext(cause=trigger, user=user, refresh="true")
+            )
+            datastore().hit.commit()
 
     if trigger is not None:
-        datastore().hit.commit()
-
-        updated_hit, new_version = datastore().hit.get(hit_id, as_obj=True, version=True)
-        post_write_service.record_written(
-            {"type": "hit", "id": hit_id},
-            WriteContext(cause=trigger, user=user, records=(updated_hit,) if updated_hit else (), refresh="true"),
-        )
         updated_hit, new_version = datastore().hit.get(hit_id, as_obj=True, version=True)
         comms_service.emit(
             "hits", {"hit": updated_hit.as_primitives() if updated_hit else None, "version": new_version}

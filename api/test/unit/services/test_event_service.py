@@ -361,7 +361,7 @@ def test_create_events_uses_event_collection(mock_datastore, _mock_records_writt
 
     result = event_service.create_events([event], user=MagicMock(uname="test_user"), refresh="wait_for")
 
-    assert result == (True, [])
+    assert result == [event]
     storage.event.exists.assert_called_once_with(event.howler.id)
     bulk_plan.add_insert_operation.assert_called_once_with(event.howler.id, event)
     storage.event.bulk.assert_called_once_with(bulk_plan, refresh="wait_for")

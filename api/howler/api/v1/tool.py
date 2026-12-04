@@ -9,7 +9,6 @@ from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.operations import OdmHelper
-from howler.datastore.write_context import WriteContext
 from howler.odm.base import _Field
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
@@ -213,36 +212,24 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
         if bundle_odm is not None:
             child_odms = [odm for odm in odms if odm.howler.id != bundle_id]
             child_refresh: Literal["true", "false", "wait_for"] | None = "true" if DEBUG_FORCE_REFRESH else refresh
-            written_child_ids: list[str] = []
 
-            if child_odms:
-                hit_service.create_hits(
-                    child_odms, user=user, refresh=child_refresh, defer_post_write=True, written_ids=written_child_ids
+            with post_write_service.deferred() as pending:
+                written_children = (
+                    hit_service.create_hits(child_odms, user=user, refresh=child_refresh) if child_odms else []
                 )
-
-            written_child_id_set = set(written_child_ids)
-            written_child_odms = [odm for odm in child_odms if odm.howler.id in written_child_id_set]
-            child_ids = [odm.howler.id for odm in written_child_odms]
-            bundle_data = bundle_odm.as_primitives()
-            written_bundle_records: list[Hit] = []
-            try:
                 result = bundle_compat_service.create_bundle(
-                    bundle_data,
-                    child_ids,
+                    bundle_odm.as_primitives(),
+                    [odm.howler.id for odm in written_children],
                     user=user,
                     refresh="wait_for",
-                    defer_post_write=True,
-                    written_records=written_bundle_records,
                 )
-            finally:
-                batch = [*written_child_odms, *written_bundle_records]
-                if batch:
-                    write_warnings = post_write_service.records_written(
-                        "hit",
-                        [record.howler.id for record in batch],
-                        WriteContext(cause="create", user=user, records=tuple(batch), refresh=child_refresh),
-                    )
-                    warnings.extend(write_warnings)
+
+            warnings.extend(pending.warnings)
+            written_child_ids = {odm.howler.id for odm in written_children}
+            for odm in child_odms:
+                if odm.howler.id not in written_child_ids:
+                    warnings.append(f"Hit {odm.howler.id} could not be written and was skipped.")
+                    out[:] = [entry for entry in out if entry["id"] != odm.howler.id]
             warnings.extend(result.get("_warnings", []))
             warnings.append(bundle_compat_service.DEPRECATION_MESSAGE)
 
@@ -254,9 +241,14 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
             bundle_created = True
 
     if not bundle_created:
-        _success, write_warnings = hit_service.create_hits(
-            odms, user=user, refresh="true" if DEBUG_FORCE_REFRESH else refresh
-        )
-        warnings.extend(write_warnings)
+        with post_write_service.deferred() as pending:
+            written_odms = hit_service.create_hits(odms, user=user, refresh="true" if DEBUG_FORCE_REFRESH else refresh)
+
+        warnings.extend(pending.warnings)
+        written_ids = {odm.howler.id for odm in written_odms}
+        for odm in odms:
+            if odm.howler.id not in written_ids:
+                warnings.append(f"Hit {odm.howler.id} could not be written and was skipped.")
+                out[:] = [entry for entry in out if entry["id"] != odm.howler.id]
 
     return created(out, warnings=warnings)

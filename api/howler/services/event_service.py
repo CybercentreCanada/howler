@@ -242,11 +242,21 @@ def create_events(
     user: User | None = None,
     overwrite: bool = False,
     refresh: Literal["true", "false", "wait_for"] | None = None,
-) -> tuple[bool, list[str]]:
+) -> list[Event]:
     """Bulk create multiple events in the database.
 
     Similar to create_event for batch.
     Will raise and abort the entire batch if any event already exists and overwrite=False.
+    Post-write warnings are reported through the enclosing ``post_write_service.deferred`` scope.
+
+    Args:
+        events: Event records to create.
+        user: Optional acting user for logging and post-write processing.
+        overwrite: Whether existing events may be replaced.
+        refresh: Datastore refresh strategy.
+
+    Returns:
+        The events that were actually written, in the order they were supplied.
     """
     storage = datastore()
     bulk_plan = storage.event.get_bulk_plan()
@@ -265,4 +275,6 @@ def create_events(
             bulk_plan.add_insert_operation(event.howler.id, event)
 
     write_context = WriteContext(cause="create", user=user, records=tuple(events), refresh=refresh)
-    return post_write_service.bulk_write("event", storage.event, bulk_plan, write_context, refresh=refresh)
+    result = post_write_service.bulk_write("event", storage.event, bulk_plan, write_context, refresh=refresh)
+    written_ids = set(result.written_ids)
+    return [event for event in events if event.howler.id in written_ids]
