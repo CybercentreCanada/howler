@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from howler.models import Date, HowlerBaseModel, Keyword, Long, enum, register_model
+from typing import Annotated
+
+from howler.models import Date, HowlerBaseModel, Keyword, Long, metadata, one_of, register_model
 from howler.models.ecs.code_signature import CodeSignature
 from howler.models.ecs.elf import ELF
 from howler.models.ecs.hash import Hashes
@@ -60,7 +62,7 @@ class File(HowlerBaseModel):
     """File size in bytes."""
     target_path: Keyword | None = None
     """Target path for symlinks."""
-    type: enum(values=FILE_TYPE, optional=True)
+    type: Annotated[str | None, one_of(FILE_TYPE), metadata(optional=True)] = None
     """File type (file, dir, or symlink)."""
     uid: Keyword | None = None
     """The user ID (UID) or security identifier (SID) of the file owner."""

@@ -7,7 +7,7 @@ import pytest
 
 from howler.datastore.exceptions import SearchException
 from howler.datastore.utils import project_stored_fields, select_stored_fields
-from howler.models import HowlerBaseModel, HowlerESModel, Keyword, mapping, metadata, register_model
+from howler.models import DynamicMapping, HowlerBaseModel, HowlerESModel, Keyword, metadata, register_model
 from howler.models.registry import model_registry
 
 
@@ -19,14 +19,14 @@ class _Entry(HowlerBaseModel):
 
 @register_model(index=True, store=True, embedded=True, id_field="labels")
 class _Container(HowlerBaseModel):
-    labels: mapping(Keyword)
+    labels: DynamicMapping[Keyword]
 
 
 @register_model(index=True, store=True, id_field="name")
 class _SelectionModel(HowlerESModel):
     name: Keyword
     not_stored: Annotated[Keyword, metadata(store=False)]
-    labels: mapping(Keyword)
+    labels: DynamicMapping[Keyword]
     container: _Container | None = None
     entries: list[_Entry] = []
 

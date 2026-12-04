@@ -2372,15 +2372,12 @@ class TestRuleTimeframeAndExpireAfterResolved:
 # ---------------------------------------------------------------------------
 
 
-CaseLog = SchemaCaseLog.model_validate
+def _make_log(explanation: str, timestamp: str = "2026-01-01T00:00:00.000000Z") -> SchemaCaseLog:
+    return SchemaCaseLog.model_validate({"timestamp": timestamp, "explanation": explanation, "user": "system"})
 
 
-def _make_log(explanation: str, timestamp: str = "2026-01-01T00:00:00.000000Z") -> CaseLog:
-    return CaseLog({"timestamp": timestamp, "explanation": explanation, "user": "system"})
-
-
-def _make_log_change(key: str, prev: str, new: str, timestamp: str) -> CaseLog:
-    return CaseLog(
+def _make_log_change(key: str, prev: str, new: str, timestamp: str) -> SchemaCaseLog:
+    return SchemaCaseLog.model_validate(
         {
             "timestamp": timestamp,
             "key": key,

@@ -14,9 +14,9 @@ from howler.models import (
     HowlerESModel,
     Integer,
     Keyword,
-    enum,
     export_model,
     metadata,
+    one_of,
     register_model,
 )
 from howler.models.ownership import Ownership
@@ -43,7 +43,7 @@ class Settings(HowlerBaseModel):
 
     advance_on_triage: Boolean = False
     """Should the user advance to the next alert when triage is complete?"""
-    display: enum(values=["list", "grid"], optional=True)
+    display: Annotated[str | None, one_of(["list", "grid"]), metadata(optional=True)] = None
     """The layout to use when opening this view"""
     columns: list[Annotated[GridColumn, metadata(description="The columns to display in this view.")]] | None = None
 
@@ -64,7 +64,7 @@ class BaseView(Ownership, HowlerESModel):
     """The sorting to use with this view."""
     span: Keyword | None = None
     """The time span to use by default when opening this view"""
-    type: enum(values=["personal", "global", "readonly"])
+    type: Annotated[str, one_of(["personal", "global", "readonly"])]
     """The type of view"""
     settings: Annotated[Settings, metadata(default={"advance_on_triage": False})]
     """Additional View Settings"""

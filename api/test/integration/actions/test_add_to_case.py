@@ -1,5 +1,6 @@
 import json
 import time
+from collections.abc import Generator
 from uuid import uuid4
 
 import pytest
@@ -61,7 +62,7 @@ def datastore(datastore_connection):
 
 
 @pytest.fixture()
-def test_case(datastore: HowlerDatastore, login_session) -> Case:
+def test_case(datastore: HowlerDatastore, login_session) -> Generator[Case, None, None]:
     """Create a fresh case for each test and clean it up afterward."""
     session, host = login_session
 

@@ -47,8 +47,7 @@ from howler.models import (
     schema,
     validate_field_value,
 )
-from howler.models.fields import FIELD_SANITIZER as MODEL_FIELD_SANITIZER
-from howler.models.fields import NOT_INDEXED_SANITIZER as MODEL_NOT_INDEXED_SANITIZER
+from howler.models.fields import mapping_key_sanitizer
 from howler.models.registry import BANNED_FIELDS as MODEL_BANNED_FIELDS
 from howler.models.registry import field_metadata, model_registry
 from howler.utils.compat import Self
@@ -1841,12 +1840,7 @@ class ESCollection(Generic[ModelType]):
                         if definition is None or definition.metadata is None or definition.metadata.kind != "Mapping":
                             raise DataStoreException(f"Invalid field for DELETE operation: {doc_key}")
                         value = TypeAdapter(str).validate_python(value)
-                        sanitizer = (
-                            MODEL_NOT_INDEXED_SANITIZER
-                            if definition.metadata.index is False and definition.metadata.store is False
-                            else MODEL_FIELD_SANITIZER
-                        )
-                        if not sanitizer.fullmatch(value):
+                        if not mapping_key_sanitizer(definition.metadata).fullmatch(value):
                             raise DataStoreException(f"Invalid value for field {doc_key}: {value}")
                     elif op == self.UPDATE_SET and doc_key == "classification":
                         classification_parts = partial_primitives(self.model_class, {"classification": value})

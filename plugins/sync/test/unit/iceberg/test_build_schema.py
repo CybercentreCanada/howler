@@ -15,7 +15,7 @@ from sync.services import sync_service
 @m.register_model(embedded=True)
 class Nested(m.HowlerBaseModel):
     value: m.Keyword
-    mapping: m.mapping(m.Text)
+    mapping: m.DynamicMapping[m.Text]
 
 
 @m.register_model(embedded=True)
@@ -29,7 +29,7 @@ class Probe(m.HowlerBaseModel):
     compound: Nested
     described: Annotated[m.Keyword, m.metadata(description="parent")]
     items: list[Annotated[m.Integer, m.metadata(description="child")]]
-    mapped: m.mapping(m.Text, description="parent")
+    mapped: Annotated[m.DynamicMapping[m.Text], m.metadata(description="parent")]
     optional_items: list[Annotated[m.Integer | None, m.metadata(description="optional", optional=True)]]
     optional: m.Integer | None = None
     default_date: m.Date = "NOW"
@@ -37,10 +37,10 @@ class Probe(m.HowlerBaseModel):
     optional_list: list[m.Text] | None = None
     nullable_items: list[Annotated[m.Text | None, m.metadata(optional=True, default="value")]] = []
     default_items: list[Annotated[m.Integer, m.metadata(default=0)]]
-    optional_map: m.mapping(m.Text, optional=True)
-    nullable_values: m.mapping(m.Text | None, default={})
-    generated_values: m.mapping(m.UUID)
-    lists: m.mapping(list[Annotated[m.Date, m.metadata(default="NOW")]])
+    optional_map: Annotated[m.DynamicMapping[m.Text] | None, m.metadata(optional=True)] = None
+    nullable_values: m.DynamicMapping[m.Text | None] = {}
+    generated_values: m.DynamicMapping[m.UUID]
+    lists: m.DynamicMapping[list[Annotated[m.Date, m.metadata(default="NOW")]]]
     optional_compound: Nested | None = None
     excluded: Annotated[m.Keyword, m.metadata(sync=False)]
 

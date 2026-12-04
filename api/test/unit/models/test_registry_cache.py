@@ -8,13 +8,13 @@ from typing import Annotated
 import pytest
 
 from howler.models import (
+    DynamicMapping,
     HowlerBaseModel,
     HowlerESModel,
     Keyword,
     ModelExtensionRegistry,
-    enum,
-    mapping,
     metadata,
+    one_of,
     register_model,
 )
 from howler.models.fields import HowlerFieldMetadata
@@ -28,7 +28,7 @@ class Child(HowlerBaseModel):
 @register_model()
 class Document(HowlerESModel):
     child: Child
-    labels: mapping(Keyword, default={})
+    labels: DynamicMapping[Keyword] = {}
 
 
 @pytest.fixture(scope="module")
@@ -68,8 +68,8 @@ def test_mutating_an_inspected_default_does_not_change_models_or_cached_views():
 
 def test_nested_enum_options_cannot_mutate_cached_metadata_or_validator():
     class Options(HowlerESModel):
-        value: enum([{"tags": ["original"]}])
-        labels: mapping(enum([{"tags": ["original"]}]))
+        value: Annotated[str, one_of([{"tags": ["original"]}])]
+        labels: DynamicMapping[Annotated[str, one_of([{"tags": ["original"]}])]]
 
     for fields in (model_registry.fields(Options), model_registry.flat_field_view(Options)):
         dict(fields["value"].metadata.options)["values"][0]["tags"].append("changed")

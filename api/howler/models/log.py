@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import model_validator
 
-from howler.models import Date, HowlerBaseModel, Keyword, Text, enum, register_model
+from howler.models import Date, HowlerBaseModel, Keyword, Text, metadata, one_of, register_model
 from howler.models.constants import HowlerStrEnum
 
 
@@ -32,7 +32,7 @@ class Log(HowlerBaseModel):
     """The version this action was applied to."""
     new_value: Keyword | None = None
     """The value the key is changing to."""
-    type: enum(values=LogOperationType, optional=True)
+    type: Annotated[str | None, one_of(LogOperationType), metadata(optional=True)] = None
     """The operation performed on the value."""
     previous_value: Keyword | None = None
     """The value the key is changing from."""

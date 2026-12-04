@@ -27,12 +27,11 @@ from typing_extensions import Self
 from howler.common.exceptions import HowlerModelValidationError
 from howler.models.fields import (
     DEFAULT_WHEN_BY_KIND,
-    FIELD_SANITIZER,
-    NOT_INDEXED_SANITIZER,
     NULL_EMPTY_KEYWORD_KINDS,
     ClassificationValue,
     _make_annotated,
     format_datetime,
+    mapping_key_sanitizer,
 )
 from howler.models.registry import field_metadata, model_annotation, unwrap_annotation
 
@@ -618,11 +617,7 @@ def _mapping_value_annotation(annotation: Any, component: str, path: str) -> Any
     unwrapped = unwrap_annotation(annotation)
     args = get_args(unwrapped)
     metadata = field_metadata(annotation)
-    sanitizer = (
-        NOT_INDEXED_SANITIZER
-        if metadata is not None and metadata.index is False and metadata.store is False
-        else FIELD_SANITIZER
-    )
+    sanitizer = mapping_key_sanitizer(metadata)
     if (
         get_origin(unwrapped) is not dict
         or len(args) != 2

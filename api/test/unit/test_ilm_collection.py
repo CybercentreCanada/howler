@@ -19,10 +19,10 @@ from howler.config_models import ILMConfig, ILMIndexConfig
 from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import DataStoreException, SearchException
 from howler.models import (
+    DynamicMapping,
     HowlerESModel,
     HowlerModelValidationError,
     Keyword,
-    mapping,
     metadata,
     register_model,
     schema,
@@ -87,7 +87,7 @@ class ReconcileDoc(HowlerESModel):
 
     key: Keyword
     name: Annotated[Keyword, metadata(description="A plain, statically typed field.")]
-    tags: mapping(Keyword, default={}, description="A dynamic-key mapping field.")
+    tags: Annotated[DynamicMapping[Keyword], metadata(description="A dynamic-key mapping field.")] = {}
 
 
 class TestAsyncTaskOperations:

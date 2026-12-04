@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerBaseModel, Keyword, enum, register_model
+from typing import Annotated
+
+from howler.models import HowlerBaseModel, Keyword, one_of, register_model
 
 
 @register_model(
@@ -14,7 +16,7 @@ from howler.models import HowlerBaseModel, Keyword, enum, register_model
 class PermissionRequest(HowlerBaseModel):
     """A permission entry for ownership permission updates."""
 
-    privilege: enum(values=["admins", "members", "owner"])
+    privilege: Annotated[str, one_of(["admins", "members", "owner"])]
     """The permission level to update"""
     user_id: Keyword
     """The user ID to grant or revoke for the selected privilege."""

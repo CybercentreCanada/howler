@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from howler.models import Boolean, HowlerBaseModel, Keyword, enum, register_model
+from typing import Annotated
+
+from howler.models import Boolean, HowlerBaseModel, Keyword, metadata, one_of, register_model
 
 TRIGGER_TYPES = ["http", "pubsub", "datasource", "timer", "other"]
 
@@ -13,7 +15,7 @@ class Trigger(HowlerBaseModel):
 
     request_id: Keyword | None = None
     """The ID of the trigger request , message, event, etc."""
-    type: enum(values=TRIGGER_TYPES, optional=True)
+    type: Annotated[str | None, one_of(TRIGGER_TYPES), metadata(optional=True)] = None
     """The trigger for the function execution."""
 
 

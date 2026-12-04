@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from howler.models import HowlerBaseModel, Keyword, mapping, register_model
+from typing import Annotated
+
+from howler.models import DynamicMapping, HowlerBaseModel, Keyword, metadata, register_model
 
 
 @register_model(index=True, store=True, description="Container hashes information.", embedded=True)
@@ -38,7 +40,7 @@ class Container(HowlerBaseModel):
     """Unique container id."""
     image: Image | None = None
     """Cloud account information."""
-    labels: mapping(Keyword, optional=True)
+    labels: Annotated[DynamicMapping[Keyword] | None, metadata(optional=True)] = None
     """Image labels."""
     name: Keyword | None = None
     """Container name."""

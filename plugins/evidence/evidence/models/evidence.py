@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from howler.models import Date, EmptyableKeyword, HowlerBaseModel, Keyword, mapping, metadata, register_model
+from howler.models import Date, DynamicMapping, EmptyableKeyword, HowlerBaseModel, Keyword, metadata, register_model
 from howler.models.ecs.agent import Agent
 from howler.models.ecs.client import Client
 from howler.models.ecs.cloud import Cloud
@@ -45,7 +45,7 @@ class Evidence(HowlerBaseModel):
     # Base Fields
     timestamp: Annotated[Date, metadata(reference=ECS_REFERENCE)] = Field(default_factory=now_as_datetime)
     """Date/time when the event originated."""
-    labels: mapping(Keyword, reference=ECS_REFERENCE) = {}
+    labels: Annotated[DynamicMapping[Keyword], metadata(reference=ECS_REFERENCE)] = {}
     """Custom key/value pairs."""
     tags: Annotated[list[Keyword], metadata(reference=ECS_REFERENCE)] = []
     """List of keywords used to tag each event."""

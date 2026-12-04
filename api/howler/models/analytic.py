@@ -11,14 +11,14 @@ from howler.models import (
     Boolean,
     CaseInsensitiveKeyword,
     Date,
+    DynamicMapping,
     HowlerBaseModel,
     HowlerESModel,
     Keyword,
     Text,
-    enum,
     export_model,
-    mapping,
     metadata,
+    one_of,
     register_model,
 )
 from howler.models.howler_data import Assessment
@@ -44,7 +44,7 @@ class Comment(HowlerBaseModel):
     """The comment itself."""
     user: Keyword
     """User ID who created the comment."""
-    reactions: mapping(Keyword) = {}
+    reactions: DynamicMapping[Keyword] = {}
     """A list of reactions to the comment"""
 
 
@@ -105,7 +105,7 @@ class BaseAnalytic(HowlerESModel):
     """A list of comments with timestamps and attribution."""
     rule: Keyword | None = None
     """A rule query"""
-    rule_type: enum(values=["lucene", "eql", "sigma"], optional=True)
+    rule_type: Annotated[str | None, one_of(["lucene", "eql", "sigma"]), metadata(optional=True)] = None
     """Type of rule"""
     rule_crontab: Keyword | None = None
     """The interval for the rule to run at"""

@@ -10,14 +10,14 @@ from howler.models import (
     UUID,
     CaseInsensitiveKeyword,
     Date,
+    DynamicMapping,
     Float,
     HowlerBaseModel,
     HowlerHash,
     Keyword,
     Text,
-    enum,
-    mapping,
     metadata,
+    one_of,
     register_model,
 )
 from howler.models.constants import HowlerStrEnum, Status
@@ -129,7 +129,7 @@ class Comment(HowlerBaseModel):
     """The comment itself."""
     user: Keyword
     """User ID who created the comment."""
-    reactions: mapping(Keyword) = {}
+    reactions: DynamicMapping[Keyword] = {}
     """A list of reactions to the comment."""
 
 
@@ -229,15 +229,15 @@ class HowlerData(HowlerBaseModel):
     """Metric decoupled from the value in the detection information."""
     score: Annotated[Float | None, metadata(optional=True)] = 0
     """A score assigned by an enrichment to help prioritize triage."""
-    status: enum(values=Status, default=Status.OPEN)
+    status: Annotated[str, one_of(Status)] = Status.OPEN
     """Status of the hit."""
-    scrutiny: enum(values=Scrutiny, default=Scrutiny.UNSEEN)
+    scrutiny: Annotated[str, one_of(Scrutiny)] = Scrutiny.UNSEEN
     """Level of scrutiny done to this hit."""
-    escalation: enum(values=Escalation, default=Escalation.HIT)
+    escalation: Annotated[str, one_of(Escalation)] = Escalation.HIT
     """Level of escalation of this hit."""
     expiry: Date | None = None
     """User selected time for hit expiry"""
-    assessment: enum(values=Assessment, optional=True)
+    assessment: Annotated[str | None, one_of(Assessment), metadata(optional=True)] = None
     """Assessment of the hit."""
     rationale: Keyword | None = None
     """The rationale behind the hit assessment. Allows it to be understood and verified by other analysts."""

@@ -14,10 +14,10 @@ from build_scripts.model_json_schema import API_DIR, documentation_schema, entit
 from howler.models import (
     IP,
     AnyField,
+    DynamicMapping,
     HowlerBaseModel,
     ModelExtensionRegistry,
     construct_partial,
-    mapping,
     metadata,
     model_extensions,
 )
@@ -138,10 +138,19 @@ def test_offline_schema_generation(tmp_path):
 def test_schema_for_extension_values_and_literal_nulls():
     registry = ModelExtensionRegistry()
     registry.declare(BaseCase, "payload", Annotated[AnyField | None, metadata(default=None)], plugin="example")
-    registry.declare(BaseCase, "values", mapping(AnyField, default={}), plugin="example")
-    registry.declare(BaseCase, "items_by_key", mapping(list[AnyField], default={}), plugin="example")
-    registry.declare(BaseCase, "choices", mapping(Literal["yes", None], default={}), plugin="example")
-    registry.declare(BaseCase, "sequences", mapping(list[Literal["yes", None]], default={}), plugin="example")
+    registry.declare(BaseCase, "values", Annotated[DynamicMapping[AnyField], metadata(default={})], plugin="example")
+    registry.declare(
+        BaseCase, "items_by_key", Annotated[DynamicMapping[list[AnyField]], metadata(default={})], plugin="example"
+    )
+    registry.declare(
+        BaseCase, "choices", Annotated[DynamicMapping[Literal["yes", None]], metadata(default={})], plugin="example"
+    )
+    registry.declare(
+        BaseCase,
+        "sequences",
+        Annotated[DynamicMapping[list[Literal["yes", None]]], metadata(default={})],
+        plugin="example",
+    )
     model = registry.finalize(BaseCase)
     validator = Draft202012Validator(entity_schema({"case": model}))
     sample = {
@@ -180,7 +189,7 @@ def test_schema_for_extension_values_and_literal_nulls():
 def test_supplied_models_keep_plugin_profile_and_container_null_semantics():
     class PluginData(HowlerBaseModel):
         addresses: list[IP] | None = None
-        by_name: mapping(IP, default={})
+        by_name: DynamicMapping[IP] = {}
 
     extensions = ModelExtensionRegistry()
     extensions.declare(BaseHit, "extra", Annotated[list[PluginData], metadata(default=[])], plugin="example")

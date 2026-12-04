@@ -19,9 +19,12 @@ from howler.models import (
     URI,
     Boolean,
     CaseInsensitiveKeyword,
+    Classification,
+    ClassificationString,
     ClassificationValue,
     Date,
     Domain,
+    DynamicMapping,
     Email,
     EmptyableKeyword,
     Float,
@@ -41,20 +44,23 @@ from howler.models import (
     SSDeepHash,
     StrictKeyword,
     Text,
+    UnindexedMapping,
     UpperKeyword,
     URIPath,
-    classification,
-    classification_string,
-    domain,
-    enum,
-    mapping,
+    matches,
     metadata,
     model_registry,
-    validated_keyword,
+    one_of,
+    validate_field_value,
 )
 
-CONFIG = str(Path(__file__).parents[2] / "classification.yml")
+CONFIG_FOLDER = str(Path(__file__).parents[2])
 ADAPTER_CONFIG = ConfigDict(arbitrary_types_allowed=True)
+
+
+@pytest.fixture(autouse=True)
+def _classification_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HWL_CONF_FOLDER", CONFIG_FOLDER)
 
 
 def _dump_ips(model: Any, ip_format: Any) -> dict[str, Any]:
@@ -71,10 +77,9 @@ def _dump_ips(model: Any, ip_format: Any) -> dict[str, Any]:
         (UpperKeyword, "MiXeD", "MIXED"),
         (LowerKeyword, "MiXeD", "mixed"),
         (CaseInsensitiveKeyword, "MiXeD", "MiXeD"),
-        (validated_keyword(r"^[a-z]+$"), "valid", "valid"),
+        (Annotated[str, matches(r"^[a-z]+$")], "valid", "valid"),
         (IP, "127.0.0.1", "127.0.0.1"),
         (Domain, "EXAMPLE.com", "example.com"),
-        (domain(strict=False), "EXAMPLE.com", "example.com"),
         (Email, "Example@example.com", "example@example.com"),
         (URI, "HTTPS://Example.com/path", "https://example.com/path"),
         (URIPath, "/path?q=1", "/path?q=1"),
@@ -87,7 +92,7 @@ def _dump_ips(model: Any, ip_format: Any) -> dict[str, Any]:
         (MD5, "a" * 32, "a" * 32),
         (Platform, "Linux", "Linux"),
         (Processor, "x64", "x64"),
-        (enum(["one", "two"]), "one", "one"),
+        (Annotated[str, one_of(["one", "two"])], "one", "one"),
         (Text, "some text", "some text"),
         (IndexText, 123, "123"),
         (Annotated[Integer, metadata(ge=1, le=3)], "2", 2),
@@ -95,8 +100,8 @@ def _dump_ips(model: Any, ip_format: Any) -> dict[str, Any]:
         (Float, "1.5", 1.5),
         (Date, "2024-01-02T03:04:05.000000Z", datetime.fromisoformat("2024-01-02T03:04:05+00:00")),
         (Json, {"key": "value"}, '{"key": "value"}'),
-        (classification(yml_config=CONFIG), "U", "UNRESTRICTED"),
-        (classification_string(yml_config=CONFIG), "UNRESTRICTED", "UNRESTRICTED"),
+        (Classification, "U", "UNRESTRICTED"),
+        (ClassificationString, "UNRESTRICTED", "UNRESTRICTED"),
     ],
 )
 def test_field_normalization(annotation: Any, value: Any, expected: Any) -> None:
@@ -115,7 +120,7 @@ def test_field_normalization(annotation: Any, value: Any, expected: Any) -> None
         (UpperKeyword, b"bytes"),
         (LowerKeyword, b"bytes"),
         (CaseInsensitiveKeyword, b"bytes"),
-        (validated_keyword(r"^[a-z]+$"), "INVALID"),
+        (Annotated[str, matches(r"^[a-z]+$")], "INVALID"),
         (IP, "999.0.0.1"),
         (Domain, "invalid!domain"),
         (Email, "not-an-email"),
@@ -130,7 +135,7 @@ def test_field_normalization(annotation: Any, value: Any, expected: Any) -> None
         (MD5, "a" * 31),
         (Platform, "BSD"),
         (Processor, "arm64"),
-        (enum(["one", "two"]), "three"),
+        (Annotated[str, one_of(["one", "two"])], "three"),
         (Text, ""),
         (Annotated[Integer, metadata(ge=1, le=3)], 0),
         (Annotated[Integer, metadata(ge=1, le=3)], 4),
@@ -139,7 +144,7 @@ def test_field_normalization(annotation: Any, value: Any, expected: Any) -> None
         (Float, "not-a-float"),
         (Date, "not-a-date"),
         (Json, {"not-json"}),
-        (classification_string(yml_config=CONFIG), "D//BOB//REL TO SOUP"),
+        (ClassificationString, "D//BOB//REL TO SOUP"),
     ],
 )
 def test_fields_reject_invalid_values(annotation: Any, value: Any) -> None:
@@ -154,13 +159,14 @@ def test_defaults_and_null_containers() -> None:
         num: Integer = 7
         flt: Float = 1.5
         empty_kw: EmptyableKeyword = ""
-        cls_str: classification_string(default="UNRESTRICTED", yml_config=CONFIG)
+        cls_str: ClassificationString = "UNRESTRICTED"
+        choice: Annotated[str, one_of(["one", "two"])] = "one"
         required_items: list[Keyword]
         optional_items: list[Keyword] | None = None
         maybe: Keyword | None = None
         nested_items: list[list[Keyword]] = []
-        mapped_items: mapping(list[Keyword]) = {}
-        nested_mapping: list[mapping(list[Keyword])] = []
+        mapped_items: DynamicMapping[list[Keyword]] = {}
+        nested_mapping: list[DynamicMapping[list[Keyword]]] = []
 
     model = Probe.model_validate(
         {
@@ -170,6 +176,7 @@ def test_defaults_and_null_containers() -> None:
             "flt": 0,
             "empty_kw": None,
             "cls_str": "",
+            "choice": None,
             "required_items": None,
             "nested_items": [None, ["a"]],
             "mapped_items": {"k": None},
@@ -177,13 +184,14 @@ def test_defaults_and_null_containers() -> None:
             "maybe": "",
         }
     )
-    assert (model.kw, model.txt, model.num, model.flt, model.empty_kw, model.cls_str) == (
+    assert (model.kw, model.txt, model.num, model.flt, model.empty_kw, model.cls_str, model.choice) == (
         "fallback",
         "fallback",
         7,
         1.5,
         "",
         "UNRESTRICTED",
+        "one",
     )
     assert (model.required_items, model.optional_items, model.nested_items, model.mapped_items) == (
         [],
@@ -193,11 +201,10 @@ def test_defaults_and_null_containers() -> None:
     )
     assert model.maybe is None and model.nested_mapping == [{"k": []}]
     with pytest.raises(ValidationError):
-        TypeAdapter(mapping(Integer, index=True)).validate_python({"Invalid-Key": 1})
+        TypeAdapter(DynamicMapping[Integer]).validate_python({"Invalid-Key": 1})
     for annotation, value, expected in [
         (Boolean, None, False),
         (IndexText, None, "None"),
-        (enum(["one"], default="one"), None, "one"),
         (Date, None, None),
         (IP, None, None),
         (Domain, "", None),
@@ -208,7 +215,7 @@ def test_defaults_and_null_containers() -> None:
 
 
 def test_classification_error_and_access_parts() -> None:
-    adapter = TypeAdapter(classification(yml_config=CONFIG), config=ADAPTER_CONFIG)
+    adapter = TypeAdapter(Classification, config=ADAPTER_CONFIG)
     with pytest.raises(InvalidClassification):
         adapter.validate_python("D//BOB//REL TO SOUP")
     value = adapter.validate_python("U//REL TO D1, D2")
@@ -234,7 +241,7 @@ def test_optional_metadata_preserves_mapping_and_ip_serialization() -> None:
                 sync=False,
             ),
         ] = None
-        values: mapping(Integer, optional=True, index=True, store=True)
+        values: Annotated[DynamicMapping[Integer] | None, metadata(optional=True, index=True, store=True)] = None
 
     details = model_registry.fields(Probe)["wire"].metadata
     assert details.kind == "IP" and details.optional and details.index is False and details.store is False
@@ -291,7 +298,7 @@ def test_serialization_modes() -> None:
         optional_address: IP | None = None
         text: Keyword
         created: Date
-        created_by_key: mapping(Date)
+        created_by_key: DynamicMapping[Date]
         child: Child
 
     timestamp = "2026-01-01T00:00:00.000000Z"
@@ -321,3 +328,47 @@ def test_serialization_modes() -> None:
     data = model.as_primitives()
     assert data["created"] == data["child"]["created"] == timestamp
     assert data["created_by_key"] == {"key": timestamp}
+
+
+class _StrictKeys(HowlerBaseModel):
+    values: DynamicMapping[Integer] = {}
+
+
+class _StrictKeysDespiteUnindexedMetadata(HowlerBaseModel):
+    values: Annotated[DynamicMapping[Integer], metadata(index=False, store=False)] = {}
+
+
+class _LooseKeys(HowlerBaseModel):
+    values: UnindexedMapping[Integer] = {}
+
+
+class _LooseKeysDespiteIndexedMetadata(HowlerBaseModel):
+    values: Annotated[UnindexedMapping[Integer], metadata(index=True, store=True)] = {}
+
+
+@pytest.mark.parametrize(
+    ("model", "accepts_loose_keys"),
+    [
+        (_StrictKeys, False),
+        (_StrictKeysDespiteUnindexedMetadata, False),
+        (_LooseKeys, True),
+        (_LooseKeysDespiteIndexedMetadata, True),
+    ],
+)
+def test_mapping_key_rules_follow_the_alias_for_validation_and_path_resolution(
+    model: type[HowlerBaseModel], accepts_loose_keys: bool
+) -> None:
+    key = "Loose Key"
+    for trailing_newline in ("valid\n", "Loose\n"):
+        with pytest.raises(HowlerModelValidationError):
+            model.model_validate({"values": {trailing_newline: 1}})
+        with pytest.raises(ValueError, match="Invalid field for model"):
+            validate_field_value(model, f"values.{trailing_newline}", "1")
+    if accepts_loose_keys:
+        assert model.model_validate({"values": {key: 1}}).model_dump()["values"] == {key: 1}
+        assert validate_field_value(model, f"values.{key}", "1") == 1
+        return
+    with pytest.raises(HowlerModelValidationError):
+        model.model_validate({"values": {key: 1}})
+    with pytest.raises(ValueError, match="Invalid field for model"):
+        validate_field_value(model, f"values.{key}", "1")

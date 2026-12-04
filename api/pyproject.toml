@@ -52,8 +52,8 @@ exclude = "test"
 
 [[tool.mypy.overrides]]
 module = ["howler.models", "howler.models.*"]
-# Field-builder functions (e.g. `keyword()`, `mapping(...)`) return `Annotated[...]` types and
-# are used directly as field annotations, which mypy cannot statically verify.
+# Generic field aliases (e.g. `DynamicMapping[Keyword]`) and `Annotated[...]` metadata markers are
+# used directly as field annotations, which mypy cannot statically verify.
 disable_error_code = ["valid-type", "var-annotated", "metaclass"]
 
 [[tool.mypy.overrides]]
@@ -99,12 +99,6 @@ venv = ".venv"
 [[tool.pyright.executionEnvironments]]
 extraPaths = [".", "../scripts"]
 root = "build_scripts"
-
-[[tool.pyright.executionEnvironments]]
-extraPaths = ["."]
-reportGeneralTypeIssues = "none"
-reportInvalidTypeForm = "none"
-root = "howler/models"
 
 [[tool.pyright.executionEnvironments]]
 extraPaths = ["."]
@@ -155,7 +149,6 @@ reportArgumentType = "none"
 reportAttributeAccessIssue = "none"
 reportCallIssue = "none"
 reportGeneralTypeIssues = "none"
-reportInvalidTypeForm = "none"
 reportOperatorIssue = "none"
 reportOptionalIterable = "none"
 reportOptionalMemberAccess = "none"

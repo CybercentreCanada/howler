@@ -13,11 +13,11 @@ from retrying import retry
 from howler.datastore.collection import logger
 from howler.datastore.exceptions import SearchException
 from howler.models import (
+    DynamicMapping,
     HowlerBaseModel,
     HowlerESModel,
     Keyword,
     fields,
-    mapping,
     metadata,
     model_registry,
     register_model,
@@ -25,7 +25,13 @@ from howler.models import (
 from howler.models.schema import document_mapping, index_settings
 
 logger.setLevel(logging.INFO)
-yml_config = os.path.join(os.path.dirname(os.path.dirname(__file__)), "classification.yml")
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _classification_config():
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("HWL_CONF_FOLDER", os.path.dirname(os.path.dirname(__file__)))
+        yield
 
 
 @register_model(index=True, store=True, embedded=True)
@@ -48,17 +54,19 @@ class Position(HowlerBaseModel):
 
 @register_model(index=True, store=True)
 class BaseTestModel(HowlerESModel):
-    classification: fields.classification(default="UNRESTRICTED", yml_config=yml_config)
+    classification: Annotated[fields.Classification, fields.metadata(default="UNRESTRICTED")]
     flavour: Annotated[fields.Text, metadata(copyto="features")] = "EMPTY"
     height: fields.Integer
     no_store: Annotated[fields.Keyword | None, metadata(store=False)] = None
     no_index: Annotated[fields.Keyword | None, metadata(index=False, store=False)] = None
-    dots: fields.mapping(Position, default={})
+    dots: fields.DynamicMapping[Position] = {}
     birthday: fields.Date
-    tags: Annotated[list[fields.enum({"silly", "cats", "10"})], fields.metadata(copyto="features")] = []
+    tags: Annotated[
+        list[Annotated[str, fields.one_of({"silly", "cats", "10"})]], fields.metadata(copyto="features")
+    ] = []
     size: Annotated[MeasurementModel, Field(default={"depth": 100, "width": 100})]
     features: list[fields.Text] = []
-    metadata: fields.mapping(fields.Text, default={})
+    metadata: fields.DynamicMapping[fields.Text] = {}
     things: list[ThingsModel] = []
 
 
@@ -533,7 +541,7 @@ class LiveReconcileDoc(HowlerESModel):
 
     key: Keyword
     name: Annotated[Keyword, metadata(description="A plain, statically typed field.")]
-    tags: mapping(Keyword, default={}, description="A dynamic-key mapping field.")
+    tags: Annotated[DynamicMapping[Keyword], metadata(description="A dynamic-key mapping field.")] = {}
 
 
 def _random_schema_collection_name() -> str:

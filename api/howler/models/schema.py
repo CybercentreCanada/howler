@@ -78,7 +78,7 @@ def mapping_value_annotation(definition: FieldDefinition) -> Any:
     """Return the value-type annotation of a ``dict[str, X]`` Mapping/FlattenedObject field."""
     unwrapped = unwrap_annotation(definition.annotation)
     args = get_args(unwrapped)
-    return args[1] if len(args) > 1 else args[0]
+    return args[-1]
 
 
 def _is_any_kind(annotation: Any) -> bool:
@@ -152,9 +152,10 @@ def _leaf_template(name: str, kind: str, index: bool, copy_to: tuple[str, ...]) 
         raise HowlerNotImplementedError(f"Unknown type for elasticsearch dynamic mapping: {kind}")
     mapping_body: dict[str, Any] = {"type": es_type, "index": index}
     if copy_to:
-        if len(copy_to) > 1:
+        first, *rest = copy_to
+        if rest:
             logger.warning("copyto field larger than 1, only using first entry")
-        mapping_body["copy_to"] = copy_to[0]
+        mapping_body["copy_to"] = first
     return {f"{name}_tpl": {"path_match": name, "mapping": mapping_body}}
 
 

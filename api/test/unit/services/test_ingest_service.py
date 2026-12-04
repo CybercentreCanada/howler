@@ -6,12 +6,12 @@ from pydantic import Field
 
 from howler.common.exceptions import HowlerValueError
 from howler.models import (
+    DynamicMapping,
     HowlerBaseModel,
     HowlerModelValidationError,
     Integer,
     Json,
     Keyword,
-    mapping,
     metadata,
     model_extensions,
 )
@@ -34,13 +34,13 @@ def convert(request, monkeypatch):
     with model_extensions.isolated():
         for name, field in {
             "plugin": Annotated[Entry | None, metadata(default=None)],
-            "grouped": mapping(Entry, default={}, index=False),
-            "grouped_lists": mapping(list[Entry], default={}, index=False),
-            "scalar_map": mapping(Keyword, default={}),
+            "grouped": Annotated[DynamicMapping[Entry], metadata(index=False, default={})],
+            "grouped_lists": Annotated[DynamicMapping[list[Entry]], metadata(index=False, default={})],
+            "scalar_map": Annotated[DynamicMapping[Keyword], metadata(default={})],
             "payload": Annotated[Json | None, metadata(default=None)],
             "json_list": Annotated[list[Json], Field(default=[])],
-            "json_map": mapping(Json, default={}),
-            "json_map_list": mapping(list[Json], default={}),
+            "json_map": Annotated[DynamicMapping[Json], metadata(default={})],
+            "json_map_list": Annotated[DynamicMapping[list[Json]], metadata(default={})],
         }.items():
             model_extensions.declare(target, name, field, plugin="example")
         monkeypatch.setattr(service, target.__name__.removeprefix("Base"), model_extensions.finalize(target))
@@ -123,9 +123,9 @@ class ExtendedHit(Hit):
     new_plugin: Entry | None = None
     absent_list: list[Entry] | None = None
     populated: Entry
-    groups: mapping(list[Keyword])
-    scalar_map: mapping(Keyword)
-    compounds: mapping(Entry, index=False)
+    groups: DynamicMapping[list[Keyword]]
+    scalar_map: DynamicMapping[Keyword]
+    compounds: Annotated[DynamicMapping[Entry], metadata(index=False)]
     count: Integer
     raw: Json
 

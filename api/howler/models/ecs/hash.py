@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from howler.models import (
     MD5,
     SHA1,
@@ -9,8 +11,9 @@ from howler.models import (
     HowlerBaseModel,
     Keyword,
     SSDeepHash,
+    matches,
+    metadata,
     register_model,
-    validated_keyword,
 )
 
 
@@ -29,9 +32,9 @@ class Hashes(HowlerBaseModel):
     """SHA1 hash."""
     sha256: SHA256 | None = None
     """SHA256 hash."""
-    sha384: validated_keyword(r"^[a-f0-9]{96}$", optional=True)
+    sha384: Annotated[str | None, matches(r"^[a-f0-9]{96}$"), metadata(optional=True)] = None
     """SHA384 hash."""
-    sha512: validated_keyword(r"^[a-f0-9]{128}$", optional=True)
+    sha512: Annotated[str | None, matches(r"^[a-f0-9]{128}$"), metadata(optional=True)] = None
     """SHA512 hash."""
     ssdeep: SSDeepHash | None = None
     """SSDEEP hash."""

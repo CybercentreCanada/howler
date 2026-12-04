@@ -10,11 +10,11 @@ from howler.config import CLASSIFICATION
 from howler.models import (
     Classification,
     Date,
+    DynamicMapping,
     EmptyableKeyword,
     HowlerBaseModel,
     HowlerESModel,
     Keyword,
-    mapping,
     metadata,
     register_model,
 )
@@ -74,7 +74,7 @@ class Record(HowlerESModel):
     """Date/time when the event originated."""
     classification: Annotated[Classification, metadata(copyto="__text__", default=CLASSIFICATION.UNRESTRICTED)]
     """Maximum classification for the hit"""
-    labels: mapping(Keyword, default={}, reference=ECS_REFERENCE)
+    labels: Annotated[DynamicMapping[Keyword], metadata(reference=ECS_REFERENCE)] = {}
     """Custom key/value pairs."""
     tags: Annotated[list[Keyword], metadata(reference=ECS_REFERENCE)] = []
     """List of keywords used to tag each event."""

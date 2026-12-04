@@ -14,11 +14,11 @@ from howler.models import (
     HowlerESModel,
     Integer,
     Keyword,
+    UnindexedMapping,
     UserClassification,
-    enum,
     export_model,
-    mapping,
     metadata,
+    one_of,
     register_model,
 )
 
@@ -30,7 +30,7 @@ DASHBOARD_TYPES = {"view", "analytic", "case", "tasks"}
 class ApiKey(HowlerBaseModel):
     """Model for API keys."""
 
-    acl: list[enum(values=ACL)]
+    acl: list[Annotated[str, one_of(ACL)]]
     """Access Control List for the API key"""
     agents: list[Keyword] = []
     """List of user ids permitted to use this api key for impersonation"""
@@ -46,7 +46,7 @@ class DashboardEntry(HowlerBaseModel):
 
     entry_id: Keyword
     """A unique id for this entry"""
-    type: enum(values=DASHBOARD_TYPES)
+    type: Annotated[str, one_of(DASHBOARD_TYPES)]
     """The type of dashboard entry to render."""
     config: Keyword
     """A stringified JSON object containing additional configuration data"""
@@ -58,7 +58,7 @@ class BaseUser(HowlerESModel):
 
     api_quota: Annotated[Integer, metadata(store=False)] = 25
     """Maximum number of concurrent API requests"""
-    apikeys: mapping(ApiKey, default={}, index=False, store=False)
+    apikeys: UnindexedMapping[ApiKey] = {}
     """Mapping of API keys"""
     classification: Annotated[UserClassification, metadata(copyto="__text__", default=CLASSIFICATION.UNRESTRICTED)]
     """Maximum classification for the user"""
@@ -74,7 +74,7 @@ class BaseUser(HowlerESModel):
     """BCrypt hash of the user's password"""
     access_control: Annotated[Keyword | None, metadata(index=False, store=False)] = None
     """Access control filter"""
-    type: list[enum(values=loader.USER_TYPES)] = ["user", "actionrunner_basic"]
+    type: list[Annotated[str, one_of(loader.USER_TYPES)]] = ["user", "actionrunner_basic"]
     """Type of user"""
     uname: Annotated[Keyword, metadata(copyto="__text__")]
     """Username"""

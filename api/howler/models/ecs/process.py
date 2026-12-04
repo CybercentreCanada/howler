@@ -2,7 +2,19 @@
 
 from __future__ import annotations
 
-from howler.models import Boolean, Date, HowlerBaseModel, Integer, Keyword, Long, mapping, register_model
+from typing import Annotated
+
+from howler.models import (
+    Boolean,
+    Date,
+    DynamicMapping,
+    HowlerBaseModel,
+    Integer,
+    Keyword,
+    Long,
+    metadata,
+    register_model,
+)
 from howler.models.ecs.code_signature import CodeSignature
 from howler.models.ecs.hash import Hashes
 from howler.models.ecs.pe import PE
@@ -66,7 +78,7 @@ class ParentParentProcess(HowlerBaseModel):
     """OID Hash of the process."""
     entry_meta: EntryMeta | None = None
     """Process Meta Information."""
-    env_vars: mapping(Keyword, optional=True)
+    env_vars: Annotated[DynamicMapping[Keyword] | None, metadata(optional=True)] = None
     ("Environment variables (env_vars) set at the time of the event. May be filtered to protect sensitive information.")
     executable: Keyword | None = None
     """Absolute path to the process executable."""
@@ -114,7 +126,7 @@ class ParentProcess(HowlerBaseModel):
     """OID Hash of the process."""
     entry_meta: EntryMeta | None = None
     """Process Meta Information."""
-    env_vars: mapping(Keyword, optional=True)
+    env_vars: Annotated[DynamicMapping[Keyword] | None, metadata(optional=True)] = None
     ("Environment variables (env_vars) set at the time of the event. May be filtered to protect sensitive information.")
     executable: Keyword | None = None
     """Absolute path to the process executable."""
@@ -164,7 +176,7 @@ class Process(HowlerBaseModel):
     """OID Hash of the process."""
     entry_meta: EntryMeta | None = None
     """Process Meta Information."""
-    env_vars: mapping(Keyword, optional=True)
+    env_vars: Annotated[DynamicMapping[Keyword] | None, metadata(optional=True)] = None
     ("Environment variables (env_vars) set at the time of the event. May be filtered to protect sensitive information.")
     executable: Keyword | None = None
     """Absolute path to the process executable."""

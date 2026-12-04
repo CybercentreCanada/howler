@@ -13,9 +13,9 @@ from howler.models import (
     HowlerBaseModel,
     HowlerHash,
     Keyword,
-    enum,
     export_model,
     metadata,
+    one_of,
     register_model,
 )
 from howler.models.constants import HowlerStrEnum
@@ -59,7 +59,7 @@ class EventData(HowlerBaseModel):
     """The user specified header of the event."""
     score: Annotated[Float | None, metadata(optional=True)] = 0
     """A score assigned by an enrichment to help prioritize triage."""
-    escalation: enum(values=Escalation, default=Escalation.HIT)
+    escalation: Annotated[str, one_of(Escalation)] = Escalation.HIT
     """Level of escalation of this event."""
     expiry: Date | None = None
     """User selected time for event expiry"""

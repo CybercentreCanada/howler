@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from pydantic import Field
 
-from howler.models import Date, Float, HowlerBaseModel, Integer, Keyword, enum, register_model
+from howler.models import Date, Float, HowlerBaseModel, Integer, Keyword, metadata, one_of, register_model
 from howler.utils.isotime import now_as_datetime
 
 EVENT_CATEGORIES = [
@@ -68,7 +70,7 @@ class ECSEvent(HowlerBaseModel):
 
     action: Keyword | None = None
     """The action captured by the event."""
-    category: list[enum(values=EVENT_CATEGORIES)] | None = None
+    category: list[Annotated[str, one_of(EVENT_CATEGORIES)]] | None = None
     (
         'Represents the "big buckets" of ECS categories. For example, filtering on event.category:process yields all '
         "events relating to process activity. This field is closely related to event.type, which is used as a "
@@ -92,7 +94,7 @@ class ECSEvent(HowlerBaseModel):
     """Unique ID to describe the event."""
     ingested: Date = Field(default_factory=now_as_datetime)
     """Timestamp when an event arrived in the central data store."""
-    kind: enum(values=EVENT_KIND, optional=True)
+    kind: Annotated[str | None, one_of(EVENT_KIND), metadata(optional=True)] = None
     (
         "Gives high-level information about what type of information the event contains, without being specific to the "
         "contents of the event. "
@@ -104,7 +106,7 @@ class ECSEvent(HowlerBaseModel):
         "Raw text message of entire event. Used to demonstrate log integrity or where the full log message (before "
         "splitting it up in multiple parts) may be required, e.g. for reindex."
     )
-    outcome: enum(values=EVENT_OUTCOME, optional=True)
+    outcome: Annotated[str | None, one_of(EVENT_OUTCOME), metadata(optional=True)] = None
     (
         "Simply denotes whether the event represents a success or a failure from the perspective of the entity that "
         "produced the event."
@@ -130,7 +132,7 @@ class ECSEvent(HowlerBaseModel):
         "This field should be populated when the event's timestamp does not include timezone information already (e.g. "
         "default Syslog timestamps)."
     )
-    type: list[enum(values=EVENT_TYPE)] | None = None
+    type: list[Annotated[str, one_of(EVENT_TYPE)]] | None = None
     (
         'Represents a categorization "sub-bucket" that, when used along with the event.category field values, enables '
         "filtering events down to a level appropriate for single visualization."

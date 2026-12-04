@@ -4,26 +4,25 @@ from __future__ import annotations
 
 import json
 import re
-import types
 from collections.abc import Callable, Iterable
-from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum as PyEnum
 from ipaddress import ip_address
-from typing import Annotated, TypeAlias, cast
+from typing import Annotated, TypeAlias, TypeVar
 from typing import Any as TypingAny
 
 import arrow
 import validators
 from pydantic import (
     BeforeValidator,
+    GetCoreSchemaHandler,
     PlainSerializer,
     SerializationInfo,
     WithJsonSchema,
 )
 from pydantic import Field as PydanticField
-from pydantic_core import PydanticUndefined
+from pydantic_core import CoreSchema, PydanticUndefined, core_schema
 from typing_extensions import Self
 
 from howler.common import loader
@@ -87,7 +86,15 @@ class HowlerFieldMetadata:
     options: tuple[tuple[str, TypingAny], ...] = field(default_factory=tuple)
     optional: bool = False
     es_name: str | None = None
+    validator: Callable[[TypingAny], TypingAny] | None = field(default=None, compare=False, repr=False)
     _explicit: frozenset[str] = field(default_factory=frozenset, compare=False, repr=False)
+
+    def __get_pydantic_core_schema__(self, source: TypingAny, handler: GetCoreSchemaHandler) -> CoreSchema:
+        """Run the optional validator before the annotated type's own schema."""
+        schema = handler(source)
+        if self.validator is None:
+            return schema
+        return core_schema.no_info_before_validator_function(self.validator, schema)
 
 
 def _explicit_metadata(
@@ -225,98 +232,6 @@ def _howler_metadata(kind: str, overrides: dict[str, TypingAny]) -> HowlerFieldM
     return HowlerFieldMetadata(kind=kind, **overrides)
 
 
-def _build_validator(
-    validator: Callable[[TypingAny], TypingAny],
-    kind: str,
-    *,
-    default: TypingAny,
-    default_when: Callable[[TypingAny], bool] | None,
-    optional: bool,
-) -> BeforeValidator:
-    effective_validator = validator
-    if default is not PydanticUndefined and default is not None and default_when is not None:
-        configured_default = default
-        default_selector = default_when
-
-        def apply_default(value: TypingAny) -> TypingAny:
-            selected = deepcopy(configured_default) if default_selector(value) else value
-            return validator(selected)
-
-        effective_validator = apply_default
-
-    if optional:
-        null_empty_keyword = kind in {
-            "Keyword",
-            "LowerKeyword",
-            "UpperKeyword",
-            "CaseInsensitiveKeyword",
-        } and default in (None, PydanticUndefined)
-        inner_validator = effective_validator
-
-        def guard_optional(value: TypingAny) -> TypingAny:
-            if value is None or (null_empty_keyword and value == ""):
-                return None
-            return inner_validator(value)
-
-        effective_validator = guard_optional
-
-    return BeforeValidator(effective_validator)
-
-
-def _annotated(
-    annotation: TypingAny,
-    kind: str,
-    *,
-    validator: Callable[[TypingAny], TypingAny] | None = None,
-    serializers: tuple[TypingAny, ...] = (),
-    default_when: Callable[[TypingAny], bool] | None = None,
-    default: TypingAny = PydanticUndefined,
-    default_factory: Callable[[], TypingAny] | None = None,
-    description: str | None = None,
-    alias: str | None = None,
-    es_name: str | None = None,
-    constraints: dict[str, TypingAny] | None = None,
-    optional: bool = False,
-    **field_options: TypingAny,
-) -> TypingAny:
-    if optional:
-        non_null = _make_annotated(annotation, PydanticField(**constraints)) if constraints else annotation
-        annotation = non_null | None
-        if default is PydanticUndefined and default_factory is None:
-            default = None
-        field_options["optional"] = True
-
-    annotations: list[TypingAny] = []
-    if validator is not None:
-        annotations.append(
-            _build_validator(
-                validator,
-                kind,
-                default=default,
-                default_when=default_when,
-                optional=optional,
-            )
-        )
-    annotations.extend(serializers)
-
-    resolved_es_name = es_name if es_name is not None else alias
-    if resolved_es_name is not None:
-        field_options["es_name"] = resolved_es_name
-    annotations.append(_howler_metadata(kind, field_options))
-
-    pydantic_options = {} if optional else dict(constraints or {})
-    if description is not None:
-        pydantic_options["description"] = description
-    if alias is not None:
-        pydantic_options["alias"] = alias
-    if default_factory is not None:
-        pydantic_options["default_factory"] = default_factory
-    elif default is not PydanticUndefined:
-        pydantic_options["default"] = default
-    annotations.append(PydanticField(**pydantic_options))
-    return _make_annotated(annotation, *annotations)
-
-
 def _make_annotated(annotation: TypingAny, *metadata: TypingAny) -> TypingAny:
     if not metadata:
         return annotation
@@ -364,23 +279,19 @@ def _uuid_validator(value: TypingAny) -> str:
     return str(get_random_id() if value is None else value)
 
 
-def _classification_validator(
-    *,
-    is_user_classification: bool = False,
-    yml_config: str | None = None,
-) -> Callable[[TypingAny], ClassificationValue]:
+def _classification_validator(*, is_user_classification: bool = False) -> Callable[[TypingAny], ClassificationValue]:
     def validate(value: TypingAny) -> ClassificationValue:
-        engine = loader.get_classification(yml_config=yml_config)
+        engine = loader.get_classification()
         return ClassificationValue(engine, value, is_user_classification)
 
     return validate
 
 
-def _classification_string_validator(*, yml_config: str | None = None) -> Callable[[TypingAny], str]:
+def _classification_string_validator() -> Callable[[TypingAny], str]:
     def validate(value: TypingAny) -> str:
         if not value:
             raise ValueError("Empty classification is not allowed without defaults")
-        engine = loader.get_classification(yml_config=yml_config)
+        engine = loader.get_classification()
         if not engine.is_valid(value):
             raise ValueError(f"Invalid classification: {value}")
         return str(value)
@@ -549,11 +460,20 @@ def _json_validator(value: TypingAny) -> str:
         raise ValueError(str(error)) from error
 
 
+def _pass_none(validator: Callable[[TypingAny], TypingAny]) -> Callable[[TypingAny], TypingAny]:
+    """Defer ``None`` to the annotated schema so ``X | None`` fields stay nullable."""
+
+    def validate(value: TypingAny) -> TypingAny:
+        return value if value is None else validator(value)
+
+    return validate
+
+
 def _mapping_validator(pattern: re.Pattern[str]) -> Callable[[TypingAny], TypingAny]:
     def validate(value: TypingAny) -> TypingAny:
         if not isinstance(value, dict):
             raise ValueError("Mapping values must be dictionaries")  # noqa: TRY004
-        invalid = [key for key in value if not isinstance(key, str) or not pattern.match(key)]
+        invalid = [key for key in value if not isinstance(key, str) or not pattern.fullmatch(key)]
         if invalid:
             raise ValueError(f"Illegal mapping key: {invalid[0]}")
         return value
@@ -768,99 +688,51 @@ FlattenedListObject: TypeAlias = Annotated[
     HowlerFieldMetadata(kind="FlattenedListObject"),
 ]
 
-
-def validated_keyword(pattern: str | re.Pattern[str], **kwargs: TypingAny) -> TypingAny:
-    """Create a keyword validated by a regular expression."""
-    return _special_validated("ValidatedKeyword", re.compile(pattern).pattern, **kwargs)
-
-
-def domain(*, strict: bool = True, **kwargs: TypingAny) -> TypingAny:
-    """Create a normalized domain or hostname field."""
-    return _annotated(
-        str | None,
-        "Domain",
-        validator=_domain_validator(strict),
-        options={"strict": strict},
-        **kwargs,
-    )
+_T = TypeVar("_T")
+DynamicMapping: TypeAlias = Annotated[
+    dict[str, _T],
+    BeforeValidator(_mapping_validator(FIELD_SANITIZER)),
+    HowlerFieldMetadata(kind="Mapping"),
+]
+"""A dynamic-key mapping, e.g. ``DynamicMapping[Keyword]``; keys must match ``FIELD_SANITIZER``."""
+UnindexedMapping: TypeAlias = Annotated[
+    dict[str, _T],
+    BeforeValidator(_mapping_validator(NOT_INDEXED_SANITIZER)),
+    HowlerFieldMetadata(kind="Mapping", index=False, store=False, options=(("unindexed_keys", True),)),
+]
+"""A dynamic-key mapping that is neither indexed nor stored, which allows looser keys."""
 
 
-def _special_validated(
-    kind: str,
-    pattern: str,
-    **kwargs: TypingAny,
-) -> TypingAny:
-    return _annotated(
-        str,
-        kind,
-        validator=_validated_keyword_validator(pattern),
-        default_when=_falsy,
-        options={"validation_regex": pattern},
-        **kwargs,
-    )
+def mapping_key_sanitizer(field_metadata: HowlerFieldMetadata | None) -> re.Pattern[str]:
+    """Return the key pattern for a mapping field, as declared by its ``DynamicMapping``/``UnindexedMapping`` alias."""
+    unindexed = field_metadata is not None and dict(field_metadata.options).get("unindexed_keys") is True
+    return NOT_INDEXED_SANITIZER if unindexed else FIELD_SANITIZER
 
 
-def enum(values: Iterable[TypingAny] | type[PyEnum], **kwargs: TypingAny) -> TypingAny:
-    """Create a keyword restricted to an explicit set of values."""
+def one_of(values: Iterable[TypingAny] | type[PyEnum]) -> HowlerFieldMetadata:
+    """Restrict a string field to an explicit set of values or the values of an enum.
+
+    Use as ``Annotated[str, one_of(Status)]``; add ``| None`` and ``metadata(optional=True)`` for nullable fields.
+    """
     validator, allowed = _enum_validator(values)
-    return _annotated(
-        str,
-        "Enum",
-        validator=validator,
-        default_when=_falsy,
-        options={"values": allowed},
-        **kwargs,
+    return HowlerFieldMetadata(
+        kind="Enum",
+        options=(("values", allowed),),
+        validator=_pass_none(validator),
     )
 
 
-def classification(
-    *,
-    is_user_classification: bool = False,
-    yml_config: str | None = None,
-    **kwargs: TypingAny,
-) -> TypingAny:
-    """Create a normalized classification value."""
-    return _annotated(
-        ClassificationValue,
-        "Classification",
-        validator=_classification_validator(
-            is_user_classification=is_user_classification,
-            yml_config=yml_config,
-        ),
-        serializers=(
-            PlainSerializer(
-                _classification_serializer,
-                return_type=cast(type[TypingAny], str | None) if kwargs.get("optional") else str,
-            ),
-        ),
-        options={"is_user_classification": is_user_classification},
-        **kwargs,
-    )
+def matches(pattern: str | re.Pattern[str]) -> HowlerFieldMetadata:
+    """Restrict a string field to values matching a regular expression.
 
-
-def classification_string(*, yml_config: str | None = None, **kwargs: TypingAny) -> TypingAny:
-    """Create a validated classification stored as a plain string."""
-    return _annotated(
-        str,
-        "ClassificationString",
-        validator=_classification_string_validator(yml_config=yml_config),
-        default_when=_falsy,
-        **kwargs,
-    )
-
-
-def mapping(child_type: TypingAny, **kwargs: TypingAny) -> TypingAny:
-    """Create a typed dynamic-key mapping."""
-    sanitizer = (
-        FIELD_SANITIZER
-        if kwargs.get("index") is not False or kwargs.get("store") is not False
-        else NOT_INDEXED_SANITIZER
-    )
-    return _annotated(
-        types.GenericAlias(dict, (str, child_type)),
-        "Mapping",
-        validator=_mapping_validator(sanitizer),
-        **kwargs,
+    Use as ``Annotated[str, matches(r"^[a-z]+$")]``; add ``| None`` and ``metadata(optional=True)`` for nullable
+    fields.
+    """
+    compiled = re.compile(pattern)
+    return HowlerFieldMetadata(
+        kind="ValidatedKeyword",
+        options=(("validation_regex", compiled.pattern),),
+        validator=_pass_none(_validated_keyword_validator(compiled)),
     )
 
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING, Annotated, TypeAlias
 
 from pydantic import Field
 
@@ -12,8 +12,8 @@ from howler.models import (
     HowlerBaseModel,
     HowlerESModel,
     Keyword,
-    enum,
     export_model,
+    one_of,
     register_model,
 )
 from howler.models.ownership import Ownership
@@ -42,7 +42,7 @@ class BaseAction(Ownership, HowlerESModel):
     """The name of the action."""
     query: CaseInsensitiveKeyword
     """The query this action is run against."""
-    triggers: list[enum(values=VALID_TRIGGERS)] = []
+    triggers: list[Annotated[str, one_of(VALID_TRIGGERS)]] = []
     """A list of events for which trigger this action"""
     operations: list[Operation] = []
     """A list of the operations this action consists of."""

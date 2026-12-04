@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING, Annotated, TypeAlias
 
 from pydantic import Field
 
-from howler.models import UUID, CaseInsensitiveKeyword, HowlerESModel, enum, export_model, register_model
+from howler.models import UUID, CaseInsensitiveKeyword, HowlerESModel, export_model, one_of, register_model
 from howler.models.lead import Lead
 from howler.models.ownership import Ownership
 from howler.models.pivot import Pivot
@@ -32,7 +32,7 @@ class BaseDossier(Ownership, HowlerESModel):
     """The title of this dossier."""
     query: CaseInsensitiveKeyword | None = None
     """The query that controls when this dossier should be shown in the UI."""
-    type: enum(values=["personal", "global"])
+    type: Annotated[str, one_of(["personal", "global"])]
     """The type of dossier - personal or global."""
 
 

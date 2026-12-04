@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, TypeAlias
 
-from howler.models import Date, HowlerESModel, Integer, Keyword, enum, export_model, metadata, register_model
+from howler.models import Date, HowlerESModel, Integer, Keyword, export_model, metadata, one_of, register_model
 
 
 @register_model(
@@ -18,7 +18,7 @@ class BaseMigrationRecord(HowlerESModel):
 
     migration_id: Keyword
     """The stable identifier of the migration."""
-    status: enum(values=["running", "applied"])
+    status: Annotated[str, one_of(["running", "applied"])]
     """The current migration execution status."""
     started_at: Date
     """When execution of the migration started."""

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING, Annotated, TypeAlias
 
 from pydantic import Field
 
-from howler.models import UUID, CaseInsensitiveKeyword, HowlerESModel, Keyword, enum, export_model, register_model
+from howler.models import UUID, CaseInsensitiveKeyword, HowlerESModel, Keyword, export_model, one_of, register_model
 from howler.utils.uid import get_random_id
 
 
@@ -20,7 +20,7 @@ class BaseTemplate(HowlerESModel):
     """The analytic which this template applies to."""
     detection: CaseInsensitiveKeyword | None = None
     """The detection which this template applies to."""
-    type: enum(values=["personal", "global"])
+    type: Annotated[str, one_of(["personal", "global"])]
     """The type of template - personal or global?"""
     owner: Keyword | None = None
     """The person to whom this template belongs. Applies to personal templates only."""

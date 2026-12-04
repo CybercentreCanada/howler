@@ -17,9 +17,9 @@ from howler.models import (
     Integer,
     Keyword,
     Text,
-    enum,
     export_model,
     metadata,
+    one_of,
     register_model,
 )
 from howler.models.constants import CaseEscalation, HowlerStrEnum, Status
@@ -94,7 +94,7 @@ class CaseItem(HowlerBaseModel):
     """ID of the parent folder item, or null for root-level items."""
     name: Text | None = None
     """Display name for the item. Optional; the UI falls back to value when absent."""
-    type: enum(values=CaseItemTypes)
+    type: Annotated[str, one_of(CaseItemTypes)]
     """Type of case item."""
     value: Text
     """String reference value for the item (ID, URL, or token), or markdown."""
@@ -145,7 +145,7 @@ class CaseRule(HowlerBaseModel):
     """Number of days the rule stays active. Null means no expiry."""
     expire_after_resolved: Boolean = False
     """When true, the timeframe countdown starts from the case's last resolution time instead of from rule creation."""
-    indexes: list[enum(values=RuleIndexTypes)] = [RuleIndexTypes.HIT.value]
+    indexes: list[Annotated[str, one_of(RuleIndexTypes)]] = [RuleIndexTypes.HIT.value]
     """Indexes to run this rule against (hit, event, or both)."""
 
     @model_validator(mode="before")
@@ -208,9 +208,9 @@ class BaseCase(HowlerESModel, DatastoreMixin["Case"]):
     """Short case summary."""
     overview: Text | None = None
     """Markdown overview of the case."""
-    escalation: enum(values=CaseEscalation, default=CaseEscalation.NORMAL)
+    escalation: Annotated[str, one_of(CaseEscalation)] = CaseEscalation.NORMAL
     """Escalation of the case."""
-    status: enum(values=Status, default=Status.OPEN)
+    status: Annotated[str, one_of(Status)] = Status.OPEN
     """Status of the case."""
     created: Date = Field(default_factory=now_as_datetime)
     """Date/time when the case was created."""

@@ -1,17 +1,19 @@
 from __future__ import annotations
 
+from typing import Annotated
+
 import pytest
 
-from howler.models import AnyField, HowlerESModel, Keyword, mapping, register_model, schema
+from howler.models import AnyField, DynamicMapping, HowlerESModel, Keyword, metadata, register_model, schema
 from howler.models.case import Case
 from howler.models.hit import Hit
 
 
 @register_model(index=True, store=True)
 class Ordered(HowlerESModel):
-    first: mapping(Keyword, index=True, default={})
-    second: mapping(Keyword, index=True, default={})
-    arbitrary: mapping(AnyField, index=True, default={})
+    first: Annotated[DynamicMapping[Keyword], metadata(index=True)] = {}
+    second: Annotated[DynamicMapping[Keyword], metadata(index=True)] = {}
+    arbitrary: Annotated[DynamicMapping[AnyField], metadata(index=True)] = {}
 
 
 def test_dynamic_template_order_and_disabled_arbitrary_values():
@@ -30,7 +32,7 @@ def test_dynamic_template_order_and_disabled_arbitrary_values():
     assert schema.document_mapping(None)["dynamic_templates"] == schema.default_dynamic_templates
 
 
-@pytest.mark.parametrize("annotation", [list[Keyword], mapping(Keyword)])
+@pytest.mark.parametrize("annotation", [list[Keyword], DynamicMapping[Keyword]])
 def test_nested_dynamic_containers(annotation):
     assert schema._dynamic_templates("edge_case.*", annotation, inherited_index=True, nested_template=False) == [
         {"nested_edge_case.*": {"match": "edge_case.*", "mapping": {"type": "nested"}}}

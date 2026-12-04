@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from howler.models import Boolean, Date, HowlerBaseModel, Keyword, enum, register_model
+from typing import Annotated
+
+from howler.models import Boolean, Date, HowlerBaseModel, Keyword, metadata, one_of, register_model
 
 
 @register_model(
@@ -14,7 +16,9 @@ from howler.models import Boolean, Date, HowlerBaseModel, Keyword, enum, registe
 class CodeSignature(HowlerBaseModel):
     """These fields contain information about binary code signatures."""
 
-    digest_algorithm: enum(values=["md5", "sha1", "sha256", "sha384", "sha512"], optional=True)
+    digest_algorithm: Annotated[
+        str | None, one_of(["md5", "sha1", "sha256", "sha384", "sha512"]), metadata(optional=True)
+    ] = None
     """The hashing algorithm used to sign the process."""
     exists: Boolean | None = None
     """Boolean to capture if a signature is present."""

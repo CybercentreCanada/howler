@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING, Annotated, TypeAlias
 
 from pydantic import Field
 
@@ -14,8 +14,9 @@ from howler.models import (
     Keyword,
     Text,
     export_model,
+    matches,
+    metadata,
     register_model,
-    validated_keyword,
 )
 from howler.models.fields import RELATIVE_PATH_REGEX
 from howler.utils.isotime import now_as_datetime
@@ -49,7 +50,7 @@ class BaseNotification(HowlerESModel):
     """Whether the message has been read by recipient."""
     message: Text
     """The message displayed to the recipient."""
-    url_path: validated_keyword(RELATIVE_PATH_REGEX, optional=True)
+    url_path: Annotated[str | None, matches(RELATIVE_PATH_REGEX), metadata(optional=True)] = None
     """A UI path for the referenced resource. Must be a relative path, not a full URL."""
 
 
