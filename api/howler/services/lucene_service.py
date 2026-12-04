@@ -50,7 +50,9 @@ def validation_error(query: str, timeout: float | None = None) -> str | None:
     collection = datastore().hit
     client = collection.datastore.client
     if timeout is not None:
-        client = client.options(request_timeout=timeout)
+        if timeout <= 0:
+            raise TimeoutError("No time is left to validate the query")
+        client = client.options(request_timeout=timeout, max_retries=0)
 
     result = _response_body(
         client.indices.validate_query(q=query, explain=True, index=collection.index_name, df=DEFAULT_SEARCH_FIELD)

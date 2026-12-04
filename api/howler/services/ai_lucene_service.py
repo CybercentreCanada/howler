@@ -5,6 +5,8 @@ import re
 import time
 from collections import defaultdict
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from functools import lru_cache
 from typing import Any
 
@@ -31,6 +33,8 @@ USER_FIELDS = {
 }
 # Words of an unknown user that are compared with existing users
 MAX_SIMILAR_USER_WORDS = 5
+# Loads the cached hit field metadata, so a request can stop waiting for a slow first lookup at its deadline
+_FIELD_LOOKUP = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ai-lucene-fields")
 
 SYSTEM_PROMPT = """You convert an analyst's request into one Apache Lucene query that searches Howler hits.
 
@@ -89,9 +93,13 @@ def _hit_fields() -> tuple[dict[str, str], frozenset[str]]:
     return fields, frozenset(namespaces)
 
 
-def _field_context() -> str:
+def _field_context(deadline: float) -> str:
     """List the fields grouped by parent path, which keeps the prompt within small models' input limits."""
-    fields, namespaces = _hit_fields()
+    try:
+        fields, namespaces = _FIELD_LOOKUP.submit(_hit_fields).result(timeout=max(deadline - time.monotonic(), 0))
+    except FutureTimeoutError:
+        raise TimeoutError("The hit fields couldn't be loaded before the query generation deadline") from None
+
     groups: dict[str, list[str]] = defaultdict(list)
     for name, field_type in sorted(fields.items()):
         parent, _, leaf = name.rpartition(".")
@@ -164,7 +172,19 @@ def _terms(query: str) -> Iterator[tuple[str | None, str, bool]]:
                 pending = None
 
 
-def _similar_user(value: str, attribute: str) -> str | None:
+def _user_search(deadline: float | None, **kwargs: Any) -> dict[str, Any]:
+    """Search the user index once, without retries, within the time left before the deadline."""
+    client = datastore().user.datastore.client
+    if deadline is not None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("The query generation deadline was reached")
+        client = client.options(request_timeout=remaining, max_retries=0)
+
+    return client.search(index=datastore().user.index_name, **kwargs).body
+
+
+def _similar_user(value: str, attribute: str, deadline: float | None = None) -> str | None:
     """Return the username or email of the existing user whose username, name, or email best matches a value."""
     # Only word characters reach the query, so the value can't change its structure
     words = re.findall(r"\w+", value.lower())[:MAX_SIMILAR_USER_WORDS]
@@ -172,13 +192,11 @@ def _similar_user(value: str, attribute: str) -> str | None:
     if not terms:
         return None
 
-    result = datastore().user.search(
-        f"__text__:({' OR '.join(terms)})", rows=1, fl=attribute, sort="_score desc", as_obj=False
-    )
-    return result["items"][0][attribute] if result["items"] else None
+    hits = _user_search(deadline, q=f"__text__:({' OR '.join(terms)})", size=1, source_includes=[attribute])["hits"]
+    return hits["hits"][0]["_source"].get(attribute) if hits["hits"] else None
 
 
-def _unknown_users(query: str) -> str | None:
+def _unknown_users(query: str, deadline: float | None = None) -> str | None:
     """Describe the users searched in user fields that don't exist, suggesting the most similar existing user."""
     problems = []
     users = {(field, value) for field, value, exact in _terms(query) if field in USER_FIELDS and exact and value}
@@ -189,10 +207,10 @@ def _unknown_users(query: str) -> str | None:
         attribute = USER_FIELDS[field]
         searched = value.lower() if attribute == "email" else value
         escaped = searched.replace("\\", "\\\\").replace('"', '\\"')
-        if datastore().user.search(f'{attribute}:"{escaped}"', rows=0, as_obj=False)["total"]:
+        if _user_search(deadline, q=f'{attribute}:"{escaped}"', size=0, track_total_hits=1)["hits"]["total"]["value"]:
             continue
 
-        similar = _similar_user(value, attribute)
+        similar = _similar_user(value, attribute, deadline)
         hint = f"the most similar user is {similar}" if similar else "no similar user exists"
         problems.append(f"{value} in {field} ({hint})")
 
@@ -205,12 +223,12 @@ def _unknown_users(query: str) -> str | None:
     )
 
 
-def validate_query(query: str, timeout: float | None = None) -> str | None:
+def validate_query(query: str, deadline: float | None = None) -> str | None:
     """Check that Elasticsearch accepts a query, and that it only uses known hit fields and existing users.
 
     Args:
         query: The generated query.
-        timeout: Optional time in seconds allowed for Elasticsearch to validate the query.
+        deadline: Optional ``time.monotonic()`` value by which Elasticsearch must answer the validation searches.
 
     Returns:
         Why the query can't be used, or ``None`` when it is valid.
@@ -220,6 +238,7 @@ def validate_query(query: str, timeout: float | None = None) -> str | None:
         return "The answer did not contain a query in a ```lucene code block."
 
     try:
+        timeout = None if deadline is None else deadline - time.monotonic()
         if error := lucene_service.validation_error(query, timeout=timeout):
             return f"Elasticsearch rejected the query: {error}"[:max_error_chars]
     except Exception:
@@ -227,23 +246,26 @@ def validate_query(query: str, timeout: float | None = None) -> str | None:
         logger.warning("Unable to validate a generated Lucene query with Elasticsearch", exc_info=True)
 
     fields, namespaces = _hit_fields()
-    unknown = sorted(
-        {
-            name
-            for name, _, _ in _terms(query)
-            if name is not None
-            and name not in fields
-            and name not in SPECIAL_FIELDS
-            and not any(name.startswith(f"{namespace}.") for namespace in namespaces)
-        }
-    )
+    parents = {name.rsplit(".", i)[0] for name in fields for i in range(1, name.count(".") + 1)}
+
+    def known(name: str) -> bool:
+        return name in fields or any(name.startswith(f"{namespace}.") for namespace in namespaces)
+
+    unknown: set[str] = set()
+    for name, value, exact in _terms(query):
+        if name is not None and name not in SPECIAL_FIELDS and not known(name):
+            unknown.add(name)
+        # Elasticsearch accepts existence checks on any field, so check what _exists_ is given as well
+        elif name == "_exists_" and exact and not (known(value) or value in parents):
+            unknown.add(value)
+
     if unknown:
-        return f"The query uses fields that don't exist: {', '.join(unknown)}. Use only the listed fields."[
+        return f"The query uses fields that don't exist: {', '.join(sorted(unknown))}. Use only the listed fields."[
             :max_error_chars
         ]
 
     try:
-        return users_error[:max_error_chars] if (users_error := _unknown_users(query)) else None
+        return users_error[:max_error_chars] if (users_error := _unknown_users(query, deadline)) else None
     except Exception:
         logger.warning("Unable to check the users in a generated Lucene query", exc_info=True)
         return None
@@ -284,7 +306,13 @@ def generate_query(prompt: str, query: str | None, user: User, token: str | None
             ``core.ai.lucene.timeout_seconds`` seconds.
     """
     lucene = config.core.ai.lucene
-    system_prompt = SYSTEM_PROMPT + _field_context()
+    deadline = time.monotonic() + lucene.timeout_seconds
+    try:
+        system_prompt = SYSTEM_PROMPT + _field_context(deadline)
+    except TimeoutError:
+        raise InvalidQueryError(
+            f"The AI model couldn't produce a valid query within {lucene.timeout_seconds} seconds. Try again later."
+        ) from None
     if lucene.instructions:
         system_prompt += f"\n\nAdditional instructions:\n{lucene.instructions.strip()}"
 
@@ -295,7 +323,6 @@ def generate_query(prompt: str, query: str | None, user: User, token: str | None
     if query and query.strip() not in ("", "*:*"):
         data["current_query"] = query.strip()
 
-    deadline = time.monotonic() + lucene.timeout_seconds
     rejected: list[dict[str, str]] = []
     while len(rejected) < lucene.max_attempts and (remaining := deadline - time.monotonic()) > 0:
         attempt = len(rejected) + 1
@@ -318,7 +345,7 @@ def generate_query(prompt: str, query: str | None, user: User, token: str | None
             raise
 
         generated, explanation = _parse_answer(answer)
-        error = validate_query(generated, timeout=max(deadline - time.monotonic(), 1))
+        error = validate_query(generated, deadline)
         # A query that is only ready after the deadline is not accepted, even when valid
         if time.monotonic() >= deadline:
             break

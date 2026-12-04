@@ -41,6 +41,10 @@ const RecordQuery: FC<RecordQueryProps> = ({
   const monaco = useMonaco();
 
   const savedQuery = useContextSelector(ParameterContext, ctx => ctx.query || DEFAULT_QUERY);
+  // Query generation only knows the hit schema, so it isn't offered when other indexes are searched
+  const hitsOnly = useContextSelector(ParameterContext, ctx =>
+    (ctx.indexes ?? ['hit']).every(index => index === 'hit')
+  );
 
   const prevQuery = useRef<string | null>(null);
 
@@ -208,12 +212,14 @@ const RecordQuery: FC<RecordQueryProps> = ({
           <History />
         </Tooltip>
       )}
-      <AiQueryButton
-        query={query}
-        setQuery={setQuery}
-        disabled={searching || disabled}
-        size={compact ? 'small' : 'medium'}
-      />
+      {hitsOnly && (
+        <AiQueryButton
+          query={query}
+          setQuery={setQuery}
+          disabled={searching || disabled}
+          size={compact ? 'small' : 'medium'}
+        />
+      )}
       <TuiIconButton
         disabled={searching || disabled}
         onClick={() => setQuery(DEFAULT_QUERY)}

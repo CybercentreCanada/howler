@@ -143,6 +143,13 @@ describe('RecordQuery', () => {
     await waitFor(() => expect(mockOnChange).toHaveBeenLastCalledWith('ai:query', true));
   });
 
+  it('only offers query generation when searching hits', () => {
+    parameterContextValue.indexes = ['hit', 'event'];
+    render(<RecordQuery triggerSearch={mockTriggerSearch} />);
+
+    expect(screen.queryByText('ai-query')).not.toBeInTheDocument();
+  });
+
   it('disables actions and updates when the saved query changes', async () => {
     const { rerender, unmount } = render(
       <RecordQuery triggerSearch={mockTriggerSearch} onChange={mockOnChange} searching disabled compact />

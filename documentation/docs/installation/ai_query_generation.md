@@ -2,7 +2,9 @@
 
 The search bars on the hit search, grid, view, dossier, and action pages can show
 an AI button that turns a natural-language request into a Lucene query. If a
-query is already in the search bar, it is sent so the model can refine it.
+query is already in the search bar, it is sent so the model can refine it. The button
+is hidden when the search includes indexes other than hits, such as events, because
+queries are generated and validated against the hit schema.
 
 ## How it works
 

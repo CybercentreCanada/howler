@@ -40,18 +40,20 @@ def hit_index(monkeypatch):
     validate = Mock(return_value=None)
     monkeypatch.setattr(ai_lucene_service.lucene_service, "validation_error", validate)
 
-    def search_users(query, **_):
-        if query.startswith("__text__:"):
+    def search_users(q, **_):
+        if q.startswith("__text__:"):
             # Stand in for Elasticsearch's fuzzy match with a substring match on the username and name
-            words = re.findall(r"(\w+)(?:~\d)?", query.removeprefix("__text__:"))
+            words = re.findall(r"(\w+)(?:~\d)?", q.removeprefix("__text__:"))
             items = [u for u in USERS if any(w in f"{u['uname']} {u['name']}".lower() for w in words)]
-            return {"total": len(items), "items": items[:1]}
-
-        attribute, _, value = query.partition(":")
-        return {"total": sum(user[attribute] == value.strip('"') for user in USERS)}
+        else:
+            attribute, _, value = q.partition(":")
+            items = [u for u in USERS if u[attribute] == value.strip('"')]
+        return Mock(body={"hits": {"total": {"value": len(items)}, "hits": [{"_source": u} for u in items[:1]]}})
 
     store = Mock()
-    store.user.search = Mock(side_effect=search_users)
+    client = store.user.datastore.client
+    client.options.return_value = client
+    client.search.side_effect = search_users
     monkeypatch.setattr(ai_lucene_service, "datastore", lambda: store)
     return validate
 
@@ -160,6 +162,10 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
         ("*:*", None),
         ("", "The answer did not contain a query"),
         ("howler.status:open AND foo:bar AND label.x:y", "The query uses fields that don't exist: foo, label.x."),
+        (
+            "_exists_:(howler OR labels OR labels.x OR howler.* OR howler.made_up)",
+            "fields that don't exist: howler.made_up.",
+        ),
         ('NOT howler.status:open AND -foo:"a:b" AND (bar:[1 TO 2] OR baz\\:qux)', "fields that don't exist: bar, foo."),
         (
             'howler.assignment:(goose OR goos~1 OR "goos") AND howler.votes.benign:me',
@@ -177,19 +183,35 @@ def test_validate_query_checks_fields_and_users(query, error):
 
 def test_similar_user_only_sends_words_to_the_user_search():
     assert ai_lucene_service._similar_user('a") OR *:* dwight-schrute', "uname") == "user"
-    assert ai_lucene_service.datastore().user.search.call_args.args[0] == "__text__:(a OR or OR dwight~2 OR schrute~2)"
+    client = ai_lucene_service.datastore().user.datastore.client
+    assert client.search.call_args.kwargs["q"] == "__text__:(a OR or OR dwight~2 OR schrute~2)"
 
 
 def test_validate_query_reports_elasticsearch_rejections_and_tolerates_outages(hit_index):
     hit_index.return_value = "Cannot parse 'howler.status:(open AND'"
-    assert ai_lucene_service.validate_query("howler.status:open", timeout=5) == (
+    assert ai_lucene_service.validate_query("howler.status:open") == (
         "Elasticsearch rejected the query: Cannot parse 'howler.status:(open AND'"
     )
-    hit_index.assert_called_with("howler.status:open", timeout=5)
 
-    ai_lucene_service.datastore().user.search.side_effect = ConnectionError("cluster unavailable")
+    ai_lucene_service.datastore().user.datastore.client.search.side_effect = ConnectionError("cluster unavailable")
     hit_index.side_effect = ConnectionError("cluster unavailable")
     assert ai_lucene_service.validate_query("howler.assignment:goos") is None
+
+
+def test_lookups_stop_at_the_deadline(monkeypatch, provider):
+    client = ai_lucene_service.datastore().user.datastore.client
+    now = time.monotonic()
+
+    ai_lucene_service._unknown_users("howler.assignment:goos", deadline=now + 5)
+    assert client.options.call_args.kwargs == {"request_timeout": pytest.approx(5, abs=1), "max_retries": 0}
+    with pytest.raises(TimeoutError):
+        ai_lucene_service._unknown_users("howler.assignment:goos", deadline=now - 1)
+
+    use_settings(monkeypatch, timeout_seconds=1)
+    monkeypatch.setattr(ai_lucene_service, "_hit_fields", lambda: time.sleep(3))
+    with pytest.raises(ai_lucene_service.InvalidQueryError, match="within 1 seconds"):
+        ai_lucene_service.generate_query("open hits", None, ANALYST, "token")
+    assert not provider[0]
 
 
 def test_lucene_generation_can_be_enabled_without_ai_triage():
