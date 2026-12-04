@@ -285,22 +285,24 @@ def test_reading_stops_at_the_deadline_while_the_provider_keeps_sending(provider
         transport.generate(AITriage(endpoint="https://ai.invalid/chat", model="m"), "token", "prompt", {}, deadline=10)
 
 
-def test_deadline_interrupts_a_small_response_sent_one_byte_at_a_time():
+@pytest.mark.parametrize("slow_headers", [False, True], ids=["slow body", "slow headers"])
+def test_deadline_interrupts_a_small_response_sent_one_byte_at_a_time(slow_headers):
     body = json.dumps(OK).encode()
+    headers = f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n\r\n".encode()
 
     class Trickle(BaseHTTPRequestHandler):
         def do_POST(self):
             self.rfile.read(int(self.headers["Content-Length"]))
-            self.send_response(200)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
+            if not slow_headers:
+                self.wfile.write(headers)
             try:
-                for byte in body:
+                for byte in headers + body if slow_headers else body:
                     self.wfile.write(bytes([byte]))
                     self.wfile.flush()
                     time.sleep(0.1)
             except OSError:
-                pass
+                # The client shuts down the connection at its deadline, which is what the test expects
+                return
 
         def log_message(self, *args):
             pass
@@ -310,7 +312,7 @@ def test_deadline_interrupts_a_small_response_sent_one_byte_at_a_time():
         settings = AITriage(endpoint=f"http://127.0.0.1:{server.server_address[1]}/chat", model="m", timeout_seconds=5)
         start = time.monotonic()
         try:
-            # Each byte restarts the socket timeout, and the whole body fits in a single read
+            # Each byte restarts the socket timeout, and the whole response fits in a single read
             with pytest.raises(transport.AITransportError, match="Provider response timed out"):
                 transport.generate(settings, "token", "prompt", {}, deadline=start + 0.5)
             assert time.monotonic() - start < 2

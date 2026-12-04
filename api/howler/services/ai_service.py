@@ -6,10 +6,14 @@ import socket
 import threading
 import time
 from collections.abc import Callable
+from contextvars import ContextVar
 from typing import Any, cast
 
 import requests
 from pydantic import BaseModel
+from requests.adapters import HTTPAdapter
+from urllib3.connection import HTTPConnection, HTTPSConnection
+from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
 from urllib3.exceptions import ReadTimeoutError
 
 from howler.common.loader import datastore
@@ -27,6 +31,8 @@ LEAD_OWNER = "howler.ai_triage"
 AI_TRIAGE_QUEUE_NAME = "howler.ai_triage.alerts"
 AI_LEAD_RETRIES = int(os.getenv("AI_LEAD_RETRIES", "3"))
 AI_RESPONSE_CHUNK_SIZE = 64 * 1024
+# Sockets of the provider connections opened by the current request, which its deadline shuts down
+_PROVIDER_SOCKETS: ContextVar[list[socket.socket] | None] = ContextVar("ai_provider_sockets", default=None)
 
 
 class AITransportError(Exception):
@@ -223,20 +229,14 @@ def _read_response_body(
 ) -> bytearray:
     """Read a decompressed provider response without buffering past its configured limit or deadline."""
     response_body = bytearray()
-    try:
-        for chunk in response.iter_content(chunk_size=AI_RESPONSE_CHUNK_SIZE):
-            if _expired(deadline):
-                raise AITransportError("Provider response timed out")
-            if not chunk:
-                continue
-            if len(response_body) + len(chunk) > max_response_bytes:
-                raise AITransportError("Provider response exceeded the size limit")
-            response_body.extend(chunk)
-    except requests.exceptions.RequestException as exc:
-        # The connection is shut down at the deadline, which fails the read in progress
+    for chunk in response.iter_content(chunk_size=AI_RESPONSE_CHUNK_SIZE):
         if _expired(deadline):
-            raise AITransportError("Provider response timed out") from exc
-        raise
+            raise AITransportError("Provider response timed out")
+        if not chunk:
+            continue
+        if len(response_body) + len(chunk) > max_response_bytes:
+            raise AITransportError("Provider response exceeded the size limit")
+        response_body.extend(chunk)
 
     # A shut down connection can also end the body early, as if it were complete
     if _expired(deadline):
@@ -249,53 +249,88 @@ def _expired(deadline: float | None) -> bool:
     return deadline is not None and time.monotonic() >= deadline
 
 
-def _shutdown_connection(response: requests.Response) -> None:
-    """Shut down a response's socket, which interrupts a read blocked waiting for more data."""
-    try:
-        # A duplicate descriptor shuts down the same connection without touching the TLS state a read is using
-        descriptor = os.dup(response.raw.fileno())
-    except (OSError, ValueError):
-        return
+class _TrackedConnection:
+    """Record the socket of each provider connection, so it can be shut down at the deadline."""
 
-    with socket.socket(fileno=descriptor) as sock:
+    def connect(self) -> None:
+        super().connect()  # type: ignore[misc]
+        sockets = _PROVIDER_SOCKETS.get()
+        sock = getattr(self, "sock", None)
+        if sockets is not None and sock is not None:
+            sockets.append(sock)
+
+
+class _TrackedHTTPConnection(_TrackedConnection, HTTPConnection):
+    pass
+
+
+class _TrackedHTTPSConnection(_TrackedConnection, HTTPSConnection):
+    pass
+
+
+class _TrackedHTTPConnectionPool(HTTPConnectionPool):
+    # urllib3's connection protocol doesn't accept subclasses of its own connections, which inherit mutable options
+    ConnectionCls = _TrackedHTTPConnection  # pyright: ignore[reportAssignmentType]
+
+
+class _TrackedHTTPSConnectionPool(HTTPSConnectionPool):
+    ConnectionCls = _TrackedHTTPSConnection  # pyright: ignore[reportAssignmentType]
+
+
+class _TrackedAdapter(HTTPAdapter):
+    """Open provider connections whose sockets are recorded in ``_PROVIDER_SOCKETS``."""
+
+    def init_poolmanager(self, *args: Any, **kwargs: Any) -> None:
+        super().init_poolmanager(*args, **kwargs)
+        self.poolmanager.pool_classes_by_scheme = {
+            "http": _TrackedHTTPConnectionPool,
+            "https": _TrackedHTTPSConnectionPool,
+        }
+
+
+def _shutdown_sockets(sockets: list[socket.socket]) -> None:
+    """Shut down sockets, which interrupts a connection, request, or read blocked waiting for data."""
+    for sock in list(sockets):
         try:
-            sock.shutdown(socket.SHUT_RDWR)
+            # The plain socket shutdown, as SSLSocket.shutdown also discards the TLS state a read may be using
+            socket.socket.shutdown(sock, socket.SHUT_RDWR)
         except OSError:
-            pass
+            # The connection is already closed, so there is nothing left to interrupt
+            continue
 
 
-def _shutdown_at_deadline(response: requests.Response, deadline: float | None) -> Callable[[], None]:
-    """Shut down the response's connection at the deadline, as socket timeouts restart with every byte read.
+def _shutdown_at_deadline(sockets: list[socket.socket], deadline: float | None) -> Callable[[], None]:
+    """Shut down the provider sockets at the deadline, as socket timeouts restart with every byte received.
+
+    The socket objects are held rather than their descriptors, so a socket closed before the deadline can't
+    reach a descriptor reused since.
 
     Args:
-        response: The streamed provider response.
-        deadline: Optional ``time.monotonic()`` value at which to shut down the connection.
+        sockets: The provider sockets, recorded as connections open.
+        deadline: Optional ``time.monotonic()`` value at which to shut down the sockets.
 
     Returns:
-        A function that cancels the shutdown. It waits for a shutdown in progress, so the shutdown can't reach a
-        descriptor reused once the response is closed.
+        A function that cancels the shutdown.
     """
     if deadline is None:
         return lambda: None
 
-    lock = threading.Lock()
-    cancelled = threading.Event()
-
-    def shutdown() -> None:
-        with lock:
-            if not cancelled.is_set():
-                _shutdown_connection(response)
-
-    timer = threading.Timer(max(deadline - time.monotonic(), 0), shutdown)
+    timer = threading.Timer(max(deadline - time.monotonic(), 0), _shutdown_sockets, (sockets,))
     timer.daemon = True
     timer.start()
+    return timer.cancel
 
-    def cancel() -> None:
-        with lock:
-            cancelled.set()
-        timer.cancel()
 
-    return cancel
+def _transport_error(exc: requests.exceptions.RequestException, deadline: float | None) -> AITransportError:
+    """Describe a provider request failure, as a timeout when a timeout or the deadline caused it."""
+    # requests wraps urllib3 read timeouts as ConnectionError while streaming.
+    read_timeout = isinstance(exc.__context__, ReadTimeoutError) or any(
+        isinstance(arg, ReadTimeoutError) for arg in exc.args
+    )
+    if isinstance(exc, requests.exceptions.Timeout) or read_timeout or _expired(deadline):
+        return AITransportError("Provider response timed out")
+
+    return AITransportError("AI provider is temporarily unavailable")
 
 
 def _read_timeout(config: AITriage, deadline: float | None) -> float:
@@ -352,10 +387,17 @@ def generate(
     }
     read_timeout = _read_timeout(config, deadline)
 
+    sockets: list[socket.socket] = []
+    sockets_context = _PROVIDER_SOCKETS.set(sockets)
+    # Started before the request, so the deadline also covers connecting and waiting for the response headers
+    cancel_shutdown = _shutdown_at_deadline(sockets, deadline)
     try:
         with requests.Session() as session:
             # Do not inherit proxy, CA bundle, or .netrc settings from the environment.
             session.trust_env = False
+            adapter = _TrackedAdapter()
+            session.mount("http://", adapter)
+            session.mount("https://", adapter)
             with session.post(
                 config.endpoint,
                 json=body,
@@ -370,26 +412,17 @@ def generate(
                 stream=True,
                 hooks={"response": _check_status},
             ) as response:
-                cancel_shutdown = _shutdown_at_deadline(response, deadline)
-                try:
-                    payload = json.loads(_read_response_body(response, config.max_response_bytes, deadline))
-                finally:
-                    cancel_shutdown()
+                payload = json.loads(_read_response_body(response, config.max_response_bytes, deadline))
 
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise AITransportError("Provider returned an invalid response") from exc
 
-    except requests.exceptions.Timeout as exc:
-        raise AITransportError("Provider response timed out") from exc
-
-    except requests.exceptions.ConnectionError as exc:
-        # requests wraps urllib3 read timeouts as ConnectionError while streaming.
-        if isinstance(exc.__context__, ReadTimeoutError) or any(isinstance(arg, ReadTimeoutError) for arg in exc.args):
-            raise AITransportError("Provider response timed out") from exc
-        raise AITransportError("AI provider is temporarily unavailable") from exc
-
     except requests.exceptions.RequestException as exc:
-        raise AITransportError("AI provider is temporarily unavailable") from exc
+        raise _transport_error(exc, deadline) from exc
+
+    finally:
+        cancel_shutdown()
+        _PROVIDER_SOCKETS.reset(sockets_context)
 
     try:
         content = payload["choices"][0]["message"]["content"]
