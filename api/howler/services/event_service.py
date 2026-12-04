@@ -9,6 +9,7 @@ from howler.common.exceptions import HowlerTypeError, HowlerValueError, Resource
 from howler.common.loader import APP_NAME, datastore
 from howler.common.logging import get_logger
 from howler.datastore.collection import CREATE_TOKEN
+from howler.datastore.write_context import WriteContext
 from howler.odm.models.ecs.event import ECSEvent
 from howler.odm.models.event import Event
 from howler.odm.models.event import Log as EventLog
@@ -230,7 +231,7 @@ def create_event(
 
     CREATED_EVENTS.inc()
     result = datastore().event.save(id, event, refresh=refresh)
-    write_context = post_write_service.WriteContext(cause="create", user=user, records=(event,), refresh=refresh)
+    write_context = WriteContext(cause="create", user=user, records=(event,), refresh=refresh)
     warnings = post_write_service.record_written({"type": "event", "id": id}, write_context)
     return result, warnings
 
@@ -263,5 +264,5 @@ def create_events(
         else:
             bulk_plan.add_insert_operation(event.howler.id, event)
 
-    write_context = post_write_service.WriteContext(cause="create", user=user, records=tuple(events), refresh=refresh)
+    write_context = WriteContext(cause="create", user=user, records=tuple(events), refresh=refresh)
     return post_write_service.bulk_write("event", storage.event, bulk_plan, write_context, refresh=refresh)

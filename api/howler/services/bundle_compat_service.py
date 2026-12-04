@@ -15,6 +15,7 @@ from howler.common.exceptions import HowlerException, InvalidDataException, NotF
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.datastore.exceptions import DataStoreException
+from howler.datastore.write_context import WriteContext
 from howler.odm.models.case import Case, CaseItemTypes
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
@@ -90,7 +91,7 @@ def create_bundle(
             write_warnings = post_write_service.records_written(
                 "hit",
                 [record.howler.id for record in written],
-                post_write_service.WriteContext(cause="create", user=user, records=tuple(written), refresh=refresh),
+                WriteContext(cause="create", user=user, records=tuple(written), refresh=refresh),
             )
     return synthesize_bundle_response(case, odm, warnings=[*warnings, *write_warnings], user=user)
 

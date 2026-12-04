@@ -9,6 +9,7 @@ from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.operations import OdmHelper
+from howler.datastore.write_context import WriteContext
 from howler.odm.base import _Field
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
@@ -239,9 +240,7 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
                     write_warnings = post_write_service.records_written(
                         "hit",
                         [record.howler.id for record in batch],
-                        post_write_service.WriteContext(
-                            cause="create", user=user, records=tuple(batch), refresh=child_refresh
-                        ),
+                        WriteContext(cause="create", user=user, records=tuple(batch), refresh=child_refresh),
                     )
                     warnings.extend(write_warnings)
             warnings.extend(result.get("_warnings", []))

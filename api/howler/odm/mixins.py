@@ -14,14 +14,15 @@ from typing import TYPE_CHECKING, Generic, Literal, TypeVar, cast, overload
 from howler.common.exceptions import HowlerRuntimeError
 from howler.common.loader import datastore
 from howler.datastore.collection import ESCollection
+from howler.datastore.write_context import WriteContext
 from howler.odm.base import Model
 from howler.utils.compat import Self
 
 if TYPE_CHECKING:
+    from howler.datastore.write_context import WriteCause
     from howler.odm.models.event import Event
     from howler.odm.models.hit import Hit
     from howler.odm.models.user import User
-    from howler.services.post_write_service import WriteCause
 
 ModelType = TypeVar("ModelType", bound=Model)
 
@@ -125,9 +126,7 @@ class DatastoreMixin(Generic[ModelType]):
             # Deferred import: the services package imports the ODM models that use this mixin.
             from howler.services import post_write_service
 
-            write_context = post_write_service.WriteContext(
-                cause=cause, user=user, records=(cast("Hit | Event", self),), refresh=refresh
-            )
+            write_context = WriteContext(cause=cause, user=user, records=(cast("Hit | Event", self),), refresh=refresh)
             post_write_service.record_saved(index_name, current_id, write_context)
 
         return result

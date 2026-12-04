@@ -20,44 +20,21 @@ Writes not covered:
 - Deletes don't call the hook.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import TYPE_CHECKING, Literal, TypedDict, cast
 
 from howler.common.exceptions import HowlerRuntimeError
+from howler.datastore.write_context import WriteContext
 
 if TYPE_CHECKING:
     from howler.datastore.bulk import ElasticBulkPlan
     from howler.datastore.collection import ESCollection
-    from howler.odm.models.event import Event
     from howler.odm.models.hit import Hit
-    from howler.odm.models.user import User
 
 RecordType = Literal["hit", "event"]
-WriteCause = Literal["create", "update", "add_label", "remove_label", "promote", "demote", "link"]
 
 RECORD_TYPES: tuple[RecordType, ...] = ("hit", "event")
 CORRELATION_WARNING = "Correlation processing could not be scheduled."
-
-
-@dataclass(frozen=True)
-class WriteContext:
-    """Describe a write and retain its in-memory records for post-write processing.
-
-    Args:
-        cause: The reason for the write.
-        user: The user responsible for the write, when applicable.
-        records: In-memory records available to post-write processing.
-        refresh: The datastore refresh policy used for the write.
-        correlation_only_ids: Create IDs that should be correlated but should not
-            repeat create analytics or actions.
-    """
-
-    cause: WriteCause
-    user: "User | None" = None
-    records: Sequence["Hit | Event"] = ()
-    refresh: Literal["true", "false", "wait_for"] | None = None
-    correlation_only_ids: frozenset[str] = frozenset()
 
 
 class WrittenRecord(TypedDict):

@@ -3,9 +3,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from howler.common.exceptions import InvalidDataException
+from howler.datastore.write_context import WriteContext
 from howler.odm.models.case import CaseItemTypes
 from howler.services import bundle_compat_service
-from howler.services.post_write_service import WriteContext
 
 
 def test_synthesize_bundle_response_filters_children_for_user():

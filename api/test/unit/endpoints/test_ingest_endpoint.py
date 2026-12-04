@@ -8,6 +8,7 @@ import pytest
 from flask import Flask, Response
 
 from howler.common.loader import datastore
+from howler.datastore.write_context import WriteContext
 from howler.odm import Model
 from howler.odm.models.user import User
 from howler.odm.randomizer import random_model_obj
@@ -324,7 +325,6 @@ class TestV1WriteContextAndWarnings:
         request_context: Flask,
     ):
         from howler.api.v1.tool import create_one_or_many_hits
-        from howler.services.post_write_service import WriteContext
 
         user = _build_user()
         _mock_auth(mock_auth_service, user)
@@ -382,7 +382,6 @@ class TestV1WriteContextAndWarnings:
     ):
         from howler.api.v1.tool import create_one_or_many_hits
         from howler.common.exceptions import InvalidDataException
-        from howler.services.post_write_service import WriteContext
 
         user = _build_user()
         _mock_auth(mock_auth_service, user)

@@ -6,6 +6,7 @@ from uuid import NAMESPACE_URL, uuid5
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.datastore.exceptions import VersionConflictException
+from howler.datastore.write_context import WriteContext
 from howler.odm.models.case import Case, CaseItem
 from howler.remote.datatypes.lock import Lock as RedisLock
 from howler.remote.datatypes.set import Set as RedisSet
@@ -323,7 +324,7 @@ def _dispatch_created_hits(root_hit_id: str, created_hits: list[Any]) -> list[st
     warnings = post_write_service.records_written(
         "hit",
         correlation_ids,
-        post_write_service.WriteContext(
+        WriteContext(
             cause="create",
             user=SYSTEM_USER,
             records=tuple(hits_by_id[hit_id] for hit_id in correlation_ids),

@@ -1,6 +1,7 @@
 from typing import Any, Literal
 
 from howler.common.loader import datastore
+from howler.datastore.write_context import WriteContext
 from howler.odm.base import Model
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
@@ -33,7 +34,7 @@ def overwrite_record(
     """
     result = datastore()[index].save(id, record, version=version, refresh=refresh)
     records = (record,) if isinstance(record, (Hit, Event)) else ()
-    write_context = post_write_service.WriteContext(cause="update", user=user, records=records, refresh=refresh)
+    write_context = WriteContext(cause="update", user=user, records=records, refresh=refresh)
     post_write_service.record_saved(index, id, write_context)
 
     return result

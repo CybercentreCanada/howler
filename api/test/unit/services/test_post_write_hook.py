@@ -6,11 +6,12 @@ import pytest
 
 from howler.common.exceptions import HowlerRuntimeError
 from howler.config import CLASSIFICATION
+from howler.datastore.write_context import WriteContext
 from howler.odm.models.case import CaseRule
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
 from howler.odm.randomizer import random_model_obj
-from howler.services.post_write_service import WriteContext, record_written, records_written
+from howler.services.post_write_service import record_written, records_written
 
 HOOK = "howler.services.post_write_service.records_written"
 
