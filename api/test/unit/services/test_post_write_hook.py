@@ -131,6 +131,10 @@ def test_record_written_delegates_once_to_batch_hook():
     batch_hook.assert_called_once_with("hit", ["hit-1"], context)
 
 
+def _boom():
+    raise ValueError("boom")
+
+
 class TestDeferredScope:
     def test_collects_writes_and_runs_hook_once_per_context(self):
         context = WriteContext(cause="create", refresh="true")
@@ -173,7 +177,7 @@ class TestDeferredScope:
             with pytest.raises(ValueError, match="boom"):
                 with deferred():
                     record_written({"type": "hit", "id": "a"}, WriteContext(cause="create"))
-                    raise ValueError("boom")
+                    _boom()
 
         batch_hook.assert_called_once_with("hit", ["a"], WriteContext(cause="create"))
 
@@ -182,7 +186,7 @@ class TestDeferredScope:
             with pytest.raises(ValueError, match="boom"):
                 with deferred(flush_on_error=False):
                     record_written({"type": "hit", "id": "a"}, WriteContext(cause="promote"))
-                    raise ValueError("boom")
+                    _boom()
 
         batch_hook.assert_not_called()
 
@@ -205,7 +209,7 @@ class TestDeferredScope:
             with pytest.raises(ValueError, match="boom"):
                 with deferred():
                     record_written({"type": "hit", "id": "a"}, WriteContext(cause="create"))
-                    raise ValueError("boom")
+                    _boom()
 
     def test_nested_scopes_hand_their_writes_to_the_outermost(self):
         with patch(HOOK, return_value=[]) as batch_hook:
@@ -233,7 +237,7 @@ class TestDeferredScope:
                 with pytest.raises(ValueError, match="boom"):
                     with deferred(flush_on_error=False):
                         record_written({"type": "hit", "id": "inner"}, WriteContext(cause="promote"))
-                        raise ValueError("boom")
+                        _boom()
 
         batch_hook.assert_called_once_with("hit", ["outer"], WriteContext(cause="create"))
 
@@ -563,7 +567,7 @@ class TestHitService:
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.get_hit_workflow")
     @patch("howler.services.hit_service.datastore")
-    def test_transition_commits_before_action_and_emits_post_action_state(
+    def test_transition_refreshes_before_action_and_emits_post_action_state(
         self, mock_ds, mock_workflow, comms, side_effects, transition
     ):
         from howler.services import hit_service
@@ -576,27 +580,27 @@ class TestHitService:
             return hit, stored["version"]
 
         def run_action(_hit_ids, *, trigger, user, refresh=None):
-            assert (trigger, user.uname, refresh) == (transition, "analyst", "true")
+            assert (trigger, user.uname, refresh) == (transition, "analyst", None)
             events.append("action")
             stored["version"] = "v3"
 
         enqueue_action.side_effect = run_action
         mock_ds.return_value.hit.get.side_effect = read_hit
-        mock_ds.return_value.hit.commit.side_effect = lambda: events.append("commit")
+        mock_ds.return_value.hit.refresh_all.side_effect = lambda: events.append("refresh")
         mock_workflow.return_value.transition.return_value = []
 
         updated_hit, version = hit_service.transition_hit(
             "hit-1", transition, MagicMock(uname="analyst"), hit=hit.as_primitives()
         )
 
-        assert (updated_hit, version, events) == (hit, "v3", ["commit", "action", "read-v3"])
+        assert (updated_hit, version, events) == (hit, "v3", ["refresh", "action", "read-v3"])
         comms.emit.assert_called_once_with("hits", {"hit": hit.as_primitives(), "version": "v3"})
 
     @pytest.mark.parametrize("with_updates", [False, True])
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.get_hit_workflow")
     @patch("howler.services.hit_service.datastore")
-    def test_transition_does_not_reach_hook_if_commit_fails(
+    def test_transition_does_not_reach_hook_if_refresh_fails(
         self, mock_ds, mock_workflow, mock_comms, hook, with_updates
     ):
         from howler.services import hit_service
@@ -604,12 +608,12 @@ class TestHitService:
         hit = _hit("hit-1")
         mock_ds.return_value.hit.get.return_value = (hit, "v2")
         mock_ds.return_value.hit.update.return_value = (True, "v2")
-        mock_ds.return_value.hit.commit.side_effect = RuntimeError("commit failed")
+        mock_ds.return_value.hit.refresh_all.side_effect = RuntimeError("refresh failed")
         mock_workflow.return_value.transition.return_value = (
             [hit_service.odm_helper.update("howler.assignment", "u")] if with_updates else []
         )
 
-        with pytest.raises(RuntimeError, match="commit failed"):
+        with pytest.raises(RuntimeError, match="refresh failed"):
             hit_service.transition_hit("hit-1", "promote", MagicMock(uname="user"), hit=hit.as_primitives())
 
         hook.assert_not_called()
@@ -629,7 +633,28 @@ class TestHitService:
             hit_service.transition_hit("hit-1", "promote", MagicMock(uname="user"), hit=hit.as_primitives())
 
         hook.assert_called_once_with("hit", ["hit-1"], ANY)
-        assert hook.call_args.args[2].refresh == "true"
+        assert hook.call_args.args[2].refresh is None
+
+    @pytest.mark.parametrize("refresh", ["false", "wait_for"])
+    @patch("howler.services.hit_service.comms_service")
+    @patch("howler.services.hit_service.get_hit_workflow")
+    @patch("howler.services.hit_service.datastore")
+    def test_transition_keeps_the_requests_refresh_and_reaches_hook_once(
+        self, mock_ds, mock_workflow, mock_comms, hook, refresh
+    ):
+        from howler.services import hit_service
+
+        hit = _hit("hit-1")
+        mock_ds.return_value.hit.get.return_value = (hit, "v2")
+        mock_ds.return_value.hit.update.return_value = (True, "v2")
+        mock_workflow.return_value.transition.return_value = [hit_service.odm_helper.update("howler.assignment", "u")]
+
+        hit_service.transition_hit(
+            "hit-1", "promote", MagicMock(uname="user"), hit=hit.as_primitives(), refresh=refresh
+        )
+
+        hook.assert_called_once_with("hit", ["hit-1"], WriteContext(cause="promote", user=ANY, refresh=refresh))
+        mock_ds.return_value.hit.refresh_all.assert_called_once()
 
     def test_invalid_assessment_keeps_domain_exception(self):
         from howler.common.exceptions import InvalidDataException

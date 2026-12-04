@@ -213,7 +213,8 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
             child_odms = [odm for odm in odms if odm.howler.id != bundle_id]
             child_refresh: Literal["true", "false", "wait_for"] | None = "true" if DEBUG_FORCE_REFRESH else refresh
 
-            with post_write_service.deferred() as pending:
+            # One refresh for the whole scope, so children and root are processed as a single batch
+            with post_write_service.deferred(refresh=child_refresh) as pending:
                 written_children = (
                     hit_service.create_hits(child_odms, user=user, refresh=child_refresh) if child_odms else []
                 )

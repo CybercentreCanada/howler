@@ -25,10 +25,12 @@ def _writing(created=None):
     """A ``create_hits`` stand-in that reports its hits to the post-write seam, as the real service does."""
     from howler.services import post_write_service
 
-    def create_hits(hits, **_kwargs):
+    def create_hits(hits, *, refresh=None, **_kwargs):
         written = hits if created is None else created
         for hit in written:
-            post_write_service.record_written({"type": "hit", "id": hit.howler.id}, WriteContext(cause="create"))
+            post_write_service.record_written(
+                {"type": "hit", "id": hit.howler.id}, WriteContext(cause="create", refresh=refresh)
+            )
         return written
 
     return create_hits
@@ -410,6 +412,49 @@ class TestV1WriteContextAndWarnings:
     @patch("howler.api.v1.tool.datastore")
     @patch("howler.api.v1.tool.hit_service")
     @patch("howler.security.login.auth_service")
+    def test_v1_tool_bundle_children_and_root_reach_the_hook_as_one_batch(
+        self, mock_auth_service, mock_tool_hit_svc, mock_datastore, mock_records_written, request_context: Flask
+    ):
+        from howler.api.v1.tool import create_one_or_many_hits
+        from howler.services import post_write_service
+
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        root_odm = MagicMock(howler=MagicMock(id="bundle-root", hash="hash-root"))
+        root_odm.as_primitives.return_value = {"howler": {"id": "bundle-root"}}
+        child = MagicMock(howler=MagicMock(id="child", hash="h1"))
+        mock_tool_hit_svc.convert_hit.side_effect = [(root_odm, []), (child, [])]
+        mock_datastore.return_value.hit.facet.return_value = {}
+        mock_tool_hit_svc.create_hits.side_effect = _writing()
+
+        def create_bundle(*_args, **_kwargs):
+            # The real service writes the root with its own refresh, which differs from the request's
+            post_write_service.record_written(
+                {"type": "hit", "id": "created-root"}, WriteContext(cause="create", refresh="wait_for")
+            )
+            return {"howler": {"id": "created-root"}, "_case_id": "case-1", "_warnings": []}
+
+        payload = {"map": {"is_bundle": ["howler.is_bundle"]}, "hits": [{"is_bundle": True}, {}]}
+        with (
+            patch("howler.api.v1.tool.DEBUG_FORCE_REFRESH", False),
+            patch("howler.services.bundle_compat_service.create_bundle", side_effect=create_bundle),
+            request_context.test_request_context(
+                method="POST",
+                json=payload,
+                query_string={"refresh": "false"},
+                headers={"Authorization": "Bearer ."},
+            ),
+        ):
+            create_one_or_many_hits("test-tool", user=user)
+
+        mock_records_written.assert_called_once_with(
+            "hit", ["child", "created-root"], WriteContext(cause="create", refresh="false")
+        )
+
+    @patch("howler.services.post_write_service.records_written", return_value=[])
+    @patch("howler.api.v1.tool.datastore")
+    @patch("howler.api.v1.tool.hit_service")
+    @patch("howler.security.login.auth_service")
     def test_v1_tool_reports_only_written_hits(
         self, mock_auth_service, mock_tool_hit_svc, mock_datastore, _mock_records_written, request_context: Flask
     ):
@@ -462,6 +507,7 @@ class TestV1WriteContextAndWarnings:
 
         payload = {"map": {"is_bundle": ["howler.is_bundle"]}, "hits": [{"is_bundle": True}, {}]}
         with (
+            patch("howler.api.v1.tool.DEBUG_FORCE_REFRESH", False),
             request_context.test_request_context(method="POST", json=payload, headers={"Authorization": "Bearer ."}),
             pytest.raises(InvalidDataException),
         ):

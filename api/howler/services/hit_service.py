@@ -813,11 +813,10 @@ def transition_hit(
             # For direct PROMOTE/DEMOTE transitions, use the transition name
             trigger = cast(Literal["promote", "demote"], transition)
 
-    # The post-write hook for promote/demote must only run once the visibility commit has succeeded, so it is
-    # deferred to the end of the scope and discarded if anything in it fails. It runs even if the workflow produced
-    # no updates.
+    # The post-write hook for promote/demote must only run once the write is search-visible, so it is deferred to
+    # the end of the scope and discarded if anything in it fails. It runs even if the workflow produced no updates.
     updated_hit: Hit | None = None
-    with post_write_service.deferred(refresh="true", flush_on_error=False):
+    with post_write_service.deferred(flush_on_error=False):
         if updates:
             updated_hit, new_version = _update_hit(
                 hit_id, updates, user=user, version=version, refresh=refresh, cause=trigger or "update"
@@ -825,9 +824,10 @@ def transition_hit(
 
         if trigger is not None:
             post_write_service.record_written(
-                {"type": "hit", "id": hit_id}, WriteContext(cause=trigger, user=user, refresh="true")
+                {"type": "hit", "id": hit_id}, WriteContext(cause=trigger, user=user, refresh=refresh)
             )
-            datastore().hit.commit()
+            # The update may have landed in a historical ILM index, which commit() would not refresh
+            datastore().hit.refresh_all()
 
     if trigger is not None:
         updated_hit, new_version = datastore().hit.get(hit_id, as_obj=True, version=True)
