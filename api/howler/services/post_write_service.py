@@ -42,12 +42,22 @@ CORRELATION_WARNING = "Correlation processing could not be scheduled."
 
 @dataclass(frozen=True)
 class WriteContext:
-    """Describe why a hit or event was written and retain its in-memory record(s)."""
+    """Describe a write and retain its in-memory records for post-write processing.
+
+    Args:
+        cause: The reason for the write.
+        user: The user responsible for the write, when applicable.
+        records: In-memory records available to post-write processing.
+        refresh: The datastore refresh policy used for the write.
+        correlation_only_ids: Create IDs that should be correlated but should not
+            repeat create analytics or actions.
+    """
 
     cause: WriteCause
     user: "User | None" = None
     records: Sequence["Hit | Event"] = ()
     refresh: Literal["true", "false", "wait_for"] | None = None
+    correlation_only_ids: frozenset[str] = frozenset()
 
 
 class WrittenRecord(TypedDict):
@@ -75,15 +85,17 @@ def records_written(record_type: RecordType, record_ids: list[str], context: Wri
     from howler.services import action_service, analytic_service, correlation_service
 
     written_ids = set(record_ids)
-    records = [record for record in context.records if record.howler.id in written_ids]
+    create_effect_ids = written_ids - context.correlation_only_ids if context.cause == "create" else written_ids
+    records = [record for record in context.records if record.howler.id in create_effect_ids]
+    action_ids = [record_id for record_id in record_ids if record_id in create_effect_ids]
     warnings: list[str] = []
 
     if record_type == "hit" and context.user is not None:
         if context.cause == "create" and records:
             analytic_service.save_from_hits(cast("list[Hit]", records), context.user, refresh=context.refresh)
-        if context.cause in ("create", "add_label", "remove_label", "promote", "demote"):
+        if action_ids and context.cause in ("create", "add_label", "remove_label", "promote", "demote"):
             action_service.enqueue_action_execution(
-                record_ids, trigger=context.cause, user=context.user, refresh=context.refresh
+                action_ids, trigger=context.cause, user=context.user, refresh=context.refresh
             )
 
     if context.cause == "create":

@@ -762,6 +762,77 @@ def test_failure_preserves_deferred_create_hooks_until_replay(client, tenant_map
     assert events == []
 
 
+def test_correlation_retry_uses_one_hook_and_does_not_repeat_create_side_effects(client, tenant_mapping, monkeypatch):
+    from howler.common.exceptions import HowlerRuntimeError
+    from howler.services import action_service, analytic_service, correlation_service, post_write_service
+    from howler.services.post_write_service import CORRELATION_WARNING
+
+    incident_key = f"correlation-retry-{uuid4().hex}"
+    initial_payload = _incident(incident_key, alerts=[])
+    correlation_attempts: list[list[str]] = []
+    hook_calls: list[tuple[list[str], object]] = []
+    original_enqueue = correlation_service.enqueue_for_correlation
+    original_records_written = post_write_service.records_written
+    action_spy = Mock()
+    analytics_spy = Mock()
+
+    def fail_then_enqueue(record_ids):
+        correlation_attempts.append(list(record_ids))
+        if len(correlation_attempts) == 1:
+            raise HowlerRuntimeError("simulated correlation queue outage")
+        return original_enqueue(record_ids)
+
+    def record_written(record_type, record_ids, context):
+        if context.cause == "create":
+            hook_calls.append((list(record_ids), context))
+        return original_records_written(record_type, record_ids, context)
+
+    monkeypatch.setattr(correlation_service, "enqueue_for_correlation", fail_then_enqueue)
+    monkeypatch.setattr(post_write_service, "records_written", record_written)
+    monkeypatch.setattr(action_service, "enqueue_action_execution", action_spy)
+    monkeypatch.setattr(analytic_service, "save_from_hits", analytics_spy)
+
+    first_response = _post(client, initial_payload)
+
+    assert first_response.status_code == 201
+    first_body = _api_response(first_response)
+    root_hit_id = first_body["incident_hit_id"]
+    assert first_response.json["api_warning"] == [CORRELATION_WARNING]
+    assert "warnings" not in first_body
+    assert correlation_attempts == [[root_hit_id]]
+    assert len(hook_calls) == 1
+    assert action_spy.call_count == analytics_spy.call_count == 1
+    assert action_spy.call_args.args[0] == [root_hit_id]
+    assert [record.howler.id for record in analytics_spy.call_args.args[0]] == [root_hit_id]
+
+    replay_payload = _incident(incident_key, alerts=copy.deepcopy(SENTINEL_ALERT["alerts"][:1]))
+    replay_response = _post(client, replay_payload)
+
+    assert replay_response.status_code == 200
+    replay_body = _api_response(replay_response)
+    assert replay_body["incident_hit_id"] == root_hit_id
+    assert replay_response.json["api_warning"] == []
+    newly_created_ids = {*replay_body["source_alert_hit_ids"], *replay_body["evidence_hit_ids"]}
+    assert newly_created_ids
+    assert len(hook_calls) == 2
+    assert set(hook_calls[1][0]) == {root_hit_id, *newly_created_ids}
+    assert hook_calls[1][1].correlation_only_ids == frozenset({root_hit_id})
+    assert set(correlation_attempts[1]) == {root_hit_id, *newly_created_ids}
+    assert action_spy.call_count == analytics_spy.call_count == 2
+    assert set(action_spy.call_args.args[0]) == newly_created_ids
+    assert {record.howler.id for record in analytics_spy.call_args.args[0]} == newly_created_ids
+
+    successful_replay = _post(client, replay_payload)
+    successful_body = _api_response(successful_replay)
+    assert successful_replay.status_code == 200
+    assert successful_replay.json["api_warning"] == []
+    assert successful_body["incident_hit_id"] == root_hit_id
+    assert set(successful_body["source_alert_hit_ids"]) == set(replay_body["source_alert_hit_ids"])
+    assert set(successful_body["evidence_hit_ids"]) == set(replay_body["evidence_hit_ids"])
+    assert len(hook_calls) == len(correlation_attempts) == 2
+    assert action_spy.call_count == analytics_spy.call_count == 2
+
+
 def test_replay_recovery_preserves_root_mutations_from_synchronous_create_action(client, tenant_mapping, monkeypatch):
     from howler.remote.datatypes.set import ExpiringSet
     from howler.remote.datatypes.set import Set as RedisSet

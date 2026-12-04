@@ -89,6 +89,26 @@ def test_http_response_functions(request_context):
         assert service_unavailable_result.status_code == 503
 
 
+def test_ok_and_created_place_warnings_in_standard_envelope_and_preserve_cookie_positions(request_context):
+    payload = {"success": True, "record": "hit-1"}
+    warnings = ["Correlation processing could not be scheduled."]
+
+    with request_context.test_request_context():
+        ok_response = api.ok(payload, {"session": "ok-cookie"}, warnings=warnings)
+        created_response = api.created(payload, warnings, {"session": "created-cookie"})
+
+    for response, cookie in (
+        (ok_response, "session=ok-cookie"),
+        (created_response, "session=created-cookie"),
+    ):
+        assert response.json["api_response"] == payload
+        assert response.json["api_warning"] == warnings
+        assert cookie in response.headers.get("Set-Cookie", "")
+
+    assert ok_response.status_code == 200
+    assert created_response.status_code == 201
+
+
 def test_internal_error_clips_traceback_to_innermost_frame(request_context):
     """API error responses should expose only the original traceback frame."""
 
