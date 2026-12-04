@@ -1,0 +1,23 @@
+api/howler/cronjobs/view_cleanup.py
+  s_39910e5f2afa66::t_28d63c9b54067d 39
+api/test/unit/services/test_view_cleanup.py
+  s_39910e5f2afa66::t_5d68e3ff04b632 9-10,13-14,16,19-27,29,37-40
+api/test/integration/service/test_dossier_service.py
+  s_39910e5f2afa66::t_4742ca5f7ba06c 167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "89675dc10997ca4b7b150a848b036b46b3588205",
+  "prompts": {},
+  "sessions": {
+    "s_39910e5f2afa66": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc1ad7233ffe5Iqu0mrUsMoqKF",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
