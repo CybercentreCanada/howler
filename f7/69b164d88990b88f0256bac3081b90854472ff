@@ -1,0 +1,39 @@
+api/howler/services/bundle_compat_service.py
+  s_5a166f3cd0d375::t_0cdef24d78606a 12,101-107,166-171
+api/howler/api/v2/case.py
+  s_5a166f3cd0d375::t_f96bdaac340d8a 1,413
+api/howler/datastore/utils.py
+  s_5a166f3cd0d375::t_52b6173fb94b12 18-20,70,85,212
+api/howler/models/base.py
+  s_5a166f3cd0d375::t_c6d5eb2912a781 24,474,476,633,640
+api/howler/datastore/bulk.py
+  s_5a166f3cd0d375::t_52b6173fb94b12 109,114,126
+api/howler/services/hit_service.py
+  s_5a166f3cd0d375::t_0cdef24d78606a 777,787-788,883,905
+api/howler/models/fields.py
+  s_5a166f3cd0d375::t_45c88809029746 130-157
+api/howler/models/registry.py
+  s_5a166f3cd0d375::t_c6d5eb2912a781 69,128
+api/howler/sample_data/randomizer.py
+  s_5a166f3cd0d375::t_f96bdaac340d8a 6,15,151-163,169-181
+api/howler/datastore/collection.py
+  s_5a166f3cd0d375::t_52b6173fb94b12 170
+api/howler/sample_data/random_data.py
+  s_5a166f3cd0d375::t_f96bdaac340d8a 22,46,94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f769b164d88990b88f0256bac3081b90854472ff",
+  "prompts": {},
+  "sessions": {
+    "s_5a166f3cd0d375": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbe3c0808ffeu8qidz1RHx533C",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
