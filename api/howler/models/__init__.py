@@ -4,12 +4,12 @@ from howler.models.base import (
     ESMeta,
     HowlerBaseModel,
     HowlerESModel,
-    HowlerModelValidationError,
     construct_partial,
     flat_to_nested,
     partial_primitives,
     validate_field_value,
 )
+from howler.models.classification import ClassificationValue
 from howler.models.export import declare_model_extensions, export_model
 from howler.models.extensions import ModelExtension, ModelExtensionRegistry, model_extensions
 from howler.models.fields import (
@@ -25,7 +25,6 @@ from howler.models.fields import (
     CaseInsensitiveKeyword,
     Classification,
     ClassificationString,
-    ClassificationValue,
     Date,
     Domain,
     DynamicMapping,
@@ -79,7 +78,6 @@ __all__ = [
     "HowlerESModel",
     "HowlerFieldMetadata",
     "HowlerHash",
-    "HowlerModelValidationError",
     "IP",
     "IndexText",
     "Integer",
@@ -106,8 +104,8 @@ __all__ = [
     "UnindexedMapping",
     "UpperKeyword",
     "UserClassification",
-    "construct_partial",
     "declare_model_extensions",
+    "construct_partial",
     "export_model",
     "flat_to_nested",
     "matches",

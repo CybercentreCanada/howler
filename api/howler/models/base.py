@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import copy
+import operator
 import types
+from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated, Any, ClassVar, Literal, TypeVar, Union, cast, get_args, get_origin
 
@@ -26,14 +28,7 @@ from pydantic_core import PydanticUndefined
 from typing_extensions import Self
 
 from howler.common.exceptions import HowlerModelValidationError
-from howler.models.fields import (
-    DEFAULT_WHEN_BY_KIND,
-    NULL_EMPTY_KEYWORD_KINDS,
-    ClassificationValue,
-    _make_annotated,
-    format_datetime,
-    mapping_key_sanitizer,
-)
+from howler.models.fields import ClassificationValue, format_datetime, mapping_key_sanitizer
 from howler.models.registry import field_metadata, model_annotation, unwrap_annotation
 
 ModelType = TypeVar("ModelType", bound=BaseModel)
@@ -45,6 +40,45 @@ ACCESS_FIELDS = {
     "__access_grp2__",
 }
 SYNTHETIC_SOURCE_FIELDS = {*ACCESS_FIELDS, "id", "__index"}
+
+
+def _empty_or_none(value: Any) -> bool:
+    return value is None or value == ""
+
+
+NULL_EMPTY_KEYWORD_KINDS = frozenset({"Keyword", "LowerKeyword", "UpperKeyword", "CaseInsensitiveKeyword"})
+# Field kinds whose input is replaced by the field's non-null default when the predicate matches.
+DEFAULT_WHEN_BY_KIND: dict[str, Callable[[Any], bool]] = {
+    **dict.fromkeys(NULL_EMPTY_KEYWORD_KINDS | {"Integer", "Long"}, _empty_or_none),
+    "EmptyableKeyword": lambda value: value is None,
+    **dict.fromkeys(
+        (
+            "SSDeepHash",
+            "ValidatedKeyword",
+            "URIPath",
+            "MAC",
+            "PhoneNumber",
+            "SHA1",
+            "SHA256",
+            "HowlerHash",
+            "MD5",
+            "Platform",
+            "Processor",
+            "Enum",
+            "Text",
+            "Float",
+            "ClassificationString",
+        ),
+        operator.not_,
+    ),
+}
+
+
+def _make_annotated(annotation: Any, metadata: list[Any]) -> Any:
+    """Rebuild a field's full annotation from its bare annotation and its Pydantic metadata."""
+    if not metadata:
+        return annotation
+    return Annotated[(annotation, *metadata)]
 
 
 class ESMeta(BaseModel):
@@ -253,7 +287,7 @@ class HowlerBaseModel(BaseModel):
             )
             if key is None:
                 continue
-            full_annotation = _make_annotated(info.annotation, *info.metadata) if info.metadata else info.annotation
+            full_annotation = _make_annotated(info.annotation, info.metadata)
             nested[key] = _normalize_list_inputs(full_annotation, nested[key])
         return nested
 
@@ -266,11 +300,7 @@ class HowlerBaseModel(BaseModel):
         field_info = cls.model_fields.get(info.field_name)
         if field_info is None:
             return value
-        full_annotation = (
-            _make_annotated(field_info.annotation, *field_info.metadata)
-            if field_info.metadata
-            else field_info.annotation
-        )
+        full_annotation = _make_annotated(field_info.annotation, field_info.metadata)
         return _normalize_scalar_input(
             full_annotation,
             value,
@@ -491,7 +521,7 @@ def _partial_value(
     ignore_unknown: bool = False,
 ) -> Any:
     """Validate a single field value, recursing into partial embedded models when applicable."""
-    full_annotation = _make_annotated(annotation, *metadata) if metadata else annotation
+    full_annotation = _make_annotated(annotation, metadata)
     unwrapped = unwrap_annotation(full_annotation)
     origin = get_origin(unwrapped)
 
@@ -529,7 +559,7 @@ def _partial_values(
                 continue
             raise ValueError(f"Unknown field for {model_type.__name__}: {input_name}")
         python_name, info = entry
-        full_annotation = _make_annotated(info.annotation, *info.metadata) if info.metadata else info.annotation
+        full_annotation = _make_annotated(info.annotation, info.metadata)
         normalized = _normalize_scalar_input(
             full_annotation,
             value,
@@ -652,7 +682,7 @@ def _field_annotation_for_path(model_type: type[BaseModel], path: str) -> tuple[
             if entry is None:
                 raise ValueError(f"Invalid field for model: {path}")
             _, info = entry
-            current = _make_annotated(info.annotation, *info.metadata) if info.metadata else info.annotation
+            current = _make_annotated(info.annotation, info.metadata)
             current_info = info
             position += 1
             if position == len(components):

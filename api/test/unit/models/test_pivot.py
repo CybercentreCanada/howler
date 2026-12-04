@@ -1,7 +1,6 @@
 import pytest
 
-from howler.common.exceptions import HowlerValueError
-from howler.models import HowlerModelValidationError
+from howler.common.exceptions import HowlerModelValidationError, HowlerValueError
 from howler.models.dossier import Dossier
 from howler.models.pivot import Pivot, validate_group
 

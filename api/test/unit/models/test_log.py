@@ -1,6 +1,6 @@
 import pytest
 
-from howler.models import HowlerModelValidationError
+from howler.common.exceptions import HowlerModelValidationError
 from howler.models.event import Event
 from howler.models.hit import Hit
 from howler.models.log import Log

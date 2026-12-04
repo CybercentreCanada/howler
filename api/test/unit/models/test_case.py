@@ -1,6 +1,7 @@
 import pytest
 
-from howler.models import HowlerModelValidationError, model_registry
+from howler.common.exceptions import HowlerModelValidationError
+from howler.models import model_registry
 from howler.models.case import Case, CaseEnrichment, CaseItem, CaseItemTypes, CaseLog, CaseRule, CaseTask
 from howler.sample_data.randomizer import random_model_obj
 

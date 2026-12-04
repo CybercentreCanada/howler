@@ -14,14 +14,13 @@ import elasticsearch
 import pytest
 from elastic_transport import ApiResponseMeta, ObjectApiResponse
 
-from howler.common.exceptions import HowlerRuntimeError, HowlerValueError
+from howler.common.exceptions import HowlerModelValidationError, HowlerRuntimeError, HowlerValueError
 from howler.config_models import ILMConfig, ILMIndexConfig
 from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import DataStoreException, SearchException
 from howler.models import (
     DynamicMapping,
     HowlerESModel,
-    HowlerModelValidationError,
     Keyword,
     metadata,
     register_model,
@@ -232,7 +231,7 @@ class TestAsyncTaskOperations:
         assert mock_datastore.client.update_by_query.call_count == 2
 
 
-def _action_data() -> dict:
+def _action_data() -> dict[str, str | list[str]]:
     return {
         "action_id": "action-1",
         "owner": "user-1",

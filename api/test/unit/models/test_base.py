@@ -6,7 +6,7 @@ from typing import Annotated
 import pytest
 from pydantic import Field, ValidationError
 
-from howler.common.exceptions import HowlerTypeError, HowlerValueError
+from howler.common.exceptions import HowlerModelValidationError, HowlerTypeError, HowlerValueError
 from howler.models import (
     IP,
     UUID,
@@ -14,7 +14,6 @@ from howler.models import (
     Date,
     HowlerBaseModel,
     HowlerESModel,
-    HowlerModelValidationError,
     Integer,
     Keyword,
     construct_partial,

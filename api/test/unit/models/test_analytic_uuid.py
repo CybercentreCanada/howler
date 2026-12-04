@@ -4,7 +4,8 @@ from datetime import datetime
 import pytest
 from pydantic import TypeAdapter
 
-from howler.models import UUID, HowlerModelValidationError
+from howler.common.exceptions import HowlerModelValidationError
+from howler.models import UUID
 from howler.models.action import Action
 from howler.models.analytic import Analytic, Comment, Notebook
 from howler.models.case import Case, CaseItem, CaseRule, CaseTask

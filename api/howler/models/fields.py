@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from collections.abc import Callable, Iterable
@@ -23,11 +24,10 @@ from pydantic import (
 )
 from pydantic import Field as PydanticField
 from pydantic_core import CoreSchema, PydanticUndefined, core_schema
-from typing_extensions import Self
 
 from howler.common import loader
-from howler.common.classification import Classification as ClassificationEngine
 from howler.common.net import is_valid_domain, is_valid_ip
+from howler.models.classification import ClassificationValue
 from howler.utils.uid import get_random_id
 
 DATEFORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
@@ -55,20 +55,22 @@ IPV6_REGEX = (
 )
 IP_ONLY_REGEX = re.compile(rf"^(?:{IPV4_REGEX}|{IPV6_REGEX})$")
 URI_PATH_REGEX = r"(?:[/?#]\S*)"
-RELATIVE_PATH_REGEX = r"^/(?![/\\])\S*$"
+RELATIVE_PATH_REGEX = re.compile(r"^/(?![/\\])\S*$")
 FULL_URI_REGEX = re.compile(
     rf"^((?:(?:[A-Za-z]*:)?//)?(?:\S+(?::\S*)?@)?((?:{IPV4_REGEX}|{IPV6_REGEX})|{DOMAIN_REGEX})"
     rf"(?::\d{{2,5}})?){URI_PATH_REGEX}?$"
 )
-PHONE_REGEX = r"^(\+?\d{1,2})?[ .-]?(\(\d{3}\)|\d{3})[ .-](\d{3})[ .-](\d{4})$"
-SSDEEP_REGEX = r"^[0-9]{1,18}:[a-zA-Z0-9/+]{0,64}:[a-zA-Z0-9/+]{0,64}$"
-MD5_REGEX = r"^[a-f0-9]{32}$"
-SHA1_REGEX = r"^[a-f0-9]{40}$"
-SHA256_REGEX = r"^[a-f0-9]{64}$"
-HOWLER_HASH_REGEX = r"^[a-f0-9]{1,64}$"
-MAC_REGEX = r"^(?:(?:[0-9a-f]{2}-){5}[0-9a-f]{2}|(?:[0-9a-f]{2}:){5}[0-9a-f]{2})$"
-PLATFORM_REGEX = r"^(Windows|Linux|MacOS|Android|iOS)$"
-PROCESSOR_REGEX = r"^x(64|86)$"
+PHONE_REGEX = re.compile(r"^(\+?\d{1,2})?[ .-]?(\(\d{3}\)|\d{3})[ .-](\d{3})[ .-](\d{4})$")
+SSDEEP_REGEX = re.compile(r"^[0-9]{1,18}:[a-zA-Z0-9/+]{0,64}:[a-zA-Z0-9/+]{0,64}$")
+MD5_REGEX = re.compile(r"^[a-f0-9]{32}$")
+SHA1_REGEX = re.compile(r"^[a-f0-9]{40}$")
+SHA256_REGEX = re.compile(r"^[a-f0-9]{64}$")
+HOWLER_HASH_REGEX = re.compile(r"^[a-f0-9]{1,64}$")
+MAC_REGEX = re.compile(r"^(?:(?:[0-9a-f]{2}-){5}[0-9a-f]{2}|(?:[0-9a-f]{2}:){5}[0-9a-f]{2})$")
+PLATFORM_REGEX = re.compile(r"^(Windows|Linux|MacOS|Android|iOS)$")
+PROCESSOR_REGEX = re.compile(r"^x(64|86)$")
+
+_N = TypeVar("_N", int, float)
 
 
 @dataclass(frozen=True)
@@ -97,12 +99,19 @@ class HowlerFieldMetadata:
         return core_schema.no_info_before_validator_function(self.validator, schema)
 
 
+def _copy_to(value: str | Iterable[str] | None) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        return (value,)
+    return tuple(value)
+
+
 def metadata(
     *,
     index: bool | None = None,
     store: bool | None = None,
     copyto: str | Iterable[str] | None = None,
-    copy_to: str | Iterable[str] | None = None,
     reference: str | None = None,
     deprecated: bool | None = None,
     deprecated_description: str | None = None,
@@ -117,21 +126,21 @@ def metadata(
     le: int | float | None = None,
 ) -> TypingAny:
     """Attach Howler metadata and optional Pydantic field settings to an annotated field."""
-    pydantic_options: dict[str, TypingAny] = {}
-    for key, value in (("description", description), ("alias", alias), ("ge", ge), ("le", le)):
-        if value is not None:
-            pydantic_options[key] = value
+    pydantic_options: dict[str, TypingAny] = {
+        key: value
+        for key, value in (("description", description), ("alias", alias), ("ge", ge), ("le", le))
+        if value is not None
+    }
     if default_factory is not None:
         pydantic_options["default_factory"] = default_factory
     elif default is not PydanticUndefined:
         pydantic_options["default"] = default
 
     field_info = PydanticField(**pydantic_options)
-    resolved_copy_to = _copy_to(copy_to if copy_to is not None else copyto)
-    values: dict[str, TypingAny] = {
+    howler_options: dict[str, TypingAny] = {
         "index": index,
         "store": store,
-        "copy_to": resolved_copy_to,
+        "copy_to": _copy_to(copyto),
         "reference": reference,
         "deprecated": deprecated,
         "deprecated_description": deprecated_description,
@@ -139,99 +148,24 @@ def metadata(
         "optional": optional,
         "es_name": es_name,
     }
-    explicit = {key for key, value in values.items() if (bool(value) if key == "copy_to" else value is not None)}
+    explicit = {key: value for key, value in howler_options.items() if value is not None and value != ()}
     if explicit:
-        field_info.metadata.append(
-            HowlerFieldMetadata(
-                index=index,
-                store=store,
-                copy_to=resolved_copy_to,
-                reference=reference,
-                deprecated=bool(deprecated) if deprecated is not None else False,
-                deprecated_description=deprecated_description,
-                sync=sync if sync is not None else True,
-                optional=bool(optional) if optional is not None else False,
-                es_name=es_name,
-                _explicit=frozenset(explicit),
-            )
-        )
+        field_info.metadata.append(HowlerFieldMetadata(**explicit, _explicit=frozenset(explicit)))
     return field_info
 
 
-class ClassificationValue(str):
-    """Normalized classification string that remembers its originating classification engine."""
-
-    __slots__ = ("engine", "is_user_classification")
-
-    engine: ClassificationEngine
-    is_user_classification: bool
-
-    def __new__(cls, engine: ClassificationEngine, value: TypingAny, is_user_classification: bool = False) -> Self:
-        """Normalize the classification with the given engine."""
-        source = str(value) if isinstance(value, ClassificationValue) else value
-        normalized = engine.normalize_classification(source, skip_auto_select=is_user_classification)
-        instance = super().__new__(cls, normalized)
-        instance.engine = engine
-        instance.is_user_classification = is_user_classification
-        return instance
-
-    # Values are immutable, so copies share the instance instead of cloning the classification engine.
-    def __copy__(self) -> Self:
-        return self
-
-    def __deepcopy__(self, memo: dict[int, TypingAny]) -> Self:
-        return self
-
-    def __reduce__(self) -> tuple[TypingAny, ...]:
-        return (type(self), (self.engine, str(self), self.is_user_classification))
-
-    def get_access_control_parts(self) -> dict[str, TypingAny]:
-        """Return the hidden Elasticsearch access-control fields."""
-        return self.engine.get_access_control_parts(str(self), user_classification=self.is_user_classification)
+def _keyword_validator(value: TypingAny) -> str:
+    if isinstance(value, bytes):
+        raise ValueError("Keyword doesn't accept bytes values")  # noqa: TRY004
+    if value in ("", None):
+        raise ValueError("Empty strings are not allowed without defaults")
+    return str(value)
 
 
-def _copy_to(value: str | Iterable[str] | None) -> tuple[str, ...]:
-    if value is None:
-        return ()
-    if isinstance(value, str):
-        return (value,)
-    return tuple(value)
-
-
-def _howler_metadata(kind: str, overrides: dict[str, TypingAny]) -> HowlerFieldMetadata:
-    """Normalize builder spellings once into canonical field metadata."""
-    if "copyto" in overrides:
-        overrides["copy_to"] = _copy_to(overrides.pop("copyto"))
-    if "options" in overrides:
-        overrides["options"] = tuple(sorted((overrides["options"] or {}).items()))
-    return HowlerFieldMetadata(kind=kind, **overrides)
-
-
-def _make_annotated(annotation: TypingAny, *metadata: TypingAny) -> TypingAny:
-    if not metadata:
-        return annotation
-    return Annotated[(annotation, *metadata)]
-
-
-def _keyword_validator(*, coerce: bool = True) -> Callable[[TypingAny], str]:
-    def validate(value: TypingAny) -> str:
-        if isinstance(value, bytes):
-            raise ValueError("Keyword doesn't accept bytes values")  # noqa: TRY004
-        if not coerce and not isinstance(value, str):
-            raise ValueError("Keyword value must be a string when coercion is disabled")
-        if value in ("", None):
-            raise ValueError("Empty strings are not allowed without defaults")
-        return str(value)
-
-    return validate
-
-
-def _empty_or_none(value: TypingAny) -> bool:
-    return value is None or value == ""
-
-
-def _falsy(value: TypingAny) -> bool:
-    return not value
+def _strict_keyword_validator(value: TypingAny) -> str:
+    if not isinstance(value, (str, bytes)):
+        raise ValueError("Keyword value must be a string when coercion is disabled")  # noqa: TRY004
+    return _keyword_validator(value)
 
 
 def _emptyable_keyword_validator(value: TypingAny) -> str:
@@ -243,11 +177,11 @@ def _emptyable_keyword_validator(value: TypingAny) -> str:
 
 
 def _upper_keyword_validator(value: TypingAny) -> str:
-    return _keyword_validator()(value).upper()
+    return _keyword_validator(value).upper()
 
 
 def _lower_keyword_validator(value: TypingAny) -> str:
-    return _keyword_validator()(value).lower()
+    return _keyword_validator(value).lower()
 
 
 def _uuid_validator(value: TypingAny) -> str:
@@ -262,51 +196,13 @@ def _classification_validator(*, is_user_classification: bool = False) -> Callab
     return validate
 
 
-def _classification_string_validator() -> Callable[[TypingAny], str]:
-    def validate(value: TypingAny) -> str:
-        if not value:
-            raise ValueError("Empty classification is not allowed without defaults")
-        engine = loader.get_classification()
-        if not engine.is_valid(value):
-            raise ValueError(f"Invalid classification: {value}")
-        return str(value)
-
-    return validate
-
-
-NULL_EMPTY_KEYWORD_KINDS = frozenset(
-    {
-        "Keyword",
-        "LowerKeyword",
-        "UpperKeyword",
-        "CaseInsensitiveKeyword",
-    }
-)
-
-DEFAULT_WHEN_BY_KIND: dict[str, Callable[[TypingAny], bool]] = {
-    "Keyword": _empty_or_none,
-    "LowerKeyword": _empty_or_none,
-    "UpperKeyword": _empty_or_none,
-    "CaseInsensitiveKeyword": _empty_or_none,
-    "EmptyableKeyword": lambda value: value is None,
-    "Integer": _empty_or_none,
-    "Long": _empty_or_none,
-    "SSDeepHash": _falsy,
-    "ValidatedKeyword": _falsy,
-    "URIPath": _falsy,
-    "MAC": _falsy,
-    "PhoneNumber": _falsy,
-    "SHA1": _falsy,
-    "SHA256": _falsy,
-    "HowlerHash": _falsy,
-    "MD5": _falsy,
-    "Platform": _falsy,
-    "Processor": _falsy,
-    "Enum": _falsy,
-    "Text": _falsy,
-    "Float": _falsy,
-    "ClassificationString": _falsy,
-}
+def _classification_string_validator(value: TypingAny) -> str:
+    if not value:
+        raise ValueError("Empty classification is not allowed without defaults")
+    engine = loader.get_classification()
+    if not engine.is_valid(value):
+        raise ValueError(f"Invalid classification: {value}")
+    return str(value)
 
 
 def _text_validator(value: TypingAny) -> str:
@@ -328,22 +224,15 @@ def _date_validator(value: TypingAny) -> datetime | None:
         return arrow.get(value).datetime
 
 
-def _integer_validator(value: TypingAny) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError) as error:
-        raise ValueError(str(error)) from error
+def _number_validator(cast: Callable[[TypingAny], _N]) -> Callable[[TypingAny], _N]:
+    # Pydantic only reports ValueError as a validation error, so TypeError must be converted.
+    def validate(value: TypingAny) -> _N:
+        try:
+            return cast(value)
+        except (TypeError, ValueError) as error:
+            raise ValueError(str(error)) from error
 
-
-def _float_validator(value: TypingAny) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError) as error:
-        raise ValueError(str(error)) from error
-
-
-def _boolean_validator(value: TypingAny) -> bool:
-    return bool(value)
+    return validate
 
 
 def _ip_validator(value: TypingAny) -> str | None:
@@ -354,19 +243,14 @@ def _ip_validator(value: TypingAny) -> str | None:
     return value
 
 
-def _domain_validator(strict: bool) -> Callable[[TypingAny], str | None]:
-    def validate(value: TypingAny) -> str | None:
-        if not value:
-            return None
-        domain_result = validators.domain(value)
-        if isinstance(domain_result, Exception) and strict:
-            raise ValueError(f"{value!r} did not pass domain validation")
-        hostname_result = validators.hostname(value)
-        if isinstance(hostname_result, Exception):
-            raise ValueError(f"{value!r} did not pass hostname validation")  # noqa: TRY004
-        return str(value).lower()
-
-    return validate
+def _domain_validator(value: TypingAny) -> str | None:
+    if not value:
+        return None
+    if isinstance(validators.domain(value), Exception):
+        raise ValueError(f"{value!r} did not pass domain validation")  # noqa: TRY004
+    if isinstance(validators.hostname(value), Exception):
+        raise ValueError(f"{value!r} did not pass hostname validation")  # noqa: TRY004
+    return str(value).lower()
 
 
 def _email_validator(value: TypingAny) -> str | None:
@@ -392,7 +276,7 @@ def _uri_validator(value: TypingAny) -> str | None:
     host = match.group(2)
     if not is_valid_domain(host) and not is_valid_ip(host):
         raise ValueError(f"{host!r} is not a valid domain or IP")
-    return match.group(0).replace(match.group(1), match.group(1).lower())
+    return match.group(1).lower() + match.group(0)[match.end(1) :]
 
 
 def _validated_keyword_validator(pattern: str | re.Pattern[str]) -> Callable[[TypingAny], str]:
@@ -401,29 +285,11 @@ def _validated_keyword_validator(pattern: str | re.Pattern[str]) -> Callable[[Ty
     def validate(value: TypingAny) -> str:
         if not value:
             raise ValueError("Empty strings are not allowed without defaults")
-        if not isinstance(value, str) or not validation_regex.match(value):
+        if not isinstance(value, str) or not validation_regex.fullmatch(value):
             raise ValueError(f"{value!r} does not match {validation_regex.pattern}")
         return str(value)
 
     return validate
-
-
-def _enum_validator(
-    values: Iterable[TypingAny] | type[PyEnum],
-) -> tuple[Callable[[TypingAny], str], tuple[TypingAny, ...]]:
-    if isinstance(values, type) and issubclass(values, PyEnum):
-        allowed = tuple(member.value for member in values)
-    else:
-        allowed = tuple(values)
-
-    def validate(value: TypingAny) -> str:
-        if not value:
-            raise ValueError("Empty enums are not allowed without defaults")
-        if value not in allowed:
-            raise ValueError(f"{value!r} is not one of {allowed!r}")
-        return str(value)
-
-    return validate, allowed
 
 
 def _json_validator(value: TypingAny) -> str:
@@ -466,7 +332,13 @@ def _ip_serializer(value: str | None, info: SerializationInfo) -> str | int | No
     if value is None:
         return None
     ip_format = info.context.get("ip_format") if info.context else None
-    return ip_to_primitive(value, ip_format)
+    if ip_format == "encoded_bytes":
+        return base64.b64encode(ip_address(value).packed).decode("utf-8")
+    if ip_format == "int":
+        return int(ip_address(value))
+    if ip_format == "str":
+        return str(ip_address(value))
+    return value
 
 
 def _date_serializer(value: TypingAny) -> TypingAny:
@@ -480,12 +352,12 @@ def _classification_serializer(value: ClassificationValue | None) -> str | None:
 
 Keyword: TypeAlias = Annotated[
     str,
-    BeforeValidator(_keyword_validator(coerce=True)),
+    BeforeValidator(_keyword_validator),
     HowlerFieldMetadata(kind="Keyword"),
 ]
 StrictKeyword: TypeAlias = Annotated[
     str,
-    BeforeValidator(_keyword_validator(coerce=False)),
+    BeforeValidator(_strict_keyword_validator),
     HowlerFieldMetadata(kind="Keyword"),
 ]
 EmptyableKeyword: TypeAlias = Annotated[
@@ -505,7 +377,7 @@ LowerKeyword: TypeAlias = Annotated[
 ]
 CaseInsensitiveKeyword: TypeAlias = Annotated[
     str,
-    BeforeValidator(_keyword_validator(coerce=True)),
+    BeforeValidator(_keyword_validator),
     HowlerFieldMetadata(kind="CaseInsensitiveKeyword"),
 ]
 AnyField: TypeAlias = Annotated[
@@ -521,8 +393,8 @@ IP: TypeAlias = Annotated[
 ]
 Domain: TypeAlias = Annotated[
     str | None,
-    BeforeValidator(_domain_validator(True)),
-    HowlerFieldMetadata(kind="Domain", options=(("strict", True),)),
+    BeforeValidator(_domain_validator),
+    HowlerFieldMetadata(kind="Domain"),
 ]
 Email: TypeAlias = Annotated[
     str | None,
@@ -542,47 +414,47 @@ URIPath: TypeAlias = Annotated[
 MAC: TypeAlias = Annotated[
     str,
     BeforeValidator(_validated_keyword_validator(MAC_REGEX)),
-    HowlerFieldMetadata(kind="MAC", options=(("validation_regex", MAC_REGEX),)),
+    HowlerFieldMetadata(kind="MAC", options=(("validation_regex", MAC_REGEX.pattern),)),
 ]
 PhoneNumber: TypeAlias = Annotated[
     str,
     BeforeValidator(_validated_keyword_validator(PHONE_REGEX)),
-    HowlerFieldMetadata(kind="PhoneNumber", options=(("validation_regex", PHONE_REGEX),)),
+    HowlerFieldMetadata(kind="PhoneNumber", options=(("validation_regex", PHONE_REGEX.pattern),)),
 ]
 SSDeepHash: TypeAlias = Annotated[
     str,
     BeforeValidator(_validated_keyword_validator(SSDEEP_REGEX)),
-    HowlerFieldMetadata(kind="SSDeepHash", options=(("validation_regex", SSDEEP_REGEX),)),
+    HowlerFieldMetadata(kind="SSDeepHash", options=(("validation_regex", SSDEEP_REGEX.pattern),)),
 ]
 SHA1: TypeAlias = Annotated[
     str,
     BeforeValidator(_validated_keyword_validator(SHA1_REGEX)),
-    HowlerFieldMetadata(kind="SHA1", options=(("validation_regex", SHA1_REGEX),)),
+    HowlerFieldMetadata(kind="SHA1", options=(("validation_regex", SHA1_REGEX.pattern),)),
 ]
 SHA256: TypeAlias = Annotated[
     str,
     BeforeValidator(_validated_keyword_validator(SHA256_REGEX)),
-    HowlerFieldMetadata(kind="SHA256", options=(("validation_regex", SHA256_REGEX),)),
+    HowlerFieldMetadata(kind="SHA256", options=(("validation_regex", SHA256_REGEX.pattern),)),
 ]
 HowlerHash: TypeAlias = Annotated[
     str,
     BeforeValidator(_validated_keyword_validator(HOWLER_HASH_REGEX)),
-    HowlerFieldMetadata(kind="HowlerHash", options=(("validation_regex", HOWLER_HASH_REGEX),)),
+    HowlerFieldMetadata(kind="HowlerHash", options=(("validation_regex", HOWLER_HASH_REGEX.pattern),)),
 ]
 MD5: TypeAlias = Annotated[
     str,
     BeforeValidator(_validated_keyword_validator(MD5_REGEX)),
-    HowlerFieldMetadata(kind="MD5", options=(("validation_regex", MD5_REGEX),)),
+    HowlerFieldMetadata(kind="MD5", options=(("validation_regex", MD5_REGEX.pattern),)),
 ]
 Platform: TypeAlias = Annotated[
     str,
     BeforeValidator(_validated_keyword_validator(PLATFORM_REGEX)),
-    HowlerFieldMetadata(kind="Platform", options=(("validation_regex", PLATFORM_REGEX),)),
+    HowlerFieldMetadata(kind="Platform", options=(("validation_regex", PLATFORM_REGEX.pattern),)),
 ]
 Processor: TypeAlias = Annotated[
     str,
     BeforeValidator(_validated_keyword_validator(PROCESSOR_REGEX)),
-    HowlerFieldMetadata(kind="Processor", options=(("validation_regex", PROCESSOR_REGEX),)),
+    HowlerFieldMetadata(kind="Processor", options=(("validation_regex", PROCESSOR_REGEX.pattern),)),
 ]
 UUID: TypeAlias = Annotated[
     str,
@@ -602,22 +474,22 @@ IndexText: TypeAlias = Annotated[
 ]
 Integer: TypeAlias = Annotated[
     int,
-    BeforeValidator(_integer_validator),
+    BeforeValidator(_number_validator(int)),
     HowlerFieldMetadata(kind="Integer"),
 ]
 Long: TypeAlias = Annotated[
     int,
-    BeforeValidator(_integer_validator),
+    BeforeValidator(_number_validator(int)),
     HowlerFieldMetadata(kind="Long"),
 ]
 Float: TypeAlias = Annotated[
     float,
-    BeforeValidator(_float_validator),
+    BeforeValidator(_number_validator(float)),
     HowlerFieldMetadata(kind="Float"),
 ]
 Boolean: TypeAlias = Annotated[
     bool,
-    BeforeValidator(_boolean_validator),
+    BeforeValidator(bool),
     HowlerFieldMetadata(kind="Boolean"),
 ]
 Date: TypeAlias = Annotated[
@@ -649,7 +521,7 @@ UserClassification: TypeAlias = Annotated[
 ]
 ClassificationString: TypeAlias = Annotated[
     str,
-    BeforeValidator(_classification_string_validator()),
+    BeforeValidator(_classification_string_validator),
     HowlerFieldMetadata(kind="ClassificationString"),
 ]
 FlattenedObject: TypeAlias = Annotated[
@@ -689,11 +561,22 @@ def one_of(values: Iterable[TypingAny] | type[PyEnum]) -> HowlerFieldMetadata:
 
     Use as ``Annotated[str, one_of(Status)]``; add ``| None`` and ``metadata(optional=True)`` for nullable fields.
     """
-    validator, allowed = _enum_validator(values)
+    if isinstance(values, type) and issubclass(values, PyEnum):
+        allowed = tuple(member.value for member in values)
+    else:
+        allowed = tuple(values)
+
+    def validate(value: TypingAny) -> str:
+        if not value:
+            raise ValueError("Empty enums are not allowed without defaults")
+        if value not in allowed:
+            raise ValueError(f"{value!r} is not one of {allowed!r}")
+        return str(value)
+
     return HowlerFieldMetadata(
         kind="Enum",
         options=(("values", allowed),),
-        validator=_pass_none(validator),
+        validator=_pass_none(validate),
     )
 
 
@@ -709,16 +592,3 @@ def matches(pattern: str | re.Pattern[str]) -> HowlerFieldMetadata:
         options=(("validation_regex", compiled.pattern),),
         validator=_pass_none(_validated_keyword_validator(compiled)),
     )
-
-
-def ip_to_primitive(value: str, output_format: str | None) -> str | int:
-    """Serialize an IP value using a legacy Howler primitive mode."""
-    if output_format == "encoded_bytes":
-        import base64
-
-        return base64.b64encode(ip_address(value).packed).decode("utf-8")
-    if output_format == "int":
-        return int(ip_address(value))
-    if output_format == "str":
-        return str(ip_address(value))
-    return value

@@ -4,11 +4,10 @@ from typing import Annotated
 import pytest
 from pydantic import Field
 
-from howler.common.exceptions import HowlerValueError
+from howler.common.exceptions import HowlerModelValidationError, HowlerValueError
 from howler.models import (
     DynamicMapping,
     HowlerBaseModel,
-    HowlerModelValidationError,
     Integer,
     Json,
     Keyword,

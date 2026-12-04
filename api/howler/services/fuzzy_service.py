@@ -42,9 +42,9 @@ def _escape_query_string(query: str) -> str:
 
 # Compiled patterns from the Pydantic field definitions for token type detection
 _IP_RE = IP_ONLY_REGEX
-_MD5_RE = re.compile(MD5_REGEX, re.IGNORECASE)
-_SHA1_RE = re.compile(SHA1_REGEX, re.IGNORECASE)
-_SHA256_RE = re.compile(SHA256_REGEX, re.IGNORECASE)
+_MD5_RE = re.compile(MD5_REGEX.pattern, re.IGNORECASE)
+_SHA1_RE = re.compile(SHA1_REGEX.pattern, re.IGNORECASE)
+_SHA256_RE = re.compile(SHA256_REGEX.pattern, re.IGNORECASE)
 _EMAIL_RE = EMAIL_REGEX
 _DOMAIN_RE = re.compile(rf"^{DOMAIN_REGEX}$")
 # FULL_URI is too permissive for token detection (matches bare domains).

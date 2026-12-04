@@ -2,7 +2,8 @@ from typing import Annotated
 
 import pytest
 
-from howler.models import HowlerModelValidationError, ModelExtensionRegistry, metadata, model_registry
+from howler.common.exceptions import HowlerModelValidationError
+from howler.models import ModelExtensionRegistry, metadata, model_registry
 from howler.models.clue import Clue, TypeMap
 from howler.models.hit import BaseHit
 

@@ -5,7 +5,8 @@ from __future__ import annotations
 import pytest
 from pydantic import Field, ValidationError
 
-from howler.models import HowlerBaseModel, HowlerModelValidationError
+from howler.common.exceptions import HowlerModelValidationError
+from howler.models import HowlerBaseModel
 from howler.models.event import Event
 from howler.models.hit import Hit
 

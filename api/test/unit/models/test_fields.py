@@ -10,6 +10,7 @@ import pytest
 from pydantic import ConfigDict, TypeAdapter, ValidationError
 
 from howler.common.classification import InvalidClassification
+from howler.common.exceptions import HowlerModelValidationError
 from howler.models import (
     IP,
     MAC,
@@ -31,7 +32,6 @@ from howler.models import (
     HowlerBaseModel,
     HowlerESModel,
     HowlerHash,
-    HowlerModelValidationError,
     IndexText,
     Integer,
     Json,
@@ -82,6 +82,7 @@ def _dump_ips(model: Any, ip_format: Any) -> dict[str, Any]:
         (Domain, "EXAMPLE.com", "example.com"),
         (Email, "Example@example.com", "example@example.com"),
         (URI, "HTTPS://Example.com/path", "https://example.com/path"),
+        (URI, "HTTPS://Example.com/HTTPS://Example.com", "https://example.com/HTTPS://Example.com"),
         (URIPath, "/path?q=1", "/path?q=1"),
         (MAC, "aa:bb:cc:dd:ee:ff", "aa:bb:cc:dd:ee:ff"),
         (PhoneNumber, "613-555-0123", "613-555-0123"),
@@ -126,6 +127,8 @@ def test_field_normalization(annotation: Any, value: Any, expected: Any) -> None
         (Email, "not-an-email"),
         (URI, "not a uri"),
         (URIPath, "path"),
+        (URIPath, "/path with spaces"),
+        (MD5, "a" * 32 + "\n"),
         (MAC, "not-a-mac"),
         (PhoneNumber, "not-a-phone"),
         (SSDeepHash, "invalid"),

@@ -1,6 +1,7 @@
 import pytest
 
-from howler.models import HowlerModelValidationError, model_registry
+from howler.common.exceptions import HowlerModelValidationError
+from howler.models import model_registry
 from howler.models.ecs.agent import Agent
 from howler.models.ecs.dns import DNS, DNSAnswer
 from howler.models.ecs.hash import Hashes
