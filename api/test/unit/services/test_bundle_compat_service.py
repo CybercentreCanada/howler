@@ -38,23 +38,17 @@ def _mock_hit(hit_id: str) -> MagicMock:
     return odm
 
 
-@pytest.mark.parametrize(
-    ("with_children", "expected_ids", "expected_refresh"),
-    [
-        (False, ["root-hit"], "wait_for"),
-        (True, ["child-hit", "root-hit"], None),
-    ],
-)
-def test_create_bundle_post_write_batching_and_warnings(with_children, expected_ids, expected_refresh):
+@pytest.mark.parametrize("defer_post_write", [False, True])
+def test_create_bundle_post_write_and_warnings(defer_post_write):
     warning, user = "Correlation processing could not be scheduled.", MagicMock(uname="analyst")
-    root_odm, child_odm = _mock_hit("root-hit"), _mock_hit("child-hit")
+    root_odm = _mock_hit("root-hit")
     case, mock_ds, manager = MagicMock(case_id="case-001", items=[]), MagicMock(), MagicMock()
     manager.attach_mock(case.save, "case_save")
     manager.attach_mock(mock_ds.hit.commit, "hit_commit")
+    written_records = []
 
     with (
         patch.object(bundle_compat_service, "datastore", return_value=mock_ds),
-        patch.object(bundle_compat_service.hit_service, "get_hit", return_value=child_odm),
         patch.object(bundle_compat_service, "find_case_for_bundle", return_value=None),
         patch.object(bundle_compat_service.hit_service, "convert_hit", return_value=(root_odm, [])),
         patch.object(bundle_compat_service.hit_service, "create_hit", return_value=(True, [])) as create_hit,
@@ -66,33 +60,46 @@ def test_create_bundle_post_write_batching_and_warnings(with_children, expected_
     ):
         manager.attach_mock(create_hit, "create_hit")
         manager.attach_mock(written, "records_written")
-        extra = (
-            {"additional_records": [child_odm], "additional_refresh": None, "refresh": "wait_for"}
-            if with_children
-            else {}
+        result = bundle_compat_service.create_bundle(
+            {},
+            [],
+            user,
+            defer_post_write=defer_post_write,
+            written_records=written_records,
         )
-        result = bundle_compat_service.create_bundle({}, ["child-hit"] if with_children else [], user, **extra)
 
     create_hit.assert_called_once_with("root-hit", root_odm, user=user, refresh="wait_for", defer_post_write=True)
-    expected_records = (child_odm, root_odm) if with_children else (root_odm,)
-    written.assert_called_once_with(
-        "hit", expected_ids, WriteContext(cause="create", user=user, records=expected_records, refresh=expected_refresh)
-    )
-    assert [name for name, _, _ in manager.mock_calls] == ["create_hit", "case_save", "hit_commit", "records_written"]
-    assert warning in result["_warnings"]
+    assert written_records == [root_odm]
+    if defer_post_write:
+        written.assert_not_called()
+        assert [name for name, _, _ in manager.mock_calls] == ["create_hit", "case_save", "hit_commit"]
+        assert "_warnings" not in result
+    else:
+        written.assert_called_once_with(
+            "hit", ["root-hit"], WriteContext(cause="create", user=user, records=(root_odm,), refresh="wait_for")
+        )
+        assert [name for name, _, _ in manager.mock_calls] == [
+            "create_hit",
+            "case_save",
+            "hit_commit",
+            "records_written",
+        ]
+        assert warning in result["_warnings"]
 
 
 @pytest.mark.parametrize(
-    ("existing_bundle", "additional_refresh", "expected_ids", "expected_refresh"),
+    ("existing_bundle", "defer_post_write", "expect_flush", "expected_records"),
     [
-        (MagicMock(), "false", ["child-hit"], "false"),
-        (None, "true", ["child-hit", "root-hit"], "wait_for"),
+        (MagicMock(), False, False, []),
+        (None, False, True, ["root-hit"]),
+        (None, True, False, ["root-hit"]),
     ],
 )
 def test_create_bundle_flushes_written_records_on_failure(
-    existing_bundle, additional_refresh, expected_ids, expected_refresh
+    existing_bundle, defer_post_write, expect_flush, expected_records
 ):
     user, root_odm, child_odm = MagicMock(uname="analyst"), _mock_hit("root-hit"), _mock_hit("child-hit")
+    written_records = []
     with (
         patch.object(bundle_compat_service.hit_service, "get_hit", return_value=child_odm),
         patch.object(bundle_compat_service, "find_case_for_bundle", return_value=existing_bundle),
@@ -107,11 +114,14 @@ def test_create_bundle_flushes_written_records_on_failure(
             ["child-hit"],
             user,
             refresh="wait_for",
-            additional_records=[child_odm],
-            additional_refresh=additional_refresh,
+            defer_post_write=defer_post_write,
+            written_records=written_records,
         )
 
-    expected_records = (child_odm,) if existing_bundle else (child_odm, root_odm)
-    records_written.assert_called_once_with(
-        "hit", expected_ids, WriteContext(cause="create", user=user, records=expected_records, refresh=expected_refresh)
-    )
+    assert [record.howler.id for record in written_records] == expected_records
+    if expect_flush:
+        records_written.assert_called_once_with(
+            "hit", ["root-hit"], WriteContext(cause="create", user=user, records=(root_odm,), refresh="wait_for")
+        )
+    else:
+        records_written.assert_not_called()

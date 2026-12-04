@@ -9,7 +9,6 @@ continue to work without modification.
     in a future release.
 """
 
-from collections.abc import Sequence
 from typing import Any, Literal
 
 from howler.common.exceptions import HowlerException, InvalidDataException, NotFoundException
@@ -59,8 +58,8 @@ def create_bundle(
     child_hit_ids: list[str],
     user: User,
     refresh: Literal["true", "false", "wait_for"] | None = "wait_for",
-    additional_records: Sequence[Hit] = (),
-    additional_refresh: Literal["true", "false", "wait_for"] | None = None,
+    defer_post_write: bool = False,
+    written_records: list[Hit] | None = None,
 ) -> dict[str, Any]:
     """Create a hit + case that together represent a legacy bundle.
 
@@ -69,29 +68,29 @@ def create_bundle(
     3. Append the root hit at path ``""`` (root).
     4. Append each child hit under ``hits/``.
 
-    When *additional_records* are supplied, their deferred post-write processing
-    is combined with the root hit into a single batch dispatch.
+    Args:
+        bundle_hit_data: Raw hit dictionary used as the template for the root bundle hit.
+        child_hit_ids: IDs of existing hits to attach under ``hits/``.
+        user: Acting user for hit/case creation and post-write processing.
+        refresh: Datastore refresh strategy applied to the root hit write and post-write hooks.
+        defer_post_write: Defer post-write processing so a caller can batch it with other writes.
+        written_records: Optional list populated with the created root ``Hit`` once persisted.
 
-    Returns a synthesized legacy bundle response.
+    Returns:
+        A synthesized legacy bundle response.
     """
-    written = list(additional_records)
+    written: list[Hit] = []
     write_warnings: list[str] = []
     try:
         case, odm, warnings = _create_bundle_case(bundle_hit_data, child_hit_ids, user, refresh, written)
     finally:
-        if written:
-            root_created = len(written) > len(additional_records)
-            effective_refresh = (
-                refresh
-                if not additional_records or (root_created and additional_refresh in ("true", "wait_for"))
-                else additional_refresh
-            )
+        if written_records is not None:
+            written_records.extend(written)
+        if written and not defer_post_write:
             write_warnings = post_write_service.records_written(
                 "hit",
                 [record.howler.id for record in written],
-                post_write_service.WriteContext(
-                    cause="create", user=user, records=tuple(written), refresh=effective_refresh
-                ),
+                post_write_service.WriteContext(cause="create", user=user, records=tuple(written), refresh=refresh),
             )
     return synthesize_bundle_response(case, odm, warnings=[*warnings, *write_warnings], user=user)
 

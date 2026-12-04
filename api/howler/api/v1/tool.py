@@ -13,7 +13,7 @@ from howler.odm.base import _Field
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import hit_service
+from howler.services import hit_service, post_write_service
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.dict_utils import flatten
 from howler.utils.isotime import now_as_iso
@@ -223,14 +223,27 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
             written_child_odms = [odm for odm in child_odms if odm.howler.id in written_child_id_set]
             child_ids = [odm.howler.id for odm in written_child_odms]
             bundle_data = bundle_odm.as_primitives()
-            result = bundle_compat_service.create_bundle(
-                bundle_data,
-                child_ids,
-                user=user,
-                refresh="wait_for",
-                additional_records=written_child_odms,
-                additional_refresh=child_refresh,
-            )
+            written_bundle_records: list[Hit] = []
+            try:
+                result = bundle_compat_service.create_bundle(
+                    bundle_data,
+                    child_ids,
+                    user=user,
+                    refresh="wait_for",
+                    defer_post_write=True,
+                    written_records=written_bundle_records,
+                )
+            finally:
+                batch = [*written_child_odms, *written_bundle_records]
+                if batch:
+                    write_warnings = post_write_service.records_written(
+                        "hit",
+                        [record.howler.id for record in batch],
+                        post_write_service.WriteContext(
+                            cause="create", user=user, records=tuple(batch), refresh=child_refresh
+                        ),
+                    )
+                    warnings.extend(write_warnings)
             warnings.extend(result.get("_warnings", []))
             warnings.append(bundle_compat_service.DEPRECATION_MESSAGE)
 

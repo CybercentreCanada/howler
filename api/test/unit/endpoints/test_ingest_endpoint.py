@@ -309,19 +309,28 @@ class TestV1WriteContextAndWarnings:
             )
         assert result.status_code == 201 and warning in result.get_json()["api_warning"]
 
+    @patch("howler.api.v1.tool.post_write_service.records_written")
     @patch("howler.services.bundle_compat_service.create_bundle")
     @patch("howler.api.v1.tool.datastore")
     @patch("howler.api.v1.tool.hit_service")
     @patch("howler.security.login.auth_service")
     def test_v1_tool_bundle_excludes_failed_child_writes_from_combined_hook(
-        self, mock_auth_service, mock_tool_hit_svc, mock_datastore, mock_create_bundle, request_context: Flask
+        self,
+        mock_auth_service,
+        mock_tool_hit_svc,
+        mock_datastore,
+        mock_create_bundle,
+        mock_records_written,
+        request_context: Flask,
     ):
         from howler.api.v1.tool import create_one_or_many_hits
+        from howler.services.post_write_service import WriteContext
 
         user = _build_user()
         _mock_auth(mock_auth_service, user)
         root_odm = MagicMock(howler=MagicMock(id="bundle-root", hash="hash-root"))
         root_odm.as_primitives.return_value = {"howler": {"id": "bundle-root"}}
+        created_root = MagicMock(howler=MagicMock(id="created-root", hash="hash-created-root"))
         child_ok, child_fail = (
             MagicMock(howler=MagicMock(id="child-ok", hash="h1")),
             MagicMock(howler=MagicMock(id="child-fail", hash="h2")),
@@ -332,7 +341,11 @@ class TestV1WriteContextAndWarnings:
             written_ids.append("child-ok") if written_ids is not None else None,
             (False, []),
         )[1]
-        mock_create_bundle.return_value = {"howler": {"id": "bundle-root"}, "_case_id": "case-1", "_warnings": []}
+        mock_create_bundle.side_effect = lambda _b, _c, *, written_records=None, **_kw: (
+            written_records.append(created_root) if written_records is not None else None,
+            {"howler": {"id": "created-root"}, "_case_id": "case-1", "_warnings": []},
+        )[1]
+        mock_records_written.return_value = []
 
         payload = {"map": {"is_bundle": ["howler.is_bundle"]}, "hits": [{"is_bundle": True}, {}, {}]}
         with request_context.test_request_context(method="POST", json=payload, headers={"Authorization": "Bearer ."}):
@@ -344,8 +357,65 @@ class TestV1WriteContextAndWarnings:
             ["child-ok"],
             user=user,
             refresh="wait_for",
-            additional_records=[child_ok],
-            additional_refresh="true",
+            defer_post_write=True,
+            written_records=[created_root],
+        )
+        mock_records_written.assert_called_once_with(
+            "hit",
+            ["child-ok", "created-root"],
+            WriteContext(cause="create", user=user, records=(child_ok, created_root), refresh="true"),
+        )
+
+    @patch("howler.api.v1.tool.post_write_service.records_written")
+    @patch("howler.services.bundle_compat_service.create_bundle")
+    @patch("howler.api.v1.tool.datastore")
+    @patch("howler.api.v1.tool.hit_service")
+    @patch("howler.security.login.auth_service")
+    def test_v1_tool_bundle_flushes_written_hits_if_create_bundle_fails(
+        self,
+        mock_auth_service,
+        mock_tool_hit_svc,
+        mock_datastore,
+        mock_create_bundle,
+        mock_records_written,
+        request_context: Flask,
+    ):
+        from howler.api.v1.tool import create_one_or_many_hits
+        from howler.common.exceptions import InvalidDataException
+        from howler.services.post_write_service import WriteContext
+
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        root_odm = MagicMock(howler=MagicMock(id="bundle-root", hash="hash-root"))
+        root_odm.as_primitives.return_value = {"howler": {"id": "bundle-root"}}
+        created_root = MagicMock(howler=MagicMock(id="created-root", hash="hash-created-root"))
+        child_ok = MagicMock(howler=MagicMock(id="child-ok", hash="h1"))
+        mock_tool_hit_svc.convert_hit.side_effect = [(root_odm, []), (child_ok, [])]
+        mock_datastore.return_value.hit.facet.return_value = {}
+        mock_tool_hit_svc.create_hits.side_effect = lambda _h, *, written_ids=None, **_kw: (
+            written_ids.append("child-ok") if written_ids is not None else None,
+            (True, []),
+        )[1]
+
+        def _fail_after_root_write(_b, _c, *, written_records=None, **_kw):
+            if written_records is not None:
+                written_records.append(created_root)
+            raise InvalidDataException("boom")
+
+        mock_create_bundle.side_effect = _fail_after_root_write
+        mock_records_written.return_value = []
+
+        payload = {"map": {"is_bundle": ["howler.is_bundle"]}, "hits": [{"is_bundle": True}, {}]}
+        with (
+            request_context.test_request_context(method="POST", json=payload, headers={"Authorization": "Bearer ."}),
+            pytest.raises(InvalidDataException),
+        ):
+            create_one_or_many_hits("test-tool", user=user)
+
+        mock_records_written.assert_called_once_with(
+            "hit",
+            ["child-ok", "created-root"],
+            WriteContext(cause="create", user=user, records=(child_ok, created_root), refresh="true"),
         )
 
     @pytest.mark.parametrize(
