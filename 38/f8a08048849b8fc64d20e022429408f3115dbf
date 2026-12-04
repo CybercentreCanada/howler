@@ -1,0 +1,21 @@
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_5e4daf136ad7a4::t_4696fa2b1a7ad0 825,873-874,887
+plugins/sentinel/test/unit/test_ingest.py
+  s_5e4daf136ad7a4::t_550e9f1af9b058 726-727,729-730
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "38f8a08048849b8fc64d20e022429408f3115dbf",
+  "prompts": {},
+  "sessions": {
+    "s_5e4daf136ad7a4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbcdd4151ffeNT1EPQ34Ph8YkC",
+        "model": "claude-sonnet-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
