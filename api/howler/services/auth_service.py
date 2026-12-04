@@ -2,7 +2,7 @@ import base64
 import hashlib
 import hmac
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 
 import jwt
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -345,7 +345,7 @@ def validate_apikey(  # noqa: C901
                     raise AuthenticationException("API Key does not exist")
 
                 if key.expiry_date is not None:
-                    if key.expiry_date.replace(tzinfo=None) < datetime.utcnow():
+                    if key.expiry_date.replace(tzinfo=None) < datetime.now(timezone.utc).replace(tzinfo=None):
                         raise AuthenticationException("Key is expired")
 
                 # Handle impersonation. Basically, make sure that either:
