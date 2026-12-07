@@ -5,15 +5,15 @@ from unittest.mock import Mock
 
 import pytest
 
-from howler.common.exceptions import RecoverableError
+from howler.common.exceptions import InvalidDataException, RecoverableError
 from howler.config import config
 from howler.odm.models.config import AITriage
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
-from howler.services import ai_lucene_service, ai_service
+from howler.services import ai_service
 
 # The real function, before the autouse fixture replaces it
-hit_fields = ai_lucene_service._hit_fields
+hit_fields = ai_service._hit_fields
 
 FIELDS = (
     {
@@ -37,9 +37,9 @@ VALID = "```lucene howler.status:open```\nOpen hits use howler.status."
 
 @pytest.fixture(autouse=True)
 def hit_index(monkeypatch):
-    monkeypatch.setattr(ai_lucene_service, "_hit_fields", lambda: FIELDS)
-    validate = Mock(return_value=None)
-    monkeypatch.setattr(ai_lucene_service.lucene_service, "validation_error", validate)
+    monkeypatch.setattr(ai_service, "_hit_fields", lambda: FIELDS)
+    validate = Mock(return_value={"valid": True})
+    monkeypatch.setattr(ai_service.lucene_service, "explain_query", validate)
 
     def search_users(q, **_):
         if q.startswith("__text__:"):
@@ -55,7 +55,7 @@ def hit_index(monkeypatch):
     client = store.user.datastore.client
     client.options.return_value = client
     client.search.side_effect = search_users
-    monkeypatch.setattr(ai_lucene_service, "datastore", lambda: store)
+    monkeypatch.setattr(ai_service, "datastore", lambda: store)
     return validate
 
 
@@ -90,7 +90,7 @@ def test_generate_query_sends_the_request_context_and_instructions(monkeypatch, 
     replies.append(VALID)
     use_settings(monkeypatch, instructions=" Prefer event.created. ")
 
-    assert ai_lucene_service.generate_query(" open hits ", "timestamp:[now-1d TO now]", ANALYST, "token") == {
+    assert ai_service.generate_lucene_query(" open hits ", "timestamp:[now-1d TO now]", ANALYST, "token") == {
         "query": "howler.status:open",
         "explanation": "Open hits use howler.status.",
     }
@@ -110,7 +110,7 @@ def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(pr
     calls, replies = provider
     replies += ["No code block", "```lucene\nhowler.made_up:x\n```", VALID]
 
-    assert ai_lucene_service.generate_query("open hits", "*:*", ANALYST, "token")["query"] == "howler.status:open"
+    assert ai_service.generate_lucene_query("open hits", "*:*", ANALYST, "token")["query"] == "howler.status:open"
 
     no_block = {"query": "", "error": "The answer did not contain a query in a ```lucene code block."}
     made_up = {
@@ -127,10 +127,10 @@ def test_generate_query_gives_up_after_the_configured_attempts(monkeypatch, prov
     use_settings(monkeypatch, max_attempts=2, max_error_chars=20)
 
     with pytest.raises(
-        ai_lucene_service.InvalidQueryError,
+        InvalidDataException,
         match=r"after 2 attempts\. Last problem: The query uses field\. Try rephrasing",
     ):
-        ai_lucene_service.generate_query("open hits", None, ANALYST, "token")
+        ai_service.generate_lucene_query("open hits", None, ANALYST, "token")
 
     assert len(calls) == 2
 
@@ -140,7 +140,7 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
     replies += ["No code block", VALID]
     use_settings(monkeypatch, timeout_seconds=30)
     now = [100.0]
-    monkeypatch.setattr(ai_lucene_service.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(ai_service.time, "monotonic", lambda: now[0])
     answer = ai_service.generate
 
     def slow_answer(*args, **kwargs):
@@ -150,8 +150,8 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
 
     monkeypatch.setattr(ai_service, "generate", slow_answer)
 
-    with pytest.raises(ai_lucene_service.InvalidQueryError, match=r"within 30 seconds\. Last problem: The answer"):
-        ai_lucene_service.generate_query("open hits", None, ANALYST, "token")
+    with pytest.raises(InvalidDataException, match=r"within 30 seconds\. Last problem: The answer"):
+        ai_service.generate_lucene_query("open hits", None, ANALYST, "token")
 
     assert [settings.timeout_seconds for settings, _, _ in calls] == [30, 10]
 
@@ -192,31 +192,31 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
     ],
 )
 def test_validate_query_checks_fields_and_users(query, error):
-    result = ai_lucene_service.validate_query(query)
+    result = ai_service.validate_lucene_query(query)
 
     assert result is None if error is None else error in result
 
 
 def test_similar_user_only_sends_words_to_the_user_search():
-    assert ai_lucene_service._similar_user('a") OR *:* dwight-schrute', "uname") == "user"
-    client = ai_lucene_service.datastore().user.datastore.client
+    assert ai_service._similar_user('a") OR *:* dwight-schrute', "uname") == "user"
+    client = ai_service.datastore().user.datastore.client
     assert client.search.call_args.kwargs["q"] == "__text__:(a OR or OR dwight~2 OR schrute~2)"
 
 
 def test_validate_query_reports_elasticsearch_rejections_and_fails_when_it_is_unavailable(hit_index):
-    hit_index.return_value = "Cannot parse 'howler.status:(open AND'"
-    assert ai_lucene_service.validate_query("howler.status:open") == (
+    hit_index.return_value = {"valid": False, "explanations": [{"error": "Cannot parse 'howler.status:(open AND'"}]}
+    assert ai_service.validate_lucene_query("howler.status:open") == (
         "Elasticsearch rejected the query: Cannot parse 'howler.status:(open AND'"
     )
 
-    hit_index.return_value = None
-    ai_lucene_service.datastore().user.datastore.client.search.side_effect = ConnectionError("cluster unavailable")
+    hit_index.return_value = {"valid": True}
+    ai_service.datastore().user.datastore.client.search.side_effect = ConnectionError("cluster unavailable")
     with pytest.raises(RecoverableError, match="Elasticsearch is unavailable"):
-        ai_lucene_service.validate_query("howler.assignment:goos")
+        ai_service.validate_lucene_query("howler.assignment:goos")
 
     hit_index.side_effect = ConnectionError("cluster unavailable")
     with pytest.raises(RecoverableError, match="Elasticsearch is unavailable"):
-        ai_lucene_service.validate_query("howler.status:open")
+        ai_service.validate_lucene_query("howler.status:open")
 
 
 def test_generate_query_stops_when_elasticsearch_is_unavailable_unless_time_ran_out(monkeypatch, provider, hit_index):
@@ -225,39 +225,39 @@ def test_generate_query_stops_when_elasticsearch_is_unavailable_unless_time_ran_
     hit_index.side_effect = ConnectionError("cluster unavailable")
 
     with pytest.raises(RecoverableError):
-        ai_lucene_service.generate_query("open hits", None, ANALYST, "token")
+        ai_service.generate_lucene_query("open hits", None, ANALYST, "token")
     assert len(calls) == 1
 
     # An Elasticsearch request interrupted by the deadline means the time limit was reached
     now = [100.0]
-    monkeypatch.setattr(ai_lucene_service.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(ai_service.time, "monotonic", lambda: now[0])
 
     def times_out(*_, **__):
         now[0] += 60
         raise ConnectionError("request timed out")
 
     hit_index.side_effect = times_out
-    with pytest.raises(ai_lucene_service.InvalidQueryError, match="within 60 seconds"):
-        ai_lucene_service.generate_query("open hits", None, ANALYST, "token")
+    with pytest.raises(InvalidDataException, match="within 60 seconds"):
+        ai_service.generate_lucene_query("open hits", None, ANALYST, "token")
 
-    monkeypatch.setattr(ai_lucene_service, "_hit_fields", Mock(side_effect=ConnectionError("cluster unavailable")))
+    monkeypatch.setattr(ai_service, "_hit_fields", Mock(side_effect=ConnectionError("cluster unavailable")))
     with pytest.raises(RecoverableError):
-        ai_lucene_service._field_context(time.monotonic() + 5)
+        ai_service._field_context(time.monotonic() + 5)
 
 
 def test_lookups_stop_at_the_deadline(monkeypatch, provider):
-    client = ai_lucene_service.datastore().user.datastore.client
+    client = ai_service.datastore().user.datastore.client
     now = time.monotonic()
 
-    ai_lucene_service._unknown_users("howler.assignment:goos", deadline=now + 5)
+    ai_service._unknown_users("howler.assignment:goos", deadline=now + 5)
     assert client.options.call_args.kwargs == {"request_timeout": pytest.approx(5, abs=1), "max_retries": 0}
     with pytest.raises(TimeoutError):
-        ai_lucene_service._unknown_users("howler.assignment:goos", deadline=now - 1)
+        ai_service._unknown_users("howler.assignment:goos", deadline=now - 1)
 
     use_settings(monkeypatch, timeout_seconds=1)
-    monkeypatch.setattr(ai_lucene_service, "_hit_fields", lambda: time.sleep(3))
-    with pytest.raises(ai_lucene_service.InvalidQueryError, match="within 1 seconds"):
-        ai_lucene_service.generate_query("open hits", None, ANALYST, "token")
+    monkeypatch.setattr(ai_service, "_hit_fields", lambda: time.sleep(3))
+    with pytest.raises(InvalidDataException, match="within 1 seconds"):
+        ai_service.generate_lucene_query("open hits", None, ANALYST, "token")
     assert not provider[0]
 
 
@@ -274,9 +274,7 @@ def test_hit_fields_lists_indexed_fields_namespaces_and_enum_values(monkeypatch)
         "howler.dossier.content": {"indexed": False, "type": "keyword", "values": None},
         "labels": {"indexed": True, "type": "keyword", "values": None},
     }
-    monkeypatch.setattr(
-        ai_lucene_service, "datastore", lambda: Mock(hit=Mock(model_class=Hit, fields=lambda **_: fields))
-    )
+    monkeypatch.setattr(ai_service, "datastore", lambda: Mock(hit=Mock(model_class=Hit, fields=lambda **_: fields)))
 
     assert hit_fields.__wrapped__() == (
         {"howler.status": "enum[open|resolved]", "labels": "keyword"},

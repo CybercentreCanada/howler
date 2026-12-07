@@ -47,6 +47,7 @@ def test_explain_query_strips_shards_and_index(mock_es_client):
         q='howler.analytic:"Test: Analytic"',
         explain=True,
         index="hit",
+        df=None,
     )
     assert result == {"valid": True, "explanations": [{"valid": True, "explanation": "howler.id:*"}]}
 

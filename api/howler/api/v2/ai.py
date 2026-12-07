@@ -1,12 +1,11 @@
 from flask import request
 
 from howler.api import bad_gateway, bad_request, make_subapi_blueprint, ok
-from howler.common.exceptions import RecoverableError
+from howler.common.exceptions import InvalidDataException, RecoverableError
 from howler.common.swagger import generate_swagger_docs
 from howler.config import config
 from howler.security.login import api_login
-from howler.services import ai_lucene_service, auth_service
-from howler.services.ai_service import AITransportError
+from howler.services import ai_service, auth_service
 
 SUB_API = "ai"
 ai_api = make_subapi_blueprint(SUB_API, api_version=2)
@@ -40,7 +39,7 @@ def generate_lucene(**kwargs):
         "explanation": "howler.escalation:alert keeps only hits escalated to alert..."
     }
     """
-    if not ai_lucene_service.is_available():
+    if not config.core.ai.lucene.enabled:
         return bad_request(err="AI query generation is not enabled.")
 
     req_data = request.get_json(silent=True)
@@ -60,14 +59,12 @@ def generate_lucene(**kwargs):
         return bad_request(err="The current query must be a string.")
 
     token = auth_service.get_token()
-    if not ai_lucene_service.has_credential(token):
+    if not config.core.ai.api_key and not token:
         return bad_request(err="AI query generation requires a Bearer authorization token.")
 
     try:
-        return ok(ai_lucene_service.generate_query(prompt, query, kwargs["user"], token))
-    except ai_lucene_service.InvalidQueryError as exc:
-        return bad_request(err=str(exc))
-    except AITransportError as exc:
-        return bad_gateway(err=exc.reason)
-    except RecoverableError as exc:
-        return bad_gateway(err=exc.message)
+        return ok(ai_service.generate_lucene_query(prompt, query, kwargs["user"], token))
+    except InvalidDataException as exc:
+        return bad_request(err=exc.message)
+    except (ai_service.AITransportError, RecoverableError) as exc:
+        return bad_gateway(err=str(exc))

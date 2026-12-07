@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 from typing import cast
 
@@ -11,7 +12,7 @@ from howler.odm import Model
 from howler.odm.helper import generate_useful_hit
 from howler.odm.models.hit import Hit
 from howler.odm.randomizer import random_model_obj
-from howler.services import lucene_service
+from howler.services import ai_service, lucene_service
 from test.utils.queries import generate_lucene_query
 
 logger = get_logger(__file__)
@@ -204,6 +205,6 @@ def test_lucene_malformed_query_does_not_break_valid_queries(datastore: HowlerDa
     ],
 )
 def test_validation_error_checks_the_query_as_searched(datastore: HowlerDatastore, query, error):
-    result = lucene_service.validation_error(query, timeout=10)
+    result = ai_service.validate_lucene_query(query, time.monotonic() + 10)
 
     assert result is None if error is None else error in result

@@ -8,12 +8,6 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict, YamlConfigSettingsSource
 
 from howler.common.logging.format import HWL_DATE_FORMAT, HWL_LOG_FORMAT
-from howler.utils.constants import (
-    AI_LUCENE_MAX_ATTEMPTS,
-    AI_LUCENE_MAX_ERROR_CHARS,
-    AI_LUCENE_MAX_PROMPT_CHARS,
-    AI_LUCENE_TIMEOUT_SECONDS,
-)
 
 APP_NAME = os.environ.get("APP_NAME", "howler")
 
@@ -619,22 +613,20 @@ class AILucene(BaseModel):
         default=None, description="Deployment-specific instructions appended to the built-in query generation prompt"
     )
     timeout_seconds: int = Field(
-        default=AI_LUCENE_TIMEOUT_SECONDS,
+        default=60,
         ge=1,
         le=600,
         description="Maximum time in seconds to generate a query, shared by all attempts",
     )
     max_attempts: int = Field(
-        default=AI_LUCENE_MAX_ATTEMPTS,
+        default=3,
         ge=1,
         le=10,
         description="Attempts the model gets to produce a valid query before the analyst is asked to rephrase",
     )
-    max_prompt_chars: int = Field(
-        default=AI_LUCENE_MAX_PROMPT_CHARS, ge=1, description="Maximum length of an analyst's request"
-    )
+    max_prompt_chars: int = Field(default=2000, ge=1, description="Maximum length of an analyst's request")
     max_error_chars: int = Field(
-        default=AI_LUCENE_MAX_ERROR_CHARS, ge=1, description="Maximum length of a validation error sent to the model"
+        default=1000, ge=1, description="Maximum length of a validation error sent to the model"
     )
 
 

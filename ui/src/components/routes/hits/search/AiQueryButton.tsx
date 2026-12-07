@@ -16,8 +16,8 @@ import { ApiConfigContext } from 'components/app/providers/ApiConfigProvider';
 import TuiIconButton from 'components/elements/addons/buttons/CustomIconButton';
 import Markdown from 'components/elements/display/Markdown';
 import useMySnackbar from 'components/hooks/useMySnackbar';
-import type { FC, KeyboardEvent } from 'react';
-import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import type { FC } from 'react';
+import { memo, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export type AiQueryButtonProps = {
@@ -46,7 +46,7 @@ const AiQueryButton: FC<AiQueryButtonProps> = ({ query, setQuery, disabled = fal
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  const generate = useCallback(async () => {
+  const generate = async () => {
     if (!prompt.trim() || generating) {
       return;
     }
@@ -73,17 +73,7 @@ const AiQueryButton: FC<AiQueryButtonProps> = ({ query, setQuery, disabled = fal
       controller.current = null;
       setGenerating(false);
     }
-  }, [generating, prompt, query, setQuery, showErrorMessage, t]);
-
-  const onKeyDown = useCallback(
-    (event: KeyboardEvent) => {
-      if (event.key === 'Enter' && !event.shiftKey) {
-        event.preventDefault();
-        void generate();
-      }
-    },
-    [generate]
-  );
+  };
 
   if (!config.configuration?.features.ai_lucene) {
     return null;
@@ -144,7 +134,12 @@ const AiQueryButton: FC<AiQueryButtonProps> = ({ query, setQuery, disabled = fal
             placeholder={t('hit.search.ai.placeholder')}
             value={prompt}
             onChange={event => setPrompt(event.target.value)}
-            onKeyDown={onKeyDown}
+            onKeyDown={event => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                void generate();
+              }
+            }}
             multiline
             minRows={2}
             maxRows={6}

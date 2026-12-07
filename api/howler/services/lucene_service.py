@@ -23,47 +23,26 @@ def _response_body(response: Any) -> dict[str, Any]:
     return dict(body)
 
 
-def explain_query(query: str, index_name: str) -> dict[str, Any]:
-    """Ask Elasticsearch to validate and explain a Lucene query for one index."""
-    result = _response_body(
-        datastore().hit.datastore.client.indices.validate_query(
-            q=query,
-            explain=True,
-            index=index_name,
-        )
-    )
+def explain_query(
+    query: str, index_name: str, default_field: str | None = None, timeout: float | None = None
+) -> dict[str, Any]:
+    """Ask Elasticsearch to validate and explain a Lucene query for one index.
+
+    Args:
+        query: The Lucene query to explain.
+        index_name: The index to validate the query against.
+        default_field: Optional field searched by terms without a field, as ``DEFAULT_SEARCH_FIELD`` in hit searches.
+        timeout: Optional request timeout in seconds, without retries.
+    """
+    client = datastore().hit.datastore.client
+    if timeout is not None:
+        client = client.options(request_timeout=timeout, max_retries=0)
+
+    result = _response_body(client.indices.validate_query(q=query, explain=True, index=index_name, df=default_field))
     result.pop("_shards", None)
     for explanation in result.get("explanations", []):
         explanation.pop("index", None)
     return result
-
-
-def validation_error(query: str, timeout: float | None = None) -> str | None:
-    """Return why Elasticsearch rejects a hit query, or ``None`` when the query is valid.
-
-    The query is validated as written, with the same default field as hit searches.
-
-    Args:
-        query: The Lucene query to validate against the hit index.
-        timeout: Optional Elasticsearch request timeout in seconds.
-    """
-    collection = datastore().hit
-    client = collection.datastore.client
-    if timeout is not None:
-        if timeout <= 0:
-            raise TimeoutError("No time is left to validate the query")
-        client = client.options(request_timeout=timeout, max_retries=0)
-
-    result = _response_body(
-        client.indices.validate_query(q=query, explain=True, index=collection.index_name, df=DEFAULT_SEARCH_FIELD)
-    )
-    if result.get("valid"):
-        return None
-
-    errors = "; ".join(
-        explanation["error"] for explanation in result.get("explanations", []) if explanation.get("error")
-    )
-    return errors or "invalid query"
 
 
 def _build_named_query_body(hit_ids: Sequence[str], query_items: Sequence[tuple[str, str]]) -> dict[str, Any]:
