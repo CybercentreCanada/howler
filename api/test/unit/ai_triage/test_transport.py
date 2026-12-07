@@ -304,7 +304,7 @@ def test_deadline_interrupts_a_small_response_sent_one_byte_at_a_time(slow_heade
                 # The client shuts down the connection at its deadline, which is what the test expects
                 return
 
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Trickle) as server:
