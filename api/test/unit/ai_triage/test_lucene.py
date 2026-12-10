@@ -2,7 +2,6 @@ import copy
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
 
 import pytest
@@ -39,8 +38,6 @@ VALID = "```lucene howler.status:open```\nOpen hits use howler.status."
 
 @pytest.fixture(autouse=True)
 def hit_index(monkeypatch):
-    # Each test gets its own lookup worker, so a lookup a test leaves running can't delay the next test
-    monkeypatch.setattr(ai_service, "_FIELD_LOOKUP", ThreadPoolExecutor(max_workers=1))
     monkeypatch.setattr(ai_service, "_field_lookup", None)
     monkeypatch.setattr(ai_service, "_hit_fields", lambda: FIELDS)
     validate = Mock(return_value={"valid": True})
@@ -315,3 +312,16 @@ def test_requests_share_the_field_lookup_in_progress_instead_of_queueing_another
     # The next request waits for the lookup the timed out request left running, instead of queueing another
     assert ai_service._load_hit_fields(time.monotonic() + 5) == FIELDS
     assert lookup.call_count == 1
+
+
+def test_validation_stops_waiting_at_the_deadline(hit_index):
+    released = threading.Event()
+    # As when Elasticsearch's name resolution hangs, which its request timeout doesn't bound
+    hit_index.side_effect = lambda *_: released.wait(5) and {"valid": True}
+    start = time.monotonic()
+    try:
+        with pytest.raises(TimeoutError):
+            ai_service._validate_in_time("howler.status:open", FIELDS, start + 0.2)
+        assert time.monotonic() - start < 2
+    finally:
+        released.set()

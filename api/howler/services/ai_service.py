@@ -8,12 +8,12 @@ import socket
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Iterator
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from contextlib import suppress
 from fnmatch import fnmatchcase
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 import requests
 from pydantic import BaseModel
@@ -246,6 +246,39 @@ def _read_response_body(response: requests.Response, max_response_bytes: int, de
     return response_body
 
 
+_T = TypeVar("_T")
+
+
+def _in_background(func: Callable[..., _T], *args: Any) -> Future[_T]:
+    """Call a function in a daemon thread of its own.
+
+    Nothing can interrupt a call stuck where no timeout applies, as in name resolution, so it runs on its own thread
+    rather than a shared pool, where it would hold up other calls and the process's shutdown until it ends.
+    """
+    future: Future[_T] = Future()
+
+    def run() -> None:
+        try:
+            future.set_result(func(*args))
+        except Exception as exc:
+            future.set_exception(exc)
+
+    threading.Thread(target=run, name="ai-background", daemon=True).start()
+    return future
+
+
+def _within_deadline(deadline: float, func: Callable[..., _T], *args: Any) -> _T:
+    """Call a function, waiting no longer than the deadline, as socket timeouts don't bound name resolution.
+
+    Raises:
+        TimeoutError: If the deadline passes first. The call then stops at its own deadline checks.
+    """
+    try:
+        return _in_background(func, *args).result(timeout=max(deadline - time.monotonic(), 0))
+    except FutureTimeoutError:
+        raise TimeoutError("The deadline was reached") from None
+
+
 class _DeadlineAdapter(HTTPAdapter):
     """Shut down provider connections at a deadline, as socket timeouts restart with every byte received."""
 
@@ -309,6 +342,48 @@ def _transport_error(exc: requests.exceptions.RequestException, deadline: float)
     return AITransportError("AI provider is temporarily unavailable")
 
 
+def _post(config: AITriage, credential: str, body: dict[str, Any], deadline: float) -> bytearray:
+    """Send a request to the provider and read its response, within the deadline."""
+    # Socket timeouts apply to each wait for data, so they can't outlast the deadline
+    read_timeout = min(config.timeout_seconds, deadline - time.monotonic())
+    if read_timeout <= 0:
+        raise AITransportError("Provider response timed out")
+
+    with requests.Session() as session:
+        # Do not inherit proxy, CA bundle, or .netrc settings from the environment.
+        session.trust_env = False
+        if deadline < math.inf:
+            adapter = _DeadlineAdapter(deadline)
+            session.mount("http://", adapter)
+            session.mount("https://", adapter)
+        with session.post(
+            cast(str, config.endpoint),  # generate rejects a missing endpoint
+            json=body,
+            headers={
+                **config.headers,
+                "Authorization": f"Bearer {credential}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            timeout=(min(10, read_timeout), read_timeout),
+            allow_redirects=False,
+            stream=True,
+            hooks={"response": _check_status},
+        ) as response:
+            return _read_response_body(response, config.max_response_bytes, deadline)
+
+
+def _post_by_deadline(config: AITriage, credential: str, body: dict[str, Any], deadline: float) -> bytearray:
+    """Send a request to the provider, waiting no longer than the deadline when there is one."""
+    if deadline == math.inf:
+        return _post(config, credential, body, deadline)
+
+    try:
+        return _within_deadline(deadline, _post, config, credential, body, deadline)
+    except TimeoutError:
+        raise AITransportError("Provider response timed out") from None
+
+
 def generate(
     config: AITriage, token: str | None, system_prompt: str, alert_data: dict[str, Any], deadline: float = math.inf
 ) -> str:
@@ -345,34 +420,8 @@ def generate(
         ],
         "stream": False,
     }
-    # Socket timeouts apply to each wait for data, so they can't outlast the deadline
-    read_timeout = min(config.timeout_seconds, deadline - time.monotonic())
-    if read_timeout <= 0:
-        raise AITransportError("Provider response timed out")
-
     try:
-        with requests.Session() as session:
-            # Do not inherit proxy, CA bundle, or .netrc settings from the environment.
-            session.trust_env = False
-            if deadline < math.inf:
-                adapter = _DeadlineAdapter(deadline)
-                session.mount("http://", adapter)
-                session.mount("https://", adapter)
-            with session.post(
-                config.endpoint,
-                json=body,
-                headers={
-                    **config.headers,
-                    "Authorization": f"Bearer {credential}",
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                },
-                timeout=(min(10, read_timeout), read_timeout),
-                allow_redirects=False,
-                stream=True,
-                hooks={"response": _check_status},
-            ) as response:
-                response_body = _read_response_body(response, config.max_response_bytes, deadline)
+        response_body = _post_by_deadline(config, credential, body, deadline)
         # A connection shut down at the deadline can end the body early, as if it were complete
         if time.monotonic() >= deadline:
             raise AITransportError("Provider response timed out")
@@ -485,9 +534,8 @@ USER_FIELDS = {
 MAX_SIMILAR_USER_WORDS = 5
 # Ends a boost or proximity modifier
 _MODIFIER_DELIMITER = re.compile(r"[\s()]")
-# Reads the hit fields, so a request can stop waiting at its deadline while the datastore retries a slow lookup
-_FIELD_LOOKUP = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ai-lucene-fields")
-# The lookup in progress, shared by concurrent requests so that lookups abandoned at a deadline never pile up
+# The hit field lookup in progress, which runs in the background so a request can stop waiting at its deadline while
+# the datastore retries, and is shared by concurrent requests so that lookups abandoned at a deadline never pile up
 _field_lookup: Future[tuple[dict[str, str], frozenset[str]]] | None = None
 _field_lookup_lock = threading.Lock()
 
@@ -548,7 +596,7 @@ def _load_hit_fields(deadline: float) -> tuple[dict[str, str], frozenset[str]]:
     global _field_lookup
     with _field_lookup_lock:
         if _field_lookup is None or _field_lookup.done():
-            _field_lookup = _FIELD_LOOKUP.submit(_hit_fields)
+            _field_lookup = _in_background(_hit_fields)
         lookup = _field_lookup
 
     try:
@@ -823,7 +871,7 @@ def _parse_answer(answer: str) -> tuple[str, str]:
 def _validate_in_time(query: str, hit_fields: tuple[dict[str, str], frozenset[str]], deadline: float) -> str | None:
     """Validate a query, raising ``TimeoutError`` when the deadline passes before it is validated."""
     try:
-        error = validate_lucene_query(query, hit_fields, deadline)
+        error = _within_deadline(deadline, validate_lucene_query, query, hit_fields, deadline)
     except RecoverableError:
         # Validation searches interrupted by the deadline mean time ran out, not that Elasticsearch is down
         if time.monotonic() >= deadline:

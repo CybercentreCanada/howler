@@ -1,4 +1,5 @@
 import json
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -333,3 +334,33 @@ def test_connections_opened_as_the_deadline_passes_are_shut_down():
         finally:
             conn.close()
             adapter.close()
+
+
+def test_deadline_bounds_a_slow_name_resolution(monkeypatch):
+    resolved = threading.Event()
+    getaddrinfo = socket.getaddrinfo
+    # Socket timeouts don't apply to name resolution, which happens before the socket exists
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda *args, **kwargs: resolved.wait(5) and getaddrinfo(*args, **kwargs)
+    )
+    settings = AITriage(endpoint="http://127.0.0.1:9/chat", model="m", timeout_seconds=5)
+    start = time.monotonic()
+    try:
+        with pytest.raises(transport.AITransportError, match="Provider response timed out"):
+            transport.generate(settings, "token", "prompt", {}, deadline=start + 0.5)
+        assert time.monotonic() - start < 2
+    finally:
+        resolved.set()
+
+
+def test_calls_stuck_past_their_deadline_hold_up_neither_later_calls_nor_shutdown():
+    released = threading.Event()
+    try:
+        # More stuck calls than a thread pool's default size, as when name resolution hangs for every request
+        for _ in range(40):
+            with pytest.raises(TimeoutError):
+                transport._within_deadline(time.monotonic(), released.wait, 10)
+        assert transport._within_deadline(time.monotonic() + 1, lambda: "answer") == "answer"
+        assert all(thread.daemon for thread in threading.enumerate() if thread.name == "ai-background")
+    finally:
+        released.set()
