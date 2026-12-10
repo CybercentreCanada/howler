@@ -9,6 +9,7 @@ import pytest
 import requests
 from urllib3.exceptions import ReadTimeoutError
 
+from howler.common.exceptions import RecoverableError
 from howler.odm.models.config import AITriage
 from howler.services import ai_service as transport
 
@@ -353,7 +354,8 @@ def test_deadline_bounds_a_slow_name_resolution(monkeypatch):
         resolved.set()
 
 
-def test_calls_stuck_past_their_deadline_hold_up_neither_later_calls_nor_shutdown():
+def test_calls_stuck_past_their_deadline_hold_up_neither_later_calls_nor_shutdown(monkeypatch):
+    monkeypatch.setattr(transport, "_BACKGROUND_SLOTS", threading.BoundedSemaphore(41))
     released = threading.Event()
     try:
         # More stuck calls than a thread pool's default size, as when name resolution hangs for every request
@@ -364,3 +366,20 @@ def test_calls_stuck_past_their_deadline_hold_up_neither_later_calls_nor_shutdow
         assert all(thread.daemon for thread in threading.enumerate() if thread.name == "ai-background")
     finally:
         released.set()
+
+
+def test_calls_are_refused_while_too_many_earlier_calls_have_not_ended(monkeypatch):
+    slots = threading.BoundedSemaphore(2)
+    monkeypatch.setattr(transport, "_BACKGROUND_SLOTS", slots)
+    released = threading.Event()
+    try:
+        for _ in range(2):
+            with pytest.raises(TimeoutError):
+                transport._within_deadline(time.monotonic(), released.wait, 10)
+        with pytest.raises(RecoverableError, match="Too many AI requests are still in progress"):
+            transport._within_deadline(time.monotonic() + 1, lambda: "answer")
+    finally:
+        released.set()
+
+    # Capacity is given back only once the stuck calls end
+    assert all(slots.acquire(timeout=5) for _ in range(2))

@@ -40,6 +40,8 @@ logger = get_logger(__file__)
 LEAD_OWNER = "howler.ai_triage"
 AI_TRIAGE_QUEUE_NAME = "howler.ai_triage.alerts"
 AI_LEAD_RETRIES = int(os.getenv("AI_LEAD_RETRIES", "3"))
+# Most background calls a process runs at once, counting calls stuck past their deadline until they end
+AI_BACKGROUND_CALLS = int(os.getenv("AI_BACKGROUND_CALLS", "32"))
 AI_RESPONSE_CHUNK_SIZE = 64 * 1024
 
 
@@ -247,14 +249,24 @@ def _read_response_body(response: requests.Response, max_response_bytes: int, de
 
 
 _T = TypeVar("_T")
+_BACKGROUND_SLOTS = threading.BoundedSemaphore(AI_BACKGROUND_CALLS)
 
 
 def _in_background(func: Callable[..., _T], *args: Any) -> Future[_T]:
     """Call a function in a daemon thread of its own.
 
     Nothing can interrupt a call stuck where no timeout applies, as in name resolution, so it runs on its own thread
-    rather than a shared pool, where it would hold up other calls and the process's shutdown until it ends.
+    rather than a shared pool, where it would hold up other calls and the process's shutdown until it ends. Each
+    call holds one of ``AI_BACKGROUND_CALLS`` slots until it ends, so stuck calls can't accumulate without bound.
+
+    Raises:
+        RecoverableError: If every slot is held, as when name resolution stalls for every request.
     """
+    slots = _BACKGROUND_SLOTS
+    if not slots.acquire(blocking=False):
+        logger.warning("Refused an AI request, as %d earlier background calls haven't ended", AI_BACKGROUND_CALLS)
+        raise RecoverableError("Too many AI requests are still in progress. Try again later.")
+
     future: Future[_T] = Future()
 
     def run() -> None:
@@ -262,8 +274,14 @@ def _in_background(func: Callable[..., _T], *args: Any) -> Future[_T]:
             future.set_result(func(*args))
         except Exception as exc:
             future.set_exception(exc)
+        finally:
+            slots.release()
 
-    threading.Thread(target=run, name="ai-background", daemon=True).start()
+    try:
+        threading.Thread(target=run, name="ai-background", daemon=True).start()
+    except BaseException:
+        slots.release()
+        raise
     return future
 
 
