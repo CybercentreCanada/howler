@@ -11,18 +11,18 @@ queries are generated and validated against the hit schema.
 1. Howler sends the analyst's request to the configured AI model, along with
    every indexed hit field, its type, the allowed values of enumerated fields
    such as `howler.status`, and the analyst's username and email so that
-   requests such as "hits assigned to me" can be resolved. Other users'
-   details aren't sent.
+   requests such as "hits assigned to me" can be resolved.
 2. The model replies with the query in a fenced `lucene` code block, followed by
    an explanation of its choices, which is required.
 3. Howler validates the query: it must be accepted by Elasticsearch, use only
-   known hit fields, and only search values its fields can hold, so that it
-   can't silently match no hits. Enumerated fields such as `howler.status` only
-   hold their listed values, and emails in `howler.votes.*` must be lowercase,
-   as stored. Users aren't checked against the user directory, so searches for
-   former users still work. Field patterns in `_exists_` must be quoted, as in
-   `_exists_:"howler.*"`, since Elasticsearch matches no field with an unquoted
-   one, and `*` is the only wildcard Elasticsearch supports in field names.
+   known hit fields, and search only literal values its fields can hold.
+   Enumerated fields such as `howler.status` only hold their listed values, and
+   emails in `howler.votes.*` must be lowercase, as stored. Wildcards, ranges,
+   and other operators are left to Elasticsearch, and no user-directory lookup
+   is performed, so a valid query can still return no hits. Field patterns in
+   `_exists_` must be quoted, as in `_exists_:"howler.*"`, since Elasticsearch
+   matches no field with an unquoted one, and `*` is the only wildcard
+   Elasticsearch supports in field names.
    If Elasticsearch can't be reached to validate the query, generation stops
    with an error instead of returning an unvalidated query.
 4. If validation fails, the rejected query and its error are sent back to the

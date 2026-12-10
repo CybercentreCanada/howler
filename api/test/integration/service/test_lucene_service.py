@@ -210,6 +210,7 @@ def test_lucene_malformed_query_does_not_break_valid_queries(datastore: HowlerDa
         ("howler.analytic:(" + " OR ".join(f'"Analytic {i}"' for i in range(250)) + ")", None),
         ("id:* AND howler.votes.benign:[aa@example.org TO zz@example.org]", None),
         ("howler.status:closed", "closed in howler.status (not one of its listed values)"),
+        ("howler.status:>=open AND howler.votes.benign:/[A-Za-z]+/", None),
     ],
 )
 def test_validation_error_checks_the_query_as_searched(datastore: HowlerDatastore, query, error):

@@ -541,8 +541,6 @@ def save_ai_lead(hit_id: str, user: User, content: str) -> bool:
 SPECIAL_FIELDS = {"*", "_exists_", "id", lucene_service.DEFAULT_SEARCH_FIELD}
 # Hit fields that hold user emails, which are stored in lowercase and searched case-sensitively
 EMAIL_FIELDS = {"howler.votes.benign", "howler.votes.malicious", "howler.votes.obscure"}
-# A character of a value, other than the range keyword TO and an escaped character, as in a regular expression's \S
-_VALUE_CHARACTER = re.compile(r"(\\.|\sTO\s)|.", re.DOTALL)
 # Ends a boost or proximity modifier
 _MODIFIER_DELIMITER = re.compile(r"[\s()]")
 # The hit field lookup in progress, which runs in the background so a request can stop waiting at its deadline while
@@ -682,47 +680,45 @@ def _modifier_end(query: str, start: int) -> int:
     return delimiter.start() if delimiter else len(query)
 
 
-def _terms(query: str) -> Iterator[tuple[str | None, str, bool, bool]]:
-    """Yield the field and value of each term of a Lucene query, whether the value is exact, and whether it's excluded.
+def _terms(query: str) -> Iterator[tuple[str | None, str, bool]]:
+    """Yield the field and value of each term of a Lucene query, and whether the value is a literal.
 
-    The field is ``None`` for terms searched in the default field. A term is excluded when it, or a group containing
-    it, is prefixed with ``-``, ``!``, or ``NOT``. Syntax isn't checked here, as Elasticsearch validates it.
+    The field is ``None`` for terms searched in the default field. Wildcard, fuzzy, regular expression, and range
+    searches, including one-sided ones such as >=open, aren't literals. Syntax isn't checked here, as Elasticsearch
+    validates it.
     """
-    # The field and exclusion applied by each enclosing group
-    scopes: list[tuple[str | None, bool]] = [(None, False)]
+    # The field applied by each enclosing group
+    scopes: list[str | None] = [None]
     pending: str | None = None
-    negated = False
     i = 0
     while i < len(query):
         char = query[i]
-        field = pending or scopes[-1][0]
-        excluded = negated or scopes[-1][1]
+        field = pending or scopes[-1]
         if char.isspace() or char in "+-!":
             # Whitespace and the required, prohibited, and NOT prefixes of a term
-            negated, i = negated or char in "-!", i + 1
+            i += 1
         elif char in "^~":
             # The boost or proximity of the preceding phrase or group
             i = _modifier_end(query, i)
         elif char in "()":
             if char == "(":
-                scopes.append((field, excluded))
+                scopes.append(field)
             elif len(scopes) > 1:
                 scopes.pop()
-            pending, negated, i = None, False, i + 1
+            pending, i = None, i + 1
         elif char in "[{/":
             # Ranges can mix inclusive and exclusive bounds, as in [now-1d TO now}
             end = _closing(query, i, "/" if char == "/" else "]}")
-            yield field, query[i:end], False, excluded
-            pending, negated, i = None, False, end
+            yield field, query[i:end], False
+            pending, i = None, end
         else:
             name, text, quoted, i = _read_term(query, i)
             if name is not None and not text:
                 pending = name
-            elif not quoted and name is None and text in ("AND", "OR", "NOT", "&&", "||"):
-                negated = negated or text == "NOT"
-            else:
-                yield name or field, text, quoted or not any(c in text for c in "*?~/"), excluded
-                pending, negated = None, False
+            elif quoted or name is not None or text not in ("AND", "OR", "NOT", "&&", "||"):
+                literal = quoted or not (any(c in text for c in "*?~/") or text.startswith(("<", ">")))
+                yield name or field, text, literal
+                pending = None
 
 
 def _matching_fields(field: str, fields: dict[str, str]) -> list[str]:
@@ -734,37 +730,27 @@ def _matching_fields(field: str, fields: dict[str, str]) -> list[str]:
     return [name for name in fields if pattern.fullmatch(name)]
 
 
-def _unmatchable_values(query: str, fields: dict[str, str]) -> set[str]:
-    """Describe the values a query searches that its fields can't hold, which match no hit whether included or excluded.
+def _value_problem(field: str, value: str, fields: dict[str, str]) -> str | None:
+    """Describe why a field can't hold a literal value, or return ``None`` when it can.
 
     Enum fields only hold their listed values, and emails are stored in lowercase in case-sensitive fields.
     """
-    problems = set()
-    for field, value, exact, _ in _terms(query):
-        names = _matching_fields(field, fields) if field and value else []
-        types = [fields.get(name, "") for name in names]
-        if names and all(field_type.startswith("enum[") for field_type in types):
-            if exact:
-                pattern = re.escape(value)
-            elif value.startswith(("/", "[", "{")) or "~" in value:
-                # Regular expression, range, and fuzzy searches aren't compared with the listed values
-                continue
-            else:
-                pattern = re.escape(value).replace(r"\*", ".*").replace(r"\?", ".")
+    matched = _matching_fields(field, fields)
+    types = [fields.get(name, "") for name in matched]
+    if matched and all(field_type.startswith("enum[") for field_type in types):
+        if value not in {item for field_type in types for item in field_type[len("enum[") : -1].split("|")}:
+            return f"{value} in {field} (not one of its listed values)"
+    elif matched and all(name in EMAIL_FIELDS for name in matched) and value != value.lower():
+        return f"{value} in {field} (emails are stored in lowercase, as in {value.lower()})"
 
-            allowed = [item for field_type in types for item in field_type[len("enum[") : -1].split("|")]
-            if not any(re.fullmatch(pattern, item) for item in allowed):
-                problems.add(f"{value} in {field} (not one of its listed values)")
-        elif names and all(name in EMAIL_FIELDS for name in names):
-            lowered = _VALUE_CHARACTER.sub(lambda match: match[1] or match[0].lower(), value)
-            if lowered != value:
-                problems.add(f"{value} in {field} (emails are stored in lowercase, as in {lowered})")
-
-    return problems
+    return None
 
 
-def _unknown_fields(query: str, fields: dict[str, str], namespaces: frozenset[str]) -> set[str]:
-    """Return the fields searched by a query that aren't hit fields."""
+def _query_problems(query: str, fields: dict[str, str], namespaces: frozenset[str]) -> tuple[set[str], set[str]]:
+    """Return the fields a query searches that aren't hit fields, and why literal values can't match.
+
+    Other searches, such as wildcards, ranges, and regular expressions, are left to Elasticsearch.
+    """
     parents = {name.rsplit(".", i)[0] for name in fields for i in range(1, name.count(".") + 1)}
 
     def known(name: str) -> bool:
@@ -776,19 +762,22 @@ def _unknown_fields(query: str, fields: dict[str, str], namespaces: frozenset[st
         return "*" in name and any(pattern.fullmatch(field) for field in fields)
 
     unknown: set[str] = set()
-    for name, value, exact, _ in _terms(query):
+    values: set[str] = set()
+    for name, value, literal in _terms(query):
         if name is not None and not known(name):
             unknown.add(name)
         # Elasticsearch accepts existence checks on any field, so check what _exists_ is given as well. It only reads a
         # quoted pattern as field names, so an unquoted one, as in _exists_:howler.*, matches no field.
-        elif name == "_exists_" and not exact:
+        elif name == "_exists_" and not literal:
             unknown.add(
                 f'{value} (quote field patterns in _exists_, as in _exists_:"howler.*", where * is the only wildcard)'
             )
         elif name == "_exists_" and not (known(value) or value in parents):
             unknown.add(value)
+        elif name and value and literal and (problem := _value_problem(name, value, fields)):
+            values.add(problem)
 
-    return unknown
+    return unknown, values
 
 
 def validate_lucene_query(
@@ -828,19 +817,20 @@ def validate_lucene_query(
         rejection = "; ".join(e["error"] for e in result.get("explanations", []) if e.get("error")) or "invalid query"
         return f"Elasticsearch rejected the query: {rejection}"[:max_error_chars]
 
-    if unknown := _unknown_fields(query, *hit_fields):
+    unknown, values = _query_problems(query, *hit_fields)
+    if unknown:
         return f"The query uses fields that don't exist: {', '.join(sorted(unknown))}. Use only the listed fields."[
             :max_error_chars
         ]
 
-    if problems := _unmatchable_values(query, hit_fields[0]):
-        return f"These values can't match any hit: {'; '.join(sorted(problems))}."[:max_error_chars]
+    if values:
+        return f"These values can't match any hit: {'; '.join(sorted(values))}."[:max_error_chars]
 
     return None
 
 
 def _parse_answer(answer: str) -> tuple[str, str]:
-    """Split an answer into the query in its code block and the explanation around it."""
+    """Split an answer into the query in its code block and the explanation after it."""
     start = answer.find("```")
     end = answer.find("```", start + 3) if start != -1 else -1
     if end == -1:
@@ -854,7 +844,7 @@ def _parse_answer(answer: str) -> tuple[str, str]:
     elif newline and re.fullmatch(r"[\w-]*", tag.strip()):
         block = rest
 
-    return block.strip(), (answer[:start] + answer[end + 3 :]).strip()
+    return block.strip(), answer[end + 3 :].strip()
 
 
 def _validate_in_time(query: str, hit_fields: tuple[dict[str, str], frozenset[str]], deadline: float) -> str | None:
@@ -902,7 +892,7 @@ def generate_lucene_query(prompt: str, query: str | None, user: User, token: str
 
     system_prompt = LUCENE_SYSTEM_PROMPT + _field_context(*hit_fields)
     if lucene.instructions:
-        system_prompt += f"\n\nAdditional instructions:\n{lucene.instructions.strip()}"
+        system_prompt += f"\n\nAdditional instructions:\n{lucene.instructions}"
 
     data: dict[str, Any] = {
         "request": prompt.strip(),
@@ -911,13 +901,11 @@ def generate_lucene_query(prompt: str, query: str | None, user: User, token: str
     if query and query.strip() not in ("", "*:*"):
         data["current_query"] = query.strip()
 
+    # Attempts share the deadline, within which the provider's own timeout still applies to each wait for data
+    ai_config = config.core.ai.model_copy(update={"model": lucene.model or config.core.ai.model})
     rejected: list[dict[str, str]] = []
-    while len(rejected) < lucene.max_attempts and (remaining := deadline - time.monotonic()) > 0:
+    while len(rejected) < lucene.max_attempts and time.monotonic() < deadline:
         attempt = len(rejected) + 1
-        # Each attempt can only use the time left, so the request can't outlast proxies waiting for it
-        ai_config = config.core.ai.model_copy(
-            update={"model": lucene.model or config.core.ai.model, "timeout_seconds": math.ceil(remaining)}
-        )
         try:
             answer = generate(
                 ai_config,
@@ -933,13 +921,15 @@ def generate_lucene_query(prompt: str, query: str | None, user: User, token: str
             raise
 
         generated, explanation = _parse_answer(answer)
-        try:
-            error = _validate_in_time(generated, hit_fields, deadline)
-        except TimeoutError:
-            break
+        if generated and not explanation:
+            # Sent back before its query is validated, which saves an Elasticsearch request
+            error: str | None = "The answer did not explain the query after its ```lucene code block."
+        else:
+            try:
+                error = _validate_in_time(generated, hit_fields, deadline)
+            except TimeoutError:
+                break
 
-        if error is None and not explanation:
-            error = "The answer did not explain the query after its ```lucene code block."
         if error is None:
             return {"query": generated, "explanation": explanation}
 

@@ -52,14 +52,13 @@ def use_settings(monkeypatch, **lucene):
 
 @pytest.fixture
 def provider(monkeypatch):
-    """Answer with each reply in turn, recording the settings, prompt, and a copy of the data of each call."""
-    calls: list[tuple[AITriage, str, dict]] = []
+    """Answer with each reply in turn, recording the settings, prompt, a copy of the data, and deadline of each call."""
+    calls: list[tuple[AITriage, str, dict, float]] = []
     replies: list[str] = []
 
     def generate(settings, token, system_prompt, data, deadline):
         assert token == "token"
-        assert deadline == pytest.approx(time.monotonic() + settings.timeout_seconds, abs=1)
-        calls.append((settings, system_prompt, copy.deepcopy(data)))
+        calls.append((settings, system_prompt, copy.deepcopy(data), deadline))
         return replies[min(len(calls), len(replies)) - 1]
 
     use_settings(monkeypatch)
@@ -71,14 +70,17 @@ def test_generate_query_sends_the_request_context_and_instructions(monkeypatch, 
     calls, replies = provider
     replies.append(VALID)
     use_settings(monkeypatch, instructions=" Prefer event.created. ")
+    monkeypatch.setattr(config.core.ai, "timeout_seconds", 5)
 
     assert ai_service.generate_lucene_query(" open hits ", "timestamp:[now-1d TO now]", ANALYST, "token") == {
         "query": "howler.status:open",
         "explanation": "Open hits use howler.status.",
     }
 
-    ((settings, system, data),) = calls
-    assert (settings.model, settings.timeout_seconds) == ("query-model", 60)
+    ((settings, system, data, deadline),) = calls
+    # The provider's own inactivity timeout applies within the query generation deadline
+    assert (settings.model, settings.timeout_seconds) == ("query-model", 5)
+    assert deadline == pytest.approx(time.monotonic() + 60, abs=1)
     assert "(top level): labels.*, timestamp (date)\nhowler: assignment, status (enum[open|resolved])" in system
     assert system.endswith("\n\nAdditional instructions:\nPrefer event.created.")
     assert data == {
@@ -88,9 +90,11 @@ def test_generate_query_sends_the_request_context_and_instructions(monkeypatch, 
     }
 
 
-def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(monkeypatch, provider):
+def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(monkeypatch, provider, hit_index):
     calls, replies = provider
-    replies += ["No code block", "```lucene\nhowler.made_up:x\n```", "```lucene\nhowler.status:open\n```", VALID]
+    # Text before the code block doesn't count as an explanation
+    unexplained_answer = "Here is the query:\n```lucene\nhowler.status:open\n```"
+    replies += ["No code block", "```lucene\nhowler.made_up:x\n```\nMade up.", unexplained_answer, VALID]
     use_settings(monkeypatch, max_attempts=4)
 
     assert ai_service.generate_lucene_query("open hits", "*:*", ANALYST, "token")["query"] == "howler.status:open"
@@ -104,18 +108,20 @@ def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(mo
         "query": "howler.status:open",
         "error": "The answer did not explain the query after its ```lucene code block.",
     }
-    assert [data.get("rejected_attempts") for _, _, data in calls] == [
+    assert [data.get("rejected_attempts") for _, _, data, _ in calls] == [
         None,
         [no_block],
         [no_block, made_up],
         [no_block, made_up, unexplained],
     ]
     assert "current_query" not in calls[0][2]
+    # Only answers with a query and an explanation are validated with Elasticsearch
+    assert hit_index.call_count == 2
 
 
 def test_generate_query_gives_up_after_the_configured_attempts(monkeypatch, provider):
     calls, replies = provider
-    replies.append("```lucene\nhowler.made_up:x\n```")
+    replies.append("```lucene\nhowler.made_up:x\n```\nMade up.")
     use_settings(monkeypatch, max_attempts=2, max_error_chars=20)
 
     with pytest.raises(
@@ -145,7 +151,7 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
     with pytest.raises(InvalidDataException, match=r"within 30 seconds\. Last problem: The answer"):
         ai_service.generate_lucene_query("open hits", None, ANALYST, "token")
 
-    assert [settings.timeout_seconds for settings, _, _ in calls] == [30, 10]
+    assert [deadline for *_, deadline in calls] == [130, 130]
 
 
 @pytest.mark.parametrize(
@@ -182,15 +188,17 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
         ),
         ("howler.made_up*:x", "fields that don't exist: howler.made_up*."),
         (
-            "howler.votes.benign:(User@howler.invalid OR User@howler.*) AND NOT howler.votes.\\*:Me@howler.invalid",
+            "howler.votes.benign:User@howler.invalid AND NOT howler.votes.\\*:Me@howler.invalid",
             "Me@howler.invalid in howler.votes.* (emails are stored in lowercase, as in me@howler.invalid); "
-            "User@howler.* in howler.votes.benign (emails are stored in lowercase, as in user@howler.*); "
             "User@howler.invalid in howler.votes.benign (emails are stored in lowercase, as in user@howler.invalid)",
         ),
         (
-            "howler.status:(op* OR clos* OR /res.*/) AND NOT howler.st\\*:Open",
-            "Open in howler.st* (not one of its listed values); clos* in howler.status (not one of its listed values).",
+            "howler.status:closed AND NOT howler.st\\*:Open",
+            "Open in howler.st* (not one of its listed values); "
+            "closed in howler.status (not one of its listed values).",
         ),
+        # Only literal values are checked, as Elasticsearch interprets wildcards, ranges, and regular expressions
+        ("howler.status:(clos* OR >=open OR /res.*/) AND howler.votes.benign:(User@* OR /[A-Za-z]+/)", None),
     ],
 )
 def test_validate_query_checks_fields_and_values(query, error):
@@ -250,6 +258,12 @@ def test_lucene_generation_can_be_enabled_without_ai_triage():
     # Query generation can use a model of its own, and doesn't use the AI triage system prompt
     assert AITriage(endpoint="https://ai.invalid/chat", system_prompt=" ", lucene={"enabled": True, "model": "m"})
 
+    # A blank override is unset, so the same model applies when validating and sending requests
+    assert (
+        AITriage(endpoint="https://ai.invalid/chat", model="m", lucene={"enabled": True, "model": " "}).lucene.model
+        is None
+    )
+
     with pytest.raises(ValueError, match="endpoint is required"):
         AITriage(lucene={"enabled": True})
     with pytest.raises(ValueError, match="model is required"):
@@ -283,7 +297,7 @@ def test_hit_fields_lists_the_currently_mapped_indexed_fields_namespaces_and_enu
     ],
 )
 def test_parse_answer_keeps_every_line_of_the_query(block, query):
-    assert ai_service._parse_answer(f"Query: {block} Why.") == (query, "Query:  Why.")
+    assert ai_service._parse_answer(f"Query: {block} Why.") == (query, "Why.")
 
 
 def test_requests_share_the_field_lookup_in_progress_instead_of_queueing_another(monkeypatch):

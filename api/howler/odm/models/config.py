@@ -629,6 +629,12 @@ class AILucene(BaseModel):
         default=1000, ge=1, description="Maximum length of a validation error sent to the model"
     )
 
+    @field_validator("model", "instructions")
+    @classmethod
+    def blank_is_unset(cls, value: str | None) -> str | None:
+        """Treat a blank override as unset, so the same default applies when validating and sending requests."""
+        return (value or "").strip() or None
+
 
 class AITriage(BaseModel):
     """Server-side configuration for the optional AI triage operation.
@@ -697,7 +703,7 @@ class AITriage(BaseModel):
         if not hostname or parsed.username is not None or parsed.password is not None:
             raise ValueError("AI triage endpoint must include a hostname and no embedded credentials")
         # Query generation can use a model of its own, and only AI triage uses the system prompt
-        if (self.enabled or not (self.lucene.model or "").strip()) and not (self.model or "").strip():
+        if (self.enabled or not self.lucene.model) and not (self.model or "").strip():
             raise ValueError("AI triage model is required when enabled")
         if self.enabled and not self.system_prompt.strip():
             raise ValueError("AI triage system prompt cannot be empty")
