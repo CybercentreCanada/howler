@@ -1,5 +1,4 @@
 import copy
-import re
 import threading
 import time
 from unittest.mock import Mock
@@ -26,10 +25,6 @@ FIELDS = (
     },
     frozenset({"labels"}),
 )
-USERS = [
-    {"uname": "goose", "name": "Mister Goose", "email": "goose@howler.invalid"},
-    {"uname": "user", "name": "Dwight Schrute", "email": "user@howler.invalid"},
-]
 ANALYST = User(
     {"uname": "goose", "name": "Mister Goose", "email": "goose@howler.invalid", "password": "x", "type": ["user"]}
 )
@@ -42,22 +37,7 @@ def hit_index(monkeypatch):
     monkeypatch.setattr(ai_service, "_hit_fields", lambda: FIELDS)
     validate = Mock(return_value={"valid": True})
     monkeypatch.setattr(ai_service.lucene_service, "explain_query", validate)
-
-    def search_users(q, **_):
-        if q.startswith("__text__:"):
-            # Stand in for Elasticsearch's fuzzy match with a substring match on the username and name
-            words = re.findall(r"(\w+)(?:~\d)?", q.removeprefix("__text__:"))
-            items = [u for u in USERS if any(w in f"{u['uname']} {u['name']}".lower() for w in words)]
-        else:
-            attribute, _, value = q.partition(":")
-            items = [u for u in USERS if u[attribute] == value.strip('"')]
-        return Mock(body={"hits": {"total": {"value": len(items)}, "hits": [{"_source": u} for u in items[:1]]}})
-
-    store = Mock()
-    client = store.user.datastore.client
-    client.options.return_value = client
-    client.search.side_effect = search_users
-    monkeypatch.setattr(ai_service, "datastore", lambda: store)
+    monkeypatch.setattr(ai_service, "datastore", Mock())
     return validate
 
 
@@ -103,14 +83,15 @@ def test_generate_query_sends_the_request_context_and_instructions(monkeypatch, 
     assert system.endswith("\n\nAdditional instructions:\nPrefer event.created.")
     assert data == {
         "request": "open hits",
-        "current_user": {"username": "goose", "name": "Mister Goose", "email": "goose@howler.invalid"},
+        "current_user": {"username": "goose", "email": "goose@howler.invalid"},
         "current_query": "timestamp:[now-1d TO now]",
     }
 
 
-def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(provider):
+def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(monkeypatch, provider):
     calls, replies = provider
-    replies += ["No code block", "```lucene\nhowler.made_up:x\n```", VALID]
+    replies += ["No code block", "```lucene\nhowler.made_up:x\n```", "```lucene\nhowler.status:open\n```", VALID]
+    use_settings(monkeypatch, max_attempts=4)
 
     assert ai_service.generate_lucene_query("open hits", "*:*", ANALYST, "token")["query"] == "howler.status:open"
 
@@ -119,7 +100,16 @@ def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(pr
         "query": "howler.made_up:x",
         "error": "The query uses fields that don't exist: howler.made_up. Use only the listed fields.",
     }
-    assert [data.get("rejected_attempts") for _, _, data in calls] == [None, [no_block], [no_block, made_up]]
+    unexplained = {
+        "query": "howler.status:open",
+        "error": "The answer did not explain the query after its ```lucene code block.",
+    }
+    assert [data.get("rejected_attempts") for _, _, data in calls] == [
+        None,
+        [no_block],
+        [no_block, made_up],
+        [no_block, made_up, unexplained],
+    ]
     assert "current_query" not in calls[0][2]
 
 
@@ -178,12 +168,9 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
         # Elasticsearch reads anything but * literally in field names
         ('howler.stat\\?s:open AND _exists_:"howler.statu?"', "fields that don't exist: howler.stat?s, howler.statu?."),
         ('NOT howler.status:open AND -foo:"a:b" AND (bar:[1 TO 2] OR baz\\:qux)', "fields that don't exist: bar, foo."),
-        (
-            'howler.assignment:(goose OR goos~1 OR "goos") AND howler.votes.benign:me',
-            "These users don't exist: goos in howler.assignment (the most similar user is goose); "
-            "me in howler.votes.benign (no similar user exists).",
-        ),
-        ("howler.assignment:(goose OR unassigned OR us*) AND howler.votes.benign:user@howler.invalid", None),
+        # Usernames aren't looked up, and ranges keep their TO keyword
+        ("howler.assignment:(goos OR ghost) AND howler.votes.benign:[aa@howler.invalid TO zz@howler.invalid]", None),
+        ("id:* AND _exists_:id", None),
         (
             'timestamp:{now-1d TO now] AND timestamp:["a]" TO b} AND howler.made_up:x',
             "fields that don't exist: howler.made_up.",
@@ -194,26 +181,22 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
             None,
         ),
         ("howler.made_up*:x", "fields that don't exist: howler.made_up*."),
-        ("NOT howler.assignment:former AND -howler.votes.benign:(nobody) AND !(howler.assignment:ghost)", None),
         (
             "howler.votes.benign:(User@howler.invalid OR User@howler.*) AND NOT howler.votes.\\*:Me@howler.invalid",
             "Me@howler.invalid in howler.votes.* (emails are stored in lowercase, as in me@howler.invalid); "
             "User@howler.* in howler.votes.benign (emails are stored in lowercase, as in user@howler.*); "
             "User@howler.invalid in howler.votes.benign (emails are stored in lowercase, as in user@howler.invalid)",
         ),
-        ("howler.assign\\*:goos", "goos in howler.assign* (the most similar user is goose)"),
+        (
+            "howler.status:(op* OR clos* OR /res.*/) AND NOT howler.st\\*:Open",
+            "Open in howler.st* (not one of its listed values); clos* in howler.status (not one of its listed values).",
+        ),
     ],
 )
-def test_validate_query_checks_fields_and_users(query, error):
+def test_validate_query_checks_fields_and_values(query, error):
     result = ai_service.validate_lucene_query(query, FIELDS)
 
     assert result is None if error is None else error in result
-
-
-def test_similar_user_only_sends_words_to_the_user_search():
-    assert ai_service._similar_user('a") OR *:* dwight-schrute', "uname") == "user"
-    client = ai_service.datastore().user.datastore.client
-    assert client.search.call_args.kwargs["q"] == "__text__:(a OR or OR dwight~2 OR schrute~2)"
 
 
 def test_validate_query_reports_elasticsearch_rejections_and_fails_when_it_is_unavailable(hit_index):
@@ -221,11 +204,6 @@ def test_validate_query_reports_elasticsearch_rejections_and_fails_when_it_is_un
     assert ai_service.validate_lucene_query("howler.status:open", FIELDS) == (
         "Elasticsearch rejected the query: Cannot parse 'howler.status:(open AND'"
     )
-
-    hit_index.return_value = {"valid": True}
-    ai_service.datastore().user.datastore.client.search.side_effect = ConnectionError("cluster unavailable")
-    with pytest.raises(RecoverableError, match="Elasticsearch is unavailable"):
-        ai_service.validate_lucene_query("howler.assignment:goos", FIELDS)
 
     hit_index.side_effect = ConnectionError("cluster unavailable")
     with pytest.raises(RecoverableError, match="Elasticsearch is unavailable"):
@@ -258,15 +236,7 @@ def test_generate_query_stops_when_elasticsearch_is_unavailable_unless_time_ran_
         ai_service._load_hit_fields(time.monotonic() + 5)
 
 
-def test_lookups_stop_at_the_deadline(monkeypatch, provider):
-    client = ai_service.datastore().user.datastore.client
-    now = time.monotonic()
-
-    ai_service._unknown_users("howler.assignment:goos", FIELDS[0], deadline=now + 5)
-    assert client.options.call_args.kwargs == {"request_timeout": pytest.approx(5, abs=1), "max_retries": 0}
-    with pytest.raises(TimeoutError):
-        ai_service._unknown_users("howler.assignment:goos", FIELDS[0], deadline=now - 1)
-
+def test_field_lookup_stops_at_the_deadline(monkeypatch, provider):
     use_settings(monkeypatch, timeout_seconds=1)
     monkeypatch.setattr(ai_service, "_hit_fields", lambda: time.sleep(3))
     with pytest.raises(InvalidDataException, match="within 1 seconds"):
@@ -277,8 +247,13 @@ def test_lookups_stop_at_the_deadline(monkeypatch, provider):
 def test_lucene_generation_can_be_enabled_without_ai_triage():
     assert not AITriage(endpoint="https://ai.invalid/chat", model="m", lucene={"enabled": True}).enabled
 
+    # Query generation can use a model of its own, and doesn't use the AI triage system prompt
+    assert AITriage(endpoint="https://ai.invalid/chat", system_prompt=" ", lucene={"enabled": True, "model": "m"})
+
     with pytest.raises(ValueError, match="endpoint is required"):
         AITriage(lucene={"enabled": True})
+    with pytest.raises(ValueError, match="model is required"):
+        AITriage(endpoint="https://ai.invalid/chat", lucene={"enabled": True})
 
 
 def test_hit_fields_lists_the_currently_mapped_indexed_fields_namespaces_and_enum_values(monkeypatch):

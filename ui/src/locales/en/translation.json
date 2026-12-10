@@ -275,7 +275,7 @@
   "hit.search.ai.help": "Press Enter to generate and Shift + Enter for a new line. The current query is refined when one is set. Review the generated query before searching.",
   "hit.search.ai.placeholder": "e.g. open hits escalated to alert in the last 24 hours",
   "hit.search.ai.prompt": "Describe what you are looking for",
-  "hit.search.ai.stop": "Stop generating",
+  "hit.search.ai.stop": "Stop waiting",
   "hit.search.button": "Perform search",
   "hit.search.custom": "Custom Sort",
   "hit.search.filter.add": "Add filter",

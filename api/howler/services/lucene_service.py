@@ -28,6 +28,8 @@ def explain_query(
 ) -> dict[str, Any]:
     """Ask Elasticsearch to validate and explain a Lucene query for one index.
 
+    The query is sent in the request body like searches, as Elasticsearch limits URLs to 4 KB.
+
     Args:
         query: The Lucene query to explain.
         index_name: The index to validate the query against.
@@ -38,7 +40,10 @@ def explain_query(
     if timeout is not None:
         client = client.options(request_timeout=timeout, max_retries=0)
 
-    result = _response_body(client.indices.validate_query(q=query, explain=True, index=index_name, df=default_field))
+    query_string = {"query": query, **({"default_field": default_field} if default_field else {})}
+    result = _response_body(
+        client.indices.validate_query(index=index_name, query={"query_string": query_string}, explain=True)
+    )
     result.pop("_shards", None)
     for explanation in result.get("explanations", []):
         explanation.pop("index", None)

@@ -275,7 +275,7 @@
   "hit.search.ai.help": "Appuyez sur Entrée pour générer et sur Maj + Entrée pour une nouvelle ligne. La requête actuelle est affinée lorsqu'elle est définie. Vérifiez la requête générée avant de lancer la recherche.",
   "hit.search.ai.placeholder": "ex. : alertes ouvertes escaladées au niveau alerte au cours des dernières 24 heures",
   "hit.search.ai.prompt": "Décrivez ce que vous recherchez",
-  "hit.search.ai.stop": "Arrêter la génération",
+  "hit.search.ai.stop": "Arrêter d'attendre",
   "hit.search.button": "Effectuer une recherche",
   "hit.search.custom": "Triage personnalisé",
   "hit.search.filter.add": "Ajouter un filtre",

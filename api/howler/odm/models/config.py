@@ -696,9 +696,10 @@ class AITriage(BaseModel):
             raise ValueError("AI triage endpoint must use HTTPS, except for localhost HTTP endpoints")
         if not hostname or parsed.username is not None or parsed.password is not None:
             raise ValueError("AI triage endpoint must include a hostname and no embedded credentials")
-        if not isinstance(self.model, str) or not self.model.strip():
+        # Query generation can use a model of its own, and only AI triage uses the system prompt
+        if (self.enabled or not (self.lucene.model or "").strip()) and not (self.model or "").strip():
             raise ValueError("AI triage model is required when enabled")
-        if not self.system_prompt.strip():
+        if self.enabled and not self.system_prompt.strip():
             raise ValueError("AI triage system prompt cannot be empty")
         if any(key.strip().lower() in AI_RESERVED_HEADERS for key in self.headers):
             raise ValueError("AI triage headers cannot override reserved request headers")

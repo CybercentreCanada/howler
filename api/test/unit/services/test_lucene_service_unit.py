@@ -44,10 +44,7 @@ def test_explain_query_strips_shards_and_index(mock_es_client):
     result = lucene_service.explain_query('howler.analytic:"Test: Analytic"', "hit")
 
     mock_es_client.indices.validate_query.assert_called_once_with(
-        q='howler.analytic:"Test: Analytic"',
-        explain=True,
-        index="hit",
-        df=None,
+        index="hit", query={"query_string": {"query": 'howler.analytic:"Test: Analytic"'}}, explain=True
     )
     assert result == {"valid": True, "explanations": [{"valid": True, "explanation": "howler.id:*"}]}
 
