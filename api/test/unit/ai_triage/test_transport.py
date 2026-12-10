@@ -318,3 +318,18 @@ def test_deadline_interrupts_a_small_response_sent_one_byte_at_a_time(slow_heade
             assert time.monotonic() - start < 2
         finally:
             server.shutdown()
+
+
+def test_connections_opened_as_the_deadline_passes_are_shut_down():
+    # The server only needs to accept the connection, which its listening socket does without serving it
+    with ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
+        adapter = transport._DeadlineAdapter(time.monotonic())
+        adapter.timer.join()
+        conn = adapter.poolmanager.connection_from_url(f"http://127.0.0.1:{server.server_address[1]}")._new_conn()
+        try:
+            conn.connect()
+            conn.sock.settimeout(1)
+            assert conn.sock.recv(1) == b""
+        finally:
+            conn.close()
+            adapter.close()

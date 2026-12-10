@@ -205,6 +205,7 @@ def test_lucene_malformed_query_does_not_break_valid_queries(datastore: HowlerDa
     ],
 )
 def test_validation_error_checks_the_query_as_searched(datastore: HowlerDatastore, query, error):
-    result = ai_service.validate_lucene_query(query, time.monotonic() + 10)
+    deadline = time.monotonic() + 10
+    result = ai_service.validate_lucene_query(query, ai_service._load_hit_fields(deadline), deadline)
 
     assert result is None if error is None else error in result

@@ -85,6 +85,7 @@ const AiQueryButton: FC<AiQueryButtonProps> = ({ query, setQuery, disabled = fal
         id="ai-query-button"
         disabled={disabled && !generating}
         tooltip={generating ? t('hit.search.ai.stop') : t('hit.search.ai.button')}
+        aria-label={generating ? t('hit.search.ai.stop') : t('hit.search.ai.button')}
         onClick={event => (generating ? controller.current?.abort() : setAnchorEl(event.currentTarget))}
         color={generating ? 'error' : 'primary'}
         progress={generating}
@@ -99,6 +100,7 @@ const AiQueryButton: FC<AiQueryButtonProps> = ({ query, setQuery, disabled = fal
         <TuiIconButton
           id="ai-query-explanation-button"
           tooltip={t('hit.search.ai.explanation')}
+          aria-label={t('hit.search.ai.explanation')}
           onClick={() => setShowExplanation(true)}
           transparent
           sx={{ ml: 1, alignSelf: 'start', flexShrink: 0 }}

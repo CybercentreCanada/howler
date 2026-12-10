@@ -13,7 +13,6 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from contextlib import suppress
 from fnmatch import fnmatchcase
-from functools import lru_cache
 from typing import Any, cast
 
 import requests
@@ -252,6 +251,9 @@ class _DeadlineAdapter(HTTPAdapter):
 
     def __init__(self, deadline: float) -> None:
         self.sockets: list[socket.socket] = []
+        self.expired = False
+        # Registration and expiry share a lock, so a connection opened as the deadline passes is still shut down
+        self.lock = threading.Lock()
         super().__init__()
         self.timer = threading.Timer(max(deadline - time.monotonic(), 0), self.shutdown)
         self.timer.daemon = True
@@ -259,23 +261,36 @@ class _DeadlineAdapter(HTTPAdapter):
 
     def init_poolmanager(self, *args: Any, **kwargs: Any) -> None:
         super().init_poolmanager(*args, **kwargs)
-        sockets = self.sockets
+        register = self.register
 
         class Tracked:
             def connect(self) -> None:
                 super().connect()  # type: ignore[misc]
-                sockets.append(self.sock)  # type: ignore[attr-defined]
+                register(self.sock)  # type: ignore[attr-defined]
 
         self.poolmanager.pool_classes_by_scheme = {
             scheme: type(pool.__name__, (pool,), {"ConnectionCls": type("Tracked", (Tracked, pool.ConnectionCls), {})})
             for scheme, pool in self.poolmanager.pool_classes_by_scheme.items()
         }
 
+    def register(self, sock: socket.socket) -> None:
+        """Track a provider connection, shutting it down at once when it opened after the deadline."""
+        with self.lock:
+            self.sockets.append(sock)
+            if self.expired:
+                self._shutdown_socket(sock)
+
     def shutdown(self) -> None:
-        for sock in list(self.sockets):
-            # The plain socket shutdown, as SSLSocket.shutdown also discards the TLS state a read may be using
-            with suppress(OSError):
-                socket.socket.shutdown(sock, socket.SHUT_RDWR)
+        with self.lock:
+            self.expired = True
+            for sock in self.sockets:
+                self._shutdown_socket(sock)
+
+    @staticmethod
+    def _shutdown_socket(sock: socket.socket) -> None:
+        # The plain socket shutdown, as SSLSocket.shutdown also discards the TLS state a read may be using
+        with suppress(OSError):
+            socket.socket.shutdown(sock, socket.SHUT_RDWR)
 
     def close(self) -> None:
         self.timer.cancel()
@@ -470,8 +485,8 @@ USER_FIELDS = {
 MAX_SIMILAR_USER_WORDS = 5
 # Ends a boost or proximity modifier
 _MODIFIER_DELIMITER = re.compile(r"[\s()]")
-# Loads the cached hit field metadata, so a request can stop waiting for a slow first lookup at its deadline
-_FIELD_LOOKUP = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ai-lucene-fields")
+# Reads the hit fields, so a request can stop waiting at its deadline while the datastore retries a slow lookup
+_FIELD_LOOKUP = ThreadPoolExecutor(thread_name_prefix="ai-lucene-fields")
 
 LUCENE_SYSTEM_PROMPT = """You convert an analyst's request into one Apache Lucene query that searches Howler hits.
 
@@ -495,9 +510,12 @@ without a type are keywords.
 """
 
 
-@lru_cache(maxsize=1)
 def _hit_fields() -> tuple[dict[str, str], frozenset[str]]:
-    """Return the indexed hit fields with their types, and the namespaces that accept any subfield."""
+    """Return the indexed hit fields with their types, and the namespaces that accept any subfield.
+
+    Like other field lookups, they're read from the current Elasticsearch mapping rather than cached, so fields
+    mapped while Howler runs, such as the first labels, are included.
+    """
     collection = datastore().hit
     model_fields = collection.model_class.flat_fields() if collection.model_class else {}
 
@@ -522,15 +540,18 @@ def _unavailable(exc: Exception) -> RecoverableError:
     return RecoverableError("Elasticsearch is unavailable to validate the generated query.", cause=exc)
 
 
-def _field_context(deadline: float) -> str:
-    """List the fields grouped by parent path, which keeps the prompt within small models' input limits."""
+def _load_hit_fields(deadline: float) -> tuple[dict[str, str], frozenset[str]]:
+    """Read the hit fields once per request, so the prompt and validation use the same fields."""
     try:
-        fields, namespaces = _FIELD_LOOKUP.submit(_hit_fields).result(timeout=max(deadline - time.monotonic(), 0))
+        return _FIELD_LOOKUP.submit(_hit_fields).result(timeout=max(deadline - time.monotonic(), 0))
     except (TimeoutError, FutureTimeoutError):
         raise TimeoutError("The hit fields couldn't be loaded before the query generation deadline") from None
     except Exception as exc:
         raise _unavailable(exc) from exc
 
+
+def _field_context(fields: dict[str, str], namespaces: frozenset[str]) -> str:
+    """List the fields grouped by parent path, which keeps the prompt within small models' input limits."""
     groups: dict[str, list[str]] = defaultdict(list)
     for name, field_type in sorted(fields.items()):
         parent, _, leaf = name.rpartition(".")
@@ -720,11 +741,14 @@ def _unknown_fields(query: str, fields: dict[str, str], namespaces: frozenset[st
     return unknown
 
 
-def validate_lucene_query(query: str, deadline: float | None = None) -> str | None:
+def validate_lucene_query(
+    query: str, hit_fields: tuple[dict[str, str], frozenset[str]], deadline: float | None = None
+) -> str | None:
     """Check that Elasticsearch accepts a query, and that it only uses known hit fields and existing users.
 
     Args:
         query: The generated query.
+        hit_fields: The hit fields and mapping namespaces listed in the prompt, from ``_load_hit_fields``.
         deadline: Optional ``time.monotonic()`` value by which Elasticsearch must answer the validation searches.
 
     Returns:
@@ -745,7 +769,6 @@ def validate_lucene_query(query: str, deadline: float | None = None) -> str | No
         result = lucene_service.explain_query(
             query, datastore().hit.index_name, lucene_service.DEFAULT_SEARCH_FIELD, timeout
         )
-        fields, namespaces = _hit_fields()
     except TimeoutError:
         raise
     except Exception as exc:
@@ -755,7 +778,7 @@ def validate_lucene_query(query: str, deadline: float | None = None) -> str | No
         rejection = "; ".join(e["error"] for e in result.get("explanations", []) if e.get("error")) or "invalid query"
         return f"Elasticsearch rejected the query: {rejection}"[:max_error_chars]
 
-    if unknown := _unknown_fields(query, fields, namespaces):
+    if unknown := _unknown_fields(query, *hit_fields):
         return f"The query uses fields that don't exist: {', '.join(sorted(unknown))}. Use only the listed fields."[
             :max_error_chars
         ]
@@ -778,19 +801,20 @@ def _parse_answer(answer: str) -> tuple[str, str]:
         return "", answer.strip()
 
     block = answer[start + 3 : end]
-    # Drop the language tag, on its own line or before a query on the same line
-    if "\n" in block:
-        block = block.split("\n", 1)[1]
-    elif block.startswith("lucene "):
+    # Drop the language tag, before the query on the same line or on a line of its own, but never part of the query
+    tag, newline, rest = block.partition("\n")
+    if block.startswith("lucene "):
         block = block[len("lucene ") :]
+    elif newline and re.fullmatch(r"[\w-]*", tag.strip()):
+        block = rest
 
     return block.strip(), (answer[:start] + answer[end + 3 :]).strip()
 
 
-def _validate_in_time(query: str, deadline: float) -> str | None:
+def _validate_in_time(query: str, hit_fields: tuple[dict[str, str], frozenset[str]], deadline: float) -> str | None:
     """Validate a query, raising ``TimeoutError`` when the deadline passes before it is validated."""
     try:
-        error = validate_lucene_query(query, deadline)
+        error = validate_lucene_query(query, hit_fields, deadline)
     except RecoverableError:
         # Validation searches interrupted by the deadline mean time ran out, not that Elasticsearch is down
         if time.monotonic() >= deadline:
@@ -824,11 +848,13 @@ def generate_lucene_query(prompt: str, query: str | None, user: User, token: str
     lucene = config.core.ai.lucene
     deadline = time.monotonic() + lucene.timeout_seconds
     try:
-        system_prompt = LUCENE_SYSTEM_PROMPT + _field_context(deadline)
+        hit_fields = _load_hit_fields(deadline)
     except TimeoutError:
         raise InvalidDataException(
             f"The AI model couldn't produce a valid query within {lucene.timeout_seconds} seconds. Try again later."
         ) from None
+
+    system_prompt = LUCENE_SYSTEM_PROMPT + _field_context(*hit_fields)
     if lucene.instructions:
         system_prompt += f"\n\nAdditional instructions:\n{lucene.instructions.strip()}"
 
@@ -862,7 +888,7 @@ def generate_lucene_query(prompt: str, query: str | None, user: User, token: str
 
         generated, explanation = _parse_answer(answer)
         try:
-            error = _validate_in_time(generated, deadline)
+            error = _validate_in_time(generated, hit_fields, deadline)
         except TimeoutError:
             break
 

@@ -192,7 +192,7 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
     ],
 )
 def test_validate_query_checks_fields_and_users(query, error):
-    result = ai_service.validate_lucene_query(query)
+    result = ai_service.validate_lucene_query(query, FIELDS)
 
     assert result is None if error is None else error in result
 
@@ -205,18 +205,18 @@ def test_similar_user_only_sends_words_to_the_user_search():
 
 def test_validate_query_reports_elasticsearch_rejections_and_fails_when_it_is_unavailable(hit_index):
     hit_index.return_value = {"valid": False, "explanations": [{"error": "Cannot parse 'howler.status:(open AND'"}]}
-    assert ai_service.validate_lucene_query("howler.status:open") == (
+    assert ai_service.validate_lucene_query("howler.status:open", FIELDS) == (
         "Elasticsearch rejected the query: Cannot parse 'howler.status:(open AND'"
     )
 
     hit_index.return_value = {"valid": True}
     ai_service.datastore().user.datastore.client.search.side_effect = ConnectionError("cluster unavailable")
     with pytest.raises(RecoverableError, match="Elasticsearch is unavailable"):
-        ai_service.validate_lucene_query("howler.assignment:goos")
+        ai_service.validate_lucene_query("howler.assignment:goos", FIELDS)
 
     hit_index.side_effect = ConnectionError("cluster unavailable")
     with pytest.raises(RecoverableError, match="Elasticsearch is unavailable"):
-        ai_service.validate_lucene_query("howler.status:open")
+        ai_service.validate_lucene_query("howler.status:open", FIELDS)
 
 
 def test_generate_query_stops_when_elasticsearch_is_unavailable_unless_time_ran_out(monkeypatch, provider, hit_index):
@@ -242,7 +242,7 @@ def test_generate_query_stops_when_elasticsearch_is_unavailable_unless_time_ran_
 
     monkeypatch.setattr(ai_service, "_hit_fields", Mock(side_effect=ConnectionError("cluster unavailable")))
     with pytest.raises(RecoverableError):
-        ai_service._field_context(time.monotonic() + 5)
+        ai_service._load_hit_fields(time.monotonic() + 5)
 
 
 def test_lookups_stop_at_the_deadline(monkeypatch, provider):
@@ -268,15 +268,31 @@ def test_lucene_generation_can_be_enabled_without_ai_triage():
         AITriage(lucene={"enabled": True})
 
 
-def test_hit_fields_lists_indexed_fields_namespaces_and_enum_values(monkeypatch):
+def test_hit_fields_lists_the_currently_mapped_indexed_fields_namespaces_and_enum_values(monkeypatch):
     fields = {
         "howler.status": {"indexed": True, "type": "keyword", "values": ["resolved", "open"]},
         "howler.dossier.content": {"indexed": False, "type": "keyword", "values": None},
-        "labels": {"indexed": True, "type": "keyword", "values": None},
     }
     monkeypatch.setattr(ai_service, "datastore", lambda: Mock(hit=Mock(model_class=Hit, fields=lambda **_: fields)))
+    assert hit_fields() == ({"howler.status": "enum[open|resolved]"}, frozenset())
 
-    assert hit_fields.__wrapped__() == (
-        {"howler.status": "enum[open|resolved]", "labels": "keyword"},
-        frozenset({"labels"}),
-    )
+    # Fields mapped while Howler runs, such as the first labels, are listed by the next request
+    fields["labels"] = {"indexed": True, "type": "keyword", "values": None}
+    assert hit_fields() == ({"howler.status": "enum[open|resolved]", "labels": "keyword"}, frozenset({"labels"}))
+
+
+@pytest.mark.parametrize(
+    ("block", "query"),
+    [
+        ("```lucene howler.status:open```", "howler.status:open"),
+        ("```lucene\nhowler.status:open\n```", "howler.status:open"),
+        ("```\nhowler.status:open\n```", "howler.status:open"),
+        (
+            "```lucene howler.status:open AND\nhowler.escalation:alert```",
+            "howler.status:open AND\nhowler.escalation:alert",
+        ),
+        ("```howler.status:open AND\nhowler.escalation:alert```", "howler.status:open AND\nhowler.escalation:alert"),
+    ],
+)
+def test_parse_answer_keeps_every_line_of_the_query(block, query):
+    assert ai_service._parse_answer(f"Query: {block} Why.") == (query, "Query:  Why.")
