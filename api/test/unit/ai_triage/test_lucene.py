@@ -166,9 +166,17 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
         ("", "The answer did not contain a query"),
         ("howler.status:open AND foo:bar AND label.x:y", "The query uses fields that don't exist: foo, label.x."),
         (
-            "_exists_:(howler OR labels OR labels.x OR howler.* OR howler.made_up)",
+            '_exists_:(howler OR labels OR labels.x OR "howler.*" OR howler.made_up)',
             "fields that don't exist: howler.made_up.",
         ),
+        (
+            "_exists_:howler.* OR NOT _exists_:(howler.stat?)",
+            'fields that don\'t exist: howler.* (quote field patterns in _exists_, as in _exists_:"howler.*", where '
+            '* is the only wildcard), howler.stat? (quote field patterns in _exists_, as in _exists_:"howler.*", '
+            "where * is the only wildcard).",
+        ),
+        # Elasticsearch reads anything but * literally in field names
+        ('howler.stat\\?s:open AND _exists_:"howler.statu?"', "fields that don't exist: howler.stat?s, howler.statu?."),
         ('NOT howler.status:open AND -foo:"a:b" AND (bar:[1 TO 2] OR baz\\:qux)', "fields that don't exist: bar, foo."),
         (
             'howler.assignment:(goose OR goos~1 OR "goos") AND howler.votes.benign:me',
@@ -188,9 +196,12 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
         ("howler.made_up*:x", "fields that don't exist: howler.made_up*."),
         ("NOT howler.assignment:former AND -howler.votes.benign:(nobody) AND !(howler.assignment:ghost)", None),
         (
-            "howler.votes.benign:User@howler.invalid",
+            "howler.votes.benign:(User@howler.invalid OR User@howler.*) AND NOT howler.votes.\\*:Me@howler.invalid",
+            "Me@howler.invalid in howler.votes.* (emails are stored in lowercase, as in me@howler.invalid); "
+            "User@howler.* in howler.votes.benign (emails are stored in lowercase, as in user@howler.*); "
             "User@howler.invalid in howler.votes.benign (emails are stored in lowercase, as in user@howler.invalid)",
         ),
+        ("howler.assign\\*:goos", "goos in howler.assign* (the most similar user is goose)"),
     ],
 )
 def test_validate_query_checks_fields_and_users(query, error):
@@ -251,10 +262,10 @@ def test_lookups_stop_at_the_deadline(monkeypatch, provider):
     client = ai_service.datastore().user.datastore.client
     now = time.monotonic()
 
-    ai_service._unknown_users("howler.assignment:goos", deadline=now + 5)
+    ai_service._unknown_users("howler.assignment:goos", FIELDS[0], deadline=now + 5)
     assert client.options.call_args.kwargs == {"request_timeout": pytest.approx(5, abs=1), "max_retries": 0}
     with pytest.raises(TimeoutError):
-        ai_service._unknown_users("howler.assignment:goos", deadline=now - 1)
+        ai_service._unknown_users("howler.assignment:goos", FIELDS[0], deadline=now - 1)
 
     use_settings(monkeypatch, timeout_seconds=1)
     monkeypatch.setattr(ai_service, "_hit_fields", lambda: time.sleep(3))

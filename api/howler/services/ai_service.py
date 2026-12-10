@@ -12,7 +12,6 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from contextlib import suppress
-from fnmatch import fnmatchcase
 from typing import Any, TypeVar, cast
 
 import requests
@@ -25,6 +24,7 @@ from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.config import config
 from howler.datastore.exceptions import VersionConflictException
+from howler.datastore.utils import field_pattern
 from howler.odm.base import Mapping
 from howler.odm.models.config import AITriage
 from howler.odm.models.hit import Hit
@@ -757,25 +757,35 @@ def _similar_user(value: str, attribute: str, deadline: float | None = None) -> 
     return hits["hits"][0]["_source"].get(attribute) if hits["hits"] else None
 
 
-def _unknown_users(query: str, deadline: float | None = None) -> str | None:
+def _user_attribute(field: str, fields: dict[str, str]) -> str | None:
+    """Return the user attribute a field holds, or that every field a pattern such as howler.votes.* matches holds."""
+    if "*" not in field:
+        return USER_FIELDS.get(field)
+
+    pattern = field_pattern(field)
+    attributes = {USER_FIELDS.get(name) for name in fields if pattern.fullmatch(name)}
+    return attributes.pop() if len(attributes) == 1 else None
+
+
+def _unknown_users(query: str, fields: dict[str, str], deadline: float | None = None) -> str | None:
     """Describe the users searched in user fields that don't exist, suggesting the most similar existing user.
 
-    Excluded users aren't checked, as excluding a removed user is still a meaningful search.
+    Patterns aren't looked up, and nor are excluded users, as excluding a removed user is still a meaningful search.
     """
     problems = []
     users = {
-        (field, value)
+        (field, attribute, value, exact and not excluded)
         for field, value, exact, excluded in _terms(query)
-        if field in USER_FIELDS and exact and value and not excluded
+        if field and value and (attribute := _user_attribute(field, fields))
     }
-    for field, value in sorted(users):
-        if field == "howler.assignment" and value == DEFAULT_ASSIGNMENT:
-            continue
-
-        attribute = USER_FIELDS[field]
-        # Emails are stored in lowercase and user fields are case-sensitive, so other emails match no hits
+    for field, attribute, value, look_up in sorted(users):
+        # Emails are stored in lowercase and user fields are case-sensitive, so other emails match no hits, which
+        # also leaves patterns and exclusions with them without effect
         if attribute == "email" and value != value.lower():
             problems.append(f"{value} in {field} (emails are stored in lowercase, as in {value.lower()})")
+            continue
+
+        if not look_up or (value == DEFAULT_ASSIGNMENT and field_pattern(field).fullmatch("howler.assignment")):
             continue
 
         escaped = value.replace("\\", "\\\\").replace('"', '\\"')
@@ -802,15 +812,22 @@ def _unknown_fields(query: str, fields: dict[str, str], namespaces: frozenset[st
     def known(name: str) -> bool:
         if name in fields or any(name.startswith(f"{namespace}.") for namespace in namespaces):
             return True
-        # Elasticsearch searches every field a wildcard field name matches, as in howler.*:open
-        return ("*" in name or "?" in name) and any(fnmatchcase(field, name) for field in fields)
+        # Elasticsearch searches every field a wildcard field name matches, as in howler.*:open, and reads anything
+        # but * literally
+        pattern = field_pattern(name)
+        return "*" in name and any(pattern.fullmatch(field) for field in fields)
 
     unknown: set[str] = set()
     for name, value, exact, _ in _terms(query):
         if name is not None and name not in SPECIAL_FIELDS and not known(name):
             unknown.add(name)
-        # Elasticsearch accepts existence checks on any field, so check what _exists_ is given as well
-        elif name == "_exists_" and exact and not (known(value) or value in parents):
+        # Elasticsearch accepts existence checks on any field, so check what _exists_ is given as well. It only reads a
+        # quoted pattern as field names, so an unquoted one, as in _exists_:howler.*, matches no field.
+        elif name == "_exists_" and not exact:
+            unknown.add(
+                f'{value} (quote field patterns in _exists_, as in _exists_:"howler.*", where * is the only wildcard)'
+            )
+        elif name == "_exists_" and not (known(value) or value in parents):
             unknown.add(value)
 
     return unknown
@@ -859,7 +876,7 @@ def validate_lucene_query(
         ]
 
     try:
-        users_error = _unknown_users(query, deadline)
+        users_error = _unknown_users(query, hit_fields[0], deadline)
     except TimeoutError:
         raise
     except Exception as exc:

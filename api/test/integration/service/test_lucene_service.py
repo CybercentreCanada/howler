@@ -202,6 +202,10 @@ def test_lucene_malformed_query_does_not_break_valid_queries(datastore: HowlerDa
         ('source.ip:"2001:db8::1" OR source.ip:"10.0.0.1"', None),
         ('source.ip:"not-an-ip"', "'not-an-ip' is not an IP string literal"),
         ('howler.analytic:"Some Analytic" AND howler.status:(open AND', '"Some Analytic" AND howler.status:(open AND'),
+        # Elasticsearch only reads a quoted _exists_ pattern as field names
+        ('_exists_:"howler.stat*" AND howler.stat\\*:*', None),
+        ("_exists_:howler.stat*", "quote field patterns in _exists_"),
+        ("howler.stat\\?s:open", "fields that don't exist: howler.stat?s."),
     ],
 )
 def test_validation_error_checks_the_query_as_searched(datastore: HowlerDatastore, query, error):

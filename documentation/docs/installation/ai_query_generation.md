@@ -18,8 +18,12 @@ queries are generated and validated against the hit schema.
    fields, refer only to existing users in user fields such as
    `howler.assignment` and `howler.votes.*`, and be accepted by Elasticsearch.
    When a user doesn't exist, the most similar existing user is suggested to
-   the model. Excluded users, as in `NOT howler.assignment:former.analyst`,
-   aren't checked, and emails in `howler.votes.*` must be lowercase, as stored.
+   the model. Excluded users, as in `NOT howler.assignment:former.analyst`, and
+   patterns such as `howler.assignment:former*` aren't looked up, but emails in
+   `howler.votes.*` must be lowercase, as stored, everywhere in the query.
+   Field patterns in `_exists_` must be quoted, as in `_exists_:"howler.*"`,
+   since Elasticsearch matches no field with an unquoted one, and `*` is the
+   only wildcard Elasticsearch supports in field names.
    If Elasticsearch can't be reached to validate the query, generation stops
    with an error instead of returning an unvalidated query.
 4. If validation fails, the rejected query and its error are sent back to the
