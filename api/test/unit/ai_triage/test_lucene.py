@@ -1,6 +1,8 @@
 import copy
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
 
 import pytest
@@ -37,6 +39,9 @@ VALID = "```lucene howler.status:open```\nOpen hits use howler.status."
 
 @pytest.fixture(autouse=True)
 def hit_index(monkeypatch):
+    # Each test gets its own lookup worker, so a lookup a test leaves running can't delay the next test
+    monkeypatch.setattr(ai_service, "_FIELD_LOOKUP", ThreadPoolExecutor(max_workers=1))
+    monkeypatch.setattr(ai_service, "_field_lookup", None)
     monkeypatch.setattr(ai_service, "_hit_fields", lambda: FIELDS)
     validate = Mock(return_value={"valid": True})
     monkeypatch.setattr(ai_service.lucene_service, "explain_query", validate)
@@ -296,3 +301,17 @@ def test_hit_fields_lists_the_currently_mapped_indexed_fields_namespaces_and_enu
 )
 def test_parse_answer_keeps_every_line_of_the_query(block, query):
     assert ai_service._parse_answer(f"Query: {block} Why.") == (query, "Query:  Why.")
+
+
+def test_requests_share_the_field_lookup_in_progress_instead_of_queueing_another(monkeypatch):
+    release = threading.Event()
+    lookup = Mock(side_effect=lambda: release.wait(5) and FIELDS)
+    monkeypatch.setattr(ai_service, "_hit_fields", lookup)
+
+    with pytest.raises(TimeoutError):
+        ai_service._load_hit_fields(time.monotonic() + 0.1)
+    threading.Timer(0.1, release.set).start()
+
+    # The next request waits for the lookup the timed out request left running, instead of queueing another
+    assert ai_service._load_hit_fields(time.monotonic() + 5) == FIELDS
+    assert lookup.call_count == 1

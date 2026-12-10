@@ -9,7 +9,7 @@ import threading
 import time
 from collections import defaultdict
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from contextlib import suppress
 from fnmatch import fnmatchcase
@@ -486,7 +486,10 @@ MAX_SIMILAR_USER_WORDS = 5
 # Ends a boost or proximity modifier
 _MODIFIER_DELIMITER = re.compile(r"[\s()]")
 # Reads the hit fields, so a request can stop waiting at its deadline while the datastore retries a slow lookup
-_FIELD_LOOKUP = ThreadPoolExecutor(thread_name_prefix="ai-lucene-fields")
+_FIELD_LOOKUP = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ai-lucene-fields")
+# The lookup in progress, shared by concurrent requests so that lookups abandoned at a deadline never pile up
+_field_lookup: Future[tuple[dict[str, str], frozenset[str]]] | None = None
+_field_lookup_lock = threading.Lock()
 
 LUCENE_SYSTEM_PROMPT = """You convert an analyst's request into one Apache Lucene query that searches Howler hits.
 
@@ -542,8 +545,14 @@ def _unavailable(exc: Exception) -> RecoverableError:
 
 def _load_hit_fields(deadline: float) -> tuple[dict[str, str], frozenset[str]]:
     """Read the hit fields once per request, so the prompt and validation use the same fields."""
+    global _field_lookup
+    with _field_lookup_lock:
+        if _field_lookup is None or _field_lookup.done():
+            _field_lookup = _FIELD_LOOKUP.submit(_hit_fields)
+        lookup = _field_lookup
+
     try:
-        return _FIELD_LOOKUP.submit(_hit_fields).result(timeout=max(deadline - time.monotonic(), 0))
+        return lookup.result(timeout=max(deadline - time.monotonic(), 0))
     except (TimeoutError, FutureTimeoutError):
         raise TimeoutError("The hit fields couldn't be loaded before the query generation deadline") from None
     except Exception as exc:
