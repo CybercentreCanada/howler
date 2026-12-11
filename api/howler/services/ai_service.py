@@ -543,6 +543,12 @@ SPECIAL_FIELDS = {"*", "_exists_", "id", lucene_service.DEFAULT_SEARCH_FIELD}
 EMAIL_FIELDS = {"howler.votes.benign", "howler.votes.malicious", "howler.votes.obscure"}
 # Ends a boost or proximity modifier
 _MODIFIER_DELIMITER = re.compile(r"[\s()]")
+# A fence closing a code block, followed by whitespace, so that ``` within a value doesn't end the query
+_CLOSING_FENCE = re.compile(r"```(?=\s|$)")
+# The lucene language tag after the opening fence, before the query on the same line or on a line of its own
+_LANGUAGE_TAG = re.compile(r"[ \t]*lucene(?=\s|$)", re.IGNORECASE)
+# Another word alone on the opening fence's line, as in ```NOT or ```sql, which may be a language tag or a query term
+_UNKNOWN_TAG = re.compile(r"[ \t]*[\w-]+[ \t\r]*\n")
 # The hit field lookup in progress, which runs in the background so a request can stop waiting at its deadline while
 # the datastore retries, and is shared by concurrent requests so that lookups abandoned at a deadline never pile up
 _field_lookup: Future[tuple[dict[str, str], frozenset[str]]] | None = None
@@ -830,21 +836,23 @@ def validate_lucene_query(
 
 
 def _parse_answer(answer: str) -> tuple[str, str]:
-    """Split an answer into the query in its code block and the explanation after it."""
+    """Split an answer into the query in its code block and the explanation after it.
+
+    Either the whole query is returned or none: when the opening fence's line is a word other than lucene, which may
+    be a language tag or a query term, the model is asked again.
+    """
     start = answer.find("```")
-    end = answer.find("```", start + 3) if start != -1 else -1
-    if end == -1:
+    end = _CLOSING_FENCE.search(answer, start + 3) if start != -1 else None
+    if end is None:
         return "", answer.strip()
 
-    block = answer[start + 3 : end]
-    # Drop the language tag, before the query on the same line or on a line of its own, but never part of the query
-    tag, newline, rest = block.partition("\n")
-    if block.startswith("lucene "):
-        block = block[len("lucene ") :]
-    elif newline and re.fullmatch(r"[\w-]*", tag.strip()):
-        block = rest
+    block = answer[start + 3 : end.start()]
+    if tag := _LANGUAGE_TAG.match(block):
+        block = block[tag.end() :]
+    elif _UNKNOWN_TAG.match(block):
+        block = ""
 
-    return block.strip(), answer[end + 3 :].strip()
+    return block.strip(), answer[end.end() :].strip()
 
 
 def _validate_in_time(query: str, hit_fields: tuple[dict[str, str], frozenset[str]], deadline: float) -> str | None:

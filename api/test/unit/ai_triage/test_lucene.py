@@ -294,9 +294,12 @@ def test_hit_fields_lists_the_currently_mapped_indexed_fields_namespaces_and_enu
             "howler.status:open AND\nhowler.escalation:alert",
         ),
         ("```howler.status:open AND\nhowler.escalation:alert```", "howler.status:open AND\nhowler.escalation:alert"),
+        ("```Lucene howler.analytic:a```b\n```", "howler.analytic:a```b"),
+        # A word alone on the opening line may be a language tag or a query term, so the model is asked again
+        ("```NOT\nhowler.status:open\n```", ""),
     ],
 )
-def test_parse_answer_keeps_every_line_of_the_query(block, query):
+def test_parse_answer_returns_the_whole_query_or_none(block, query):
     assert ai_service._parse_answer(f"Query: {block} Why.") == (query, "Why.")
 
 

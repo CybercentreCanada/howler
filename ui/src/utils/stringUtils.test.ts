@@ -237,6 +237,12 @@ describe('sanitizeMultilineLucene', () => {
   it('leaves a clean single-line query unchanged', () => {
     expect(sanitizeMultilineLucene('howler.status:open')).toBe('howler.status:open');
   });
+
+  it('keeps a # within a value or a quoted phrase', () => {
+    expect(sanitizeMultilineLucene('howler.analytic:Case#42 AND url.full:"https://a.invalid/b #c" # note')).toBe(
+      'howler.analytic:Case#42 AND url.full:"https://a.invalid/b #c" '
+    );
+  });
 });
 
 describe('validateRegex', () => {
