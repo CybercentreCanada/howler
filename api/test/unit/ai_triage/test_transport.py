@@ -1,10 +1,15 @@
 import json
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import MagicMock, Mock
 
 import pytest
 import requests
 from urllib3.exceptions import ReadTimeoutError
 
+from howler.common.exceptions import RecoverableError
 from howler.odm.models.config import AITriage
 from howler.services import ai_service as transport
 
@@ -264,3 +269,117 @@ def test_input_limit_counts_utf8_bytes_of_prompt_and_alert_content(provider, pro
         with pytest.raises(transport.AITransportError, match="input exceeded the size limit"):
             generate(prompt=prompt, alert=alert, max_input_bytes=limit)
         factory.assert_not_called()
+
+
+def test_reading_stops_at_the_deadline_while_the_provider_keeps_sending(provider, monkeypatch):
+    session, _ = provider
+    now = [0.0]
+    monkeypatch.setattr(transport.time, "monotonic", lambda: now[0])
+
+    def drip():
+        for chunk in (b'{"choices":', b"[]}"):
+            now[0] += 6
+            yield chunk
+
+    reply(session, OK, chunks=drip())
+
+    with pytest.raises(transport.AITransportError, match="Provider response timed out"):
+        transport.generate(AITriage(endpoint="https://ai.invalid/chat", model="m"), "token", "prompt", {}, deadline=10)
+
+
+@pytest.mark.parametrize("slow_headers", [False, True], ids=["slow body", "slow headers"])
+def test_deadline_interrupts_a_small_response_sent_one_byte_at_a_time(slow_headers):
+    body = json.dumps(OK).encode()
+    headers = f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n\r\n".encode()
+
+    class Trickle(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            if not slow_headers:
+                self.wfile.write(headers)
+            try:
+                for byte in headers + body if slow_headers else body:
+                    self.wfile.write(bytes([byte]))
+                    self.wfile.flush()
+                    time.sleep(0.1)
+            except OSError:
+                # The client shuts down the connection at its deadline, which is what the test expects
+                return
+
+        def log_message(self, format, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Trickle) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        settings = AITriage(endpoint=f"http://127.0.0.1:{server.server_address[1]}/chat", model="m", timeout_seconds=5)
+        start = time.monotonic()
+        try:
+            # Each byte restarts the socket timeout, and the whole response fits in a single read
+            with pytest.raises(transport.AITransportError, match="Provider response timed out"):
+                transport.generate(settings, "token", "prompt", {}, deadline=start + 0.5)
+            assert time.monotonic() - start < 2
+        finally:
+            server.shutdown()
+
+
+def test_connections_opened_as_the_deadline_passes_are_shut_down():
+    # The server only needs to accept the connection, which its listening socket does without serving it
+    with ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
+        adapter = transport._DeadlineAdapter(time.monotonic())
+        adapter.timer.join()
+        conn = adapter.poolmanager.connection_from_url(f"http://127.0.0.1:{server.server_address[1]}")._new_conn()
+        try:
+            conn.connect()
+            conn.sock.settimeout(1)
+            assert conn.sock.recv(1) == b""
+        finally:
+            conn.close()
+            adapter.close()
+
+
+def test_deadline_bounds_a_slow_name_resolution(monkeypatch):
+    resolved = threading.Event()
+    getaddrinfo = socket.getaddrinfo
+    # Socket timeouts don't apply to name resolution, which happens before the socket exists
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda *args, **kwargs: resolved.wait(5) and getaddrinfo(*args, **kwargs)
+    )
+    settings = AITriage(endpoint="http://127.0.0.1:9/chat", model="m", timeout_seconds=5)
+    start = time.monotonic()
+    try:
+        with pytest.raises(transport.AITransportError, match="Provider response timed out"):
+            transport.generate(settings, "token", "prompt", {}, deadline=start + 0.5)
+        assert time.monotonic() - start < 2
+    finally:
+        resolved.set()
+
+
+def test_calls_stuck_past_their_deadline_hold_up_neither_later_calls_nor_shutdown(monkeypatch):
+    monkeypatch.setattr(transport, "_BACKGROUND_SLOTS", threading.BoundedSemaphore(41))
+    released = threading.Event()
+    try:
+        # More stuck calls than a thread pool's default size, as when name resolution hangs for every request
+        for _ in range(40):
+            with pytest.raises(TimeoutError):
+                transport._within_deadline(time.monotonic(), released.wait, 10)
+        assert transport._within_deadline(time.monotonic() + 1, lambda: "answer") == "answer"
+        assert all(thread.daemon for thread in threading.enumerate() if thread.name == "ai-background")
+    finally:
+        released.set()
+
+
+def test_calls_are_refused_while_too_many_earlier_calls_have_not_ended(monkeypatch):
+    slots = threading.BoundedSemaphore(2)
+    monkeypatch.setattr(transport, "_BACKGROUND_SLOTS", slots)
+    released = threading.Event()
+    try:
+        for _ in range(2):
+            with pytest.raises(TimeoutError):
+                transport._within_deadline(time.monotonic(), released.wait, 10)
+        with pytest.raises(RecoverableError, match="Too many AI requests are still in progress"):
+            transport._within_deadline(time.monotonic() + 1, lambda: "answer")
+    finally:
+        released.set()
+
+    # Capacity is given back only once the stuck calls end
+    assert all(slots.acquire(timeout=5) for _ in range(2))

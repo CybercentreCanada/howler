@@ -237,6 +237,17 @@ describe('sanitizeMultilineLucene', () => {
   it('leaves a clean single-line query unchanged', () => {
     expect(sanitizeMultilineLucene('howler.status:open')).toBe('howler.status:open');
   });
+
+  it('keeps a # within a value, a quoted phrase, or a regular expression, where an escaped quote opens no phrase', () => {
+    expect(sanitizeMultilineLucene('howler.analytic:Case#42 AND url.full:"https://a.invalid/b #c" # note')).toBe(
+      'howler.analytic:Case#42 AND url.full:"https://a.invalid/b #c" '
+    );
+    expect(sanitizeMultilineLucene('howler.analytic:foo\\"bar # "note"')).toBe('howler.analytic:foo\\"bar ');
+    // Regular expressions start a term, unlike date math
+    expect(sanitizeMultilineLucene('howler.analytic:/case[ #]42/ AND timestamp:[now-1d/d TO now] # day/week')).toBe(
+      'howler.analytic:/case[ #]42/ AND timestamp:[now-1d/d TO now] '
+    );
+  });
 });
 
 describe('validateRegex', () => {

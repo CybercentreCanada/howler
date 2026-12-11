@@ -601,6 +601,41 @@ AI_RESERVED_HEADERS = frozenset(
 )
 
 
+class AILucene(BaseModel):
+    """Natural-language to Lucene query generation, using the core.ai provider settings."""
+
+    enabled: bool = Field(
+        default=False,
+        description="Expose AI query generation in the search bar, independently of the AI triage action",
+    )
+    model: str | None = Field(default=None, description="Optional model override; defaults to core.ai.model")
+    instructions: str | None = Field(
+        default=None, description="Deployment-specific instructions appended to the built-in query generation prompt"
+    )
+    timeout_seconds: int = Field(
+        default=60,
+        ge=1,
+        le=600,
+        description="Maximum time in seconds to generate a query, shared by all attempts",
+    )
+    max_attempts: int = Field(
+        default=3,
+        ge=1,
+        le=10,
+        description="Attempts the model gets to produce a valid query before the analyst is asked to rephrase",
+    )
+    max_prompt_chars: int = Field(default=2000, ge=1, description="Maximum length of an analyst's request")
+    max_error_chars: int = Field(
+        default=1000, ge=1, description="Maximum length of a validation error sent to the model"
+    )
+
+    @field_validator("model", "instructions")
+    @classmethod
+    def blank_is_unset(cls, value: str | None) -> str | None:
+        """Treat a blank override as unset, so the same default applies when validating and sending requests."""
+        return (value or "").strip() or None
+
+
 class AITriage(BaseModel):
     """Server-side configuration for the optional AI triage operation.
 
@@ -645,10 +680,11 @@ class AITriage(BaseModel):
         default_factory=lambda: ["howler.dossier", "howler.log"],
         description="Fields omitted from alert data sent to the provider",
     )
+    lucene: AILucene = Field(default_factory=AILucene, description="AI query generation settings")
 
     @model_validator(mode="after")
     def validate_enabled_configuration(self) -> "AITriage":
-        if not self.enabled:
+        if not self.enabled and not self.lucene.enabled:
             return self
 
         from urllib.parse import urlparse
@@ -666,9 +702,10 @@ class AITriage(BaseModel):
             raise ValueError("AI triage endpoint must use HTTPS, except for localhost HTTP endpoints")
         if not hostname or parsed.username is not None or parsed.password is not None:
             raise ValueError("AI triage endpoint must include a hostname and no embedded credentials")
-        if not isinstance(self.model, str) or not self.model.strip():
+        # Query generation can use a model of its own, and only AI triage uses the system prompt
+        if (self.enabled or not self.lucene.model) and not (self.model or "").strip():
             raise ValueError("AI triage model is required when enabled")
-        if not self.system_prompt.strip():
+        if self.enabled and not self.system_prompt.strip():
             raise ValueError("AI triage system prompt cannot be empty")
         if any(key.strip().lower() in AI_RESERVED_HEADERS for key in self.headers):
             raise ValueError("AI triage headers cannot override reserved request headers")

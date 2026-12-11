@@ -124,6 +124,7 @@ def get_configuration(user: User | None, **kwargs):
             "features": {
                 "clue": config.core.clue.enabled,
                 "notebook": config.core.notebook.enabled,
+                "ai_lucene": config.core.ai.lucene.enabled,
                 **plugin_features,
             },
             "clue": {"status_checks": config.core.clue.status_checks},
