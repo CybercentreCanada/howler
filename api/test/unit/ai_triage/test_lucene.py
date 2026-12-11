@@ -28,14 +28,25 @@ FIELDS = (
 ANALYST = User(
     {"uname": "goose", "name": "Mister Goose", "email": "goose@howler.invalid", "password": "x", "type": ["user"]}
 )
-VALID = "```lucene howler.status:open```\nOpen hits use howler.status."
+VALID = '{"query": "howler.status:open", "explanation": "Open hits use howler.status."}'
+MADE_UP = '{"query": "howler.made_up:x", "explanation": "Made up."}'
+MALFORMED = 'The answer must be a JSON object with "query" and "explanation" strings, escaped as JSON requires.'
+
+
+def explained(explanation):
+    return {"valid": True, "explanations": [{"valid": True, "explanation": explanation}]}
 
 
 @pytest.fixture(autouse=True)
 def hit_index(monkeypatch):
     monkeypatch.setattr(ai_service, "_field_lookup", None)
     monkeypatch.setattr(ai_service, "_hit_fields", lambda: FIELDS)
-    validate = Mock(return_value={"valid": True})
+    # Elasticsearch explains a search of a field that isn't mapped as matching no hit
+    validate = Mock(
+        side_effect=lambda q, *_: explained(
+            'MatchNoDocsQuery("unmapped field:howler.made_up")' if "made_up" in q else q
+        )
+    )
     monkeypatch.setattr(ai_service.lucene_service, "explain_query", validate)
     monkeypatch.setattr(ai_service, "datastore", Mock())
     return validate
@@ -92,27 +103,22 @@ def test_generate_query_sends_the_request_context_and_instructions(monkeypatch, 
 
 def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(monkeypatch, provider, hit_index):
     calls, replies = provider
-    # Text before the code block doesn't count as an explanation
-    unexplained_answer = "Here is the query:\n```lucene\nhowler.status:open\n```"
-    replies += ["No code block", "```lucene\nhowler.made_up:x\n```\nMade up.", unexplained_answer, VALID]
+    replies += ["No JSON", MADE_UP, '{"query": "howler.status:open"}', VALID]
     use_settings(monkeypatch, max_attempts=4)
 
     assert ai_service.generate_lucene_query("open hits", "*:*", ANALYST, "token")["query"] == "howler.status:open"
 
-    no_block = {"query": "", "error": "The answer did not contain a query in a ```lucene code block."}
+    no_json = {"query": "", "error": MALFORMED}
     made_up = {
         "query": "howler.made_up:x",
         "error": "The query uses fields that don't exist: howler.made_up. Use only the listed fields.",
     }
-    unexplained = {
-        "query": "howler.status:open",
-        "error": "The answer did not explain the query after its ```lucene code block.",
-    }
+    unexplained = {"query": "howler.status:open", "error": MALFORMED}
     assert [data.get("rejected_attempts") for _, _, data, _ in calls] == [
         None,
-        [no_block],
-        [no_block, made_up],
-        [no_block, made_up, unexplained],
+        [no_json],
+        [no_json, made_up],
+        [no_json, made_up, unexplained],
     ]
     assert "current_query" not in calls[0][2]
     # Only answers with a query and an explanation are validated with Elasticsearch
@@ -121,7 +127,7 @@ def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(mo
 
 def test_generate_query_gives_up_after_the_configured_attempts(monkeypatch, provider):
     calls, replies = provider
-    replies.append("```lucene\nhowler.made_up:x\n```\nMade up.")
+    replies.append(MADE_UP)
     use_settings(monkeypatch, max_attempts=2, max_error_chars=20)
 
     with pytest.raises(
@@ -135,7 +141,7 @@ def test_generate_query_gives_up_after_the_configured_attempts(monkeypatch, prov
 
 def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, provider):
     calls, replies = provider
-    replies += ["No code block", VALID]
+    replies += ["No JSON", VALID]
     use_settings(monkeypatch, timeout_seconds=30)
     now = [100.0]
     monkeypatch.setattr(ai_service.time, "monotonic", lambda: now[0])
@@ -155,67 +161,30 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
 
 
 @pytest.mark.parametrize(
-    ("query", "error"),
+    ("explanation", "error"),
     [
-        ('howler.status:open AND labels.generic:"a b" AND _exists_:timestamp', None),
-        ("*:*", None),
-        ("", "The answer did not contain a query"),
-        ("howler.status:open AND foo:bar AND label.x:y", "The query uses fields that don't exist: foo, label.x."),
+        ("+howler.status:open +ConstantScore(FieldExistsQuery [field=id])", None),
         (
-            '_exists_:(howler OR labels OR labels.x OR "howler.*" OR howler.made_up)',
-            "fields that don't exist: howler.made_up.",
+            '+MatchNoDocsQuery("unmapped fields [howler.made_up, labels.x]") -MatchNoDocsQuery("unmapped field:foo")',
+            "The query uses fields that don't exist: foo, howler.made_up, labels.x. Use only the listed fields.",
         ),
-        (
-            "_exists_:howler.* OR NOT _exists_:(howler.stat?)",
-            'fields that don\'t exist: howler.* (quote field patterns in _exists_, as in _exists_:"howler.*", where '
-            '* is the only wildcard), howler.stat? (quote field patterns in _exists_, as in _exists_:"howler.*", '
-            "where * is the only wildcard).",
-        ),
-        # Elasticsearch reads anything but * literally in field names
-        ('howler.stat\\?s:open AND _exists_:"howler.statu?"', "fields that don't exist: howler.stat?s, howler.statu?."),
-        ('NOT howler.status:open AND -foo:"a:b" AND (bar:[1 TO 2] OR baz\\:qux)', "fields that don't exist: bar, foo."),
-        # Usernames aren't looked up, and ranges keep their TO keyword
-        ("howler.assignment:(goos OR ghost) AND howler.votes.benign:[aa@howler.invalid TO zz@howler.invalid]", None),
-        ("id:* AND _exists_:id", None),
-        (
-            'timestamp:{now-1d TO now] AND timestamp:["a]" TO b} AND howler.made_up:x',
-            "fields that don't exist: howler.made_up.",
-        ),
-        (
-            'howler.*:open AND howler.\\*:open AND __text__:x AND howler.assignment:goose^2 AND "a b"~2^3 '
-            "AND howler.assignment:/(goos|gander)/",
-            None,
-        ),
-        ("howler.made_up*:x", "fields that don't exist: howler.made_up*."),
-        (
-            "howler.votes.benign:User@howler.invalid AND NOT howler.votes.\\*:Me@howler.invalid",
-            "Me@howler.invalid in howler.votes.* (emails are stored in lowercase, as in me@howler.invalid); "
-            "User@howler.invalid in howler.votes.benign (emails are stored in lowercase, as in user@howler.invalid)",
-        ),
-        (
-            "howler.status:closed AND NOT howler.st\\*:Open",
-            "Open in howler.st* (not one of its listed values); "
-            "closed in howler.status (not one of its listed values).",
-        ),
-        # Only literal values are checked, as Elasticsearch interprets wildcards, ranges, and regular expressions
-        ("howler.status:(clos* OR >=open OR /res.*/) AND howler.votes.benign:(User@* OR /[A-Za-z]+/)", None),
     ],
 )
-def test_validate_query_checks_fields_and_values(query, error):
-    result = ai_service.validate_lucene_query(query, FIELDS)
+def test_validate_query_reports_the_fields_elasticsearch_did_not_find(hit_index, explanation, error):
+    hit_index.side_effect = [explained(explanation)]
 
-    assert result is None if error is None else error in result
+    assert ai_service.validate_lucene_query("query") == error
 
 
 def test_validate_query_reports_elasticsearch_rejections_and_fails_when_it_is_unavailable(hit_index):
-    hit_index.return_value = {"valid": False, "explanations": [{"error": "Cannot parse 'howler.status:(open AND'"}]}
-    assert ai_service.validate_lucene_query("howler.status:open", FIELDS) == (
+    hit_index.side_effect = [{"valid": False, "explanations": [{"error": "Cannot parse 'howler.status:(open AND'"}]}]
+    assert ai_service.validate_lucene_query("howler.status:open") == (
         "Elasticsearch rejected the query: Cannot parse 'howler.status:(open AND'"
     )
 
     hit_index.side_effect = ConnectionError("cluster unavailable")
     with pytest.raises(RecoverableError, match="Elasticsearch is unavailable"):
-        ai_service.validate_lucene_query("howler.status:open", FIELDS)
+        ai_service.validate_lucene_query("howler.status:open")
 
 
 def test_generate_query_stops_when_elasticsearch_is_unavailable_unless_time_ran_out(monkeypatch, provider, hit_index):
@@ -284,23 +253,21 @@ def test_hit_fields_lists_the_currently_mapped_indexed_fields_namespaces_and_enu
 
 
 @pytest.mark.parametrize(
-    ("block", "query"),
+    ("answer", "parsed"),
     [
-        ("```lucene howler.status:open```", "howler.status:open"),
-        ("```lucene\nhowler.status:open\n```", "howler.status:open"),
-        ("```\nhowler.status:open\n```", "howler.status:open"),
         (
-            "```lucene howler.status:open AND\nhowler.escalation:alert```",
-            "howler.status:open AND\nhowler.escalation:alert",
+            '{"query": "howler.analytic:tick``` AND howler.status:open", "explanation": "Why."}',
+            ("howler.analytic:tick``` AND howler.status:open", "Why."),
         ),
-        ("```howler.status:open AND\nhowler.escalation:alert```", "howler.status:open AND\nhowler.escalation:alert"),
-        ("```Lucene howler.analytic:a```b\n```", "howler.analytic:a```b"),
-        # A word alone on the opening line may be a language tag or a query term, so the model is asked again
-        ("```NOT\nhowler.status:open\n```", ""),
+        ('Query:\n```json\n{"query": "a:\\"b c\\"", "explanation": " Why. "}\n``` {x}', ('a:"b c"', "Why.")),
+        # Unescaped quotes make the object invalid, so the model is asked again
+        ('{"query": "a:"b c"", "explanation": "Why."}', ("", "")),
+        ('{"query": ["a:b"]}', ("", "")),
+        ("No JSON", ("", "")),
     ],
 )
-def test_parse_answer_returns_the_whole_query_or_none(block, query):
-    assert ai_service._parse_answer(f"Query: {block} Why.") == (query, "Why.")
+def test_parse_answer_reads_the_first_json_object(answer, parsed):
+    assert ai_service._parse_answer(answer) == parsed
 
 
 def test_requests_share_the_field_lookup_in_progress_instead_of_queueing_another(monkeypatch):
@@ -324,7 +291,7 @@ def test_validation_stops_waiting_at_the_deadline(hit_index):
     start = time.monotonic()
     try:
         with pytest.raises(TimeoutError):
-            ai_service._validate_in_time("howler.status:open", FIELDS, start + 0.2)
+            ai_service._validate_in_time("howler.status:open", start + 0.2)
         assert time.monotonic() - start < 2
     finally:
         released.set()

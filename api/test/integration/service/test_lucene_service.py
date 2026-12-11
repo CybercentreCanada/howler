@@ -202,19 +202,15 @@ def test_lucene_malformed_query_does_not_break_valid_queries(datastore: HowlerDa
         ('source.ip:"2001:db8::1" OR source.ip:"10.0.0.1"', None),
         ('source.ip:"not-an-ip"', "'not-an-ip' is not an IP string literal"),
         ('howler.analytic:"Some Analytic" AND howler.status:(open AND', '"Some Analytic" AND howler.status:(open AND'),
-        # Elasticsearch only reads a quoted _exists_ pattern as field names
-        ('_exists_:"howler.stat*" AND howler.stat\\*:*', None),
-        ("_exists_:howler.stat*", "quote field patterns in _exists_"),
+        # Elasticsearch names the fields it can't find, and only reads quoted field patterns in _exists_
+        ('_exists_:"howler.stat*" AND howler.stat\\*:* AND id:*', None),
+        ("_exists_:howler.stat* OR howler.made_up:x", "fields that don't exist: howler.made_up, howler.stat."),
         ("howler.stat\\?s:open", "fields that don't exist: howler.stat?s."),
         # Sent in the request body like searches, as Elasticsearch limits URLs to 4 KB
         ("howler.analytic:(" + " OR ".join(f'"Analytic {i}"' for i in range(250)) + ")", None),
-        ("id:* AND howler.votes.benign:[aa@example.org TO zz@example.org]", None),
-        ("howler.status:closed", "closed in howler.status (not one of its listed values)"),
-        ("howler.status:>=open AND howler.votes.benign:/[A-Za-z]+/", None),
     ],
 )
 def test_validation_error_checks_the_query_as_searched(datastore: HowlerDatastore, query, error):
-    deadline = time.monotonic() + 10
-    result = ai_service.validate_lucene_query(query, ai_service._load_hit_fields(deadline), deadline)
+    result = ai_service.validate_lucene_query(query, time.monotonic() + 10)
 
     assert result is None if error is None else error in result

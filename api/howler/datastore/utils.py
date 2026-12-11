@@ -17,11 +17,6 @@ if TYPE_CHECKING:
     from howler.odm.base import _Field
 
 
-def field_pattern(pattern: str) -> re.Pattern[str]:
-    """Compile a field pattern as Elasticsearch reads it, where `*` is the only wildcard."""
-    return re.compile(re.escape(pattern).replace(r"\*", ".*"))
-
-
 def expand_field_patterns(
     model: type[odm.Model] | None, patterns: Iterable[str], preserve_all: bool = False
 ) -> set[str]:
@@ -45,8 +40,8 @@ def expand_field_patterns(
             expanded.add(pattern)
             continue
 
-        regex = field_pattern(pattern)
-        matches = [path for path in known_paths if regex.fullmatch(path)]
+        regex = re.compile("^" + re.escape(pattern).replace(r"\*", ".*") + "$")
+        matches = [path for path in known_paths if regex.match(path)]
         expanded.update(matches)
     return expanded
 
