@@ -12,15 +12,14 @@ queries are generated and validated against the hit schema.
    every indexed hit field, its type, the allowed values of enumerated fields
    such as `howler.status`, and the analyst's username and email so that
    requests such as "hits assigned to me" can be resolved.
-2. The model replies with a JSON object holding the query and an explanation of
-   its choices, both required.
-3. Howler asks Elasticsearch to validate the query: it must be accepted, and
-   every field it searches must exist in the hit index, including in `_exists_`
-   checks, which only read quoted field patterns such as `_exists_:"howler.*"`.
-   Values aren't checked, and no user-directory lookup is performed, so a valid
-   query can still return no hits. If Elasticsearch can't be reached to
-   validate the query, generation stops with an error instead of returning an
-   unvalidated query.
+2. The model replies with a JSON object alone, which may be in a code block,
+   holding the query and an explanation of its choices, both required.
+3. Howler asks Elasticsearch to validate the query against every hit index: it
+   must parse, and its values must suit the field types, such as IP addresses.
+   Like searches, Elasticsearch accepts fields that don't exist, and values
+   aren't checked against hits, so a valid query can still return no hits. If
+   Elasticsearch can't be reached, or a shard can't validate the query,
+   generation stops with an error instead of returning an unvalidated query.
 4. If validation fails, the rejected query and its error are sent back to the
    model so it can correct the query, for up to `max_attempts` attempts and
    `timeout_seconds` seconds. Otherwise, the analyst is shown the last problem

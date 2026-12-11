@@ -48,6 +48,11 @@ def test_explain_query_strips_shards_and_index(mock_es_client):
     )
     assert result == {"valid": True, "explanations": [{"valid": True, "explanation": "howler.id:*"}]}
 
+    # No shard checked the query, so it isn't known to be valid
+    mock_es_client.indices.validate_query.return_value = _make_response({"_shards": {"failed": 1}, "valid": True})
+    with pytest.raises(SearchRetryException, match="1 shard"):
+        lucene_service.explain_query("howler.id:(", "hit")
+
 
 def test_match_queries_empty_inputs_skip_es(mock_es_client):
     assert lucene_service.match_queries([], {"0": "howler.status:open"}) == {}

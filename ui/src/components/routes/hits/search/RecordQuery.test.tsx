@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockTriggerSearch = vi.hoisted(() => vi.fn());
+const AI_QUERY = vi.hoisted(() => 'howler.analytic:/case[ #]42/ # note');
 const mockOnChange = vi.hoisted(() => vi.fn());
 const mockSetValue = vi.hoisted(() => vi.fn());
 const mockActionDispose = vi.hoisted(() => vi.fn());
@@ -64,7 +65,7 @@ vi.mock('components/elements/addons/buttons/CustomIconButton', () => ({
 
 vi.mock('./AiQueryButton', () => ({
   default: ({ setQuery, disabled }: any) => (
-    <button onClick={() => setQuery('ai:query')} disabled={disabled}>
+    <button onClick={() => setQuery(AI_QUERY)} disabled={disabled}>
       ai-query
     </button>
   )
@@ -102,10 +103,6 @@ vi.mock('utils/constants', () => ({
   DEFAULT_QUERY: '*:*'
 }));
 
-vi.mock('utils/stringUtils', () => ({
-  sanitizeMultilineLucene: (value: string) => value.replace(/\n/g, ' ').trim()
-}));
-
 import RecordQuery from './RecordQuery';
 
 describe('RecordQuery', () => {
@@ -134,13 +131,15 @@ describe('RecordQuery', () => {
     await waitFor(() => expect(mockOnChange).toHaveBeenLastCalledWith('line1\nline2', true));
 
     fireEvent.click(screen.getByText('search-icon'));
-    expect(mockTriggerSearch).toHaveBeenCalledWith('line1 line2');
+    expect(mockTriggerSearch).toHaveBeenCalledWith('line1\nline2');
 
     fireEvent.click(screen.getByText('clear-icon'));
     await waitFor(() => expect(mockOnChange).toHaveBeenLastCalledWith('*:*', true));
 
     fireEvent.click(screen.getByText('ai-query'));
-    await waitFor(() => expect(mockOnChange).toHaveBeenLastCalledWith('ai:query', true));
+    await waitFor(() => expect(mockOnChange).toHaveBeenLastCalledWith(AI_QUERY, true));
+    fireEvent.click(screen.getByText('search-icon'));
+    expect(mockTriggerSearch).toHaveBeenLastCalledWith('howler.analytic:/case[ #]42/ ');
   });
 
   it('only offers query generation when searching hits', () => {

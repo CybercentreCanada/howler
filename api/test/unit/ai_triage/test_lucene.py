@@ -29,24 +29,22 @@ ANALYST = User(
     {"uname": "goose", "name": "Mister Goose", "email": "goose@howler.invalid", "password": "x", "type": ["user"]}
 )
 VALID = '{"query": "howler.status:open", "explanation": "Open hits use howler.status."}'
-MADE_UP = '{"query": "howler.made_up:x", "explanation": "Made up."}'
-MALFORMED = 'The answer must be a JSON object with "query" and "explanation" strings, escaped as JSON requires.'
+INVALID = '{"query": "howler.status:(open", "explanation": "Unclosed."}'
+MALFORMED = 'The answer must be a JSON object alone, with "query" and "explanation" strings escaped for JSON.'
 
 
-def explained(explanation):
-    return {"valid": True, "explanations": [{"valid": True, "explanation": explanation}]}
+def explained(query):
+    """Elasticsearch's validation of a query, which rejects unclosed parentheses."""
+    if query.count("(") > query.count(")"):
+        return {"valid": False, "explanations": [{"valid": False, "error": f"Cannot parse '{query}'"}]}
+    return {"valid": True, "explanations": [{"valid": True, "explanation": query}]}
 
 
 @pytest.fixture(autouse=True)
 def hit_index(monkeypatch):
     monkeypatch.setattr(ai_service, "_field_lookup", None)
     monkeypatch.setattr(ai_service, "_hit_fields", lambda: FIELDS)
-    # Elasticsearch explains a search of a field that isn't mapped as matching no hit
-    validate = Mock(
-        side_effect=lambda q, *_: explained(
-            'MatchNoDocsQuery("unmapped field:howler.made_up")' if "made_up" in q else q
-        )
-    )
+    validate = Mock(side_effect=lambda q, *_: explained(q))
     monkeypatch.setattr(ai_service.lucene_service, "explain_query", validate)
     monkeypatch.setattr(ai_service, "datastore", Mock())
     return validate
@@ -103,22 +101,22 @@ def test_generate_query_sends_the_request_context_and_instructions(monkeypatch, 
 
 def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(monkeypatch, provider, hit_index):
     calls, replies = provider
-    replies += ["No JSON", MADE_UP, '{"query": "howler.status:open"}', VALID]
+    replies += ["No JSON", INVALID, '{"query": "howler.status:open"}', VALID]
     use_settings(monkeypatch, max_attempts=4)
 
     assert ai_service.generate_lucene_query("open hits", "*:*", ANALYST, "token")["query"] == "howler.status:open"
 
     no_json = {"query": "", "error": MALFORMED}
-    made_up = {
-        "query": "howler.made_up:x",
-        "error": "The query uses fields that don't exist: howler.made_up. Use only the listed fields.",
+    invalid = {
+        "query": "howler.status:(open",
+        "error": "Elasticsearch rejected the query: Cannot parse 'howler.status:(open'",
     }
     unexplained = {"query": "howler.status:open", "error": MALFORMED}
     assert [data.get("rejected_attempts") for _, _, data, _ in calls] == [
         None,
         [no_json],
-        [no_json, made_up],
-        [no_json, made_up, unexplained],
+        [no_json, invalid],
+        [no_json, invalid, unexplained],
     ]
     assert "current_query" not in calls[0][2]
     # Only answers with a query and an explanation are validated with Elasticsearch
@@ -127,12 +125,12 @@ def test_generate_query_sends_validation_errors_back_until_the_query_is_valid(mo
 
 def test_generate_query_gives_up_after_the_configured_attempts(monkeypatch, provider):
     calls, replies = provider
-    replies.append(MADE_UP)
+    replies.append(INVALID)
     use_settings(monkeypatch, max_attempts=2, max_error_chars=20)
 
     with pytest.raises(
         InvalidDataException,
-        match=r"after 2 attempts\. Last problem: The query uses field\. Try rephrasing",
+        match=r"after 2 attempts\. Last problem: Elasticsearch reject\. Try rephrasing",
     ):
         ai_service.generate_lucene_query("open hits", None, ANALYST, "token")
 
@@ -160,27 +158,11 @@ def test_generate_query_does_not_accept_answers_after_the_deadline(monkeypatch, 
     assert [deadline for *_, deadline in calls] == [130, 130]
 
 
-@pytest.mark.parametrize(
-    ("explanation", "error"),
-    [
-        ("+howler.status:open +ConstantScore(FieldExistsQuery [field=id])", None),
-        (
-            '+MatchNoDocsQuery("unmapped fields [howler.made_up, labels.x]") -MatchNoDocsQuery("unmapped field:foo")',
-            "The query uses fields that don't exist: foo, howler.made_up, labels.x. Use only the listed fields.",
-        ),
-    ],
-)
-def test_validate_query_reports_the_fields_elasticsearch_did_not_find(hit_index, explanation, error):
-    hit_index.side_effect = [explained(explanation)]
-
-    assert ai_service.validate_lucene_query("query") == error
-
-
 def test_validate_query_reports_elasticsearch_rejections_and_fails_when_it_is_unavailable(hit_index):
-    hit_index.side_effect = [{"valid": False, "explanations": [{"error": "Cannot parse 'howler.status:(open AND'"}]}]
-    assert ai_service.validate_lucene_query("howler.status:open") == (
-        "Elasticsearch rejected the query: Cannot parse 'howler.status:(open AND'"
-    )
+    # Searches use the hit alias, whose indexes each report the error
+    hit_index.side_effect = [{"valid": False, "explanations": [{"error": "[hit-1] Bad"}, {"error": "[hit-2] Bad"}]}]
+    assert ai_service.validate_lucene_query("howler.status:open") == "Elasticsearch rejected the query: [hit-1] Bad"
+    hit_index.assert_called_once_with("howler.status:open", ai_service.datastore().hit.name, "__text__", None)
 
     hit_index.side_effect = ConnectionError("cluster unavailable")
     with pytest.raises(RecoverableError, match="Elasticsearch is unavailable"):
@@ -239,34 +221,38 @@ def test_lucene_generation_can_be_enabled_without_ai_triage():
         AITriage(endpoint="https://ai.invalid/chat", lucene={"enabled": True})
 
 
-def test_hit_fields_lists_the_currently_mapped_indexed_fields_namespaces_and_enum_values(monkeypatch):
+def test_hit_fields_lists_the_indexed_fields_and_every_namespace(monkeypatch):
+    # Only one index behind the hit alias is read, which maps no label when it was rolled over before the first one
     fields = {
         "howler.status": {"indexed": True, "type": "keyword", "values": ["resolved", "open"]},
         "howler.dossier.content": {"indexed": False, "type": "keyword", "values": None},
     }
     monkeypatch.setattr(ai_service, "datastore", lambda: Mock(hit=Mock(model_class=Hit, fields=lambda **_: fields)))
-    assert hit_fields() == ({"howler.status": "enum[open|resolved]"}, frozenset())
+    listed, namespaces = hit_fields()
+    assert (listed["howler.status"], listed["labels"]) == ("enum[open|resolved]", "keyword")
+    assert "howler.dossier.content" not in listed
+    assert {"labels", "container.labels", "howler.comment.reactions"} <= namespaces
 
-    # Fields mapped while Howler runs, such as the first labels, are listed by the next request
-    fields["labels"] = {"indexed": True, "type": "keyword", "values": None}
-    assert hit_fields() == ({"howler.status": "enum[open|resolved]", "labels": "keyword"}, frozenset({"labels"}))
+    # Fields mapped while Howler runs are listed by the next request
+    fields["howler.added"] = {"indexed": True, "type": "date", "values": None}
+    assert hit_fields()[0]["howler.added"] == "date"
 
 
 @pytest.mark.parametrize(
     ("answer", "parsed"),
     [
-        (
-            '{"query": "howler.analytic:tick``` AND howler.status:open", "explanation": "Why."}',
-            ("howler.analytic:tick``` AND howler.status:open", "Why."),
-        ),
-        ('Query:\n```json\n{"query": "a:\\"b c\\"", "explanation": " Why. "}\n``` {x}', ('a:"b c"', "Why.")),
+        ('```json\n{"query": "a:\\"b c```\\"", "explanation": " Why. "}\n```', ('a:"b c```"', "Why.")),
+        # Other text, such as a corrected object, makes the query the model means unclear
+        ('Query:\n```json\n{"query": "a:b", "explanation": "Why."}\n```', ("", "")),
+        ('{"query": "a:b", "explanation": "Why."} {"query": "a:c", "explanation": "Fixed."}', ("", "")),
         # Unescaped quotes make the object invalid, so the model is asked again
         ('{"query": "a:"b c"", "explanation": "Why."}', ("", "")),
         ('{"query": ["a:b"]}', ("", "")),
+        ('["a:b"]', ("", "")),
         ("No JSON", ("", "")),
     ],
 )
-def test_parse_answer_reads_the_first_json_object(answer, parsed):
+def test_parse_answer_reads_one_json_object_alone(answer, parsed):
     assert ai_service._parse_answer(answer) == parsed
 
 

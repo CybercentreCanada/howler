@@ -32,9 +32,12 @@ def explain_query(
 
     Args:
         query: The Lucene query to explain.
-        index_name: The index to validate the query against.
+        index_name: The index, or alias of indexes, to validate the query against.
         default_field: Optional field searched by terms without a field, as ``DEFAULT_SEARCH_FIELD`` in hit searches.
         timeout: Optional request timeout in seconds, without retries.
+
+    Raises:
+        SearchRetryException: If a shard failed, as Elasticsearch then reports the query valid without checking it.
     """
     client = datastore().hit.datastore.client
     if timeout is not None:
@@ -44,6 +47,7 @@ def explain_query(
     result = _response_body(
         client.indices.validate_query(index=index_name, query={"query_string": query_string}, explain=True)
     )
+    _validate_search_response(result)
     result.pop("_shards", None)
     for explanation in result.get("explanations", []):
         explanation.pop("index", None)

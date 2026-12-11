@@ -5,7 +5,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  LinearProgress,
   Popover,
   Stack,
   TextField,
@@ -108,19 +107,6 @@ const AiQueryButton: FC<AiQueryButtonProps> = ({ query, setQuery, disabled = fal
         >
           <HelpOutline sx={{ fontSize: '20px' }} />
         </TuiIconButton>
-      )}
-      {generating && (
-        <LinearProgress
-          id="ai-query-progress"
-          sx={theme => ({
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            borderBottomLeftRadius: theme.shape.borderRadius,
-            borderBottomRightRadius: theme.shape.borderRadius
-          })}
-        />
       )}
       <Popover
         open={!!anchorEl}

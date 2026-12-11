@@ -72,14 +72,12 @@ describe('AiQueryButton', () => {
     render(<Harness />);
     submitPrompt(' escalated alerts ');
 
-    expect(screen.getByTestId('ai-query-progress')).toBeInTheDocument();
     expect(screen.getByTestId('ai-query-button')).toHaveAccessibleName('hit.search.ai.stop');
     await waitFor(() => expect(screen.getByTestId('current-query')).toHaveTextContent('howler.escalation:alert'));
     expect(mockLucenePost).toHaveBeenCalledWith(
       { prompt: 'escalated alerts', query: 'howler.status:open' },
       expect.any(AbortSignal)
     );
-    expect(screen.queryByTestId('ai-query-progress')).not.toBeInTheDocument();
 
     expect(screen.getByTestId('ai-query-button')).toHaveAccessibleName('hit.search.ai.button');
     expect(screen.getByTestId('ai-query-explanation-button')).toHaveAccessibleName('hit.search.ai.explanation');
@@ -99,7 +97,7 @@ describe('AiQueryButton', () => {
     fireEvent.click(screen.getByTestId('edit-query'));
     finish({ query: 'howler.escalation:alert', explanation: '' });
 
-    await waitFor(() => expect(screen.queryByTestId('ai-query-progress')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('ai-query-button')).toHaveAccessibleName('hit.search.ai.button'));
     expect(screen.getByTestId('current-query')).toHaveTextContent('edited:query');
   });
 
@@ -120,7 +118,7 @@ describe('AiQueryButton', () => {
     submitPrompt('anything');
     fireEvent.click(screen.getByTestId('ai-query-button'));
 
-    await waitFor(() => expect(screen.queryByTestId('ai-query-progress')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('ai-query-button')).toHaveAccessibleName('hit.search.ai.button'));
     expect(mockShowErrorMessage).toHaveBeenCalledTimes(1);
   });
 });

@@ -3,7 +3,6 @@
 import json
 import math
 import os
-import re
 import socket
 import threading
 import time
@@ -535,9 +534,6 @@ def save_ai_lead(hit_id: str, user: User, content: str) -> bool:
     return False
 
 
-# How Elasticsearch explains a search of a field that isn't mapped, which matches no hit, as in howler.made_up:x or
-# _exists_:howler.made_up
-_UNMAPPED_FIELDS = re.compile(r'MatchNoDocsQuery\("unmapped fields? ?[\[:]([^\]"]+)')
 # The hit field lookup in progress, which runs in the background so a request can stop waiting at its deadline while
 # the datastore retries, and is shared by concurrent requests so that lookups abandoned at a deadline never pile up
 _field_lookup: Future[tuple[dict[str, str], frozenset[str]]] | None = None
@@ -567,23 +563,23 @@ without a type are keywords.
 def _hit_fields() -> tuple[dict[str, str], frozenset[str]]:
     """Return the indexed hit fields with their types, and the namespaces that accept any subfield.
 
-    Like other field lookups, they're read from the current Elasticsearch mapping rather than cached, so fields
-    mapped while Howler runs, such as the first labels, are included.
+    Like other field lookups, fields are read from the current Elasticsearch mapping rather than cached, so fields
+    mapped while Howler runs are included. Namespaces such as labels come from the model, as only one index behind
+    the hit alias is read, and an index only maps a namespace once it holds one of its subfields.
     """
     collection = datastore().hit
     model_fields = collection.model_class.flat_fields() if collection.model_class else {}
+    namespaces = {
+        name: type(field.child_type).__name__.lower()
+        for name, field in model_fields.items()
+        if isinstance(field, Mapping) and field.index
+    }
 
-    fields: dict[str, str] = {}
-    namespaces: set[str] = set()
+    fields = dict(namespaces)
     for name, field in collection.fields(skip_mapping_children=True).items():
-        if not field.get("indexed"):
-            continue
-
-        if isinstance(model_fields.get(name), Mapping):
-            namespaces.add(name)
-
-        values = field.get("values")
-        fields[name] = f"enum[{'|'.join(sorted(values))}]" if values else field["type"]
+        if field.get("indexed"):
+            values = field.get("values")
+            fields[name] = f"enum[{'|'.join(sorted(values))}]" if values else field["type"]
 
     return fields, frozenset(namespaces)
 
@@ -622,58 +618,55 @@ def _field_context(fields: dict[str, str], namespaces: frozenset[str]) -> str:
 
 
 def validate_lucene_query(query: str, deadline: float | None = None) -> str | None:
-    """Check that Elasticsearch accepts a query, and that the fields it searches exist.
+    """Check that Elasticsearch accepts a query for every index searched for hits.
+
+    Like searches, Elasticsearch accepts fields that don't exist, which match no hit.
 
     Args:
         query: The generated query.
         deadline: Optional ``time.monotonic()`` value by which Elasticsearch must validate the query.
 
     Returns:
-        Why the query can't be used, or ``None`` when it is valid.
+        Why Elasticsearch rejected the query, or ``None`` when it is valid.
 
     Raises:
-        RecoverableError: If Elasticsearch can't be reached to validate the query.
+        RecoverableError: If Elasticsearch can't validate the query, as when it can't be reached or a shard failed.
         TimeoutError: If the deadline is reached before Elasticsearch validates the query.
     """
-    max_error_chars = config.core.ai.lucene.max_error_chars
     timeout = None if deadline is None else deadline - time.monotonic()
     if timeout is not None and timeout <= 0:
         raise TimeoutError("No time is left to validate the query")
     try:
-        result = lucene_service.explain_query(
-            query, datastore().hit.index_name, lucene_service.DEFAULT_SEARCH_FIELD, timeout
-        )
+        result = lucene_service.explain_query(query, datastore().hit.name, lucene_service.DEFAULT_SEARCH_FIELD, timeout)
     except TimeoutError:
         raise
     except Exception as exc:
         raise _unavailable(exc) from exc
 
-    explanations = result.get("explanations", [])
-    if not result.get("valid"):
-        rejection = "; ".join(e["error"] for e in explanations if e.get("error")) or "invalid query"
-        return f"Elasticsearch rejected the query: {rejection}"[:max_error_chars]
+    if result.get("valid"):
+        return None
 
-    # Searches of fields that aren't mapped are valid but match no hit, so the fields Elasticsearch names are unknown
-    unknown = {
-        field.strip()
-        for explanation in explanations
-        for fields in _UNMAPPED_FIELDS.findall(explanation.get("explanation", ""))
-        for field in fields.split(",")
-    }
-    if unknown:
-        return f"The query uses fields that don't exist: {', '.join(sorted(unknown))}. Use only the listed fields."[
-            :max_error_chars
-        ]
-
-    return None
+    # Each index behind the hit alias reports the same error, under its own name
+    rejection = next((e["error"] for e in result.get("explanations", []) if e.get("error")), "invalid query")
+    return f"Elasticsearch rejected the query: {rejection}"[: config.core.ai.lucene.max_error_chars]
 
 
 def _parse_answer(answer: str) -> tuple[str, str]:
-    """Return the query and explanation of the first JSON object in an answer, which are blank when it has none."""
+    """Return the query and explanation of an answer that is one JSON object, which are blank otherwise.
+
+    The object may be in a code block, but not with other text, such as a corrected object, as the query the model
+    means would be unclear.
+    """
+    text = answer.strip()
+    if text.startswith("```") and text.endswith("```") and "\n" in text:
+        # The code block's first line holds its language, such as json
+        text = text[text.index("\n") : -3]
     try:
-        reply, _ = json.JSONDecoder().raw_decode(answer, answer.index("{"))
+        reply = json.loads(text)
     except ValueError:
-        # No object, or an invalid one, as when quotes in the query aren't escaped
+        reply = None
+    if not isinstance(reply, dict):
+        # Not one JSON object, or an invalid one, as when quotes in the query aren't escaped
         return "", ""
 
     query, explanation = reply.get("query"), reply.get("explanation")
@@ -760,7 +753,7 @@ def generate_lucene_query(prompt: str, query: str | None, user: User, token: str
         if not (generated and explanation):
             # Sent back without being validated, which saves an Elasticsearch request
             error: str | None = (
-                'The answer must be a JSON object with "query" and "explanation" strings, escaped as JSON requires.'
+                'The answer must be a JSON object alone, with "query" and "explanation" strings escaped for JSON.'
             )
         else:
             try:
