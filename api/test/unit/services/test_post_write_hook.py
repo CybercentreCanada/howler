@@ -350,20 +350,27 @@ def _real_bulk(collection_mock: MagicMock, *responses, model: type | None = None
 
 
 class TestHitService:
-    @pytest.mark.parametrize("defer_post_write,expected", [(False, "wait_for"), (True, None)])
+    @pytest.mark.parametrize(
+        ("has_user", "defer_post_write", "expected"),
+        [(False, False, None), (True, False, "wait_for"), (True, True, None)],
+    )
     @patch("howler.services.hit_service.datastore")
-    def test_create_hit_waits_only_for_immediate_action_dispatch(self, mock_ds, hook, defer_post_write, expected):
+    def test_create_hit_waits_only_for_immediate_action_dispatch(
+        self, mock_ds, hook, has_user, defer_post_write, expected
+    ):
         from howler.services import hit_service
 
         mock_ds.return_value.hit.exists.return_value = False
-        hit_service.create_hit(
-            "hit-1", _hit("hit-1"), user=MagicMock(uname="analyst"), defer_post_write=defer_post_write
-        )
+        hit, user = _hit("hit-1"), MagicMock(uname="analyst") if has_user else None
+        hit_service.create_hit("hit-1", hit, user=user, defer_post_write=defer_post_write)
 
         assert mock_ds.return_value.hit.save.call_args.kwargs["refresh"] == expected
-        assert hook.called is not defer_post_write
-        if not defer_post_write:
-            assert hook.call_args.args[2].refresh == expected
+        if defer_post_write:
+            hook.assert_not_called()
+        else:
+            hook.assert_called_once_with(
+                "hit", ["hit-1"], WriteContext(cause="create", user=user, records=(hit,), refresh=expected)
+            )
 
     @pytest.mark.parametrize("refresh", ["false", "true", "wait_for"])
     @patch("howler.services.hit_service.datastore")
@@ -393,17 +400,6 @@ class TestHitService:
         _, enqueue_action, save_analytics = side_effects
         enqueue_action.assert_called_once_with(["hit-1"], trigger="create", user=user, refresh="wait_for")
         save_analytics.assert_called_once_with([hit], user, refresh="wait_for")
-
-    @patch("howler.services.hit_service.datastore")
-    def test_create_hit(self, mock_ds, hook):
-        from howler.services import hit_service
-
-        mock_ds.return_value.hit.exists.return_value = False
-        hit = _hit("hit-1")
-
-        hit_service.create_hit("hit-1", hit)
-
-        hook.assert_called_once_with("hit", ["hit-1"], WriteContext(cause="create", records=(hit,)))
 
     @pytest.mark.parametrize(("overwrite", "refresh"), [(False, None), (True, None), (False, "true")])
     @patch("howler.services.hit_service.datastore")
