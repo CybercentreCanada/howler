@@ -816,7 +816,7 @@ def transition_hit(
     # The post-write hook for promote/demote must only run once the write is search-visible, so it is deferred to
     # the end of the scope and discarded if anything in it fails. It runs even if the workflow produced no updates.
     updated_hit: Hit | None = None
-    with post_write_service.deferred(flush_on_error=False):
+    with post_write_service.deferred(flush_on_error=False) as pending:
         if updates:
             updated_hit, new_version = _update_hit(
                 hit_id, updates, user=user, version=version, refresh=refresh, cause=trigger or "update"
@@ -828,6 +828,7 @@ def transition_hit(
             )
             # The update may have landed in a historical ILM index, which commit() would not refresh
             datastore().hit.refresh_all()
+            pending.mark_search_visible()
 
     if trigger is not None:
         updated_hit, new_version = datastore().hit.get(hit_id, as_obj=True, version=True)

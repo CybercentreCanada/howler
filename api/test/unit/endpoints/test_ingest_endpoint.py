@@ -324,31 +324,37 @@ class TestCreateEndpoint:
             mock_hit_svc.create_hits.assert_called_once()
 
 
+def _tool_hit(hit_id: str, hash_value: str = "h1") -> MagicMock:
+    odm = MagicMock(howler=MagicMock(id=hit_id, hash=hash_value))
+    odm.as_primitives.return_value = {"howler": {"id": hit_id}}
+    return odm
+
+
 class TestV1WriteContextAndWarnings:
     """v1 hit/tool endpoints propagate post-write warnings, label causes, and invalid assessment errors."""
 
+    @pytest.fixture
+    def tool_env(self):
+        with (
+            patch("howler.security.login.auth_service") as mock_auth,
+            patch("howler.api.v1.tool.hit_service") as mock_hit_svc,
+            patch("howler.api.v1.tool.datastore") as mock_ds,
+            patch("howler.services.post_write_service.records_written", return_value=[]) as mock_written,
+        ):
+            user = _build_user()
+            _mock_auth(mock_auth, user)
+            mock_ds.return_value.hit.facet.return_value = {}
+            yield user, mock_hit_svc, mock_written
+
     @pytest.mark.parametrize("endpoint_name", ["hit", "tool"])
-    @patch("howler.services.post_write_service.records_written")
-    @patch("howler.api.v1.tool.datastore")
-    @patch("howler.api.v1.tool.hit_service")
     @patch("howler.api.v1.hit.hit_service")
-    @patch("howler.security.login.auth_service")
-    def test_v1_create_returns_correlation_warning(
-        self,
-        mock_auth_service,
-        mock_hit_svc,
-        mock_tool_hit_svc,
-        mock_datastore,
-        mock_records_written,
-        request_context: Flask,
-        endpoint_name,
-    ):
+    def test_v1_create_returns_correlation_warning(self, mock_hit_svc, tool_env, request_context: Flask, endpoint_name):
         from howler.api.v1.hit import create_hits
         from howler.api.v1.tool import create_one_or_many_hits
         from howler.odm.models.hit import Hit
 
-        user, warning = _build_user(), "Correlation processing could not be scheduled."
-        _mock_auth(mock_auth_service, user)
+        user, mock_tool_hit_svc, mock_records_written = tool_env
+        warning = "Correlation processing could not be scheduled."
         mock_records_written.return_value = [warning]
         if endpoint_name == "hit":
             hit: Hit = random_model_obj(cast(Model, Hit))
@@ -357,9 +363,8 @@ class TestV1WriteContextAndWarnings:
             mock_hit_svc.create_hits.side_effect = _writing()
             payload = [_sample_hit()]
         else:
-            mock_tool_hit_svc.convert_hit.return_value = (MagicMock(howler=MagicMock(id="hit-tool", hash="hash")), [])
+            mock_tool_hit_svc.convert_hit.return_value = (_tool_hit("hit-tool", "hash"), [])
             mock_tool_hit_svc.create_hits.side_effect = _writing()
-            mock_datastore.return_value.hit.facet.return_value = {}
             payload = {"map": {}, "hits": [{}]}
 
         with request_context.test_request_context(method="POST", json=payload, headers={"Authorization": "Bearer ."}):
@@ -368,32 +373,13 @@ class TestV1WriteContextAndWarnings:
             )
         assert result.status_code == 201 and warning in result.get_json()["api_warning"]
 
-    @patch("howler.services.post_write_service.records_written", return_value=[])
     @patch("howler.services.bundle_compat_service.create_bundle")
-    @patch("howler.api.v1.tool.datastore")
-    @patch("howler.api.v1.tool.hit_service")
-    @patch("howler.security.login.auth_service")
-    def test_v1_tool_bundle_only_attaches_written_children(
-        self,
-        mock_auth_service,
-        mock_tool_hit_svc,
-        mock_datastore,
-        mock_create_bundle,
-        mock_records_written,
-        request_context: Flask,
-    ):
+    def test_v1_tool_bundle_only_attaches_written_children(self, mock_create_bundle, tool_env, request_context: Flask):
         from howler.api.v1.tool import create_one_or_many_hits
 
-        user = _build_user()
-        _mock_auth(mock_auth_service, user)
-        root_odm = MagicMock(howler=MagicMock(id="bundle-root", hash="hash-root"))
-        root_odm.as_primitives.return_value = {"howler": {"id": "bundle-root"}}
-        child_ok, child_fail = (
-            MagicMock(howler=MagicMock(id="child-ok", hash="h1")),
-            MagicMock(howler=MagicMock(id="child-fail", hash="h2")),
-        )
+        user, mock_tool_hit_svc, _ = tool_env
+        root_odm, child_ok, child_fail = _tool_hit("bundle-root"), _tool_hit("child-ok"), _tool_hit("child-fail", "h2")
         mock_tool_hit_svc.convert_hit.side_effect = [(root_odm, []), (child_ok, []), (child_fail, [])]
-        mock_datastore.return_value.hit.facet.return_value = {}
         mock_tool_hit_svc.create_hits.side_effect = _writing([child_ok])
         mock_create_bundle.return_value = {"howler": {"id": "created-root"}, "_case_id": "case-1", "_warnings": []}
 
@@ -408,23 +394,12 @@ class TestV1WriteContextAndWarnings:
         assert [entry["id"] for entry in result.get_json()["api_response"]] == ["created-root", "child-ok"]
         assert "Hit child-fail could not be written and was skipped." in result.get_json()["api_warning"]
 
-    @patch("howler.services.post_write_service.records_written", return_value=[])
-    @patch("howler.api.v1.tool.datastore")
-    @patch("howler.api.v1.tool.hit_service")
-    @patch("howler.security.login.auth_service")
-    def test_v1_tool_bundle_children_and_root_reach_the_hook_as_one_batch(
-        self, mock_auth_service, mock_tool_hit_svc, mock_datastore, mock_records_written, request_context: Flask
-    ):
+    def test_v1_tool_bundle_children_and_root_reach_the_hook_as_one_batch(self, tool_env, request_context: Flask):
         from howler.api.v1.tool import create_one_or_many_hits
         from howler.services import post_write_service
 
-        user = _build_user()
-        _mock_auth(mock_auth_service, user)
-        root_odm = MagicMock(howler=MagicMock(id="bundle-root", hash="hash-root"))
-        root_odm.as_primitives.return_value = {"howler": {"id": "bundle-root"}}
-        child = MagicMock(howler=MagicMock(id="child", hash="h1"))
-        mock_tool_hit_svc.convert_hit.side_effect = [(root_odm, []), (child, [])]
-        mock_datastore.return_value.hit.facet.return_value = {}
+        user, mock_tool_hit_svc, mock_records_written = tool_env
+        mock_tool_hit_svc.convert_hit.side_effect = [(_tool_hit("bundle-root"), []), (_tool_hit("child"), [])]
         mock_tool_hit_svc.create_hits.side_effect = _writing()
 
         def create_bundle(*_args, **_kwargs):
@@ -451,23 +426,12 @@ class TestV1WriteContextAndWarnings:
             "hit", ["child", "created-root"], WriteContext(cause="create", refresh="false")
         )
 
-    @patch("howler.services.post_write_service.records_written", return_value=[])
-    @patch("howler.api.v1.tool.datastore")
-    @patch("howler.api.v1.tool.hit_service")
-    @patch("howler.security.login.auth_service")
-    def test_v1_tool_reports_only_written_hits(
-        self, mock_auth_service, mock_tool_hit_svc, mock_datastore, _mock_records_written, request_context: Flask
-    ):
+    def test_v1_tool_reports_only_written_hits(self, tool_env, request_context: Flask):
         from howler.api.v1.tool import create_one_or_many_hits
 
-        user = _build_user()
-        _mock_auth(mock_auth_service, user)
-        written, skipped = (
-            MagicMock(howler=MagicMock(id="written", hash="h1")),
-            MagicMock(howler=MagicMock(id="skipped", hash="h2")),
-        )
+        user, mock_tool_hit_svc, _ = tool_env
+        written, skipped = _tool_hit("written"), _tool_hit("skipped", "h2")
         mock_tool_hit_svc.convert_hit.side_effect = [(written, []), (skipped, [])]
-        mock_datastore.return_value.hit.facet.return_value = {}
         mock_tool_hit_svc.create_hits.side_effect = _writing([written])
 
         with request_context.test_request_context(
@@ -478,30 +442,15 @@ class TestV1WriteContextAndWarnings:
         assert [entry["id"] for entry in result.get_json()["api_response"]] == ["written"]
         assert "Hit skipped could not be written and was skipped." in result.get_json()["api_warning"]
 
-    @patch("howler.services.post_write_service.records_written", return_value=[])
     @patch("howler.services.bundle_compat_service.create_bundle")
-    @patch("howler.api.v1.tool.datastore")
-    @patch("howler.api.v1.tool.hit_service")
-    @patch("howler.security.login.auth_service")
     def test_v1_tool_bundle_flushes_written_hits_if_create_bundle_fails(
-        self,
-        mock_auth_service,
-        mock_tool_hit_svc,
-        mock_datastore,
-        mock_create_bundle,
-        mock_records_written,
-        request_context: Flask,
+        self, mock_create_bundle, tool_env, request_context: Flask
     ):
         from howler.api.v1.tool import create_one_or_many_hits
         from howler.common.exceptions import InvalidDataException
 
-        user = _build_user()
-        _mock_auth(mock_auth_service, user)
-        root_odm = MagicMock(howler=MagicMock(id="bundle-root", hash="hash-root"))
-        root_odm.as_primitives.return_value = {"howler": {"id": "bundle-root"}}
-        child_ok = MagicMock(howler=MagicMock(id="child-ok", hash="h1"))
-        mock_tool_hit_svc.convert_hit.side_effect = [(root_odm, []), (child_ok, [])]
-        mock_datastore.return_value.hit.facet.return_value = {}
+        user, mock_tool_hit_svc, mock_records_written = tool_env
+        mock_tool_hit_svc.convert_hit.side_effect = [(_tool_hit("bundle-root"), []), (_tool_hit("child-ok"), [])]
         mock_tool_hit_svc.create_hits.side_effect = _writing()
         mock_create_bundle.side_effect = InvalidDataException("boom")
 

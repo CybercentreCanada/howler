@@ -82,6 +82,12 @@ class PendingWrites:
         """Collect written IDs along with the context they were written in."""
         self._entries.append((record_type, list(record_ids), context))
 
+    def mark_search_visible(self) -> None:
+        """Record that everything collected so far is searchable, so actions can skip their own refresh."""
+        self._entries = [
+            (record_type, ids, replace(context, search_visible=True)) for record_type, ids, context in self._entries
+        ]
+
     def _take_entries(self) -> list[tuple[RecordType, list[str], WriteContext]]:
         """Remove and return the collected entries, with this scope's refresh override applied."""
         entries, self._entries = self._entries, []
@@ -99,7 +105,14 @@ class PendingWrites:
         """Run the post-write hook once per distinct record type and write context."""
         groups: dict[tuple, tuple[RecordType, dict[str, None], dict[str, Hit | Event], WriteContext]] = {}
         for record_type, record_ids, context in self._take_entries():
-            key = (record_type, context.cause, id(context.user), context.refresh, context.correlation_only_ids)
+            key = (
+                record_type,
+                context.cause,
+                id(context.user),
+                context.refresh,
+                context.correlation_only_ids,
+                context.search_visible,
+            )
             _, ids, records, _ = groups.setdefault(key, (record_type, {}, {}, context))
             ids.update(dict.fromkeys(record_ids))
             records.update({record.howler.id: record for record in context.records})
@@ -216,7 +229,10 @@ def records_written(record_type: RecordType, record_ids: list[str], context: Wri
             analytic_service.save_from_hits(cast("list[Hit]", records), context.user, refresh=context.refresh)
         if action_ids and context.cause in ("create", "add_label", "remove_label", "promote", "demote"):
             action_service.enqueue_action_execution(
-                action_ids, trigger=context.cause, user=context.user, refresh=context.refresh
+                action_ids,
+                trigger=context.cause,
+                user=context.user,
+                refresh="true" if context.search_visible else context.refresh,
             )
 
     if context.cause == "create":

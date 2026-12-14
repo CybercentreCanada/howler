@@ -275,6 +275,9 @@ def process_action_batch(trigger: str, items: list[TriggeredAction]) -> None:
     Args:
         trigger: The trigger type this batch belongs to.
         items: Queued action requests, optionally carrying search visibility metadata.
+
+    Raises:
+        Exception: Whatever the visibility refresh raised, after the items have been requeued.
     """
     if not items:
         return
@@ -282,7 +285,12 @@ def process_action_batch(trigger: str, items: list[TriggeredAction]) -> None:
     # Older queue items and writes explicitly made without a refresh need one
     # visibility barrier for the whole batch. A completed wait_for write needs none.
     if any(not item.get("search_visible", False) for item in items):
-        _refresh_action_hits()
+        try:
+            _refresh_action_hits()
+        except Exception:
+            # The worker has already removed these items from the queue, so put them back before failing
+            get_action_queue(trigger).push(*items)
+            raise
 
     groups: dict[tuple[str | None, str | None, bool], list[str]] = defaultdict(list)
 

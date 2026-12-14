@@ -252,6 +252,23 @@ class TestProcessActionBatch:
             assert events[0] == "refresh"
         assert events.count("search") == len(items)
 
+    @patch.object(action_service, "get_action_queue")
+    @patch.object(action_service, "datastore")
+    @patch.object(action_service, "bulk_execute_on_query")
+    def test_process_batch_requeues_every_item_if_the_refresh_fails(self, mock_bulk, mock_datastore, mock_get_queue):
+        items = [
+            {"hit_ids": ["id1"], "uname": "admin", "search_visible": True},
+            {"hit_ids": ["id2"], "uname": "other"},
+        ]
+        mock_datastore.return_value.hit.with_retries.side_effect = RuntimeError("refresh failed")
+
+        with pytest.raises(RuntimeError, match="refresh failed"):
+            action_service.process_action_batch("create", items)
+
+        mock_get_queue.assert_called_once_with("create")
+        mock_get_queue.return_value.push.assert_called_once_with(*items)
+        mock_bulk.assert_not_called()
+
     @patch.object(action_service, "datastore")
     @patch.object(action_service, "bulk_execute_on_query")
     def test_process_batch_fetches_odm_user(self, mock_bulk, mock_datastore):

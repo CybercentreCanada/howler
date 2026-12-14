@@ -122,6 +122,20 @@ def test_records_written_correlates_mixed_batch_but_skips_create_effects_for_ret
     save_analytics.assert_called_once_with([new_record], user, refresh=None)
 
 
+def test_records_written_actions_skip_refresh_when_search_visible_but_analytics_keep_write_policy(side_effects):
+    _, enqueue_action, save_analytics = side_effects
+    user, record = MagicMock(uname="analyst"), _hit("hit-1")
+
+    records_written(
+        "hit",
+        ["hit-1"],
+        WriteContext(cause="create", user=user, records=[record], refresh="false", search_visible=True),
+    )
+
+    enqueue_action.assert_called_once_with(["hit-1"], trigger="create", user=user, refresh="true")
+    save_analytics.assert_called_once_with([record], user, refresh="false")
+
+
 def test_record_written_delegates_once_to_batch_hook():
     context = WriteContext(cause="update")
     with patch(HOOK, return_value=["warning"]) as batch_hook:
@@ -163,6 +177,18 @@ class TestDeferredScope:
         assert batch_hook.call_args_list == [
             call("hit", ["a", "b"], WriteContext(cause="create", records=(first, second))),
             call("hit", ["a"], WriteContext(cause="link")),
+        ]
+
+    def test_mark_search_visible_applies_only_to_writes_collected_so_far(self):
+        with patch(HOOK, return_value=[]) as batch_hook:
+            with deferred() as pending:
+                record_written({"type": "hit", "id": "a"}, WriteContext(cause="promote"))
+                pending.mark_search_visible()
+                record_written({"type": "hit", "id": "b"}, WriteContext(cause="promote"))
+
+        assert batch_hook.call_args_list == [
+            call("hit", ["a"], WriteContext(cause="promote", search_visible=True)),
+            call("hit", ["b"], WriteContext(cause="promote")),
         ]
 
     def test_refresh_override_applies_to_everything_processed(self):
@@ -473,30 +499,9 @@ class TestHitService:
 
         hook.assert_called_once_with("hit", ["hit-1"], ANY)
 
-    @patch("howler.services.hit_service.comms_service")
-    @patch("howler.services.hit_service.datastore")
-    def test_update_hit(self, mock_ds, mock_comms, hook):
-        from howler.services import hit_service
-
-        mock_ds.return_value.hit.get.return_value = (_hit("hit-1"), "v1")
-        mock_ds.return_value.hit.update.return_value = (True, "v2")
-
-        hit_service.update_hit(
-            "hit-1",
-            [
-                hit_service.odm_helper.update("howler.assignment", "user"),
-                hit_service.odm_helper.update("howler.rationale", "x"),
-            ],
-            user=MagicMock(uname="user"),
-            refresh="wait_for",
-            cause="add_label",
-        )
-
-        hook.assert_called_once_with("hit", ["hit-1"], ANY)
-        assert hook.call_args.args[2].cause == "add_label"
-        assert hook.call_args.args[2].refresh == "wait_for"
-
-    @pytest.mark.parametrize("refresh,expected", [(None, "wait_for"), ("false", "false"), ("true", "true")])
+    @pytest.mark.parametrize(
+        "refresh,expected", [(None, "wait_for"), ("false", "false"), ("true", "true"), ("wait_for", "wait_for")]
+    )
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.datastore")
     def test_label_action_uses_wait_for_by_default(self, mock_ds, mock_comms, hook, refresh, expected):
@@ -514,6 +519,8 @@ class TestHitService:
         )
 
         assert mock_ds.return_value.hit.update.call_args.kwargs["refresh"] == expected
+        hook.assert_called_once_with("hit", ["hit-1"], ANY)
+        assert hook.call_args.args[2].cause == "add_label"
         assert hook.call_args.args[2].refresh == expected
 
     @patch("howler.services.hit_service.comms_service")
@@ -580,7 +587,7 @@ class TestHitService:
             return hit, stored["version"]
 
         def run_action(_hit_ids, *, trigger, user, refresh=None):
-            assert (trigger, user.uname, refresh) == (transition, "analyst", None)
+            assert (trigger, user.uname, refresh) == (transition, "analyst", "true")
             events.append("action")
             stored["version"] = "v3"
 
@@ -634,6 +641,7 @@ class TestHitService:
 
         hook.assert_called_once_with("hit", ["hit-1"], ANY)
         assert hook.call_args.args[2].refresh is None
+        assert hook.call_args.args[2].search_visible is True
 
     @pytest.mark.parametrize("refresh", ["false", "wait_for"])
     @patch("howler.services.hit_service.comms_service")
@@ -653,7 +661,9 @@ class TestHitService:
             "hit-1", "promote", MagicMock(uname="user"), hit=hit.as_primitives(), refresh=refresh
         )
 
-        hook.assert_called_once_with("hit", ["hit-1"], WriteContext(cause="promote", user=ANY, refresh=refresh))
+        hook.assert_called_once_with(
+            "hit", ["hit-1"], WriteContext(cause="promote", user=ANY, refresh=refresh, search_visible=True)
+        )
         mock_ds.return_value.hit.refresh_all.assert_called_once()
 
     def test_invalid_assessment_keeps_domain_exception(self):
@@ -783,19 +793,13 @@ class TestMixinSave:
         mock_ds.return_value.event.save.assert_not_called()
         hook.assert_not_called()
 
+    @pytest.mark.parametrize(("record_type", "factory"), [("hit", _hit), ("event", _event)])
     @patch("howler.odm.mixins.datastore")
-    def test_hit_save(self, mock_ds, hook):
-        hit = _hit("hit-1")
-        hit.save(version="v1", cause="link")
+    def test_record_save(self, mock_ds, hook, record_type, factory):
+        record = factory(f"{record_type}-1")
+        record.save(version="v1", cause="link")
 
-        hook.assert_called_once_with("hit", ["hit-1"], ANY)
-
-    @patch("howler.odm.mixins.datastore")
-    def test_event_save(self, mock_ds, hook):
-        event = _event("event-1")
-        event.save(version="v1", cause="link")
-
-        hook.assert_called_once_with("event", ["event-1"], ANY)
+        hook.assert_called_once_with(record_type, [f"{record_type}-1"], ANY)
 
     @patch("howler.odm.mixins.datastore")
     def test_case_save_does_not_reach_hook(self, mock_ds, hook):
