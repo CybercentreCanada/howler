@@ -1,0 +1,19 @@
+api/test/unit/services/test_post_write_hook.py
+  s_5e4daf136ad7a4::t_1bc1a91b763889 353-356,358-360,364-365,368-373
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "04cabdb0f936a7db401c0f36e1ef471a719d304b",
+  "prompts": {},
+  "sessions": {
+    "s_5e4daf136ad7a4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dbcdd4151ffeNT1EPQ34Ph8YkC",
+        "model": "claude-sonnet-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
