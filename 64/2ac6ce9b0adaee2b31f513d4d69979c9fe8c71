@@ -1,0 +1,26 @@
+api/howler/datastore/support/elastic.py
+  s_b20718c793b9c0::t_9baddece0d4c89 19-20
+api/howler/services/lucene_service.py
+  s_b20718c793b9c0::t_86438c03d52246 109,162
+  s_b20718c793b9c0::t_10284e3c692b6d 9,21
+api/howler/datastore/collection.py
+  s_b20718c793b9c0::t_4f4beec7c95e17 488-489
+  s_b20718c793b9c0::t_611672b4111986 665-666
+  s_b20718c793b9c0::t_4a1c43c445a0d1 39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "642ac6ce9b0adaee2b31f513d4d69979c9fe8c71",
+  "prompts": {},
+  "sessions": {
+    "s_b20718c793b9c0": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d8a6342ecffeRzj1AFEI83xFem",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
