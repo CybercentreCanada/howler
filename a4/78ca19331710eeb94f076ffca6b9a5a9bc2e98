@@ -1,0 +1,19 @@
+api/test/integration/api/test_create_apikey.py
+  s_1f3f251ac861dd::t_889b35c62defb6 2,11,101,103,116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a478ca19331710eeb94f076ffca6b9a5a9bc2e98",
+  "prompts": {},
+  "sessions": {
+    "s_1f3f251ac861dd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d8674490dffew1SsdiV40lDKUj",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
