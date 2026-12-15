@@ -62,7 +62,8 @@ const CaseDetails: FC<{ case: Case }> = ({ case: providedCase }) => {
       <Card
         sx={{
           borderRadius: 0,
-          width: '300px',
+          width: '100%',
+          boxSizing: 'border-box',
           maxHeight: 'calc(100vh - 64px)',
           display: 'flex',
           flexDirection: 'column',
@@ -79,7 +80,10 @@ const CaseDetails: FC<{ case: Case }> = ({ case: providedCase }) => {
       elevation={1}
       sx={{
         borderRadius: 0,
-        width: '300px',
+        width: '100%',
+        boxSizing: 'border-box',
+        height: '100%',
+        overflow: 'auto',
         maxHeight: 'calc(100vh - 64px)',
         display: 'flex',
         flexDirection: 'column',

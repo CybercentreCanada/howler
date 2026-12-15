@@ -23,7 +23,6 @@ import { useCallback, useContext, useReducer, useState, type FC } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ESCALATION_COLOR_MAP } from '../constants';
 import CaseSidebarActions from './CaseSidebarActions';
-import CaseSidebarNavigation from './CaseSidebarNavigation';
 import CaseFolder from './sidebar/CaseFolder';
 import FolderEntry from './sidebar/FolderEntry';
 import RootDropZone from './sidebar/RootDropZone';
@@ -155,8 +154,9 @@ const CaseSidebar: FC<CaseSidebarProps> = ({ case: _case, update }) => {
   return (
     <Box
       sx={{
-        flex: 1,
-        maxWidth: '350px',
+        width: '100%',
+        height: '100%',
+        minWidth: 0,
         maxHeight: 'calc(100vh - 64px)',
         display: 'flex',
         flexDirection: 'column'
@@ -183,20 +183,6 @@ const CaseSidebar: FC<CaseSidebarProps> = ({ case: _case, update }) => {
           )}
         </Stack>
       </Card>
-
-      {_case ? (
-        <>
-          <CaseSidebarNavigation caseId={_case.case_id!} />
-        </>
-      ) : (
-        <>
-          <Skeleton height={28} />
-          <Skeleton height={28} />
-          <Skeleton height={28} />
-          <Skeleton height={28} />
-          <Skeleton height={28} />
-        </>
-      )}
 
       <CaseSidebarActions
         onAddEvent={handleAddEvent}
