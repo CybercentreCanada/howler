@@ -1,5 +1,5 @@
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal, overload
 
 from cryptography.exceptions import InvalidTag
@@ -182,10 +182,9 @@ def get_action_queue(trigger: str) -> NamedQueue[TriggeredAction]:
     return _action_queues[trigger]
 
 
-def _refresh_action_hits() -> None:
-    """Refresh the hit search alias, including historical ILM indices."""
-    hits = datastore().hit
-    hits.with_retries(hits.datastore.client.indices.refresh, index=hits.name)
+def _build_hit_ids_query(hit_ids: Iterable[str]) -> str:
+    unique_ids = dict.fromkeys(hit_ids)
+    return f"howler.id:({' OR '.join(sanitize_lucene_query(h) for h in unique_ids)})"
 
 
 def _execute_actions_directly(
@@ -197,9 +196,9 @@ def _execute_actions_directly(
 ) -> None:
     """Run query-based actions synchronously, ensuring newly written hits are searchable first."""
     if refresh not in ("true", "wait_for"):
-        _refresh_action_hits()
+        datastore().hit.refresh_all()
 
-    query = f"howler.id:({' OR '.join(sanitize_lucene_query(h) for h in hit_ids)})"
+    query = _build_hit_ids_query(hit_ids)
     bulk_execute_on_query(query, trigger=trigger, user=user, auth_token=auth_token)
 
 
@@ -286,7 +285,7 @@ def process_action_batch(trigger: str, items: list[TriggeredAction]) -> None:
     # visibility barrier for the whole batch. A completed wait_for write needs none.
     if any(not item.get("search_visible", False) for item in items):
         try:
-            _refresh_action_hits()
+            datastore().hit.refresh_all()
         except Exception:
             # The worker has already removed these items from the queue, so put them back before failing
             get_action_queue(trigger).push(*items)
@@ -299,9 +298,7 @@ def process_action_batch(trigger: str, items: list[TriggeredAction]) -> None:
         groups[(uname, item.get("auth_token"), bool(item.get("is_system")))].extend(item["hit_ids"])
 
     for (uname, encrypted_auth_token, is_system), hit_ids in groups.items():
-        # Deduplicate IDs within a batch group
-        unique_ids = list(dict.fromkeys(hit_ids))
-        query = f"howler.id:({' OR '.join(sanitize_lucene_query(h) for h in unique_ids)})"
+        query = _build_hit_ids_query(hit_ids)
 
         try:
             auth_token = auth_service.decrypt_token(encrypted_auth_token)

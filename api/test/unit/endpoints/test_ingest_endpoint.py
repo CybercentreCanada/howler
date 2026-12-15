@@ -266,6 +266,7 @@ class TestCreateEndpoint:
             body = result.get_json()
             assert body["api_response"] == ["hit-001", "hit-002"]
             assert "warning1" in body["api_warning"]
+            mock_hit_svc.create_hits.assert_called_once_with([hit1, hit2], user=user, overwrite=False, refresh=None)
 
     @patch("howler.api.v2.ingest.hit_service")
     @patch("howler.security.login.auth_service")
@@ -288,6 +289,7 @@ class TestCreateEndpoint:
             result: Response = create(index="hit")
 
             assert result.status_code == 400
+            mock_hit_svc.create_hits.assert_not_called()
 
     @patch(
         "howler.services.post_write_service.records_written",
@@ -826,87 +828,6 @@ class TestValidateEndpoint:
             body = result.get_json()
             assert len(body["api_response"]["valid"]) == 1
             assert len(body["api_response"]["invalid"]) == 1
-
-
-# ---------------------------------------------------------------------------
-# POST /api/v2/ingest/<index> — enqueue for correlation
-# ---------------------------------------------------------------------------
-
-
-class TestIngestionQueueing:
-    """Tests that the create endpoint enqueues IDs for the correlation worker."""
-
-    @patch("howler.api.v2.ingest.hit_service")
-    @patch("howler.security.login.auth_service")
-    def test_enqueues_hit_ids(self, mock_auth_service, mock_hit_svc, request_context: Flask):
-        """All newly created hit IDs are pushed to the ingestion queue."""
-        user = _build_user()
-        _mock_auth(mock_auth_service, user)
-
-        hit1, hit2 = MagicMock(), MagicMock()
-        hit1.howler.id = "hit-a"
-        hit2.howler.id = "hit-b"
-        hit1.classification = None
-        hit2.classification = None
-        mock_hit_svc.convert_hit.side_effect = [(hit1, []), (hit2, [])]
-        mock_hit_svc.create_hits.return_value = [hit1, hit2]
-
-        with request_context.test_request_context(
-            method="POST",
-            json=[_sample_hit(), _sample_hit()],
-            headers={"Authorization": "Bearer ."},
-        ):
-            from howler.api.v2.ingest import create
-
-            create(index="hit")
-
-            mock_hit_svc.create_hits.assert_called_once_with([hit1, hit2], user=user, overwrite=False, refresh=None)
-
-    @patch("howler.api.v2.ingest.event_service")
-    @patch("howler.security.login.auth_service")
-    def test_enqueues_event_ids(self, mock_auth_service, mock_obs_svc, request_context: Flask):
-        """Event IDs are also enqueued for correlation."""
-        user = _build_user()
-        _mock_auth(mock_auth_service, user)
-
-        obs = MagicMock()
-        obs.howler.id = "event-a"
-        obs.classification = None
-        mock_obs_svc.convert_event.return_value = (obs, [])
-        mock_obs_svc.create_events.return_value = [obs]
-
-        with request_context.test_request_context(
-            method="POST",
-            json=[_sample_event()],
-            headers={"Authorization": "Bearer ."},
-        ):
-            from howler.api.v2.ingest import create
-
-            create(index="event")
-
-            mock_obs_svc.create_events.assert_called_once_with([obs], user=user, overwrite=False, refresh=None)
-
-    @patch("howler.api.v2.ingest.hit_service")
-    @patch("howler.security.login.auth_service")
-    def test_no_enqueue_when_all_fail(self, mock_auth_service, mock_hit_svc, request_context: Flask):
-        """Queue push is not called when every record fails conversion."""
-        from howler.common.exceptions import HowlerValueError
-
-        user = _build_user()
-        _mock_auth(mock_auth_service, user)
-
-        mock_hit_svc.convert_hit.side_effect = HowlerValueError("bad")
-
-        with request_context.test_request_context(
-            method="POST",
-            json=[{"bad": "data"}],
-            headers={"Authorization": "Bearer ."},
-        ):
-            from howler.api.v2.ingest import create
-
-            create(index="hit")
-
-            mock_hit_svc.create_hits.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

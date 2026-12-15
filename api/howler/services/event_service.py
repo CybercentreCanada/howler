@@ -15,7 +15,7 @@ from howler.odm.models.event import Event
 from howler.odm.models.event import Log as EventLog
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
-from howler.services import post_write_service
+from howler.services import ingest_service, post_write_service
 from howler.utils.dict_utils import extra_keys, flatten
 from howler.utils.uid import get_random_id
 
@@ -258,23 +258,18 @@ def create_events(
     Returns:
         The events that were actually written, in the order they were supplied.
     """
-    storage = datastore()
-    bulk_plan = storage.event.get_bulk_plan()
 
-    for event in events:
-        if not overwrite and storage.event.exists(event.howler.id):
-            raise ResourceExists(f"Event {event.howler.id} already exists in datastore")
-
+    def _prepare_event(event: Event) -> None:
         if user is not None:
             event.howler.log = [EventLog({"timestamp": "NOW", "explanation": "Created event", "user": user.uname})]
-
         CREATED_EVENTS.inc()
-        if overwrite:
-            bulk_plan.add_index_operation(event.howler.id, event)
-        else:
-            bulk_plan.add_insert_operation(event.howler.id, event)
 
-    write_context = WriteContext(cause="create", user=user, records=tuple(events), refresh=refresh)
-    result = post_write_service.bulk_write("event", storage.event, bulk_plan, write_context, refresh=refresh)
-    written_ids = set(result.written_ids)
-    return [event for event in events if event.howler.id in written_ids]
+    return ingest_service.bulk_create_records(
+        "event",
+        events,
+        collection=datastore().event,
+        user=user,
+        overwrite=overwrite,
+        refresh=refresh,
+        on_prepare=_prepare_event,
+    )

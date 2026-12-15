@@ -102,7 +102,7 @@ class TestEnqueueActionExecution:
         """With action_queue.enabled=False, refresh unrefreshed hits then call bulk_execute_on_query directly."""
         mock_config.system.action_queue.enabled = False
         events: list[str] = []
-        mock_datastore.return_value.hit.with_retries.side_effect = lambda *args, **kwargs: events.append("refresh")
+        mock_datastore.return_value.hit.refresh_all.side_effect = lambda: events.append("refresh")
         mock_bulk.side_effect = lambda *args, **kwargs: events.append("bulk")
 
         user = MagicMock()
@@ -111,8 +111,7 @@ class TestEnqueueActionExecution:
         action_service.enqueue_action_execution(["id1"], trigger="promote", user=user)
 
         assert events == ["refresh", "bulk"]
-        hits = mock_datastore.return_value.hit
-        hits.with_retries.assert_called_once_with(hits.datastore.client.indices.refresh, index=hits.name)
+        mock_datastore.return_value.hit.refresh_all.assert_called_once_with()
         mock_bulk.assert_called_once()
         call_kwargs = mock_bulk.call_args
         assert "howler.id:" in call_kwargs[0][0]
@@ -130,7 +129,7 @@ class TestEnqueueActionExecution:
 
         action_service.enqueue_action_execution(["id1"], trigger="create", user=user, refresh=refresh)
 
-        mock_datastore.return_value.hit.with_retries.assert_not_called()
+        mock_datastore.return_value.hit.refresh_all.assert_not_called()
         mock_bulk.assert_called_once()
 
     @patch.object(action_service, "get_action_queue")
@@ -154,7 +153,7 @@ class TestEnqueueActionExecution:
         mock_queue.push.side_effect = ConnectionError("Redis down")
         mock_get_queue.return_value = mock_queue
         events: list[str] = []
-        mock_datastore.return_value.hit.with_retries.side_effect = lambda *args, **kwargs: events.append("refresh")
+        mock_datastore.return_value.hit.refresh_all.side_effect = lambda: events.append("refresh")
         mock_bulk.side_effect = lambda *args, **kwargs: events.append("bulk")
 
         user = MagicMock()
@@ -163,6 +162,7 @@ class TestEnqueueActionExecution:
         action_service.enqueue_action_execution(["id1"], trigger="create", user=user)
 
         assert events == ["refresh", "bulk"]
+        mock_datastore.return_value.hit.refresh_all.assert_called_once_with()
         mock_bulk.assert_called_once()
 
     @patch.object(action_service, "get_action_queue")
@@ -242,7 +242,7 @@ class TestProcessActionBatch:
         self, mock_bulk, mock_datastore, items, expected_refreshes
     ):
         events = []
-        mock_datastore.return_value.hit.with_retries.side_effect = lambda *args, **kwargs: events.append("refresh")
+        mock_datastore.return_value.hit.refresh_all.side_effect = lambda: events.append("refresh")
         mock_bulk.side_effect = lambda *args, **kwargs: events.append("search")
 
         action_service.process_action_batch("create", items)
@@ -260,7 +260,7 @@ class TestProcessActionBatch:
             {"hit_ids": ["id1"], "uname": "admin", "search_visible": True},
             {"hit_ids": ["id2"], "uname": "other"},
         ]
-        mock_datastore.return_value.hit.with_retries.side_effect = RuntimeError("refresh failed")
+        mock_datastore.return_value.hit.refresh_all.side_effect = RuntimeError("refresh failed")
 
         with pytest.raises(RuntimeError, match="refresh failed"):
             action_service.process_action_batch("create", items)

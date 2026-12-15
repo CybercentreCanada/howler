@@ -253,7 +253,6 @@ def bulk_write(
     collection: "ESCollection",
     plan: "ElasticBulkPlan",
     context: WriteContext,
-    refresh: Literal["true", "false", "wait_for"] | None = None,
 ) -> BulkWriteResult:
     """Run a bulk plan and process all IDs written by the batch exactly once.
 
@@ -265,17 +264,13 @@ def bulk_write(
         record_type: The type of record being written.
         collection: The collection to run the plan against.
         plan: The bulk plan to execute.
-        context: The write context shared by the whole batch.
-        refresh: Optional datastore refresh policy for the bulk call.
+        context: The write context shared by the whole batch, including its refresh policy.
 
     Returns:
         The bulk success flag, the IDs that were written, and any warnings from immediate post-write processing.
     """
-    if refresh is not None and context.refresh is None:
-        context = replace(context, refresh=refresh)
-
     try:
-        success = collection.bulk(plan) if refresh is None else collection.bulk(plan, refresh=refresh)
+        success = collection.bulk(plan) if context.refresh is None else collection.bulk(plan, refresh=context.refresh)
     finally:
         warnings = _submit(record_type, plan.written_ids, context)
 

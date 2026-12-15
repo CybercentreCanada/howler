@@ -111,10 +111,8 @@ def create(index: str, user: User, *, refresh: Literal["true", "false", "wait_fo
 
     warnings.extend(pending.warnings)
     ids = [odm.howler.id for odm in written_odms]
-    written_ids = set(ids)
-    for odm in odms:
-        if odm.howler.id not in written_ids:
-            warnings.append(f"Record {odm.howler.id} could not be written and was skipped.")
+    _, _, skipped_warnings = ingest_service.collect_unwritten_warnings(odms, written_odms, label="Record")
+    warnings.extend(skipped_warnings)
 
     return created(ids, warnings=warnings)
 

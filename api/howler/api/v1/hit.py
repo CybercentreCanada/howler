@@ -38,7 +38,7 @@ from howler.odm.models.log import LogOperationType
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import comms_service, hit_service, post_write_service
+from howler.services import comms_service, hit_service, ingest_service, post_write_service
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.str_utils import sanitize_lucene_query
 
@@ -143,10 +143,10 @@ def create_hits(user: User, refresh: Literal["true", "false", "wait_for"] | None
                 )
 
             warnings.extend(pending.warnings)
-            written_ids = {odm.howler.id for odm in written_odms}
-            for odm in odms:
-                if odm.howler.id not in written_ids:
-                    warnings.append(f"Hit {odm.howler.id} could not be written and was skipped.")
+            written_ids, _, skipped_warnings = ingest_service.collect_unwritten_warnings(
+                odms, written_odms, label="Hit"
+            )
+            warnings.extend(skipped_warnings)
             response_body["valid"] = [hit for hit in response_body["valid"] if hit["howler"]["id"] in written_ids]
 
         response_body["warnings"] = warnings

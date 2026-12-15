@@ -13,7 +13,7 @@ from howler.odm.base import _Field
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import hit_service, post_write_service
+from howler.services import hit_service, ingest_service, post_write_service
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.dict_utils import flatten
 from howler.utils.isotime import now_as_iso
@@ -226,11 +226,12 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
                 )
 
             warnings.extend(pending.warnings)
-            written_child_ids = {odm.howler.id for odm in written_children}
-            for odm in child_odms:
-                if odm.howler.id not in written_child_ids:
-                    warnings.append(f"Hit {odm.howler.id} could not be written and was skipped.")
-                    out[:] = [entry for entry in out if entry["id"] != odm.howler.id]
+            _, skipped_child_ids, skipped_warnings = ingest_service.collect_unwritten_warnings(
+                child_odms, written_children, label="Hit"
+            )
+            warnings.extend(skipped_warnings)
+            if skipped_child_ids:
+                out[:] = [entry for entry in out if entry.get("id") not in skipped_child_ids]
             warnings.extend(result.get("_warnings", []))
             warnings.append(bundle_compat_service.DEPRECATION_MESSAGE)
 
@@ -246,10 +247,9 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
             written_odms = hit_service.create_hits(odms, user=user, refresh="true" if DEBUG_FORCE_REFRESH else refresh)
 
         warnings.extend(pending.warnings)
-        written_ids = {odm.howler.id for odm in written_odms}
-        for odm in odms:
-            if odm.howler.id not in written_ids:
-                warnings.append(f"Hit {odm.howler.id} could not be written and was skipped.")
-                out[:] = [entry for entry in out if entry["id"] != odm.howler.id]
+        _, skipped_ids, skipped_warnings = ingest_service.collect_unwritten_warnings(odms, written_odms, label="Hit")
+        warnings.extend(skipped_warnings)
+        if skipped_ids:
+            out[:] = [entry for entry in out if entry.get("id") not in skipped_ids]
 
     return created(out, warnings=warnings)

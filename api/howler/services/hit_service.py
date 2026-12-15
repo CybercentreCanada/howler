@@ -37,6 +37,7 @@ from howler.security.utils import is_classification_accessible
 from howler.services import (
     analytic_service,
     dossier_service,
+    ingest_service,
     overview_service,
     post_write_service,
     template_service,
@@ -508,29 +509,23 @@ def create_hits(
     Returns:
         The hits that were actually written, in the order they were supplied.
     """
-    storage = datastore()
-    bulk_plan = storage.hit.get_bulk_plan()
-
-    for hit in hits:
-        if not overwrite and storage.hit.exists(hit.howler.id):
-            raise ResourceExists(f"Hit {hit.howler.id} already exists in datastore")
-
-        if user is not None:
-            hit.howler.log = [Log({"timestamp": "NOW", "explanation": "Created hit", "user": user.uname})]
-
-        CREATED_HITS.labels(hit.howler.analytic).inc()
-        if overwrite:
-            bulk_plan.add_index_operation(hit.howler.id, hit)
-        else:
-            bulk_plan.add_insert_operation(hit.howler.id, hit)
-
     if refresh is None and user is not None:
         refresh = "wait_for"
-    write_context = WriteContext(cause="create", user=user, records=tuple(hits), refresh=refresh)
-    result = post_write_service.bulk_write("hit", storage.hit, bulk_plan, write_context, refresh=refresh)
 
-    written_ids = set(result.written_ids)
-    return [hit for hit in hits if hit.howler.id in written_ids]
+    def _prepare_hit(hit: Hit) -> None:
+        if user is not None:
+            hit.howler.log = [Log({"timestamp": "NOW", "explanation": "Created hit", "user": user.uname})]
+        CREATED_HITS.labels(hit.howler.analytic).inc()
+
+    return ingest_service.bulk_create_records(
+        "hit",
+        hits,
+        collection=datastore().hit,
+        user=user,
+        overwrite=overwrite,
+        refresh=refresh,
+        on_prepare=_prepare_hit,
+    )
 
 
 @tracer.start_as_current_span(f"{__name__}.update_hit")
@@ -585,7 +580,7 @@ def overwrite_hits(
         bulk_plan.add_index_operation(hit.howler.id, hit)
 
     write_context = WriteContext(cause="update", user=user, records=tuple(hits), refresh=refresh)
-    result = post_write_service.bulk_write("hit", storage.hit, bulk_plan, write_context, refresh=refresh)
+    result = post_write_service.bulk_write("hit", storage.hit, bulk_plan, write_context)
     return result.success, result.warnings
 
 
