@@ -1,0 +1,73 @@
+ui/src/components/routes/cases/CaseViewer.tsx
+  s_b214d6751bd438::t_22cfe43072708f 83,135
+  s_b214d6751bd438::t_2512aa2f34eb89 128
+  s_b214d6751bd438::t_055532479af073 67-75
+  s_b214d6751bd438::t_e0a41430cc3fba 39-46,64-66,76,78-82,84-85,91-106,108-110,112-127,130-134,136-137,182-188
+  s_b214d6751bd438::t_b8b79800f69282 17,30-33
+  s_b214d6751bd438::t_3ad35a46357af1 35-38,47-61,77,129
+  s_b214d6751bd438::t_1bc42a344d21b8 63,107
+  s_b214d6751bd438::t_8530c7cae833d1 16,20,22,89
+  s_b214d6751bd438::t_c6812ac337ed29 1-3,5-7,9,11,21,23-29,34,62,86-88,90,111,138-145,150
+ui/src/components/routes/cases/CaseViewer.test.tsx
+  s_b214d6751bd438::t_fee2167c52688f 1,183-184,186-191,195-199,203-208,218-219
+  s_b214d6751bd438::t_0e87524b47e29b 120-133,144-150
+  s_b214d6751bd438::t_ad24bbf882fce6 151-163
+  s_b214d6751bd438::t_055532479af073 140-143
+  s_b214d6751bd438::t_b46e8ec84fe200 185,209
+  s_b214d6751bd438::t_0e294e05be8257 192-194,200-202
+  s_b214d6751bd438::t_705528e78c44f8 2,5,20-25,77,94,104-105,260-278
+  s_b214d6751bd438::t_3f88a3ed2014fa 164-182
+  s_b214d6751bd438::t_2512aa2f34eb89 138-139
+  s_b214d6751bd438::t_e0a41430cc3fba 78-93,134-137,210-217
+  s_b214d6751bd438::t_706aa321e0aa42 220-238
+  s_b214d6751bd438::t_d4a6c27d9b560c 239-255,258-259
+  s_b214d6751bd438::t_9dbfb1edebfdd9 256-257
+ui/src/components/routes/cases/detail/CaseSidebarNavigation.test.tsx
+  s_b214d6751bd438::t_2998acb2898cd1 1-19
+ui/src/components/routes/cases/detail/CaseSearch.test.tsx
+  s_fade2cd0b9126d::t_f1f124d6ab42e1 300-304
+  s_fade2cd0b9126d::t_fdc0972fc3ecde 2,52,255,322-323
+ui/src/locales/en/translation.json
+  s_b214d6751bd438::t_a4cfa635e8af3e 518-521,523-524
+  s_b214d6751bd438::t_1bc42a344d21b8 522
+ui/src/components/routes/cases/detail/CaseDetails.tsx
+  s_b214d6751bd438::t_b8b79800f69282 65,83,85-86
+  s_b214d6751bd438::t_1bc42a344d21b8 66,84
+ui/src/components/routes/cases/detail/CasePaneSplitter.tsx
+  s_b214d6751bd438::t_b8b79800f69282 1-67,76-80
+  s_b214d6751bd438::t_e0a41430cc3fba 68-75
+ui/src/components/routes/cases/detail/CaseSidebar.tsx
+  s_b214d6751bd438::t_b8b79800f69282 157-159
+ui/src/components/routes/cases/detail/CaseSidebarNavigation.tsx
+  s_b214d6751bd438::t_8530c7cae833d1 2,21,26-27,59,62-69,75-80
+  s_b214d6751bd438::t_e0a41430cc3fba 60-61,70-74
+ui/src/components/routes/cases/detail/CaseSidebar.test.tsx
+  s_b214d6751bd438::t_8530c7cae833d1 131
+ui/src/locales/fr/translation.json
+  s_b214d6751bd438::t_1bc42a344d21b8 522
+  s_b214d6751bd438::t_a4cfa635e8af3e 518-521,523-524
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3eda7f540b1976efc811a4baf1fd138d733605dd",
+  "prompts": {},
+  "sessions": {
+    "s_b214d6751bd438": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d84ff6c7bffe2Hk1RxZVtnT2ch",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_fade2cd0b9126d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d84f3e332ffewtcaHY3eUEQZY0",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
