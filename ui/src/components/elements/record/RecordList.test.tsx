@@ -185,4 +185,43 @@ describe('RecordList', () => {
     expect(screen.getByText('/')).toBeInTheDocument();
     expect(mockOnClick).not.toHaveBeenCalled();
   });
+
+  it('opens the row navigation target in a new tab on middle-clicking the body', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    renderList();
+
+    fireEvent(screen.getByText('hit-1'), new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+
+    expect(open).toHaveBeenCalledWith('/cases/parent/hit-1', '_blank', 'noopener,noreferrer');
+
+    open.mockClear();
+    fireEvent(
+      screen.getByRole('link', { name: 'Technique hit-1' }),
+      new MouseEvent('auxclick', { bubbles: true, button: 1 })
+    );
+
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+
+  it('leaves middle-click handling to the supplied callback and ignores embedded controls', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const onAuxClick = vi.fn();
+    renderList({ onAuxClick });
+
+    fireEvent(screen.getByText('hit-1'), new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+
+    expect(onAuxClick).toHaveBeenCalledWith(expect.objectContaining({ button: 1 }), hit);
+    expect(open).not.toHaveBeenCalled();
+
+    onAuxClick.mockClear();
+    fireEvent(
+      screen.getByRole('link', { name: 'Technique hit-1' }),
+      new MouseEvent('auxclick', { bubbles: true, button: 1 })
+    );
+
+    expect(onAuxClick).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
 });

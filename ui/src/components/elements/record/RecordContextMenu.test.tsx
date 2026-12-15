@@ -283,6 +283,32 @@ describe('HitContextMenu', () => {
       });
     });
 
+    it('should not retain the previous record actions when a context click has no record id', async () => {
+      const contextMenuWrapper = screen.getByText('Test Content').parentElement;
+
+      fireEvent.contextMenu(contextMenuWrapper);
+
+      await waitFor(() => {
+        const openHitItem = screen
+          .getAllByRole('menuitem')
+          .find(item => item.textContent?.toLowerCase().includes('open hit'));
+        expect(openHitItem).toHaveAttribute('aria-disabled', 'false');
+      });
+
+      await user.click(screen.getByRole('menu'));
+      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+
+      mockGetSelectedId.mockReturnValue(undefined);
+      fireEvent.contextMenu(contextMenuWrapper);
+
+      await waitFor(() => {
+        const openHitItem = screen
+          .getAllByRole('menuitem')
+          .find(item => item.textContent?.toLowerCase().includes('open hit'));
+        expect(openHitItem).toHaveAttribute('aria-disabled', 'true');
+      });
+    });
+
     it('should render base menu items', async () => {
       act(() => {
         const contextMenuWrapper = screen.getByText('Test Content').parentElement;

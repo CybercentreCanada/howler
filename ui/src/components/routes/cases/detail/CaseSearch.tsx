@@ -15,6 +15,7 @@ import RecordList from 'components/elements/record/RecordList';
 import FuzzySearchBar from 'components/elements/search/FuzzySearchBar';
 import { useMyLocalStorageItem } from 'components/hooks/useMyLocalStorage';
 import type { Case } from 'models/entities/generated/Case';
+import type { Event } from 'models/entities/generated/Event';
 import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -97,7 +98,10 @@ const CaseSearch: FC = () => {
         );
 
         setRelatedChildCases(childCases.filter((childCase): childCase is Case => !!childCase));
-        loadRecords(searchResponse.items.filter(record => isHit(record) || isEvent(record)));
+        const events = searchResponse.items.filter((record): record is FuzzySearchItem<Event> => isEvent(record));
+        if (events.length > 0) {
+          loadRecords(events);
+        }
         setResponse(searchResponse);
       } catch (err: any) {
         setError(err.message || 'An error occurred while searching.');
@@ -134,7 +138,7 @@ const CaseSearch: FC = () => {
         if (childCase.case_id && childCaseItem?.id) {
           const childPath = buildPathFromID(childCase, childCaseItem.id);
           const childRef = parentCaseItems.find(item => item.type === 'case' && item.value === childCase.case_id);
-          return childRef?.id && parentCaseId && parentCase
+          return childRef?.id && childRef.name && parentCaseId && parentCase
             ? `/cases/${parentCaseId}/${buildPathFromID(parentCase, childRef.id)}/${childPath}`
             : `/cases/${childCase.case_id}/${childPath}`;
         }

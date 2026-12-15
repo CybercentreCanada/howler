@@ -278,9 +278,9 @@ const CaseTimeline: FC<{ case?: Case; caseId?: string }> = ({ case: providedCase
                 <Box sx={{ flex: 1, minWidth: 0, textDecoration: 'none', position: 'relative' }}>
                   {wrapRecord(
                     isHit(entry) ? (
-                      <HitCard id={entry.howler.id} hit={entry} layout={HitLayout.DENSE} readOnly />
+                      <HitCard id={entry.howler.id} layout={HitLayout.DENSE} readOnly />
                     ) : (
-                      <EventCard id={entry.howler.id} event={entry} />
+                      <EventCard id={entry.howler.id} />
                     ),
                     { mb: 0, width: '100%' }
                   )}

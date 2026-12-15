@@ -114,8 +114,15 @@ const RecordList = <T,>({
           onClick={handleClick}
           onContextMenu={selectable ? undefined : event => event.stopPropagation()}
           onAuxClick={event => {
-            if (!(event.target as HTMLElement).closest(INTERACTIVE_SELECTOR)) {
-              onAuxClick?.(event, item);
+            if ((event.target as HTMLElement).closest(INTERACTIVE_SELECTOR)) {
+              return;
+            }
+
+            if (onAuxClick) {
+              onAuxClick(event, item);
+            } else if (event.button === 1 && href) {
+              event.preventDefault();
+              window.open(href, '_blank', 'noopener,noreferrer');
             }
           }}
           sx={rowSx}

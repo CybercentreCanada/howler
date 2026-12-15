@@ -133,11 +133,11 @@ const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({
   const onOpen = useCallback(
     async (event: React.MouseEvent<HTMLElement, MouseEvent>) => {
       const _id = getSelectedId(event as React.MouseEvent<HTMLDivElement, MouseEvent>);
+      setId(_id || null);
+
       if (!_id) {
         return;
       }
-
-      setId(_id);
 
       // TODO: Bumping the number of rows is a temporary fix - we'll need to improve this.
       const _actions = (

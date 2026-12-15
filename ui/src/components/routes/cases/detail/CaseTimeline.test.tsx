@@ -1,12 +1,22 @@
 /* eslint-disable react/no-children-prop */
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { AppDrawerContext } from 'components/app/providers/AppDrawerProvider';
 import { ApiConfigContext } from 'components/app/providers/ApiConfigProvider';
-import { RecordContext } from 'components/app/providers/RecordProvider';
+import { ModalContext } from 'components/app/providers/ModalProvider';
+import { ParameterContext } from 'components/app/providers/ParameterProvider';
+import RecordProvider, { RecordContext } from 'components/app/providers/RecordProvider';
+import { RecordSearchContext } from 'components/app/providers/RecordSearchProvider';
+import { SocketContext } from 'components/app/providers/SocketProvider';
+import { ViewContext } from 'components/app/providers/ViewProvider';
+import HitActions from 'components/elements/hit/HitActions';
 import { createElement, Fragment, type FC, type PropsWithChildren, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { createMockEvent, createMockHit } from 'tests/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Event } from 'models/entities/generated/Event';
+import type { Hit } from 'models/entities/generated/Hit';
+import { useContextSelector } from 'use-context-selector';
 import { buildFilters } from './CaseTimeline';
 
 // ---------------------------------------------------------------------------
@@ -71,10 +81,52 @@ describe('buildFilters', () => {
 
 const mockDispatchApi = vi.fn();
 const mockRecordListProps = vi.hoisted(() => ({ current: [] as Array<Record<string, any>> }));
+const renderRealCards = vi.hoisted(() => ({ current: false }));
 
 vi.mock('components/hooks/useMyApi', () => ({
   default: () => ({ dispatchApi: mockDispatchApi })
 }));
+
+vi.mock('components/app/providers/SocketProvider', async () => {
+  const { createContext } = await vi.importActual<typeof import('react')>('react');
+  return { SocketContext: createContext(null) };
+});
+
+vi.mock('components/app/providers/RecordSearchProvider', async () => {
+  const { createContext } = await vi.importActual<typeof import('use-context-selector')>('use-context-selector');
+  return { RecordSearchContext: createContext(null) };
+});
+
+vi.mock('@tui/core', () => ({
+  addTranslations: vi.fn(),
+  PageContent: ({ children }: PropsWithChildren) => <>{children}</>,
+  useAppUser: () => ({ user: { username: 'alice', email: 'alice@example.test' } })
+}));
+
+vi.mock('components/app/hooks/useMatchers', () => ({
+  default: () => ({ getMatchingAnalytic: async () => undefined })
+}));
+
+vi.mock('components/hooks/useMyLocalStorage', async importOriginal => {
+  const actual = await importOriginal<typeof import('components/hooks/useMyLocalStorage')>();
+  return {
+    ...actual,
+    useMyLocalStorageProvider: () => ({ values: {}, set: vi.fn() })
+  };
+});
+
+vi.mock('components/hooks/useMySnackbar', () => ({
+  default: () => ({ showWarningMessage: vi.fn() })
+}));
+
+vi.mock('react-pluggable', async importOriginal => {
+  const actual = await importOriginal<typeof import('react-pluggable')>();
+  return { ...actual, usePluginStore: () => ({ executeFunction: () => [] }) };
+});
+
+vi.mock('components/app/drawers/AssignUserDrawer', () => ({ default: () => null }));
+
+vi.mock('components/elements/display/modals/RationaleModal', () => ({ default: () => null }));
 
 vi.mock('components/elements/record/RecordList', () => ({
   default: ({
@@ -117,13 +169,63 @@ vi.mock('react-router', async () => {
   return { ...actual, useOutletContext: () => undefined };
 });
 
-// Stub card components — their internals are irrelevant to timeline tests
-vi.mock('components/elements/hit/HitCard', () => ({
-  default: ({ id }: { id: string }) => <div>{`HitCard:${id}`}</div>
+vi.mock('components/elements/hit/HitCard', async importOriginal => {
+  const actual = await importOriginal<typeof import('components/elements/hit/HitCard')>();
+  return {
+    ...actual,
+    default: (props: any) =>
+      renderRealCards.current ? createElement(actual.default, props) : <div>{`HitCard:${props.id}`}</div>
+  };
+});
+
+vi.mock('components/elements/event/EventCard', async importOriginal => {
+  const actual = await importOriginal<typeof import('components/elements/event/EventCard')>();
+  return {
+    ...actual,
+    default: (props: any) =>
+      renderRealCards.current ? createElement(actual.default, props) : <div>{`EventCard:${props.id}`}</div>
+  };
+});
+
+// Keep the real card selectors while simplifying their unrelated visual children.
+vi.mock('components/elements/display/HowlerCard', () => ({
+  default: ({ children }: PropsWithChildren) => <div>{children}</div>
 }));
 
-vi.mock('components/elements/event/EventCard', () => ({
-  default: ({ id }: { id: string }) => <div>{`EventCard:${id}`}</div>
+vi.mock('components/elements/hit/HitBanner', () => ({
+  default: ({ hit }: { hit: Hit }) => (
+    <div>
+      <div>{`HitCard:${hit.howler.id}`}</div>
+      <div>{`Status: ${hit.howler.status ?? ''}`}</div>
+      <div>{`Assessment: ${hit.howler.assessment ?? 'none'}`}</div>
+      <div>{`Assignee: ${hit.howler.assignment ?? 'unassigned'}`}</div>
+    </div>
+  )
+}));
+
+vi.mock('components/elements/hit/HitOutline', () => ({ default: () => null }));
+
+vi.mock('components/elements/hit/HitLabels', () => ({ default: () => null }));
+
+vi.mock('components/elements/event/EventPreview', () => ({
+  default: ({ event }: { event: Event }) => (
+    <div>
+      <div>{`EventCard:${event.howler.id}`}</div>
+      <div>{`Event message: ${event.message ?? ''}`}</div>
+    </div>
+  )
+}));
+
+vi.mock('components/elements/hit/actions/DropdownActions', () => ({
+  default: ({ actions }: { actions: Array<{ name?: string; actionFunction: () => void | Promise<void> }> }) => (
+    <div>
+      {actions.map(action => (
+        <button key={action.name} onClick={() => void action.actionFunction()}>
+          {action.name}
+        </button>
+      ))}
+    </div>
+  )
 }));
 
 // Return the request object rather than a Promise so dispatchApi's first
@@ -136,6 +238,11 @@ vi.mock('api', () => ({
         facet: {
           post: (_indexes: any, request: any) => request ?? {}
         }
+      }
+    },
+    hit: {
+      transition: {
+        post: (id: string, body: any) => ({ transitionRequest: { id, body } })
       }
     }
   }
@@ -183,6 +290,77 @@ const WrapperWithUrl: FC<PropsWithChildren> = ({ children }) => (
   </ApiConfigContext.Provider>
 );
 
+const actionConfig = {
+  ...mockConfig,
+  lookups: {
+    ...mockConfig.lookups,
+    transitions: {
+      open: ['start', 'assign_to_other'],
+      'in-progress': ['start', 'assign_to_other']
+    },
+    'howler.assessment': ['malicious']
+  }
+};
+
+const IntegrationWrapper: FC<PropsWithChildren> = ({ children }) => (
+  <ApiConfigContext.Provider value={{ loaded: true, config: actionConfig, setConfig: vi.fn() }}>
+    <SocketContext.Provider value={{ addListener: vi.fn(), removeListener: vi.fn() } as any}>
+      <RecordProvider>
+        <AppDrawerContext.Provider
+          value={
+            {
+              open: (props: any) => props.children.props.onAssigned('bob'),
+              close: vi.fn(),
+              props: { titleKey: '', children: null }
+            } as any
+          }
+        >
+          <ModalContext.Provider
+            value={
+              {
+                showModal: (content: any) => {
+                  content.props.onSubmit('test rationale');
+                  return vi.fn();
+                }
+              } as any
+            }
+          >
+            <ParameterContext.Provider value={{ selected: null, setSelected: vi.fn() } as any}>
+              <ViewContext.Provider value={{ getCurrentViews: async () => [] } as any}>
+                <RecordSearchContext.Provider value={{ response: null } as any}>
+                  <MemoryRouter initialEntries={['/cases/case-001/timeline']}>{children}</MemoryRouter>
+                </RecordSearchContext.Provider>
+              </ViewContext.Provider>
+            </ParameterContext.Provider>
+          </ModalContext.Provider>
+        </AppDrawerContext.Provider>
+      </RecordProvider>
+    </SocketContext.Provider>
+  </ApiConfigContext.Provider>
+);
+
+const UpdateEventInCache: FC<{ event: Event }> = ({ event }) => {
+  const updateRecord = useContextSelector(RecordContext, ctx => ctx.updateRecord);
+
+  return (
+    <button onClick={() => updateRecord({ ...event, message: 'Updated event message' })} type="button">
+      Update event
+    </button>
+  );
+};
+
+const CachedHitState: FC<{ id: string }> = ({ id }) => {
+  const hit = useContextSelector(RecordContext, ctx => ctx.records[id] as Hit | undefined);
+
+  return (
+    <div>
+      <div>{`Cache status: ${hit?.howler.status ?? 'missing'}`}</div>
+      <div>{`Cache assessment: ${hit?.howler.assessment ?? 'none'}`}</div>
+      <div>{`Cache assignee: ${hit?.howler.assignment ?? 'unassigned'}`}</div>
+    </div>
+  );
+};
+
 const CaseTimeline = (await import('./CaseTimeline')).default;
 
 // Reusable mock response factories
@@ -201,9 +379,10 @@ const mockSearchResponse = (
 
 describe('CaseTimeline component', () => {
   beforeEach(() => {
-    mockDispatchApi.mockClear();
+    mockDispatchApi.mockReset();
     mockLoadRecords.mockClear();
     mockRecordListProps.current = [];
+    renderRealCards.current = false;
   });
 
   it('renders loading skeletons while the search is pending', () => {
@@ -229,6 +408,58 @@ describe('CaseTimeline component', () => {
 
     expect(await screen.findByText('HitCard:hit-1')).toBeTruthy();
     expect(screen.getByText('EventCard:obs-1')).toBeTruthy();
+  });
+
+  it('renders initial records and reflects HitActions and cache updates for hits and events', async () => {
+    const initialHit = createMockHit({
+      howler: { id: 'hit-1', status: 'open', assignment: 'alice' }
+    });
+    const startedHit: Hit = { ...initialHit, howler: { ...initialHit.howler, status: 'in-progress' } };
+    const assessedHit: Hit = {
+      ...startedHit,
+      howler: { ...startedHit.howler, assessment: 'malicious' }
+    };
+    const assignedHit: Hit = { ...assessedHit, howler: { ...assessedHit.howler, assignment: 'bob' } };
+    const initialEvent = createMockEvent({ howler: { id: 'obs-1' }, message: 'Original event message' });
+
+    mockDispatchApi
+      .mockResolvedValueOnce(mockFacetResponse)
+      .mockResolvedValueOnce(mockSearchResponse([initialHit, initialEvent]))
+      .mockResolvedValueOnce(startedHit)
+      .mockResolvedValueOnce(assessedHit)
+      .mockResolvedValueOnce(assignedHit);
+
+    renderRealCards.current = true;
+    render(
+      <>
+        <CaseTimeline case={mockCase} />
+        <HitActions hit={initialHit} />
+        <CachedHitState id="hit-1" />
+        <UpdateEventInCache event={initialEvent} />
+      </>,
+      { wrapper: IntegrationWrapper }
+    );
+
+    expect(await screen.findByText('Status: open')).toBeTruthy();
+    expect(screen.getByText('Assessment: none')).toBeTruthy();
+    expect(screen.getByText('Assignee: alice')).toBeTruthy();
+    expect(screen.getByText('Event message: Original event message')).toBeTruthy();
+    expect(mockDispatchApi).toHaveBeenCalledTimes(2);
+
+    await userEvent.click(screen.getByRole('button', { name: 'start' }));
+    expect(await screen.findByText('Cache status: in-progress')).toBeTruthy();
+    expect(await screen.findByText('Status: in-progress')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'malicious' }));
+    expect(await screen.findByText('Cache assessment: malicious')).toBeTruthy();
+    expect(await screen.findByText('Assessment: malicious')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'assign_to_other' }));
+    expect(await screen.findByText('Cache assignee: bob')).toBeTruthy();
+    expect(await screen.findByText('Assignee: bob')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Update event' }));
+    expect(await screen.findByText('Event message: Updated event message')).toBeTruthy();
   });
 
   it('renders the formatted event.created timestamp for hits', async () => {

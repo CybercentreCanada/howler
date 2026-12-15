@@ -82,6 +82,7 @@ import CaseTimeline from 'components/routes/cases/detail/CaseTimeline';
 import ItemPage from 'components/routes/cases/detail/ItemPage';
 import DossierEditor from 'components/routes/dossiers/DossierEditor';
 import Dossiers from 'components/routes/dossiers/Dossiers';
+import { eventRoute } from 'components/routes/events/EventRoute';
 import ActionDocumentation from 'components/routes/help/ActionDocumentation';
 import AdvancedDocumentation from 'components/routes/help/AdvancedDocumentation';
 import ApiDocumentation from 'components/routes/help/ApiDocumentation';
@@ -371,6 +372,7 @@ const createRouter = () =>
             ]
           }
         },
+        eventRoute,
 
         {
           path: 'cases',
