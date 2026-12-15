@@ -109,6 +109,7 @@ api/howler/services/ingest_service.py
   s_883e5954d9fb0f::t_a1b5443408dc93 2,101
   s_7dcb1935aaf88e::t_ae478a496e538d 127-128
   s_229364e710bcf6::t_6e8c587dc437ba 182-183
+  s_17f404db60e066::t_f933985bddfe4a 6,11-12
 api/howler/models/ecs/faas.py
   s_03c66e4c5aee2e::t_1388a45011d55c 8-12,14-16,32,34,36,38,42
   s_03c66e4c5aee2e::t_b8670efcd4eb5a 30-31
@@ -336,6 +337,7 @@ api/howler/services/hit_service.py
   s_b23410104fb27d::t_5f07dcd57543f9 298-300,669,676,679,682-683,731,809,836-838,939,941-952,1017
   s_8e09592144aaf0::t_1c467736bff463 297,301,304
   s_729f608bf39fcb::t_cecc1316d64409 30
+  s_17f404db60e066::t_2961a043e55471 486,526,618,815-816
 api/howler/actions/add_to_bundle.py
   h_f221159cc9f457 7-9
 api/howler/models/schema.py
@@ -368,6 +370,7 @@ api/test/unit/services/test_case_service.py
   s_4119fe3f671a59::t_50aefe9b6be6f6 217
   s_b23410104fb27d::t_558d67797f0a45 2236
   s_b23410104fb27d::t_5f07dcd57543f9 2226-2235,3208
+  s_17f404db60e066::t_afe8d9e4bf98a9 898,927,978-980,1478
 api/howler/api/v2/fuzzy.py
   s_d0ded3c3ecc565::t_f0d322ef8da2ff 104
   s_d0ded3c3ecc565::t_f26a29fe90da22 85
@@ -1013,6 +1016,7 @@ api/howler/services/case_service.py
   s_95fc61e316a0ac::t_0c5394d0fc7820 47-49
   h_f221159cc9f457 25-31,41-46,54,1026-1027,1290
   s_95fc61e316a0ac::t_bd82cdb925914d 51-53
+  s_17f404db60e066::t_7ba0fa25a267dc 889
 api/howler/models/notification.py
   s_d334d89a64ef13::t_c09042c51f9b23 22
   s_2530e1515c5aff::t_ecda3b70b5d25a 5,17-18,53
@@ -1106,6 +1110,8 @@ api/test/unit/endpoints/test_ingest_endpoint.py
   s_7dcb1935aaf88e::t_66ce304b606174 13-15,41,839-844,857-859,861-862,864-865,867,869-871,873-878,880-894,897-900,902,904-921,1001-1002,1004-1006,1010-1011,1013,1015-1022
   s_883e5954d9fb0f::t_348a3b0f3ab649 922,926-927
   s_95fc61e316a0ac::t_15acc979d16a2e 924,929
+  s_17f404db60e066::t_8122edab31a5c7 362,482,504
+  s_17f404db60e066::t_7ac0d874d7ed31 960-962
 api/howler/api/v2/search.py
   s_b23410104fb27d::t_5f07dcd57543f9 29
   h_f221159cc9f457 15
@@ -1258,6 +1264,7 @@ api/howler/services/action_service.py
   h_f221159cc9f457 21-22,455-457
   s_07732ecd1148ca::t_1662f52808bc2a 85
   s_d0ded3c3ecc565::t_ff88240ace323b 105
+  s_17f404db60e066::t_a0e5a9efc5532a 3
 api/howler/actions/transition.py
   s_b23410104fb27d::t_5f07dcd57543f9 21-22,29,170-171,217
   s_95fc61e316a0ac::t_324a8a30cc804c 281
@@ -1408,6 +1415,7 @@ api/howler/models/mixins.py
   s_8bc7cb26d01ac4::t_fba83c0345ea5e 1-10,12-14,17-21,26,28-100,104-116,120-121
   s_d0ded3c3ecc565::t_411668eaa7be44 117-119
   s_4b44a8c4acca95::t_9bef3bec362010 16,27
+  s_17f404db60e066::t_fa3dd8a7e73e56 11,23-25
 .vscode/launch.json
   h_f221159cc9f457 15
 api/test/unit/models/test_extensions.py
@@ -1461,6 +1469,7 @@ api/howler/api/v2/ingest.py
   h_f221159cc9f457 18-19,84
   s_7dcb1935aaf88e::t_66ce304b606174 294-295,299-300,309-314,324
   s_b23410104fb27d::t_5f07dcd57543f9 150
+  s_17f404db60e066::t_f1915990dfbbbe 17
 api/howler/models/aws.py
   h_f221159cc9f457 1,21
   s_3d66c728fa2374::t_14f856a2f6d1e5 5,9,19,29
@@ -1506,6 +1515,7 @@ api/test/integration/service/test_action_service.py
   s_d0ded3c3ecc565::t_c88874e4179999 111
   s_883e5954d9fb0f::t_aef2a435fa866e 8-11,23-30,60-62,69,87,149,175,203,293,353
   s_71823f7d2ac076::t_0c8e367e70b0bc 34,38-39
+  s_17f404db60e066::t_fd42bba132cf75 242,245,269
 api/test/unit/test_redis_datatypes.py
   s_4119fe3f671a59::t_73eebe6ea898e8 28,30
 api/pyproject.toml
@@ -1610,6 +1620,7 @@ api/howler/api/v1/hit.py
   s_d0ded3c3ecc565::t_7f818f228effbe 905
   s_d0ded3c3ecc565::t_c92b8b53e31d5c 1033-1034,1067-1069
   s_d0ded3c3ecc565::t_fbb9926c83c625 617
+  s_17f404db60e066::t_451c9797707d18 349
 api/howler/models/ecs/http.py
   s_3d66c728fa2374::t_14f856a2f6d1e5 5,9,19,37,51
   s_8c6c3296979786::t_57118d8fd16c67 13,15-18,20-23,25,27,29,31,33-36,38-41,43,45,47-50,52-57,59
@@ -1996,6 +2007,7 @@ api/test/unit/endpoints/test_hit_endpoint.py
   s_8c6c3296979786::t_ab8aa28a8752d2 36
   s_2530e1515c5aff::t_ecda3b70b5d25a 7,37
   s_43c54947b76e2f::t_d3ee0137041056 1,5,21,26,28-30,42-43,45-47,49,58,60-69,71,73-75,78-82
+  s_17f404db60e066::t_b7f9a4c5d23ee2 59
 api/test/unit/services/test_user_service.py
   s_b23410104fb27d::t_5f07dcd57543f9 240
   s_b23410104fb27d::t_5787755e6f1859 241-242
@@ -2057,6 +2069,9 @@ plugins/sentinel/test/unit/test_ingest.py
   s_ab11e778bcb438::t_64a12c56515e55 1249,1300
   s_8bc7cb26d01ac4::t_c53d39b12ac25f 18,432
   s_883e5954d9fb0f::t_aef2a435fa866e 55,998
+  s_17f404db60e066::t_cabb07e225d7a1 624,629
+  s_17f404db60e066::t_0cc73b06f0a00f 999
+  s_17f404db60e066::t_444f13db4689b4 637-639
 api/test/integration/api/test_search_v2.py
   h_f221159cc9f457 8
   s_d0ded3c3ecc565::t_cfd3f4c79450e0 324
@@ -2153,6 +2168,7 @@ plugins/sync/sync/services/sync_service.py
   s_729f608bf39fcb::t_270da3b0c34b6d 1,6,46-47
 api/test/unit/services/test_post_write_hook.py
   s_883e5954d9fb0f::t_a37ff7ce539995 10-13,470-471,765,775,782,784,821
+  s_17f404db60e066::t_6c7b9ea974e846 649
 api/howler/models/ecs/threat.py
   s_8c6c3296979786::t_6dc0e14ce35637 194-195
   s_39910e5f2afa66::t_b83d9fbeb3614d 2,4,17-18,21,24,31,35,38,47-48,52,59-60,63,92,113-114,130-131,133-134,137,187-190,192
@@ -2216,8 +2232,16 @@ api/howler/services/event_service.py
   h_f221159cc9f457 12-16,119,132,137
   s_ab11e778bcb438::t_64a12c56515e55 182
   s_07732ecd1148ca::t_1662f52808bc2a 91
+  s_17f404db60e066::t_7d716445acc003 229,263
 api/howler/utils/notebook_utils.py
   s_3d66c728fa2374::t_734f46be45c198 10,79
+api/howler/security/system_user.py
+  s_17f404db60e066::t_6ec6ee5d2620f4 6
+  s_17f404db60e066::t_fa3dd8a7e73e56 4
+api/howler/datastore/write_context.py
+  s_17f404db60e066::t_fa3dd8a7e73e56 8-10
+api/howler/services/post_write_service.py
+  s_17f404db60e066::t_fa3dd8a7e73e56 36-37
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -2267,6 +2291,14 @@ api/howler/utils/notebook_utils.py
         "tool": "opencode",
         "id": "ses_dc251c71dffegiCf2qhkvTK5Sv",
         "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_17f404db60e066": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d84e47728ffeIxlB4h2LepjN1E",
+        "model": "claude-opus-5.5"
       },
       "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
     },
