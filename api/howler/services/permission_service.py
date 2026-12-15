@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
@@ -5,9 +7,9 @@ from flask import request
 
 from howler.common.exceptions import ForbiddenException, HowlerTypeError, InvalidDataException
 from howler.common.loader import datastore
-from howler.odm.models.ownership import Ownership
-from howler.odm.models.permission_request import PermissionRequest
-from howler.odm.models.user import User
+from howler.models.ownership import Ownership
+from howler.models.permission_request import PermissionRequest
+from howler.models.user import User
 
 if TYPE_CHECKING:
     from howler.datastore.collection import ESCollection
@@ -45,7 +47,7 @@ def _build_permissions_request() -> list[PermissionRequest]:
         raise InvalidDataException("Request body must contain at least one permission.")
 
     try:
-        permission_requests = [PermissionRequest(entry) for entry in payload]
+        permission_requests = [PermissionRequest.model_validate(entry) for entry in payload]
     except (TypeError, ValueError, HowlerTypeError) as e:
         raise InvalidDataException(message=str(e))
 
@@ -69,7 +71,7 @@ def give_privileges(
 
     storage = datastore()
     index_name = object_type.__name__.lower()
-    collection: ESCollection[Ownership] = storage[index_name]
+    collection: ESCollection[Any] = storage[index_name]
 
     result, version = collection.get(id, as_obj=True, version=True)
     if not result:
@@ -89,7 +91,9 @@ def give_privileges(
         if not storage.user.exists(user_id):
             raise InvalidDataException(message=f"User {user_id} does not exist")
 
-        if permission_request.privilege != "owner" and user_id in result[permission_request.privilege]:
+        if permission_request.privilege != "owner" and user_id in cast(
+            list[str], getattr(result, permission_request.privilege)
+        ):
             raise InvalidDataException(message=f"User {user_id} already has permission {permission_request.privilege}")
 
     # Apply all changes only after the complete request has been validated.
@@ -99,12 +103,12 @@ def give_privileges(
             result.owner = user_id
 
             for privilege in ("admins", "members"):
-                current_members = cast(list[str], result[privilege])
+                current_members = cast(list[str], getattr(result, privilege))
                 current_members[:] = [member_id for member_id in current_members if member_id != user_id]
         else:
-            current_members = cast(list[str], result[permission_request.privilege])
+            current_members = cast(list[str], getattr(result, permission_request.privilege))
             other_privilege = "members" if permission_request.privilege == "admins" else "admins"
-            other_members = cast(list[str], result[other_privilege])
+            other_members = cast(list[str], getattr(result, other_privilege))
 
             # Switching between non-owner privileges removes the previous privilege.
             other_members[:] = [member_id for member_id in other_members if member_id != user_id]
@@ -125,7 +129,7 @@ def remove_privileges(  # noqa: C901
 
     storage = datastore()
     index_name = object_type.__name__.lower()
-    collection: ESCollection[Ownership] = storage[index_name]
+    collection: ESCollection[Any] = storage[index_name]
 
     result, version = collection.get(id, as_obj=True, version=True)
     if not result:
@@ -146,7 +150,7 @@ def remove_privileges(  # noqa: C901
             )
 
     for permission_request in permission_requests:
-        cast(list[str], result[permission_request.privilege]).remove(permission_request.user_id)
+        cast(list[str], getattr(result, permission_request.privilege)).remove(permission_request.user_id)
 
     collection.save(id, result, version=version, refresh=refresh)
     return result.as_primitives()

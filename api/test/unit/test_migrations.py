@@ -22,7 +22,7 @@ class FakeMigrationCollection:
         self.records = records or {}
         self.versions = {key: 0 for key in self.records}
 
-    def get_if_exists(self, key, as_obj=True, version=False):
+    def get(self, key, as_obj=True, version=False):
         record = self.records.get(key)
         if version:
             if record is None:
@@ -72,6 +72,7 @@ def make_datastore(records=None):
 
 def test_loader_constructs_datastore_without_running_migrations(monkeypatch):
     from howler.common import loader
+    from howler.config_models import config
 
     datastore = MagicMock()
     store = MagicMock()
@@ -85,7 +86,7 @@ def test_loader_constructs_datastore_without_running_migrations(monkeypatch):
 
     assert loader.datastore() is datastore
 
-    store_constructor.assert_called_once_with(config=loader.config, archive_access=True)
+    store_constructor.assert_called_once_with(config=config, archive_access=True)
     datastore_constructor.assert_called_once_with(store)
     migrations.assert_not_called()
 
@@ -160,9 +161,9 @@ def test_run_migrations_waits_for_claimed_migration(monkeypatch):
     )
     migration = StubMigration(result=7)
     reads = 0
-    original_get = datastore.migration.get_if_exists
+    original_get = datastore.migration.get
 
-    def get_if_exists(key, as_obj=True, version=False):
+    def get(key, as_obj=True, version=False):
         nonlocal reads
         reads += 1
         if reads == 2:
@@ -175,7 +176,7 @@ def test_run_migrations_waits_for_claimed_migration(monkeypatch):
             )
         return original_get(key, as_obj=as_obj, version=version)
 
-    datastore.migration.get_if_exists = get_if_exists
+    datastore.migration.get = get
     monkeypatch.setattr("howler.datastore.migrations.runner._migration_wait_timeout", lambda: 1)
     monkeypatch.setattr("howler.datastore.migrations.runner._migration_poll_interval", lambda: 0)
     monkeypatch.setattr("howler.datastore.migrations.runner.time.sleep", lambda _: None)

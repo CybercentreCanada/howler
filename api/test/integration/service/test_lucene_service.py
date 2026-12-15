@@ -1,16 +1,14 @@
 import json
 from pathlib import Path
-from typing import cast
 
 import pytest
 
 from howler.common import loader
 from howler.common.logging import get_logger
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm import Model
-from howler.odm.helper import generate_useful_hit
-from howler.odm.models.hit import Hit
-from howler.odm.randomizer import random_model_obj
+from howler.models.hit import Hit
+from howler.sample_data.helper import generate_useful_hit
+from howler.sample_data.randomizer import random_model_obj
 from howler.services import lucene_service
 from test.utils.queries import generate_lucene_query
 
@@ -25,13 +23,13 @@ def hit(datastore_connection):
     if not hit_file_path.exists():
         lookups = loader.get_lookups()
         users = ds.user.search("*:*")["items"]
-        _hit = generate_useful_hit(lookups, [user["uname"] for user in users], prune_hit=False)
+        _hit = generate_useful_hit(lookups, [user.uname for user in users], prune_hit=False)
 
         with hit_file_path.open("w") as _file:
             json.dump(_hit.as_primitives(), _file)
     else:
         with hit_file_path.open("r") as _file:
-            _hit = Hit(json.load(_file), ignore_extra_values=True)
+            _hit = Hit.model_validate(json.load(_file), extra="ignore")
 
     return _hit
 
@@ -81,7 +79,7 @@ def test_lucene_match(datastore: HowlerDatastore, hit, queries):
 
 def test_lucene_wildcard_with_spaces(datastore: HowlerDatastore):
     """Regression test for wildcard queries with escaped spaces."""
-    powershell_hit: Hit = random_model_obj(cast(Model, Hit))
+    powershell_hit: Hit = random_model_obj(Hit)
     powershell_hit.process.name = "powershell.exe"
     powershell_hit.process.command_line = "powershell.exe -EncodedCommand dGVzdA=="
 
@@ -107,14 +105,14 @@ def test_lucene_wildcard_with_spaces(datastore: HowlerDatastore):
 
 def test_lucene_and_not(datastore: HowlerDatastore):
     """Regression test for AND NOT / minus-prefix negation across multiple hits in one batch."""
-    example_hit: Hit = random_model_obj(cast(Model, Hit))
+    example_hit: Hit = random_model_obj(Hit)
     example_hit.howler.labels.assignments = ["example_label"]
     example_hit.howler.analytic = "TEST_ANALYTIC"
     example_hit.threat.technique.id = "T1001"
     example_hit.agent.id = "agent-example_label-001"
     example_hit.organization.name = "Example Corp"
 
-    clean_hit: Hit = random_model_obj(cast(Model, Hit))
+    clean_hit: Hit = random_model_obj(Hit)
     clean_hit.howler.labels.assignments = []
     clean_hit.howler.analytic = "TEST_ANALYTIC"
     clean_hit.threat.technique.id = "T1001"
@@ -141,7 +139,7 @@ def test_lucene_and_not(datastore: HowlerDatastore):
 
 def test_lucene_case_sensitivity_and_negative_ranges(datastore: HowlerDatastore):
     """Regression test for field case-sensitivity, missing fields, zero values, and negative float ranges."""
-    test_hit: Hit = random_model_obj(cast(Model, Hit))
+    test_hit: Hit = random_model_obj(Hit)
     test_hit.threat.indicator.provider = "To"
     test_hit.howler.analytic = "Exploit Patcher"
     test_hit.labels["env_t"] = "prod"
@@ -178,7 +176,7 @@ def test_lucene_case_sensitivity_and_negative_ranges(datastore: HowlerDatastore)
 
 def test_lucene_malformed_query_does_not_break_valid_queries(datastore: HowlerDatastore):
     """A malformed query in the same batch must not prevent valid queries from matching."""
-    test_hit: Hit = random_model_obj(cast(Model, Hit))
+    test_hit: Hit = random_model_obj(Hit)
     test_hit.howler.analytic = "MalformedBatchTest"
     datastore.hit.save(test_hit.howler.id, test_hit)
     datastore.hit.commit()

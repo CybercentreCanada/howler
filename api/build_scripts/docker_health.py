@@ -51,7 +51,15 @@ while not ready and retries < 10:
 
         if elastic.ok:
             data = elastic.json()
+            # A single-node cluster stays yellow when replica shards can't be assigned, which is harmless
+            settled = (
+                data["unassigned_primary_shards"] == 0
+                and data["initializing_shards"] == 0
+                and data["relocating_shards"] == 0
+            )
             if data["status"] == "green" and data["active_shards_percent_as_number"] >= 99.9:
+                elastic_ready = True
+            elif data["status"] == "yellow" and settled:
                 elastic_ready = True
             else:
                 logging.warning("Elasticsearch - not green:\n%s", json.dumps(data, indent=2))

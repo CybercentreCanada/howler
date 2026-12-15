@@ -13,7 +13,7 @@ from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import InvalidScrollTokenException, SearchException, SearchRetryException
 from howler.datastore.utils import append_id_field, needs_internal_id_for_dossiers, strip_id_field
 from howler.helper.search import get_collection, get_default_sort, has_access_control, list_all_fields
-from howler.odm.models.user import User
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.services import hit_service, lucene_service, search_service
 from howler.services.search_service import SensitiveUserFieldsException
@@ -477,7 +477,7 @@ def list_index_fields(index: str, user: User, **kwargs):
     if collection is not None:
         return ok(collection().fields())
     elif index == "ALL":
-        return ok(list_all_fields("admin" in user["type"]))
+        return ok(list_all_fields("admin" in user.type))
     else:
         return bad_request(err=f"Not a valid index to search in: {index}")
 

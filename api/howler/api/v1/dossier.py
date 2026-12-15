@@ -12,8 +12,8 @@ from howler.common.exceptions import (
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
-from howler.odm.models.dossier import Dossier
-from howler.odm.models.user import User
+from howler.models.dossier import Dossier
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.services import dossier_service
 
@@ -45,7 +45,7 @@ def get_dossiers(user: User, **kwargs):
     try:
         return ok(
             datastore().dossier.search(
-                f"type:global OR owner:({user['uname']} OR none)",
+                f"type:global OR owner:({user.uname} OR none)",
                 as_obj=False,
                 rows=1000,
             )["items"]
@@ -58,7 +58,7 @@ def get_dossiers(user: User, **kwargs):
 @dossier_api.route("/", methods=["POST"])
 @api_login(required_priv=["R", "W"])
 @parse_parameters(refresh=parse_refresh)
-def create_dossier(**kwargs):
+def create_dossier(user: User, **kwargs):
     """Create a new dossier
 
     Variables:
@@ -85,7 +85,7 @@ def create_dossier(**kwargs):
     refresh = kwargs.get("refresh")
 
     try:
-        return created(dossier_service.create_dossier(dossier_data, username=kwargs["user"]["uname"], refresh=refresh))
+        return created(dossier_service.create_dossier(dossier_data, username=user.uname, refresh=refresh))
     except InvalidDataException as e:
         return bad_request(err=str(e))
     except HowlerException:
@@ -202,7 +202,7 @@ def delete_dossier(id: str, user: User, **kwargs):
 
     storage = datastore()
 
-    existing_dossier: Dossier = storage.dossier.get_if_exists(id)
+    existing_dossier = storage.dossier.get(id)
     if not existing_dossier:
         return not_found(err="This dossier does not exist")
 

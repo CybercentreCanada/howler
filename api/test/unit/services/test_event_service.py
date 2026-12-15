@@ -1,13 +1,15 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from howler.common.exceptions import HowlerTypeError, HowlerValueError, ResourceExists
-from howler.odm.constants import UTC_TZ
-from howler.odm.models.event import Event
+from howler.models.event import Event
+from howler.models.registry import model_registry
 from howler.services import event_service
+
+UTC_TZ = timezone.utc
 
 # ========================
 # convert_event tests
@@ -19,18 +21,25 @@ SAMPLE_EVENT_DATA: dict[str, Any] = {
 }
 
 
+@pytest.fixture(autouse=True)
+def event_collection(monkeypatch):
+    storage = MagicMock()
+    monkeypatch.setattr(event_service, "datastore", lambda: storage)
+    return storage.event
+
+
 @patch("howler.services.event_service.datastore")
 def test_get_event_uses_event_collection(mock_datastore):
     """Event lookup reads from the event collection rather than the hit collection."""
     event = MagicMock()
     storage = mock_datastore.return_value
-    storage.event.get_if_exists.return_value = event
+    storage.event.get.return_value = event
 
     result = event_service.get_event("event-001", as_odm=True)
 
     assert result is event
-    storage.event.get_if_exists.assert_called_once_with(key="event-001", as_obj=True, version=False)
-    storage.hit.get_if_exists.assert_not_called()
+    storage.event.get.assert_called_once_with(key="event-001", as_obj=True, version=False)
+    storage.hit.get.assert_not_called()
 
 
 def test_convert_event_basic():
@@ -57,6 +66,7 @@ def test_convert_event_hash_deterministic():
     result2, _ = event_service.convert_event(data2, unique=False)
 
     assert result1.howler.hash == result2.howler.hash
+    assert result1.howler.hash == "5c06d1e8196371d56c00b313524d0fd74472f1e08f1a5a8ec213e2a3f9ebd5ba"
 
 
 def test_convert_event_hash_differs_on_different_data():
@@ -231,9 +241,9 @@ def test_convert_event_deprecated_fields(mock_exists):
         "howler.score": 0.5,
     }
 
-    ff = Event.flat_fields()
-    with patch.object(Event, "flat_fields") as mock_flat_fields:
-        ff["howler.score"] = MagicMock(deprecated=True)
+    ff = dict(model_registry.flat_fields(Event, show_compound=True))
+    with patch.object(model_registry, "flat_fields") as mock_flat_fields:
+        ff["howler.score"] = MagicMock(metadata=MagicMock(deprecated=True))
         mock_flat_fields.return_value = ff
 
         _, warnings = event_service.convert_event(data, unique=True, ignore_extra_values=True)
@@ -249,7 +259,7 @@ def test_convert_event_deprecated_fields(mock_exists):
 @patch("howler.services.event_service.exists", return_value="event")
 def test_create_event_already_exists(mock_exists):
     """Test that create_event raises ResourceExists if event exists and skip_exists=False."""
-    event = Event(SAMPLE_EVENT_DATA)
+    event = Event.model_validate(SAMPLE_EVENT_DATA)
 
     with pytest.raises(ResourceExists, match="already exists"):
         event_service.create_event("some_id", event)
@@ -264,7 +274,7 @@ def test_create_event_success(mock_exists, mock_datastore, _mock_records_written
     mock_datastore.return_value.event = mock_event_collection
     mock_event_collection.save.return_value = True
 
-    event = Event(SAMPLE_EVENT_DATA)
+    event = Event.model_validate(SAMPLE_EVENT_DATA)
 
     result = event_service.create_event("test_id", event)
 
@@ -281,7 +291,7 @@ def test_create_event_with_user(mock_exists, mock_datastore, _mock_records_writt
     mock_datastore.return_value.event = mock_event_collection
     mock_event_collection.save.return_value = True
 
-    event = Event(SAMPLE_EVENT_DATA)
+    event = Event.model_validate(SAMPLE_EVENT_DATA)
 
     event_service.create_event("test_id", event, user=MagicMock(uname="test_user"))
 
@@ -302,7 +312,7 @@ def test_create_event_without_user(mock_exists, mock_datastore, _mock_records_wr
     mock_datastore.return_value.event = mock_event_collection
     mock_event_collection.save.return_value = True
 
-    event = Event(SAMPLE_EVENT_DATA)
+    event = Event.model_validate(SAMPLE_EVENT_DATA)
 
     event_service.create_event("test_id", event)
 
@@ -321,7 +331,7 @@ def test_create_event_skip_exists(mock_exists, mock_datastore, _mock_records_wri
     mock_datastore.return_value.event = mock_event_collection
     mock_event_collection.save.return_value = True
 
-    event = Event(SAMPLE_EVENT_DATA)
+    event = Event.model_validate(SAMPLE_EVENT_DATA)
 
     event_service.create_event("test_id", event, skip_exists=True)
 
@@ -339,7 +349,7 @@ def test_create_event_increments_counter(mock_exists, mock_datastore, _mock_reco
     mock_datastore.return_value.event = mock_event_collection
     mock_event_collection.save.return_value = True
 
-    event = Event(SAMPLE_EVENT_DATA)
+    event = Event.model_validate(SAMPLE_EVENT_DATA)
 
     before = event_service.CREATED_EVENTS._value.get()
     event_service.create_event("test_id", event)
@@ -356,7 +366,7 @@ def test_create_events_uses_event_collection(mock_datastore, _mock_records_writt
     storage.event.exists.return_value = False
     storage.event.bulk.return_value = True
     bulk_plan = storage.event.get_bulk_plan.return_value
-    event = Event(SAMPLE_EVENT_DATA)
+    event = Event.model_validate(SAMPLE_EVENT_DATA)
     bulk_plan.written_ids = [event.howler.id]
 
     result = event_service.create_events([event], user=MagicMock(uname="test_user"), refresh="wait_for")

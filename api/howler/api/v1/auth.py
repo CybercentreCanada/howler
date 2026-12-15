@@ -1,5 +1,5 @@
 import typing
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlparse
 
@@ -30,10 +30,11 @@ from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
 from howler.config import config
-from howler.odm.models.user import ApiKey, User
+from howler.models.user import ApiKey
 from howler.security.login import api_login
 from howler.security.utils import generate_random_secret
 from howler.services import jwt_service
+from howler.utils.isotime import format_datetime, now_as_datetime, parse_datetime
 from howler.utils.str_utils import default_string_value
 
 logger = get_logger(__file__)
@@ -74,11 +75,13 @@ def add_apikey(**kwargs):  # noqa: C901
     """
     user = kwargs["user"]
     storage = datastore()
-    user_data = storage.user.get_if_exists(user["uname"])
+    user_data = storage.user.get(user.uname)
     apikey_data = request.json
     if not isinstance(apikey_data, dict):
         return bad_request(err="Invalid data format")
 
+    if user_data is None:
+        return not_found(err="This user does not exist")
     if apikey_data["name"] in user_data.apikeys:
         return bad_request(err=f"APIKey '{apikey_data['name']}' already exists")
 
@@ -101,7 +104,7 @@ def add_apikey(**kwargs):  # noqa: C901
         if not expiry_date:
             return bad_request(err="API keys must have an expiry date.")
 
-        max_expiry = datetime.now() + timedelta(
+        max_expiry = now_as_datetime() + timedelta(
             **{str(config.auth.max_apikey_duration_unit): config.auth.max_apikey_duration_amount}
         )
 
@@ -115,17 +118,17 @@ def add_apikey(**kwargs):  # noqa: C901
                 validate_audience=False,
                 options={"verify_signature": False},
             )
-            max_expiry = datetime.fromtimestamp(data["exp"])
+            max_expiry = datetime.fromtimestamp(data["exp"], timezone.utc)
 
     expiry = None
     if expiry_date:
         try:
-            expiry = datetime.fromisoformat(expiry_date.replace("Z", ""))
+            expiry = parse_datetime(expiry_date)
         except (ValueError, TypeError):
             return bad_request(err="Invalid expiry date format. Please use ISO format.")
 
         if max_expiry and max_expiry < expiry:
-            return bad_request(err=f"Expiry date must be before {max_expiry.isoformat()}.")
+            return bad_request(err=f"Expiry date must be before {format_datetime(max_expiry)}.")
 
     try:
         random_pass = generate_random_secret(length=50)
@@ -138,14 +141,14 @@ def add_apikey(**kwargs):  # noqa: C901
         }
 
         if expiry:
-            new_key["expiry_date"] = expiry.isoformat()
+            new_key["expiry_date"] = expiry
 
-        user_data.apikeys[key_name] = ApiKey(new_key)
+        user_data.apikeys[key_name] = ApiKey.model_validate(new_key)
     except HowlerException as e:
         return bad_request(err=e.message)
 
-    auth_service.invalidate_apikey_cache(user["uname"], key_name)
-    storage.user.save(user["uname"], user_data)
+    auth_service.invalidate_apikey_cache(user.uname, key_name)
+    storage.user.save(user.uname, user_data)
 
     return ok({"apikey": f"{key_name}:{random_pass}"})
 
@@ -168,14 +171,16 @@ def delete_apikey(name, **kwargs):
     """
     user = kwargs["user"]
     storage = datastore()
-    user_data: User = storage.user.get_if_exists(user["uname"])
+    user_data = storage.user.get(user.uname)
+    if user_data is None:
+        return not_found(err="This user does not exist")
 
     if name not in user_data.apikeys:
         return not_found("Api key does not exist")
 
     user_data.apikeys.pop(name)
-    auth_service.invalidate_apikey_cache(user["uname"], name)
-    storage.user.save(user["uname"], user_data)
+    auth_service.invalidate_apikey_cache(user.uname, name)
+    storage.user.save(user.uname, user_data)
 
     return no_content()
 

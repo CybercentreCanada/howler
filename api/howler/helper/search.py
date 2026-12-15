@@ -3,7 +3,8 @@ from typing import Any
 
 from howler.common.loader import datastore
 from howler.datastore.collection import ESCollection
-from howler.odm.models.user import User
+from howler.datastore.types import FieldDescription
+from howler.models.user import User
 
 # List of indices where queries are protected with classification access control
 ACCESS_CONTROLLED_INDICES: set[str] = {"hit", "event", "case"}
@@ -49,7 +50,8 @@ def get_collection(index: str, user: User | dict[str, Any]) -> Callable[[], ESCo
     Returns:
         ESCollection: The corresponding ESCollection
     """
-    return INDEX_MAP.get(index, ADMIN_INDEX_MAP.get(index, None) if "admin" in user["type"] else None)
+    roles = user["type"] if isinstance(user, dict) else user.type
+    return INDEX_MAP.get(index, ADMIN_INDEX_MAP.get(index, None) if "admin" in roles else None)
 
 
 def get_default_sort(index: str, user: User | dict[str, Any]) -> str | None:
@@ -62,9 +64,10 @@ def get_default_sort(index: str, user: User | dict[str, Any]) -> str | None:
     Returns:
         str: The default sort for the index
     """
+    roles = user["type"] if isinstance(user, dict) else user.type
     return INDEX_ORDER_MAP.get(
         index,
-        ADMIN_INDEX_ORDER_MAP.get(index, None) if "admin" in user["type"] else None,
+        ADMIN_INDEX_ORDER_MAP.get(index, None) if "admin" in roles else None,
     )
 
 
@@ -86,7 +89,7 @@ def has_access_control(index: str | list[str]) -> bool:
     return any(_index in ACCESS_CONTROLLED_INDICES for _index in index)
 
 
-def list_all_fields(is_admin: bool = False) -> dict[str, dict]:
+def list_all_fields(is_admin: bool = False) -> dict[str, dict[str, FieldDescription]]:
     """Generate a list of all fields in each index
 
     Args:

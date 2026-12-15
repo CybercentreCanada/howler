@@ -6,9 +6,10 @@ import pytest
 
 from howler.common.loader import DATASTORE_INDEX_PREFIX
 from howler.datastore.exceptions import SearchException, SearchRetryException
-from howler.odm.models.hit import Hit
-from howler.odm.models.user import User
-from howler.odm.random_data import (
+from howler.models.hit import Hit
+from howler.models.registry import model_registry
+from howler.models.user import User
+from howler.sample_data.random_data import (
     create_events,
     create_hits,
     create_users,
@@ -16,7 +17,7 @@ from howler.odm.random_data import (
     wipe_hits,
     wipe_users,
 )
-from howler.odm.randomizer import random_model_obj
+from howler.sample_data.randomizer import random_model_obj
 from howler.services import search_service
 
 TEST_SIZE = 12
@@ -26,7 +27,11 @@ def _stored_hit_collection() -> SimpleNamespace:
     """Build a collection fixture with the real Hit model's stored-field metadata."""
     return SimpleNamespace(
         model_class=Hit,
-        stored_fields={name: field for name, field in Hit.flat_fields().items() if field.store},
+        stored_fields={
+            name: field
+            for name, field in model_registry.flat_fields(Hit).items()
+            if field.metadata is not None and field.metadata.store
+        },
     )
 
 
@@ -339,7 +344,7 @@ def test_search_access_control_none_adds_no_extra_filter(datastore):
     with patch.object(client, "search", side_effect=capture_search):
         search_service.search("hit", query="howler.id:*", user=user)
 
-    query_body_filter = captured_kwargs["query"]["bool"]["filter"]
+    query_body_filter = captured_kwargs["query"]["bool"].get("filter", [])
     assert len(query_body_filter) == 0
 
 
@@ -531,7 +536,7 @@ class TestSearch:
         search_service.search("hit", query=None)
 
         call_kwargs = mock_client.search.call_args
-        query_string = call_kwargs.kwargs["query"]["bool"]["must"]["query_string"]["query"]
+        query_string = call_kwargs.kwargs["query"]["bool"]["must"][0]["query_string"]["query"]
         assert query_string == "id:*"
 
     @patch("howler.services.search_service.get_default_sort", return_value="event.created desc")
@@ -739,7 +744,7 @@ class TestSearch:
         result = search_service.search("hit", query="*:*", offset=50, rows=10)
 
         call_kwargs = mock_client.search.call_args
-        assert call_kwargs.kwargs["from_"] == 50
+        assert call_kwargs.kwargs["from"] == 50
         assert call_kwargs.kwargs["size"] == 10
         assert result["offset"] == 50
 

@@ -33,8 +33,8 @@ from howler.datastore.write_context import WriteContext
 if TYPE_CHECKING:
     from howler.datastore.bulk import ElasticBulkPlan
     from howler.datastore.collection import ESCollection
-    from howler.odm.models.event import Event
-    from howler.odm.models.hit import Hit
+    from howler.models.event import Event
+    from howler.models.hit import Hit
 
 logger = get_logger(__file__)
 

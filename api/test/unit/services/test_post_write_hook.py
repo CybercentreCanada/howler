@@ -7,10 +7,10 @@ import pytest
 from howler.common.exceptions import HowlerRuntimeError
 from howler.config import CLASSIFICATION
 from howler.datastore.write_context import WriteContext
-from howler.odm.models.case import CaseRule
-from howler.odm.models.event import Event
-from howler.odm.models.hit import Hit
-from howler.odm.randomizer import random_model_obj
+from howler.models.case import Case, CaseRule
+from howler.models.event import Event
+from howler.models.hit import Hit
+from howler.sample_data.randomizer import random_model_obj
 from howler.services.post_write_service import deferred, record_written, records_written
 
 HOOK = "howler.services.post_write_service.records_written"
@@ -467,7 +467,8 @@ class TestHitService:
 
     @patch("howler.services.hit_service.comms_service")
     @patch("howler.services.hit_service.datastore")
-    def test_save_hit(self, mock_ds, mock_comms, hook):
+    @patch("howler.models.mixins.datastore")
+    def test_save_hit(self, mock_model_ds, mock_ds, mock_comms, hook):
         from howler.services import hit_service
 
         mock_ds.return_value.hit.get.return_value = ({}, "v2")
@@ -645,7 +646,7 @@ class TestHitService:
 
     def test_invalid_assessment_keeps_domain_exception(self):
         from howler.common.exceptions import InvalidDataException
-        from howler.odm.models.howler_data import HitStatusTransition, Status
+        from howler.models.howler_data import HitStatusTransition, Status
         from howler.services import hit_service
 
         hit = _hit("hit-1")
@@ -761,7 +762,7 @@ class TestIngestOverwrite:
 
 
 class TestMixinSave:
-    @patch("howler.odm.mixins.datastore")
+    @patch("howler.models.mixins.datastore")
     def test_hit_and_event_saves_require_cause(self, mock_ds, hook):
         for record in (_hit("hit-1"), _event("event-1")):
             with pytest.raises(TypeError, match="write cause is required"):
@@ -771,18 +772,16 @@ class TestMixinSave:
         hook.assert_not_called()
 
     @pytest.mark.parametrize(("record_type", "factory"), [("hit", _hit), ("event", _event)])
-    @patch("howler.odm.mixins.datastore")
+    @patch("howler.models.mixins.datastore")
     def test_record_save(self, mock_ds, hook, record_type, factory):
         record = factory(f"{record_type}-1")
         record.save(version="v1", cause="link")
 
         hook.assert_called_once_with(record_type, [f"{record_type}-1"], ANY)
 
-    @patch("howler.odm.mixins.datastore")
+    @patch("howler.models.mixins.datastore")
     def test_case_save_does_not_reach_hook(self, mock_ds, hook):
-        from howler.odm.models.case import Case
-
-        case = Case({"case_id": "case-1", "title": "Case", "summary": "Summary"})
+        case = Case.model_validate({"case_id": "case-1", "title": "Case", "summary": "Summary"})
         case.save()
 
         hook.assert_not_called()
@@ -819,7 +818,7 @@ class TestCorrelation:
         for kind in ("hit", "event"):
             getattr(mock_ds, kind).get_bulk_plan.return_value.add_update_operation = MagicMock()
 
-        rule = CaseRule(
+        rule = CaseRule.model_validate(
             {
                 "query": "*:*",
                 "destination": "alerts",

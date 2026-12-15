@@ -22,3 +22,9 @@ def test_local_url():
     converted_url = get_disco_url(url)
 
     assert converted_url == config.discovery.url
+
+
+def test_staging_and_edge_hostnames():
+    assert get_disco_url("https://my-howler-stg.example.com") == "https://my-discover.example.com/eureka/apps"
+    assert get_disco_url("https://howler-stg") == "https://howler-stg/eureka/apps"
+    assert get_disco_url("https://howler" + "howlera" * 2000 + ".example.com").startswith("https://discover")

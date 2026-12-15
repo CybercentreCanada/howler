@@ -1,4 +1,3 @@
-import os
 import random
 import string
 import time
@@ -9,10 +8,10 @@ import pytest
 from datemath import dm
 from retrying import retry
 
-from howler import odm
 from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import DataStoreException, VersionConflictException
 from howler.datastore.store import ESStore
+from howler.models import HowlerESModel, fields, register_model
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
@@ -160,6 +159,7 @@ def _test_bulk(c: ESCollection):
     delete_plan.add_delete_operation("test3")
     delete_plan.add_delete_operation("test4")
     c.bulk(delete_plan)
+    assert delete_plan.written_ids == []
     c.commit()
 
     assert not c.exists("test1")
@@ -173,6 +173,7 @@ def _test_bulk(c: ESCollection):
     insert_plan.add_index_operation("test3", test_map.get("test3"))
     insert_plan.add_index_operation("test4", test_map.get("test4"))
     c.bulk(insert_plan)
+    assert insert_plan.written_ids == ["test1", "test2", "test3", "test4"]
     c.commit()
 
     assert c.exists("test1")
@@ -229,24 +230,6 @@ def _test_require(c: ESCollection):
     assert test_map.get("string") == c.require("string")
     assert test_map.get("list") == c.require("list")
     assert test_map.get("int") == c.require("int")
-
-
-def _test_get_if_exists(c: ESCollection):
-    """
-    Test the get_if_exists() method for all expected keys.
-
-    This method should return documents if they exist, or None if they don't.
-    Since all test documents should exist, validates that the method returns
-    the correct data matching test_map.
-    """
-    # Test GET
-    assert test_map.get("test1") == c.get_if_exists("test1")
-    assert test_map.get("test2") == c.get_if_exists("test2")
-    assert test_map.get("test3") == c.get_if_exists("test3")
-    assert test_map.get("test4") == c.get_if_exists("test4")
-    assert test_map.get("string") == c.get_if_exists("string")
-    assert test_map.get("list") == c.get_if_exists("list")
-    assert test_map.get("int") == c.get_if_exists("int")
 
 
 def _test_multiget(c: ESCollection):
@@ -324,14 +307,15 @@ def _test_update_fails(c: ESCollection):
 
     Validates error handling in the update() method:
     - Updates to non-existent documents should fail
-    - Updates with invalid field names should fail
+    - Schema-less collections permit arbitrary field names using bracketed Painless paths
     - Updates with incorrect version numbers should raise VersionConflictException
     """
     assert not c.update("to_update_doesnt_exist", [(c.UPDATE_SET, "map.b", 99)])
-    assert not c.update(
+    assert c.update(
         "to_update",
         [(c.UPDATE_SET, "RTGE$%^Y#$Gavsdfvbkl", "dafgkjbsdfkgjsbdnfgjkhsdfg")],
     )
+    assert c.get("to_update")["RTGE$%^Y#$Gavsdfvbkl"] == "dafgkjbsdfkgjsbdnfgjkhsdfg"
     val = c.get("to_update", version=True)[1]
 
     with pytest.raises(VersionConflictException):
@@ -429,6 +413,17 @@ def _test_search(c: ESCollection):
     )["items"]:
         assert item["id"][0] in test_map
         assert item.get("classification_s", None) is not None
+    result = c.search("test1_s:hello OR test2_s:hello", sort="id asc", fl="id", rows=20)
+    assert [item["id"][0] for item in result["items"]] == ["dict1", "dict2", "test1", "test2"]
+    result = c.search(
+        "test1_s:hello OR test2_s:hello",
+        filters=["lvl_i:400"],
+        access_control="classification_s:U",
+        sort=["lvl_i desc", "id asc"],
+        fl="id",
+        track_total_hits=True,
+    )
+    assert [item["id"][0] for item in result["items"]] == ["dict1"]
 
 
 def _test_group_search(c: ESCollection):
@@ -622,7 +617,6 @@ TEST_FUNCTIONS = [
     (_test_exists, "exists"),
     (_test_get, "get"),
     (_test_require, "require"),
-    (_test_get_if_exists, "get_if_exists"),
     (_test_multiget, "multiget"),
     (_test_keys, "keys"),
     (_test_update, "update"),
@@ -700,7 +694,7 @@ def test_atomic_save(es_connection: ESCollection):
     data = {"id": unique_id, "cats": "good"}
 
     # Verify the document is new
-    no_data, version = es_connection.get_if_exists(unique_id, as_obj=False, version=True)
+    no_data, version = es_connection.get(unique_id, as_obj=False, version=True)
     assert no_data is None
     assert version is not None
 
@@ -712,7 +706,7 @@ def test_atomic_save(es_connection: ESCollection):
         es_connection.save(unique_id, data, version=version)
 
     # Get the data, which exists now
-    new_data, version = es_connection.get_if_exists(unique_id, as_obj=False, version=True)
+    new_data, version = es_connection.get(unique_id, as_obj=False, version=True)
     assert new_data is not None
 
     # Overwrite with real version
@@ -726,10 +720,10 @@ def test_atomic_save(es_connection: ESCollection):
 @pytest.mark.parametrize(
     "shards", [pytest.param(1, id="shrink"), pytest.param(2, id="match"), pytest.param(4, id="grow")]
 )
-def test_fix_shards(es_connection: ESCollection, shards: int):
+def test_fix_shards(es_connection: ESCollection, shards: int, monkeypatch):
     """Test the fix_shards function by creating an index with incorrect shard count and fixing it."""
     # Create a unique test collection name to avoid conflicts
-    os.environ["ELASTIC_DEFAULT_SHARDS"] = str(shards)
+    monkeypatch.setenv("ELASTIC_DEFAULT_SHARDS", str(shards))
     test_collection_name = f"test_fix_shards_{uuid.uuid4().hex[:8]}"
 
     try:
@@ -831,10 +825,10 @@ def test_fix_shards(es_connection: ESCollection, shards: int):
 
 
 @pytest.mark.parametrize("replicas", [pytest.param(0, id="under"), pytest.param(2, id="over")])
-def test_fix_replicas(es_connection: ESCollection, replicas: int):
+def test_fix_replicas(es_connection: ESCollection, replicas: int, monkeypatch):
     """Test the fix_replicas function by creating an index with incorrect replica count and fixing it."""
     # Create a unique test collection name to avoid conflicts
-    os.environ["ELASTIC_DEFAULT_REPLICAS"] = str(replicas)
+    monkeypatch.setenv("ELASTIC_DEFAULT_REPLICAS", str(replicas))
     test_collection_name = f"test_fix_replicas_{uuid.uuid4().hex[:8]}"
 
     try:
@@ -936,17 +930,17 @@ def test_fix_replicas(es_connection: ESCollection, replicas: int):
             pass
 
 
-@odm.model(index=True)
-class ReindexModel1(odm.Model):
-    field_1 = odm.Keyword(default="default")
-    field_2 = odm.Keyword()
-    field_3 = odm.Keyword(optional=True)
+@register_model(index=True)
+class ReindexModel1(HowlerESModel):
+    field_1: fields.Keyword = "default"
+    field_2: fields.Keyword
+    field_3: fields.Keyword | None = None
 
 
-@odm.model(index=True)
-class ReindexModel2(odm.Model):
-    field_2 = odm.Keyword()
-    field_3 = odm.Integer(default=1)
+@register_model(index=True)
+class ReindexModel2(HowlerESModel):
+    field_2: fields.Keyword
+    field_3: fields.Integer = 1
 
 
 def _register_model(
@@ -1000,8 +994,10 @@ def test_reindex_success(es_connection: ESCollection):
     try:
         # Register a collection and add two documents
         test_collection = _register_model(es_connection, test_collection_name, ReindexModel1)
-        test_collection.save("example", ReindexModel1({"field_1": "example", "field_2": "example", "field_3": "1"}))
-        test_collection.save("example2", ReindexModel1({"field_1": "example2", "field_2": "example2"}))
+        test_collection.save(
+            "example", ReindexModel1.model_validate({"field_1": "example", "field_2": "example", "field_3": "1"})
+        )
+        test_collection.save("example2", ReindexModel1.model_validate({"field_1": "example2", "field_2": "example2"}))
         test_collection.commit()
 
         assert test_collection.search("field_2:*")["total"] == 2
@@ -1030,7 +1026,7 @@ def test_reindex_refuses_existing_reindex_index(es_connection: ESCollection):
     test_collection = None
     try:
         test_collection = _register_model(es_connection, test_collection_name, ReindexModel1)
-        test_collection.save("example", ReindexModel1({"field_1": "example", "field_2": "example"}))
+        test_collection.save("example", ReindexModel1.model_validate({"field_1": "example", "field_2": "example"}))
         test_collection.commit()
 
         new_name = f"{test_collection.index_name}__reindex"
@@ -1061,9 +1057,10 @@ def test_reindex_failure_preserves_data(es_connection: ESCollection):
         # "example" has a non-integer field_3 that cannot be converted to ReindexModel2
         test_collection = _register_model(es_connection, test_collection_name, ReindexModel1)
         test_collection.save(
-            "example", ReindexModel1({"field_1": "example", "field_2": "example", "field_3": "not-an-int"})
+            "example",
+            ReindexModel1.model_validate({"field_1": "example", "field_2": "example", "field_3": "not-an-int"}),
         )
-        test_collection.save("example2", ReindexModel1({"field_1": "example2", "field_2": "example2"}))
+        test_collection.save("example2", ReindexModel1.model_validate({"field_1": "example2", "field_2": "example2"}))
         test_collection.commit()
 
         assert test_collection.search("field_2:*")["total"] == 2
@@ -1079,7 +1076,7 @@ def test_reindex_failure_preserves_data(es_connection: ESCollection):
 
         # The source index (and all of its data) must still be present after the failure
         test_collection.commit()
-        assert test_collection.search("field_2:*")["total"] == 2
+        assert test_collection.search("field_2:*", rows=0)["total"] == 2
         assert test_collection.get("example", as_obj=False) is not None
         assert test_collection.get("example2", as_obj=False) is not None
 
@@ -1098,7 +1095,7 @@ def test_reindex_failure_preserves_data(es_connection: ESCollection):
             document={"field_1": "example3", "field_2": "example3"},
         )
         test_collection.commit()
-        assert test_collection.search("field_2:*")["total"] == 3
+        assert test_collection.search("field_2:*", rows=0)["total"] == 3
     finally:
         if test_collection is not None:
             _delete_reindex_test_indexes(es_connection, test_collection.name)
@@ -1110,7 +1107,7 @@ def test_reindex_cleanup_errors_when_source_missing(es_connection: ESCollection)
     test_collection = None
     try:
         test_collection = _register_model(es_connection, test_collection_name, ReindexModel1)
-        test_collection.save("example", ReindexModel1({"field_1": "example", "field_2": "example"}))
+        test_collection.save("example", ReindexModel1.model_validate({"field_1": "example", "field_2": "example"}))
         test_collection.commit()
 
         new_name = f"{test_collection.index_name}__reindex"
@@ -1149,9 +1146,10 @@ def test_reindex_allow_failures(es_connection: ESCollection):
     try:
         test_collection = _register_model(es_connection, test_collection_name, ReindexModel1)
         test_collection.save(
-            "example", ReindexModel1({"field_1": "example", "field_2": "example", "field_3": "not-an-int"})
+            "example",
+            ReindexModel1.model_validate({"field_1": "example", "field_2": "example", "field_3": "not-an-int"}),
         )
-        test_collection.save("example2", ReindexModel1({"field_1": "example2", "field_2": "example2"}))
+        test_collection.save("example2", ReindexModel1.model_validate({"field_1": "example2", "field_2": "example2"}))
         test_collection.commit()
 
         assert test_collection.search("field_2:*")["total"] == 2
@@ -1164,7 +1162,7 @@ def test_reindex_allow_failures(es_connection: ESCollection):
         assert test_collection.reindex(allow_failures=True) is True
         test_collection._ensure_collection()
 
-        test_collection.save("example3", ReindexModel2({"field_2": "example3", "field_3": 2}))
+        test_collection.save("example3", ReindexModel2.model_validate({"field_2": "example3", "field_3": 2}))
         test_collection.commit()
 
         # "example" was dropped (could not convert), "example2" and "example3" remain
@@ -1174,7 +1172,7 @@ def test_reindex_allow_failures(es_connection: ESCollection):
         assert test_collection.get("example3", as_obj=False) is not None
 
         # field_3 default from ReindexModel2 is applied to the migrated document
-        assert test_collection.get("example2")["field_3"] == 1
+        assert test_collection.get("example2").field_3 == 1
         assert test_collection.get("example3", as_obj=False)["field_3"] == 2
 
         # Returned objects use the new model

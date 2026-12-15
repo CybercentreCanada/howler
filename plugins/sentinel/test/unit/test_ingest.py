@@ -15,7 +15,7 @@ from flask.app import Flask
 from howler.common.loader import datastore
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import VersionConflictException
-from howler.odm.models.case import Case, CaseItem
+from howler.models.case import Case, CaseItem
 from howler.services import case_service, hit_service
 
 from sentinel.mapping.xdr_alert import XDRAlert
@@ -35,6 +35,12 @@ _TEST_RUN_ID = uuid4().hex
 _OWNED_CASE_IDS: set[str] = set()
 
 
+def test_stable_hit_id_preserves_existing_uuid():
+    from sentinel.services.ingest_service import _stable_hit_id
+
+    assert _stable_hit_id("tenant", "café", "incident") == "c9b71aab-685d-54dc-bd1f-8d7c92def6ad"
+
+
 def mock_post(url: str, **kwargs):
     res = requests.Response()
     res.status_code = 200
@@ -46,7 +52,7 @@ def mock_post(url: str, **kwargs):
 
 
 @pytest.fixture(scope="module")
-def client():
+def client(datastore_connection):
     from sentinel.routes.ingest import sentinel_api
 
     app = Flask("test_app")
@@ -423,7 +429,7 @@ def test_update_incident_status_only_updates_sentinel_owned_case_hits(client, te
     datastore().case.commit()
     datastore().hit.commit()
 
-    monkeypatch.setattr(Case, "save", Mock(side_effect=AssertionError("status-only replay should not save a case")))
+    monkeypatch.setattr(Case, "save", Mock(side_effect=AssertionError("unexpected case save")))
     case_events = []
     monkeypatch.setattr(ingest_service.comms_service, "emit", lambda event, data: case_events.append((event, data)))
 
@@ -615,12 +621,12 @@ def test_new_incident_establishes_deterministic_case_before_correlation_and_igno
 
 @contextmanager
 def _sync_action(monkeypatch, query: str, *, data: dict | None = None, record_queries: bool = True):
-    from howler.odm.models.action import Action, Operation
+    from howler.models.action import Action, Operation
     from howler.services import action_service
 
     action_id = f"sentinel-sync-action-{uuid4().hex}"
     matched_queries: list[str] = []
-    action = Action(
+    action = Action.model_validate(
         {
             "action_id": action_id,
             "name": "Sentinel Sync Action",
@@ -628,7 +634,9 @@ def _sync_action(monkeypatch, query: str, *, data: dict | None = None, record_qu
             "query": query,
             "triggers": ["create"],
             "operations": [
-                Operation({"operation_id": "add_label", "data_json": json.dumps(data or {"label": "synced"})})
+                Operation.model_validate(
+                    {"operation_id": "add_label", "data_json": json.dumps(data or {"label": "synced"})}
+                )
             ],
         }
     )
@@ -987,7 +995,8 @@ def test_replay_repairs_missing_root_case_link_without_duplicate_case(client, te
 
     if missing_link == "root-backreference":
         root.howler.related.remove(case.case_id)
-        root.save(version=datastore().hit.get(root.howler.id, as_obj=True, version=True)[1], cause="update")
+        root_version = datastore().hit.get(root.howler.id, as_obj=True, version=True)[1]
+        root.save(version=root_version, cause="update")
     else:
         case.items = [item for item in case.items if item.value != root.howler.id]
         case.save(version=case_version)
@@ -1237,7 +1246,7 @@ def test_initial_case_save_conflict_preserves_concurrent_analyst_edits(client, t
             conflict_pending = False
             concurrent, version = datastore().case.get(case.case_id, as_obj=True, version=True)
             concurrent.title = "Analyst-edited title"
-            concurrent.items.append(CaseItem({"type": "folder", "name": "Analyst notes"}))
+            concurrent.items.append(CaseItem.model_validate({"type": "folder", "name": "Analyst notes"}))
             original_save(concurrent, version=version)
             raise VersionConflictException("simulated overlapping analyst update")
         return original_save(case, *args, **kwargs)
@@ -1288,7 +1297,7 @@ def test_zero_alert_incident_reconciles_alerts_after_case_conflict(
             concurrent, version = datastore().case.get(case.case_id, as_obj=True, version=True)
             if concurrent_replay:
                 concurrent.items = case.items
-            concurrent.items.append(CaseItem({"type": "folder", "name": "Analyst notes"}))
+            concurrent.items.append(CaseItem.model_validate({"type": "folder", "name": "Analyst notes"}))
             original_save(concurrent, version=version)
             raise VersionConflictException("simulated overlapping update")
         return original_save(case, *args, **kwargs)
