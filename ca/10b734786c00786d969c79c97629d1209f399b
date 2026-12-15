@@ -1,0 +1,109 @@
+ui/src/components/routes/cases/detail/AlertPanel.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 1,4,7,21-22,35,38-44,48-52
+  s_2e1064aebda0cc::t_f996b66bb58451 45-47
+ui/src/components/elements/record/RecordList.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 1,3-6,7-10,11,13-44,46,52-55,57-59,60-64,67-69,71-76,77-99,102,110-111,130-173,180-194
+  s_2e1064aebda0cc::t_1bc76346eb3f55 2,12,45,47-51,56,65-66,70,100-101,103-109,112-116,126-129,174-179
+  s_4855d98f93b014::t_8e70694dab32b2 117-125
+ui/src/components/hooks/useRecordSelection.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 13,57,71,95,114,125-143
+  s_bf7aa297e529c5::t_05aaa25ebead17 144
+ui/src/components/routes/cases/detail/CaseSearch.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 7,21,26,29,34-36,44,69,73-84,86-88,92-96,99-100,105,114-116,118-123,125-133,144,145-149,187,189-218
+  s_2e1064aebda0cc::t_9820463f637421 46,52-56,58,85,89-91,97,113,117,134-140,142-143
+  s_2e1064aebda0cc::t_27b2bc1ee3a924 48-51
+  s_2e1064aebda0cc::t_f7503e9ae56c1c 124
+  s_2e1064aebda0cc::t_8a159275bc65dc 14
+  s_4855d98f93b014::t_acfda941b2906d 18,101-104,141
+ui/src/components/routes/cases/detail/CaseSearch.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 19,37,92-93,109-111,116-118,211,228-230,299-304,305,348,370-371,406-407,409-410,429,439-440,476-478,493,495-496,503,505-506
+  s_2e1064aebda0cc::t_f716998df6e039 361-366
+  s_2e1064aebda0cc::t_f273a9d59a86e9 349-353,355-360,367-369
+  s_2e1064aebda0cc::t_48d6153870ec3a 373
+  s_4855d98f93b014::t_acfda941b2906d 6-7,15-16,20-30,38-39,44-67,70-74,80-91,98-100,102,104-105,107,112-115,119-165,178-179,183-203,206,210,212-227,295,306,354,376-524
+ui/src/components/routes/cases/detail/CaseTimeline.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 13,83,131-138,140-141,143-162,384,500-514,682
+  s_2e1064aebda0cc::t_27b2bc1ee3a924 139
+  s_2e1064aebda0cc::t_52ae727afc02a9 142
+  s_4855d98f93b014::t_02b623d63bef75 4,6-12,17-19,84,90-130,172-216,219-228,242-246,293-363,382,385,413-462
+  s_4855d98f93b014::t_e8c71df49659c1 463-464
+ui/src/components/routes/hits/search/SearchPane.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 2,22,45-46,52-54,120-129,142,143-145
+  s_2e1064aebda0cc::t_eaf5a60e20a8f8 17,19-20,27
+  s_2e1064aebda0cc::t_94a88438aca202 50-51,130-141
+ui/src/components/elements/record/RecordList.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 1-41,43-60,64-69,87,89-114,116-148,157-162,168-170,172,174,175-176,178,180,182,186-188,191-192,194,205-206,211,213,226-227
+  s_2e1064aebda0cc::t_a534edf970cfc7 42,61-63,70-86,88,115,149-156,163-167,171,173
+  s_4855d98f93b014::t_8e70694dab32b2 188-226
+ui/src/components/hooks/useRecordSelection.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 7-11,22,44-51,57,59-60,70
+ui/src/components/routes/hits/search/grid/RecordGrid.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 28
+ui/src/components/elements/record/RecordContextMenu.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 352-372
+  s_4855d98f93b014::t_8e70694dab32b2 286-311
+ui/src/components/elements/record/RecordContextMenu.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 56-58,80-85,282,381-394
+  s_2e1064aebda0cc::t_76236cab7c07d5 225
+  s_2e1064aebda0cc::t_9e4718a52de185 402
+  s_4855d98f93b014::t_8e70694dab32b2 136-137
+ui/src/components/routes/cases/detail/AlertPanel.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 3,13,26-28,35-36,38-40,89,132,165-178
+  s_bf7aa297e529c5::t_e8b0a3ac15485f 179
+  s_2e1064aebda0cc::t_5522e6d6cb69c6 29-34,37
+ui/src/components/routes/hits/search/SearchPane.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 106-108,167,184-188,212-216
+  s_2e1064aebda0cc::t_27e24d96d70ada 148
+ui/src/components/routes/cases/detail/CaseTimeline.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 20,29,43-47,49-50,227-240,242,279-280,282,284-285,291-292
+  s_2e1064aebda0cc::t_b75528c5504913 2-13
+  s_2e1064aebda0cc::t_b07b8dd6f3a524 27,42,48
+  s_4855d98f93b014::t_02b623d63bef75 281,283
+ui/src/components/routes/events/EventRoute.test.tsx
+  s_4855d98f93b014::t_02a036e5991463 1-15,17,23-80
+  s_4926c4ecd1e88f::t_1dfa04e43ca6fd 16,18-22
+ui/src/components/routes/events/EventRoute.tsx
+  s_4855d98f93b014::t_02a036e5991463 1-6,8-36,38-45
+  s_4926c4ecd1e88f::t_efd1422589ffc1 7
+  s_4926c4ecd1e88f::t_323fe50a0e8a4b 37,46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ca10b734786c00786d969c79c97629d1209f399b",
+  "prompts": {},
+  "sessions": {
+    "s_2e1064aebda0cc": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d85f30b24ffe0xo90Z506RxIAo",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_4855d98f93b014": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d85dcf380ffe0Sw9i3663Gcnqs",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_4926c4ecd1e88f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d8564ed7dffeMNMYftrTvxFooo",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_bf7aa297e529c5": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d8648c5d8ffeS7jqWyQIdVZiwg",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
