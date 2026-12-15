@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { Case } from 'models/entities/generated/Case';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { createMockCase } from 'tests/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // ---------------------------------------------------------------------------
 
 const mockHitCardProps = vi.hoisted(() => ({ current: [] as Array<Record<string, unknown>> }));
+const mockRecordListProps = vi.hoisted(() => ({ current: [] as Array<Record<string, any>> }));
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -18,6 +20,29 @@ vi.mock('components/elements/hit/HitCard', () => ({
   default: (props: Record<string, unknown>) => {
     mockHitCardProps.current.push(props);
     return <div id={`hit-card-${String(props.id)}`} />;
+  }
+}));
+
+vi.mock('components/elements/record/RecordList', () => ({
+  default: ({ items, getItemKey, getItemId, renderItem, getNavigationTarget, getNavigationLabel, ...props }: any) => {
+    mockRecordListProps.current.push({ items, ...props });
+    return (
+      <div>
+        {items.map((item: any) => (
+          <div key={getItemKey(item)}>
+            {renderItem(item, (content: ReactNode) => (
+              <a
+                href={getNavigationTarget(item)}
+                aria-label={getNavigationLabel(item)}
+                data-record-id={getItemId(item)}
+              >
+                {content}
+              </a>
+            ))}
+          </div>
+        ))}
+      </div>
+    );
   }
 }));
 
@@ -69,6 +94,7 @@ const makeHitItem = (value: string, id = value) => ({
 
 beforeEach(() => {
   mockHitCardProps.current = [];
+  mockRecordListProps.current = [];
 });
 
 // ---------------------------------------------------------------------------
@@ -111,6 +137,7 @@ describe('AlertPanel', () => {
         layout: 'dense'
       })
     );
+    expect(mockRecordListProps.current[0].items[0]).toBe(duplicate);
   });
 
   it('renders overlay links that target each hit path', () => {
@@ -142,5 +169,20 @@ describe('AlertPanel', () => {
 
     expect(screen.getByTestId('hit-card-hit-6')).toBeInTheDocument();
     expect(screen.queryByTestId('hit-card-hit-1')).not.toBeInTheDocument();
+  });
+
+  it('clamps the current page when case items shrink', () => {
+    const items = Array.from({ length: 6 }, (_, idx) => makeHitItem(`hit-${idx + 1}`));
+    const { rerender } = renderPanel(createMockCase({ case_id: 'case-5', items }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to page 2' }));
+    rerender(
+      <MemoryRouter>
+        <AlertPanel case={createMockCase({ case_id: 'case-5', items: [makeHitItem('hit-1')] }) as Case} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId('hit-card-hit-1')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Go to page 2' })).not.toBeInTheDocument();
   });
 });

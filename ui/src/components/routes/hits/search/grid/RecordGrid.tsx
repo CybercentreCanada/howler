@@ -21,11 +21,11 @@ import SearchActionMenu from '../shared/SearchActionMenu';
 const RecordGrid: FC = () => {
   const { t } = useTranslation();
   const theme = useTheme();
-  const { onClick } = useRecordSelection();
 
   const search = useContextSelector(RecordSearchContext, ctx => ctx.search);
   const response = useContextSelector(RecordSearchContext, ctx => ctx.response);
   const searching = useContextSelector(RecordSearchContext, ctx => ctx.searching);
+  const { onClick } = useRecordSelection(response?.items ?? []);
 
   const selectedHits = useContextSelector(RecordContext, ctx => ctx.selectedRecords);
 

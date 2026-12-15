@@ -15,32 +15,22 @@ setupContextSelectorMock();
 const mockLocalStorage = setupLocalStorageMock();
 
 const mockFuzzyPost = vi.hoisted(() => vi.fn());
+const mockCaseGet = vi.hoisted(() => vi.fn());
+const mockLoadRecords = vi.hoisted(() => vi.fn());
+const mockRecordListProps = vi.hoisted(() => ({ current: [] as Array<Record<string, any>> }));
 
 vi.mock('api', () => ({
   default: {
     v2: {
       fuzzy: {
         post: (...args: unknown[]) => mockFuzzyPost(...args)
-      }
+      },
+      case: { get: (caseId: string) => mockCaseGet(caseId) }
     }
   }
 }));
 
-vi.mock('react-router', async () => {
-  const actual = await vi.importActual('react-router');
-  return {
-    ...actual,
-    // Provide a parent case via outlet context for CaseSearch
-    useOutletContext: () =>
-      createMockCase({
-        case_id: 'parent-case',
-        items: [{ type: 'case', value: 'child-1' } as any, { type: 'case', value: 'child-2' } as any]
-      })
-  };
-});
-
-// The cards render skeletons when records aren't in RecordContext. We don't
-// need full RecordProvider—verify presence via ids/text content.
+// Stub cards; the RecordContext wrapper verifies CaseSearch hydrates fuzzy hits/events.
 vi.mock('components/elements/hit/HitCard', () => ({
   default: ({ id }: { id?: string }) => <div id={`hit-card-${id}`}>Hit {id}</div>
 }));
@@ -51,14 +41,58 @@ vi.mock('components/elements/case/CaseCard', () => ({
   default: ({ caseId }: { caseId?: string }) => <div id={`case-card-${caseId}`}>Case {caseId}</div>
 }));
 
+vi.mock('components/elements/record/RecordList', () => ({
+  default: ({
+    items,
+    getItemKey,
+    getItemId,
+    isSelectable,
+    renderItem,
+    getNavigationTarget,
+    getNavigationLabel,
+    ...props
+  }: any) => {
+    mockRecordListProps.current.push(props);
+    return (
+      <div>
+        {items.map((item: any) => (
+          <Fragment key={getItemKey(item)}>
+            {renderItem(item, (content: React.ReactNode) => {
+              const target = getNavigationTarget(item);
+              return (
+                <div data-record-id={isSelectable(item) ? getItemId(item) : undefined}>
+                  {content}
+                  {target && <a href={target} aria-label={getNavigationLabel(item)} />}
+                </div>
+              );
+            })}
+          </Fragment>
+        ))}
+      </div>
+    );
+  }
+}));
+
 // ---------------------------------------------------------------------------
 // Import after mocks
 // ---------------------------------------------------------------------------
 import { ParameterContext } from 'components/app/providers/ParameterProvider';
+import { RecordContext } from 'components/app/providers/RecordProvider';
 import i18n from 'i18n';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import CaseSearch from './CaseSearch';
+
+const parentCase = createMockCase({
+  case_id: 'parent-case',
+  items: [
+    { type: 'case', id: 'child-1-item', name: 'child-one', value: 'child-1' } as any,
+    { type: 'case', id: 'child-2-item', name: 'child-two', value: 'child-2' } as any,
+    { type: 'hit', id: 'hit-123', value: 'hit-123' } as any,
+    { type: 'event', id: 'event-456', value: 'event-456' } as any
+  ]
+});
 
 // Helper to make a response object
 const makeResponse = (
@@ -75,15 +109,35 @@ describe('CaseSearch', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockLocalStorage.clear();
+    mockRecordListProps.current = [];
+    mockLoadRecords.mockReset();
+    mockCaseGet.mockImplementation(async (caseId: string) =>
+      caseId === 'child-1'
+        ? createMockCase({
+            case_id: 'child-1',
+            items: [{ type: 'hit', id: 'child-hit-item', name: 'child-hit', value: 'nested-hit' } as any]
+          })
+        : undefined
+    );
   });
 
   const MakeWrapper = ({ children }: { children: React.ReactNode }) => {
     const [query, setQuery] = useState('');
     const [indexes] = useState<string[]>([]);
     return (
-      <I18nextProvider i18n={i18n as any}>
-        <ParameterContext.Provider value={{ indexes, query, setQuery } as any}>{children}</ParameterContext.Provider>
-      </I18nextProvider>
+      <MemoryRouter initialEntries={['/case']}>
+        <I18nextProvider i18n={i18n as any}>
+          <ParameterContext.Provider value={{ indexes, query, setQuery } as any}>
+            <RecordContext.Provider value={{ records: {}, selectedRecords: [], loadRecords: mockLoadRecords } as any}>
+              <Routes>
+                <Route path="/case" element={<Outlet context={parentCase} />}>
+                  <Route index element={children} />
+                </Route>
+              </Routes>
+            </RecordContext.Provider>
+          </ParameterContext.Provider>
+        </I18nextProvider>
+      </MemoryRouter>
     );
   };
 
@@ -153,6 +207,16 @@ describe('CaseSearch', () => {
       expect(screen.getByTestId('event-card-event-456')).toBeInTheDocument();
       expect(screen.getByTestId('case-card-case-789')).toBeInTheDocument();
     });
+
+    expect(screen.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
+      '/cases/parent-case/hit-123',
+      '/cases/parent-case/event-456',
+      '/cases/case-789'
+    ]);
+    expect(mockLoadRecords).toHaveBeenCalledWith([hit, event]);
+    expect(mockCaseGet).not.toHaveBeenCalled();
+    expect(mockRecordListProps.current[0]).toHaveProperty('selectOnPlainClick', false);
+    expect(mockRecordListProps.current[0]).toHaveProperty('showFilterActions', false);
   });
 
   it('updates offset via pagination and re-runs search', async () => {
@@ -193,5 +257,43 @@ describe('CaseSearch', () => {
     await waitFor(() => {
       expect(screen.getByText('Boom')).toBeInTheDocument();
     });
+  });
+
+  it('links fuzzy results in a child case through the child case item path', async () => {
+    const childHit = { ...createMockHit({ howler: { id: 'nested-hit', related: ['child-1'] } }), _score: 1 } as any;
+    mockFuzzyPost.mockResolvedValueOnce(makeResponse({ items: [childHit], total: 1 }));
+
+    render(<CaseSearch />, { wrapper: MakeWrapper });
+    expect(mockCaseGet).not.toHaveBeenCalled();
+
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId('fuzzy-search-input'), 'child hit');
+    await user.click(screen.getByTestId('fuzzy-search-button'));
+
+    expect(await screen.findByRole('link', { name: /Open Hit nested-hit/ })).toHaveAttribute(
+      'href',
+      '/cases/parent-case/child-one/child-hit'
+    );
+  });
+
+  it('navigates a child-case fuzzy card using its parent case item path', async () => {
+    const childCase: FuzzySearchItem = {
+      __index: 'case',
+      case_id: 'child-1',
+      title: 'Child case',
+      _score: 1
+    };
+    mockFuzzyPost.mockResolvedValueOnce(makeResponse({ items: [childCase], total: 1 }));
+
+    render(<CaseSearch />, { wrapper: MakeWrapper });
+
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId('fuzzy-search-input'), 'child case');
+    await user.click(screen.getByTestId('fuzzy-search-button'));
+
+    expect(await screen.findByRole('link', { name: 'Open item Child case' })).toHaveAttribute(
+      'href',
+      '/cases/parent-case/child-one'
+    );
   });
 });

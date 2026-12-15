@@ -323,6 +323,27 @@ describe('HitContextMenu', () => {
         expect(mockDispatchApi).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ throwError: false }));
       });
     });
+
+    it('should hide query-changing filter actions when requested by a case list', async () => {
+      mockGetMatchingTemplate.mockResolvedValue(createMockTemplate({ keys: ['howler.detection'] }));
+
+      rerender(
+        <Wrapper>
+          <RecordContextMenu getSelectedId={mockGetSelectedId} showFilterActions={false}>
+            <div>Test Content</div>
+          </RecordContextMenu>
+        </Wrapper>
+      );
+
+      fireEvent.contextMenu(screen.getByText('Test Content').parentElement);
+
+      await waitFor(() => {
+        expect(screen.getByRole('menu')).toBeInTheDocument();
+      });
+
+      expect(screen.queryByText('Exclude By')).not.toBeInTheDocument();
+      expect(screen.queryByText('Include By')).not.toBeInTheDocument();
+    });
   });
 
   describe('Action Type Submenus', () => {

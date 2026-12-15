@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiConfigContext } from 'components/app/providers/ApiConfigProvider';
 import { RecordContext } from 'components/app/providers/RecordProvider';
-import { createElement, type FC, type PropsWithChildren } from 'react';
+import { createElement, Fragment, type FC, type PropsWithChildren, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { createMockEvent, createMockHit } from 'tests/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -70,9 +70,44 @@ describe('buildFilters', () => {
 // ---------------------------------------------------------------------------
 
 const mockDispatchApi = vi.fn();
+const mockRecordListProps = vi.hoisted(() => ({ current: [] as Array<Record<string, any>> }));
 
 vi.mock('components/hooks/useMyApi', () => ({
   default: () => ({ dispatchApi: mockDispatchApi })
+}));
+
+vi.mock('components/elements/record/RecordList', () => ({
+  default: ({
+    items,
+    getItemKey,
+    getItemId,
+    renderItem,
+    getNavigationTarget,
+    getNavigationLabel,
+    contextMenuComponent,
+    ...props
+  }: any) => {
+    mockRecordListProps.current.push({ ...props, contextMenuComponent });
+    const ListRoot = contextMenuComponent ?? 'ol';
+
+    return (
+      <ListRoot id="timeline-record-list">
+        {items.map((item: any) => (
+          <Fragment key={getItemKey(item)}>
+            {renderItem(item, (content: ReactNode) => (
+              <a
+                href={getNavigationTarget(item)}
+                aria-label={getNavigationLabel(item)}
+                data-record-id={getItemId(item)}
+              >
+                {content}
+              </a>
+            ))}
+          </Fragment>
+        ))}
+      </ListRoot>
+    );
+  }
 }));
 
 vi.mock('../hooks/useCase', () => ({
@@ -170,6 +205,7 @@ describe('CaseTimeline component', () => {
   beforeEach(() => {
     mockDispatchApi.mockClear();
     mockLoadRecords.mockClear();
+    mockRecordListProps.current = [];
   });
 
   it('renders loading skeletons while the search is pending', () => {
@@ -230,6 +266,21 @@ describe('CaseTimeline component', () => {
     await screen.findByText('HitCard:hit-1');
 
     expect(mockLoadRecords).toHaveBeenCalledWith(items);
+  });
+
+  it('provides accessible case navigation and hides query actions for timeline records', async () => {
+    mockDispatchApi.mockResolvedValueOnce(mockFacetResponse).mockResolvedValueOnce(mockSearchResponse());
+
+    render(<CaseTimeline case={mockCase} />, { wrapper: Wrapper });
+
+    expect(await screen.findByRole('link', { name: 'hit.open hit-1' })).toHaveAttribute(
+      'href',
+      '/cases/case-001/hit-1'
+    );
+    expect(screen.getByRole('link', { name: 'event.open obs-1' })).toHaveAttribute('href', '/cases/case-001/obs-1');
+    expect(mockRecordListProps.current[0]).toHaveProperty('showFilterActions', false);
+    expect(mockRecordListProps.current[0].contextMenuComponent).toBeTypeOf('function');
+    expect(screen.getByTestId('timeline-record-list').firstElementChild?.tagName).toBe('LI');
   });
 
   it('renders MITRE autocomplete with options derived from the facet response', async () => {
@@ -399,6 +450,7 @@ describe('CaseTimeline component', () => {
 
       const link = await screen.findByText('T1059');
       expect(link.getAttribute('href')).toBe('https://attack.mitre.org/techniques/T1059');
+      expect(screen.getByRole('link', { name: 'hit.open hit-1' })).not.toContainElement(link);
     });
 
     it('sets href on the tactic link from config.lookups.tactics.url', async () => {

@@ -53,6 +53,9 @@ export interface RecordContextMenuProps {
    * Optional component to wrap the children, defaults to Box
    */
   Component?: React.ElementType;
+
+  /** Whether to include actions that change the search query. */
+  showFilterActions?: boolean;
 }
 
 /**
@@ -74,7 +77,12 @@ const ICON_MAP = {
  * Provides quick access to common hit actions including assessment, voting,
  * transitions, and exclusion filters based on template fields.
  */
-const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({ children, getSelectedId, Component }) => {
+const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({
+  children,
+  getSelectedId,
+  Component,
+  showFilterActions = true
+}) => {
   const { t } = useTranslation();
   const { dispatchApi } = useMyApi();
   const { executeAction } = useMyActionFunctions();
@@ -214,7 +222,7 @@ const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({ chil
   /**
    * Builds the declarative items structure for the ContextMenu component.
    */
-  const items = useMemo<ContextMenuEntry[]>(() => {
+  const menuItems = useMemo<ContextMenuEntry[]>(() => {
     const result: ContextMenuEntry[] = [
       {
         kind: 'item',
@@ -271,7 +279,7 @@ const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({ chil
         ...(template?.keys ?? [])
       ]);
 
-      if (!isEmpty(filterKeys) && addFilter) {
+      if (showFilterActions && !isEmpty(filterKeys) && addFilter) {
         result.push({ kind: 'divider', id: 'filter-divider' });
 
         result.push({
@@ -370,7 +378,20 @@ const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({ chil
 
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [record, analytic, template, entries, rowStatus, actions, t, addFilter, executeAction, showModal, records]);
+  }, [
+    record,
+    analytic,
+    template,
+    entries,
+    rowStatus,
+    actions,
+    t,
+    addFilter,
+    executeAction,
+    showModal,
+    records,
+    showFilterActions
+  ]);
 
   return (
     <ContextMenu
@@ -378,7 +399,7 @@ const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({ chil
       Component={Component}
       onOpen={onOpen}
       onClose={() => setAnalytic(undefined)}
-      items={items}
+      items={menuItems}
     >
       {children}
     </ContextMenu>

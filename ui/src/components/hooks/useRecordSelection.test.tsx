@@ -8,10 +8,9 @@ const mockClearSelectedRecords = vi.hoisted(() => vi.fn());
 const mockSetSelected = vi.hoisted(() => vi.fn());
 const parameterContextToken = vi.hoisted(() => ({ name: 'parameter-context' }));
 const recordContextToken = vi.hoisted(() => ({ name: 'record-context' }));
-const recordSearchContextToken = vi.hoisted(() => ({ name: 'record-search-context' }));
 
 let selectedRecords: any[] = [];
-let responseItems: any[] = [];
+const responseItems: any[] = [{ howler: { id: 'a' } }, { howler: { id: 'b' } }, { howler: { id: 'c' } }];
 
 vi.mock('components/app/providers/ParameterProvider', () => ({
   ParameterContext: parameterContextToken
@@ -21,18 +20,11 @@ vi.mock('components/app/providers/RecordProvider', () => ({
   RecordContext: recordContextToken
 }));
 
-vi.mock('components/app/providers/RecordSearchProvider', () => ({
-  RecordSearchContext: recordSearchContextToken
-}));
-
 vi.mock('use-context-selector', async importOriginal => {
   const actual = await importOriginal<typeof import('use-context-selector')>();
   return {
     ...actual,
     useContextSelector: (context: any, selector: (ctx: any) => any) => {
-      if (context === recordSearchContextToken) {
-        return selector({ response: { items: responseItems } });
-      }
       if (context === recordContextToken) {
         return selector({
           selectedRecords,
@@ -54,7 +46,6 @@ import useRecordSelection from './useRecordSelection';
 describe('useRecordSelection', () => {
   beforeEach(() => {
     selectedRecords = [];
-    responseItems = [{ howler: { id: 'a' } }, { howler: { id: 'b' } }, { howler: { id: 'c' } }];
     mockAddRecordToSelection.mockReset();
     mockRemoveRecordFromSelection.mockReset();
     mockClearSelectedRecords.mockReset();
@@ -63,7 +54,7 @@ describe('useRecordSelection', () => {
   });
 
   it('selects a single record on normal click', () => {
-    const { result } = renderHook(() => useRecordSelection());
+    const { result } = renderHook(() => useRecordSelection(responseItems));
     const event = { ctrlKey: false, shiftKey: false } as any;
 
     act(() => {
@@ -77,7 +68,7 @@ describe('useRecordSelection', () => {
 
   it('toggles ctrl-clicked records in the multi-selection set', () => {
     selectedRecords = [{ howler: { id: 'b' } }];
-    const { result } = renderHook(() => useRecordSelection());
+    const { result } = renderHook(() => useRecordSelection(responseItems));
     const stopPropagation = vi.fn();
 
     act(() => {
@@ -101,7 +92,7 @@ describe('useRecordSelection', () => {
 
   it('adds a shift-click range from the last selected hit', () => {
     selectedRecords = [{ howler: { id: 'a' } }];
-    const { result, rerender } = renderHook(() => useRecordSelection());
+    const { result, rerender } = renderHook(() => useRecordSelection(responseItems));
     act(() => {
       result.current.setLastSelected('a');
     });
@@ -120,7 +111,7 @@ describe('useRecordSelection', () => {
   });
 
   it('handles shift-click when nothing is selected yet', () => {
-    const { result } = renderHook(() => useRecordSelection());
+    const { result } = renderHook(() => useRecordSelection(responseItems));
 
     act(() => {
       result.current.onClick(
@@ -130,5 +121,25 @@ describe('useRecordSelection', () => {
     });
 
     expect(mockAddRecordToSelection).toHaveBeenCalledWith('a');
+  });
+
+  it('starts a new range on the current page when the previous anchor is no longer present', () => {
+    const firstPage: any[] = [{ howler: { id: 'a' } }, { howler: { id: 'b' } }];
+    const nextPage: any[] = [{ howler: { id: 'c' } }, { howler: { id: 'd' } }];
+    selectedRecords = [{ howler: { id: 'a' } }];
+
+    const { result, rerender } = renderHook(({ items }) => useRecordSelection(items), {
+      initialProps: { items: firstPage }
+    });
+
+    act(() => result.current.setLastSelected('a'));
+    rerender({ items: nextPage });
+    mockAddRecordToSelection.mockReset();
+
+    act(() => {
+      result.current.onClick({ ctrlKey: false, shiftKey: true, stopPropagation: vi.fn() } as any, nextPage[1] as any);
+    });
+
+    expect(mockAddRecordToSelection).toHaveBeenCalledExactlyOnceWith('d');
   });
 });
