@@ -1,0 +1,22 @@
+ui/src/components/routes/events/EventRoute.test.tsx
+  s_4926c4ecd1e88f::t_1dfa04e43ca6fd 16,18-22
+ui/src/components/routes/events/EventRoute.tsx
+  s_4926c4ecd1e88f::t_efd1422589ffc1 7
+  s_4926c4ecd1e88f::t_323fe50a0e8a4b 37,46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "991f2da111c5c2f297f374e4f68e12f319863d6a",
+  "prompts": {},
+  "sessions": {
+    "s_4926c4ecd1e88f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d8564ed7dffeMNMYftrTvxFooo",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
