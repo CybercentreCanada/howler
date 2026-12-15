@@ -1,0 +1,25 @@
+plugins/sync/test/unit/iceberg/test_build_schema.py
+  s_7a6a6fab4cf18e::t_2ebde5e9faaaab 183-186
+  s_7a6a6fab4cf18e::t_0a07d38163e222 45-48
+  s_7a6a6fab4cf18e::t_60d51daf5e79e9 68-70,73,160-161
+  s_7a6a6fab4cf18e::t_00081a6b49d1b8 149-151
+  s_7a6a6fab4cf18e::t_c7cbd7642d0b5d 152-157
+plugins/sync/sync/iceberg/build.py
+  s_7a6a6fab4cf18e::t_3b6b50a16edb54 42-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "58be187cd1a5886b29bb11d8ad07497dc70fe8f4",
+  "prompts": {},
+  "sessions": {
+    "s_7a6a6fab4cf18e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d85eb8a5dffers7EnjBLPxoN4Q",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
