@@ -53,6 +53,9 @@ export interface RecordContextMenuProps {
    * Optional component to wrap the children, defaults to Box
    */
   Component?: React.ElementType;
+
+  /** Whether to include actions that change the search query. */
+  showFilterActions?: boolean;
 }
 
 /**
@@ -74,7 +77,12 @@ const ICON_MAP = {
  * Provides quick access to common hit actions including assessment, voting,
  * transitions, and exclusion filters based on template fields.
  */
-const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({ children, getSelectedId, Component }) => {
+const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({
+  children,
+  getSelectedId,
+  Component,
+  showFilterActions = true
+}) => {
   const { t } = useTranslation();
   const { dispatchApi } = useMyApi();
   const { executeAction } = useMyActionFunctions();
@@ -125,11 +133,11 @@ const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({ chil
   const onOpen = useCallback(
     async (event: React.MouseEvent<HTMLElement, MouseEvent>) => {
       const _id = getSelectedId(event as React.MouseEvent<HTMLDivElement, MouseEvent>);
+      setId(_id || null);
+
       if (!_id) {
         return;
       }
-
-      setId(_id);
 
       // TODO: Bumping the number of rows is a temporary fix - we'll need to improve this.
       const _actions = (
@@ -271,7 +279,7 @@ const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({ chil
         ...(template?.keys ?? [])
       ]);
 
-      if (!isEmpty(filterKeys) && addFilter) {
+      if (showFilterActions && !isEmpty(filterKeys) && addFilter) {
         result.push({ kind: 'divider', id: 'filter-divider' });
 
         result.push({
@@ -370,7 +378,20 @@ const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({ chil
 
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [record, analytic, template, entries, rowStatus, actions, t, addFilter, executeAction, showModal, records]);
+  }, [
+    record,
+    analytic,
+    template,
+    entries,
+    rowStatus,
+    actions,
+    t,
+    addFilter,
+    executeAction,
+    showModal,
+    records,
+    showFilterActions
+  ]);
 
   return (
     <ContextMenu

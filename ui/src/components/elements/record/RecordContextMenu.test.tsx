@@ -283,6 +283,32 @@ describe('HitContextMenu', () => {
       });
     });
 
+    it('should not retain the previous record actions when a context click has no record id', async () => {
+      const contextMenuWrapper = screen.getByText('Test Content').parentElement;
+
+      fireEvent.contextMenu(contextMenuWrapper);
+
+      await waitFor(() => {
+        const openHitItem = screen
+          .getAllByRole('menuitem')
+          .find(item => item.textContent?.toLowerCase().includes('open hit'));
+        expect(openHitItem).toHaveAttribute('aria-disabled', 'false');
+      });
+
+      await user.click(screen.getByRole('menu'));
+      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+
+      mockGetSelectedId.mockReturnValue(undefined);
+      fireEvent.contextMenu(contextMenuWrapper);
+
+      await waitFor(() => {
+        const openHitItem = screen
+          .getAllByRole('menuitem')
+          .find(item => item.textContent?.toLowerCase().includes('open hit'));
+        expect(openHitItem).toHaveAttribute('aria-disabled', 'true');
+      });
+    });
+
     it('should render base menu items', async () => {
       act(() => {
         const contextMenuWrapper = screen.getByText('Test Content').parentElement;
@@ -322,6 +348,27 @@ describe('HitContextMenu', () => {
       await waitFor(() => {
         expect(mockDispatchApi).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ throwError: false }));
       });
+    });
+
+    it('should hide query-changing filter actions when requested by a case list', async () => {
+      mockGetMatchingTemplate.mockResolvedValue(createMockTemplate({ keys: ['howler.detection'] }));
+
+      rerender(
+        <Wrapper>
+          <RecordContextMenu getSelectedId={mockGetSelectedId} showFilterActions={false}>
+            <div>Test Content</div>
+          </RecordContextMenu>
+        </Wrapper>
+      );
+
+      fireEvent.contextMenu(screen.getByText('Test Content').parentElement);
+
+      await waitFor(() => {
+        expect(screen.getByRole('menu')).toBeInTheDocument();
+      });
+
+      expect(screen.queryByText('Exclude By')).not.toBeInTheDocument();
+      expect(screen.queryByText('Include By')).not.toBeInTheDocument();
     });
   });
 

@@ -1,15 +1,15 @@
-import { Box, Divider, Pagination, Skeleton, Stack, Typography, useTheme } from '@mui/material';
+import { Divider, Pagination, Skeleton, Stack, Typography } from '@mui/material';
 import HitCard from 'components/elements/hit/HitCard';
 import { HitLayout } from 'components/elements/hit/HitLayout';
+import RecordList from 'components/elements/record/RecordList';
 import { chunk, uniq } from 'lodash-es';
 import type { Case } from 'models/entities/generated/Case';
+import type { Item } from 'models/entities/generated/Item';
 import { useMemo, useState, type FC } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
 import { buildPathFromID } from '../utils';
 
 const AlertPanel: FC<{ case: Case }> = ({ case: _case }) => {
-  const theme = useTheme();
   const { t } = useTranslation();
 
   const [alertPage, setAlertPage] = useState(1);
@@ -18,6 +18,8 @@ const AlertPanel: FC<{ case: Case }> = ({ case: _case }) => {
     () => chunk(uniq((_case?.items ?? []).filter(item => item.type === 'hit')), 5),
     [_case?.items]
   );
+  const currentPage = Math.min(alertPage, Math.max(alertPages.length, 1));
+  const pageItems = alertPages[currentPage - 1] ?? [];
 
   if (!_case) {
     return <Skeleton height={240} />;
@@ -30,33 +32,24 @@ const AlertPanel: FC<{ case: Case }> = ({ case: _case }) => {
           {t('page.cases.dashboard.alerts')}
         </Typography>
 
-        <Pagination count={alertPages.length} page={alertPage} onChange={(_, page) => setAlertPage(page)} />
+        <Pagination count={alertPages.length} page={currentPage} onChange={(_, page) => setAlertPage(page)} />
       </Stack>
       <Divider />
-      {alertPages?.length > 0 &&
-        alertPages[alertPage - 1].map(item => (
-          <Box key={item.id ?? item.value} position="relative">
-            <HitCard layout={HitLayout.DENSE} id={item.value!} lazy />
-            <Box
-              component={Link}
-              to={`/cases/${_case.case_id}/${buildPathFromID(_case, item.id!)}`}
-              sx={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                width: '100%',
-                height: '100%',
-                cursor: 'pointer',
-                zIndex: 100,
-                borderRadius: '4px',
-                '&:hover': {
-                  background: theme.palette.divider,
-                  border: `thin solid ${theme.palette.primary.light}`
-                }
-              }}
-            />
-          </Box>
-        ))}
+      <RecordList
+        items={pageItems}
+        getItemKey={item => item.id ?? item.value ?? ''}
+        getItemId={item => item.value ?? ''}
+        isSelectable={item => item.type === 'hit' && !!item.value}
+        showFilterActions={false}
+        selectOnPlainClick={false}
+        getNavigationTarget={item =>
+          item.id ? `/cases/${_case.case_id}/${buildPathFromID(_case, item.id)}` : undefined
+        }
+        getNavigationLabel={item => `${t('hit.open')} ${item.value ?? ''}`}
+        renderItem={(item: Item, wrapRecord) =>
+          item.type === 'hit' ? wrapRecord(<HitCard layout={HitLayout.DENSE} id={item.value!} lazy />) : null
+        }
+      />
     </Stack>
   );
 };

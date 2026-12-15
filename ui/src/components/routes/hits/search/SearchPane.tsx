@@ -1,19 +1,7 @@
 import { ErrorOutline } from '@mui/icons-material';
-import {
-  Alert,
-  AlertTitle,
-  Box,
-  LinearProgress,
-  Stack,
-  Tooltip,
-  Typography,
-  useMediaQuery,
-  useTheme
-} from '@mui/material';
-import { grey } from '@mui/material/colors';
+import { Alert, AlertTitle, Box, LinearProgress, Stack, Tooltip, Typography, useMediaQuery } from '@mui/material';
 import { AppListEmpty, PageCenter } from '@tui/core';
 import { ParameterContext } from 'components/app/providers/ParameterProvider';
-import { RecordContext } from 'components/app/providers/RecordProvider';
 import { RecordSearchContext } from 'components/app/providers/RecordSearchProvider';
 import FlexOne from 'components/elements/addons/layout/FlexOne';
 import FlexPort from 'components/elements/addons/layout/FlexPort';
@@ -26,13 +14,12 @@ import HowlerCard from 'components/elements/display/HowlerCard';
 import EventCard from 'components/elements/event/EventCard';
 import HitCard from 'components/elements/hit/HitCard';
 import { HitLayout } from 'components/elements/hit/HitLayout';
-import RecordContextMenu from 'components/elements/record/RecordContextMenu';
+import RecordList from 'components/elements/record/RecordList';
 import { useMyLocalStorageItem } from 'components/hooks/useMyLocalStorage';
-import useRecordSelection from 'components/hooks/useRecordSelection';
 import type { Event } from 'models/entities/generated/Event';
 import type { Hit } from 'models/entities/generated/Hit';
 import type { FC } from 'react';
-import React, { memo, useCallback, useMemo } from 'react';
+import React, { memo, useCallback } from 'react';
 import { isMobile } from 'react-device-detect';
 import { useTranslation } from 'react-i18next';
 import { useContextSelector } from 'use-context-selector';
@@ -41,79 +28,6 @@ import { isEvent, isHit } from 'utils/typeUtils';
 import QuerySettings from './QuerySettings';
 import RecordQuery from './RecordQuery';
 import SearchActionMenu from './shared/SearchActionMenu';
-
-const Item: FC<{
-  record: Hit | Event;
-  onClick: (event: React.MouseEvent<HTMLDivElement>, record: Hit | Event) => void;
-}> = memo(({ record, onClick }) => {
-  const theme = useTheme();
-  const { t } = useTranslation();
-
-  const selectedRecords = useContextSelector(RecordContext, ctx => ctx.selectedRecords);
-
-  const selected = useContextSelector(ParameterContext, ctx => ctx.selected);
-
-  const checkMiddleClick = useCallback((e: React.MouseEvent<HTMLDivElement, MouseEvent>, id: string | number) => {
-    if (e.button === 1) {
-      window.open(`${window.origin}/hits/${id}`, '_blank');
-      e.stopPropagation();
-      e.preventDefault();
-    }
-  }, []);
-
-  const [hitLayout] = useMyLocalStorageItem<HitLayout>(StorageKey.HIT_LAYOUT, HitLayout.NORMAL);
-
-  const layout: HitLayout = useMemo(() => (isMobile ? HitLayout.COMFY : hitLayout), [hitLayout]);
-
-  // Search result list item renderer.
-  return (
-    <Box
-      id={record.howler.id}
-      onAuxClick={e => checkMiddleClick(e, record.howler.id)}
-      onClick={ev => onClick(ev, record)}
-      sx={[
-        {
-          mb: 2,
-          cursor: 'pointer',
-          '& span,p,h6': {
-            cursor: 'text'
-          },
-          '& > .MuiPaper-root': {
-            border: '4px solid transparent',
-            boxShadow: `0px 0px 0px 0px transparent`,
-            transition: theme.transitions.create(['border-color', 'box-shadow'])
-          },
-          '& .MuiCardContent-root': {
-            p: 1,
-            pb: 1
-          },
-          '& .MuiCardContent-root:last-child': {
-            paddingBottom: 'inherit' // prevents slight height variation on selected card.
-          }
-        },
-        selectedRecords.some(_record => _record.howler.id === record.howler.id) && {
-          '& > .MuiPaper-root': { borderColor: grey[500], boxShadow: `0px 0px 5px 2px ${grey[500]}` }
-        },
-        selected === record.howler.id && {
-          '& > .MuiPaper-root': {
-            borderColor: 'primary.main',
-            boxShadow: `0px 0px 5px 2px ${theme.palette.primary.main}`
-          }
-        }
-      ]}
-    >
-      {isHit(record) && <HitCard id={record.howler.id} layout={layout} />}
-      {isEvent(record) && <EventCard id={record.howler.id} event={record} />}
-      {!isHit(record) && !isEvent(record) && (
-        <HowlerCard tabIndex={0} sx={{ position: 'relative' }}>
-          <Alert variant="outlined" severity="error">
-            <AlertTitle>{t('hit.search.record.invalid')}</AlertTitle>
-          </Alert>
-        </HowlerCard>
-      )}
-    </Box>
-  );
-});
 
 const SearchPane: FC = () => {
   const { t } = useTranslation();
@@ -126,22 +40,19 @@ const SearchPane: FC = () => {
   const response = useContextSelector(RecordSearchContext, ctx => ctx.response);
   const error = useContextSelector(RecordSearchContext, ctx => ctx.error);
 
-  const { onClick } = useRecordSelection();
-
   const searchPaneWidth = useMyLocalStorageItem(StorageKey.SEARCH_PANE_WIDTH, null)[0];
   const pageCount = useMyLocalStorageItem(StorageKey.PAGE_COUNT, 25)[0];
+  const [hitLayout] = useMyLocalStorageItem<HitLayout>(StorageKey.HIT_LAYOUT, HitLayout.NORMAL);
+  const layout: HitLayout = isMobile ? HitLayout.COMFY : hitLayout;
 
   const verticalSorters = useMediaQuery('(max-width: 1919px)') || (searchPaneWidth ?? Number.MAX_SAFE_INTEGER) < 900;
 
-  const getSelectedId = useCallback((event: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-    const target = event.target as HTMLElement;
-    const selectedElement = target.closest('[id]') as HTMLElement;
-
-    if (!selectedElement) {
-      return '';
+  const checkMiddleClick = useCallback((event: React.MouseEvent<HTMLElement>, record: Hit | Event) => {
+    if (event.button === 1) {
+      window.open(`${window.origin}/hits/${record.howler.id}`, '_blank');
+      event.stopPropagation();
+      event.preventDefault();
     }
-
-    return selectedElement.id;
   }, []);
 
   return (
@@ -206,13 +117,32 @@ const SearchPane: FC = () => {
             )}
           </VSBoxHeader>
           <VSBoxContent mr={-1} ml={-1} mt={1}>
-            <RecordContextMenu getSelectedId={getSelectedId}>
-              {!response ? (
-                <AppListEmpty />
-              ) : (
-                response.items.map(record => <Item key={record.howler.id} record={record} onClick={onClick} />)
-              )}
-            </RecordContextMenu>
+            {!response ? (
+              <AppListEmpty />
+            ) : (
+              <RecordList
+                items={response.items}
+                getItemKey={record => record.howler.id}
+                getItemId={record => record.howler.id}
+                isSelectable={record => isHit(record) || isEvent(record)}
+                onAuxClick={checkMiddleClick}
+                renderItem={(record, wrapRecord) => {
+                  if (isHit(record)) {
+                    return wrapRecord(<HitCard id={record.howler.id} layout={layout} />);
+                  }
+                  if (isEvent(record)) {
+                    return wrapRecord(<EventCard id={record.howler.id} event={record} />);
+                  }
+                  return (
+                    <HowlerCard tabIndex={0} sx={{ position: 'relative' }}>
+                      <Alert variant="outlined" severity="error">
+                        <AlertTitle>{t('hit.search.record.invalid')}</AlertTitle>
+                      </Alert>
+                    </HowlerCard>
+                  );
+                }}
+              />
+            )}
           </VSBoxContent>
         </VSBox>
       </PageCenter>
