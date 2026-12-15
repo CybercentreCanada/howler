@@ -1,0 +1,49 @@
+ui/src/components/routes/cases/detail/AlertPanel.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 1,4,7,21-22,35,38-56
+ui/src/components/elements/record/RecordList.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 1-205
+ui/src/components/hooks/useRecordSelection.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 13,57,71,95,114,125-143
+  s_bf7aa297e529c5::t_05aaa25ebead17 144
+ui/src/components/routes/cases/detail/CaseSearch.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 7,14,20,25,28,33-35,43,47-50,62,66-101,104-107,115-157,195,197-226
+ui/src/components/routes/cases/detail/CaseSearch.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 18-20,27-28,33,44-75,80,82,84,87-96,112-121,128-140,210-219,261-298
+ui/src/components/routes/cases/detail/CaseTimeline.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 6,73,79-112,208,271-285,453
+ui/src/components/routes/hits/search/SearchPane.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 2,17,20,25,43-44,48-52,118-145
+ui/src/components/elements/record/RecordList.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 1-213
+ui/src/components/hooks/useRecordSelection.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 7-11,22,44-51,57,59-60,70
+ui/src/components/routes/hits/search/grid/RecordGrid.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 28
+ui/src/components/elements/record/RecordContextMenu.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 326-346
+ui/src/components/elements/record/RecordContextMenu.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 56-58,80-85,225,282,381-394,402
+ui/src/components/routes/cases/detail/AlertPanel.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 3,13,26-48,97,140,173-186
+  s_bf7aa297e529c5::t_e8b0a3ac15485f 187
+ui/src/components/routes/hits/search/SearchPane.test.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 106-108,148-149,168,185-189,213-217
+ui/src/components/routes/cases/detail/CaseTimeline.tsx
+  s_bf7aa297e529c5::t_fef077c90788ba 9,16-25,27,40-55,232-245,247,284-290,296-297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b0cc46102d19c056776eba552ef2f1d45e097da6",
+  "prompts": {},
+  "sessions": {
+    "s_bf7aa297e529c5": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d8648c5d8ffeS7jqWyQIdVZiwg",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
