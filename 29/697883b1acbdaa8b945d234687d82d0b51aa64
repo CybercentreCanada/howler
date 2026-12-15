@@ -1,0 +1,40 @@
+ui/src/components/routes/cases/detail/CaseTimeline.test.tsx
+  s_4855d98f93b014::t_02b623d63bef75 4,6-12,17-19,84,90-130,172-216,219-228,242-246,293-363,382,385,413-462
+  s_4855d98f93b014::t_e8c71df49659c1 463-464
+ui/src/components/routes/events/EventRoute.test.tsx
+  s_4855d98f93b014::t_02a036e5991463 1-76
+ui/src/components/elements/record/RecordContextMenu.tsx
+  s_4855d98f93b014::t_8e70694dab32b2 136-137
+ui/src/components/routes/events/EventRoute.tsx
+  s_4855d98f93b014::t_02a036e5991463 1-51
+ui/src/components/routes/cases/detail/CaseSearch.test.tsx
+  s_4855d98f93b014::t_acfda941b2906d 6-7,15-16,20-30,38-39,44-67,70-74,80-91,98-100,102,104-105,107,112-115,119-165,178-179,183-203,206,210,212-227,295,306,354,376-524
+ui/src/components/routes/cases/detail/CaseSearch.tsx
+  s_4855d98f93b014::t_acfda941b2906d 18,101-104,141
+ui/src/components/elements/record/RecordList.test.tsx
+  s_4855d98f93b014::t_8e70694dab32b2 188-226
+ui/src/components/elements/record/RecordList.tsx
+  s_4855d98f93b014::t_8e70694dab32b2 117-125
+ui/src/components/app/App.tsx
+  s_4855d98f93b014::t_02a036e5991463 85,375
+ui/src/components/elements/record/RecordContextMenu.test.tsx
+  s_4855d98f93b014::t_8e70694dab32b2 286-311
+ui/src/components/routes/cases/detail/CaseTimeline.tsx
+  s_4855d98f93b014::t_02b623d63bef75 281,283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "29697883b1acbdaa8b945d234687d82d0b51aa64",
+  "prompts": {},
+  "sessions": {
+    "s_4855d98f93b014": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d85dcf380ffe0Sw9i3663Gcnqs",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
