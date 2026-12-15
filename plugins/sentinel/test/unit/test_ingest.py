@@ -502,6 +502,7 @@ def test_refresh_barriers_surround_root_creation_child_attachment_and_response(c
     action_dispatch = Mock()
     direct_action_execution = Mock()
     created_hit_ids = []
+    original_refresh_all = datastore().hit.refresh_all
     original_persist_hit = ingest_service._persist_mapped_hit
     original_create_hit = ingest_service._create_mapped_hit
     original_find_incident = ingest_service._find_existing_incident
@@ -510,6 +511,7 @@ def test_refresh_barriers_surround_root_creation_child_attachment_and_response(c
 
     def record_refresh():
         events.append("refresh")
+        return original_refresh_all()
 
     def record_find(*args, **kwargs):
         events.append("lookup")
@@ -537,7 +539,7 @@ def test_refresh_barriers_surround_root_creation_child_attachment_and_response(c
         events.append("append-hits")
         return original_append_hits(*args, **kwargs)
 
-    monkeypatch.setattr(ingest_service, "_refresh_hit_alias", record_refresh)
+    monkeypatch.setattr(datastore().hit, "refresh_all", record_refresh)
     monkeypatch.setattr(ingest_service, "_find_existing_incident", record_find)
     monkeypatch.setattr(ingest_service, "_create_mapped_hit", record_hit_create)
     monkeypatch.setattr(ingest_service, "_persist_mapped_hit", record_persist_hit)
@@ -855,23 +857,6 @@ def test_replay_recovery_preserves_root_mutations_from_synchronous_create_action
         root_hit = datastore().hit.get(_api_response(replay)["incident_hit_id"], as_obj=True)
         assert root_hit is not None
         assert "recovered" in root_hit.howler.labels.generic
-
-
-def test_refresh_hit_alias_targets_collection_alias_with_retries():
-    from sentinel.services.ingest_service import _refresh_hit_alias
-
-    collection = Mock()
-    collection.name = "howler-hit"
-    with patch("sentinel.services.ingest_service.datastore") as mock_datastore:
-        mock_datastore.return_value.hit = collection
-
-        _refresh_hit_alias()
-
-    collection.with_retries.assert_called_once_with(
-        collection.datastore.client.indices.refresh,
-        index=collection.name,
-    )
-    collection.commit.assert_not_called()
 
 
 def test_case_descendants_searches_large_membership_in_bounded_shuffled_batches():

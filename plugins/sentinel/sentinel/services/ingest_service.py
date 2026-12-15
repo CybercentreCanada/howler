@@ -70,7 +70,7 @@ def ingest_incident(xdr_incident: dict[str, Any], tenant_mapping: dict[str, str]
         # Direct ID reads bypass Elasticsearch search visibility, but ILM rollover can
         # leave older writes invisible through the collection alias. Flush the complete
         # alias before making the authoritative create-or-update decision.
-        _refresh_hit_alias()
+        hit_collection.refresh_all()
         existing_hit = _find_existing_incident(tenant_id, incident_identity)
         if existing_hit is not None:
             return _update_existing_incident(
@@ -91,12 +91,6 @@ def ingest_incident(xdr_incident: dict[str, Any], tenant_mapping: dict[str, str]
             incident_source_id,
             tenant_mapping,
         )
-
-
-def _refresh_hit_alias() -> None:
-    """Refresh every physical hit index once, including historical ILM indexes."""
-    collection = datastore().hit
-    collection.with_retries(collection.datastore.client.indices.refresh, index=collection.name)
 
 
 def _source_id(value: Any) -> str | None:
@@ -287,7 +281,7 @@ def _dispatch_pending_creates(
         return []
     # Ensure newly written hits and their case back-references are search-visible
     # before post-write actions query for them (including synchronous execution).
-    _refresh_hit_alias()
+    datastore().hit.refresh_all()
     warnings = post_write_service.records_written(
         "hit",
         create_ids,
@@ -698,7 +692,7 @@ def _reconcile_alerts(  # noqa C901
                 alert_folder.id if alert_folder else None,
             )
 
-    _refresh_hit_alias()
+    datastore().hit.refresh_all()
     if pending_case_items:
         case_service.append_hits(case, pending_case_items, user=SYSTEM_USER, refresh=False)
 
@@ -807,7 +801,7 @@ def _update_existing_incident(
 
     # append_hits writes related back-references with refresh disabled. Make all
     # physical indexes visible before loading the final descendant set.
-    _refresh_hit_alias()
+    ds.hit.refresh_all()
     descendants = _case_descendants(case, tenant_id, incident_identity)
 
     new_status = xdr_incident.get("status")
@@ -823,7 +817,7 @@ def _update_existing_incident(
             descendant.howler.status = status
             descendant.save(refresh="false", user=SYSTEM_USER, cause="update")
             updated_count += 1
-        _refresh_hit_alias()
+        ds.hit.refresh_all()
 
     correlation_warnings = _dispatch_created_hits(existing_hit.howler.id, created_hits)
 
@@ -859,7 +853,8 @@ def _create_new_incident(
     incident_hit_data["sentinel"] = _incident_metadata(tenant_id, incident_identity, incident_source_id)
     root_hit_id = _stable_hit_id(tenant_id, incident_identity, "incident")
     root_hit = _create_mapped_hit(incident_hit_data, root_hit_id, root_hit_id)
-    _refresh_hit_alias()
+    ds = datastore()
+    ds.hit.refresh_all()
     case, case_version, _ = _ensure_incident_case(root_hit, incident_identity, tenant_id, allow_legacy_fallback=False)
 
     alerts = xdr_incident.get("alerts", [])
@@ -882,12 +877,11 @@ def _create_new_incident(
         incident_identity,
         tenant_mapping,
     )
-    ds = datastore()
     ds.case.commit()
 
     created_hits = [root_hit, *child_created_hits, *retry_created_hits]
     correlation_warnings = _dispatch_created_hits(root_hit_id, created_hits)
-    _refresh_hit_alias()
+    ds.hit.refresh_all()
     descendants = _case_descendants(case, tenant_id, incident_identity)
     alert_ids, evidence_ids = _case_record_ids(descendants)
 

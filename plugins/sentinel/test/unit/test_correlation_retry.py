@@ -52,14 +52,15 @@ def _dispatch_harness(
     create_pending = InMemoryPendingSet(set(create_ids))
     correlation_pending = InMemoryPendingSet(set(correlation_ids))
     records = records or {}
-    hit_collection = SimpleNamespace(get=Mock(side_effect=lambda hit_id, as_obj: records.get(hit_id)))
+    hit_collection = SimpleNamespace(
+        get=Mock(side_effect=lambda hit_id, as_obj: records.get(hit_id)), refresh_all=Mock()
+    )
     write_calls = []
     correlation_calls = []
 
     monkeypatch.setattr(ingest_service, "_pending_create_set", lambda _root_id: create_pending)
     monkeypatch.setattr(ingest_service, "_pending_correlation_set", lambda _root_id: correlation_pending)
     monkeypatch.setattr(ingest_service, "datastore", lambda: SimpleNamespace(hit=hit_collection))
-    monkeypatch.setattr(ingest_service, "_refresh_hit_alias", Mock())
 
     def record_written(record_type, record_ids, context):
         write_calls.append((record_type, list(record_ids), context))
@@ -283,11 +284,14 @@ def test_create_response_contains_correlation_warning(monkeypatch):
     )
     case = SimpleNamespace(case_id="case-id", as_primitives=lambda: {})
     monkeypatch.setattr(ingest_service, "_create_mapped_hit", lambda *_args: root_hit)
-    monkeypatch.setattr(ingest_service, "_refresh_hit_alias", Mock())
     monkeypatch.setattr(ingest_service, "_ensure_incident_case", lambda *_args, **_kwargs: (case, None, None))
     monkeypatch.setattr(ingest_service, "_reconcile_alerts", lambda *_args: (None, None, []))
     monkeypatch.setattr(ingest_service, "_save_reconciled_case", lambda *_args: (case, None, []))
-    monkeypatch.setattr(ingest_service, "datastore", lambda: SimpleNamespace(case=SimpleNamespace(commit=Mock())))
+    monkeypatch.setattr(
+        ingest_service,
+        "datastore",
+        lambda: SimpleNamespace(hit=SimpleNamespace(refresh_all=Mock()), case=SimpleNamespace(commit=Mock())),
+    )
     monkeypatch.setattr(ingest_service, "_dispatch_created_hits", lambda *_args: [CORRELATION_WARNING])
     monkeypatch.setattr(ingest_service, "_case_descendants", lambda *_args: [])
     monkeypatch.setattr(ingest_service, "_case_record_ids", lambda _descendants: ([], []))
@@ -310,10 +314,9 @@ def test_replay_response_contains_correlation_warning(monkeypatch):
         howler=SimpleNamespace(id="root-hit", related=["case-id"]),
         organization=SimpleNamespace(name="Example Org"),
     )
-    hit_collection = SimpleNamespace(get=Mock(return_value=existing_hit))
+    hit_collection = SimpleNamespace(get=Mock(return_value=existing_hit), refresh_all=Mock())
     monkeypatch.setattr(ingest_service, "datastore", lambda: SimpleNamespace(hit=hit_collection))
     monkeypatch.setattr(ingest_service, "_ensure_incident_case", lambda *_args: (case, None, False))
-    monkeypatch.setattr(ingest_service, "_refresh_hit_alias", Mock())
     monkeypatch.setattr(ingest_service, "_case_descendants", lambda *_args: [])
     monkeypatch.setattr(ingest_service, "_dispatch_created_hits", lambda *_args: [CORRELATION_WARNING])
     monkeypatch.setattr(ingest_service, "_case_record_ids", lambda _descendants: ([], []))
