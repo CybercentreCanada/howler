@@ -1,5 +1,16 @@
 import { FilterList } from '@mui/icons-material';
-import { Autocomplete, Box, Chip, Divider, Skeleton, Stack, TextField, Tooltip, Typography } from '@mui/material';
+import {
+  Autocomplete,
+  Box,
+  Chip,
+  Divider,
+  Skeleton,
+  Stack,
+  TextField,
+  Tooltip,
+  Typography,
+  type StackProps
+} from '@mui/material';
 import api from 'api';
 import { ApiConfigContext } from 'components/app/providers/ApiConfigProvider';
 import { RecordContext } from 'components/app/providers/RecordProvider';
@@ -13,16 +24,7 @@ import { capitalize } from 'lodash-es';
 import type { Case } from 'models/entities/generated/Case';
 import type { Event } from 'models/entities/generated/Event';
 import type { Hit } from 'models/entities/generated/Hit';
-import {
-  memo,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type FC,
-  type MouseEventHandler,
-  type PropsWithChildren
-} from 'react';
+import { memo, useContext, useEffect, useMemo, useState, type FC } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOutletContext } from 'react-router';
 import { useContextSelector } from 'use-context-selector';
@@ -37,20 +39,13 @@ interface MitreOption {
   kind: 'tactic' | 'technique';
 }
 
-type TimelineListRootProps = PropsWithChildren<{
-  id?: string;
-  onContextMenu?: MouseEventHandler<HTMLElement>;
-}>;
-
-const TimelineListRoot: FC<TimelineListRootProps> = ({ children, ...props }) => (
+const TimelineListRoot: FC<StackProps> = props => (
   <Stack
     component="ol"
     spacing={0}
     sx={{ px: 2, py: 1, listStyle: 'none', m: 0, overflow: 'auto', flex: 1, minHeight: 0 }}
     {...props}
-  >
-    {children}
-  </Stack>
+  />
 );
 
 // builds the additional filters for the lucene query

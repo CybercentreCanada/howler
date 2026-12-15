@@ -84,12 +84,10 @@ vi.mock('components/elements/record/RecordList', () => ({
     renderItem,
     getNavigationTarget,
     getNavigationLabel,
-    contextMenuComponent,
+    contextMenuComponent: ListRoot = 'ol',
     ...props
   }: any) => {
-    mockRecordListProps.current.push({ ...props, contextMenuComponent });
-    const ListRoot = contextMenuComponent ?? 'ol';
-
+    mockRecordListProps.current.push({ ...props, contextMenuComponent: ListRoot === 'ol' ? undefined : ListRoot });
     return (
       <ListRoot id="timeline-record-list">
         {items.map((item: any) => (

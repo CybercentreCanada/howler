@@ -145,8 +145,7 @@ vi.mock('utils/constants', () => ({
 
 vi.mock('utils/typeUtils', () => ({
   isEvent: (record: any) => record?.__index === 'event',
-  isHit: (record: any) => record?.__index === 'hit',
-  isCase: (record: any) => record?.__index === 'case'
+  isHit: (record: any) => record?.__index === 'hit'
 }));
 
 vi.mock('./QuerySettings', () => ({

@@ -222,7 +222,7 @@ const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({
   /**
    * Builds the declarative items structure for the ContextMenu component.
    */
-  const menuItems = useMemo<ContextMenuEntry[]>(() => {
+  const items = useMemo<ContextMenuEntry[]>(() => {
     const result: ContextMenuEntry[] = [
       {
         kind: 'item',
@@ -399,7 +399,7 @@ const RecordContextMenu: FC<PropsWithChildren<RecordContextMenuProps>> = ({
       Component={Component}
       onOpen={onOpen}
       onClose={() => setAnalytic(undefined)}
-      items={menuItems}
+      items={items}
     >
       {children}
     </ContextMenu>

@@ -26,23 +26,15 @@ vi.mock('components/elements/hit/HitCard', () => ({
 vi.mock('components/elements/record/RecordList', () => ({
   default: ({ items, getItemKey, getItemId, renderItem, getNavigationTarget, getNavigationLabel, ...props }: any) => {
     mockRecordListProps.current.push({ items, ...props });
-    return (
-      <div>
-        {items.map((item: any) => (
-          <div key={getItemKey(item)}>
-            {renderItem(item, (content: ReactNode) => (
-              <a
-                href={getNavigationTarget(item)}
-                aria-label={getNavigationLabel(item)}
-                data-record-id={getItemId(item)}
-              >
-                {content}
-              </a>
-            ))}
-          </div>
+    return items.map((item: any) => (
+      <div key={getItemKey(item)}>
+        {renderItem(item, (content: ReactNode) => (
+          <a href={getNavigationTarget(item)} aria-label={getNavigationLabel(item)} data-record-id={getItemId(item)}>
+            {content}
+          </a>
         ))}
       </div>
-    );
+    ));
   }
 }));
 

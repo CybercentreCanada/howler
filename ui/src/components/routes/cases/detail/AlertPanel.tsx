@@ -42,13 +42,9 @@ const AlertPanel: FC<{ case: Case }> = ({ case: _case }) => {
         isSelectable={item => item.type === 'hit' && !!item.value}
         showFilterActions={false}
         selectOnPlainClick={false}
-        getNavigationTarget={item => {
-          if (!item.id) {
-            return undefined;
-          }
-
-          return `/cases/${_case.case_id}/${buildPathFromID(_case, item.id)}`;
-        }}
+        getNavigationTarget={item =>
+          item.id ? `/cases/${_case.case_id}/${buildPathFromID(_case, item.id)}` : undefined
+        }
         getNavigationLabel={item => `${t('hit.open')} ${item.value ?? ''}`}
         renderItem={(item: Item, wrapRecord) =>
           item.type === 'hit' ? wrapRecord(<HitCard layout={HitLayout.DENSE} id={item.value!} lazy />) : null

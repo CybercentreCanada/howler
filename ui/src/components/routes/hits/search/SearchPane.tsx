@@ -14,15 +14,17 @@ import HowlerCard from 'components/elements/display/HowlerCard';
 import EventCard from 'components/elements/event/EventCard';
 import HitCard from 'components/elements/hit/HitCard';
 import { HitLayout } from 'components/elements/hit/HitLayout';
-import RecordList, { type RecordListItem } from 'components/elements/record/RecordList';
+import RecordList from 'components/elements/record/RecordList';
 import { useMyLocalStorageItem } from 'components/hooks/useMyLocalStorage';
+import type { Event } from 'models/entities/generated/Event';
+import type { Hit } from 'models/entities/generated/Hit';
 import type { FC } from 'react';
 import React, { memo, useCallback } from 'react';
 import { isMobile } from 'react-device-detect';
 import { useTranslation } from 'react-i18next';
 import { useContextSelector } from 'use-context-selector';
 import { StorageKey } from 'utils/constants';
-import { isCase, isEvent, isHit } from 'utils/typeUtils';
+import { isEvent, isHit } from 'utils/typeUtils';
 import QuerySettings from './QuerySettings';
 import RecordQuery from './RecordQuery';
 import SearchActionMenu from './shared/SearchActionMenu';
@@ -45,8 +47,8 @@ const SearchPane: FC = () => {
 
   const verticalSorters = useMediaQuery('(max-width: 1919px)') || (searchPaneWidth ?? Number.MAX_SAFE_INTEGER) < 900;
 
-  const checkMiddleClick = useCallback((event: React.MouseEvent<HTMLElement>, record: RecordListItem) => {
-    if (event.button === 1 && !isCase(record)) {
+  const checkMiddleClick = useCallback((event: React.MouseEvent<HTMLElement>, record: Hit | Event) => {
+    if (event.button === 1) {
       window.open(`${window.origin}/hits/${record.howler.id}`, '_blank');
       event.stopPropagation();
       event.preventDefault();
@@ -125,21 +127,19 @@ const SearchPane: FC = () => {
                 isSelectable={record => isHit(record) || isEvent(record)}
                 onAuxClick={checkMiddleClick}
                 renderItem={(record, wrapRecord) => {
-                  const content = (
-                    <>
-                      {isHit(record) && <HitCard id={record.howler.id} layout={layout} />}
-                      {isEvent(record) && <EventCard id={record.howler.id} event={record} />}
-                      {!isHit(record) && !isEvent(record) && (
-                        <HowlerCard tabIndex={0} sx={{ position: 'relative' }}>
-                          <Alert variant="outlined" severity="error">
-                            <AlertTitle>{t('hit.search.record.invalid')}</AlertTitle>
-                          </Alert>
-                        </HowlerCard>
-                      )}
-                    </>
+                  if (isHit(record)) {
+                    return wrapRecord(<HitCard id={record.howler.id} layout={layout} />);
+                  }
+                  if (isEvent(record)) {
+                    return wrapRecord(<EventCard id={record.howler.id} event={record} />);
+                  }
+                  return (
+                    <HowlerCard tabIndex={0} sx={{ position: 'relative' }}>
+                      <Alert variant="outlined" severity="error">
+                        <AlertTitle>{t('hit.search.record.invalid')}</AlertTitle>
+                      </Alert>
+                    </HowlerCard>
                   );
-
-                  return isHit(record) || isEvent(record) ? wrapRecord(content) : content;
                 }}
               />
             )}

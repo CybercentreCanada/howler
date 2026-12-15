@@ -53,23 +53,19 @@ vi.mock('components/elements/record/RecordList', () => ({
     ...props
   }: any) => {
     mockRecordListProps.current.push(props);
-    return (
-      <div>
-        {items.map((item: any) => (
-          <Fragment key={getItemKey(item)}>
-            {renderItem(item, (content: React.ReactNode) => {
-              const target = getNavigationTarget(item);
-              return (
-                <div data-record-id={isSelectable(item) ? getItemId(item) : undefined}>
-                  {content}
-                  {target && <a href={target} aria-label={getNavigationLabel(item)} />}
-                </div>
-              );
-            })}
-          </Fragment>
-        ))}
-      </div>
-    );
+    return items.map((item: any) => (
+      <Fragment key={getItemKey(item)}>
+        {renderItem(item, (content: React.ReactNode) => {
+          const target = getNavigationTarget(item);
+          return (
+            <div data-record-id={isSelectable(item) ? getItemId(item) : undefined}>
+              {content}
+              {target && <a href={target} aria-label={getNavigationLabel(item)} />}
+            </div>
+          );
+        })}
+      </Fragment>
+    ));
   }
 }));
 
@@ -88,7 +84,7 @@ const parentCase = createMockCase({
   case_id: 'parent-case',
   items: [
     { type: 'case', id: 'child-1-item', name: 'child-one', value: 'child-1' } as any,
-    { type: 'case', id: 'child-2-item', name: 'child-two', value: 'child-2' } as any,
+    { type: 'case', id: 'child-2-item', value: 'child-2' } as any,
     { type: 'hit', id: 'hit-123', value: 'hit-123' } as any,
     { type: 'event', id: 'event-456', value: 'event-456' } as any
   ]
@@ -259,41 +255,33 @@ describe('CaseSearch', () => {
     });
   });
 
-  it('links fuzzy results in a child case through the child case item path', async () => {
-    const childHit = { ...createMockHit({ howler: { id: 'nested-hit', related: ['child-1'] } }), _score: 1 } as any;
-    mockFuzzyPost.mockResolvedValueOnce(makeResponse({ items: [childHit], total: 1 }));
-
-    render(<CaseSearch />, { wrapper: MakeWrapper });
-    expect(mockCaseGet).not.toHaveBeenCalled();
-
-    const user = userEvent.setup();
-    await user.type(screen.getByTestId('fuzzy-search-input'), 'child hit');
-    await user.click(screen.getByTestId('fuzzy-search-button'));
-
-    expect(await screen.findByRole('link', { name: /Open Hit nested-hit/ })).toHaveAttribute(
-      'href',
+  it.each([
+    [
+      'nested hit in a child case',
+      { ...createMockHit({ howler: { id: 'nested-hit', related: ['child-1'] } }), _score: 1 } as any,
+      /Open Hit nested-hit/,
       '/cases/parent-case/child-one/child-hit'
-    );
-  });
-
-  it('navigates a child-case fuzzy card using its parent case item path', async () => {
-    const childCase: FuzzySearchItem = {
-      __index: 'case',
-      case_id: 'child-1',
-      title: 'Child case',
-      _score: 1
-    };
-    mockFuzzyPost.mockResolvedValueOnce(makeResponse({ items: [childCase], total: 1 }));
+    ],
+    [
+      'child-case card',
+      { __index: 'case', case_id: 'child-1', title: 'Child case', _score: 1 } as FuzzySearchItem,
+      'Open item Child case',
+      '/cases/parent-case/child-one'
+    ],
+    [
+      'nameless child-case card',
+      { __index: 'case', case_id: 'child-2', title: 'Unnamed child', _score: 1 } as FuzzySearchItem,
+      'Open item Unnamed child',
+      '/cases/parent-case/child-2'
+    ]
+  ])('links %s through its parent case item path', async (_label, item, linkName, expectedHref) => {
+    mockFuzzyPost.mockResolvedValueOnce(makeResponse({ items: [item], total: 1 }));
 
     render(<CaseSearch />, { wrapper: MakeWrapper });
-
     const user = userEvent.setup();
-    await user.type(screen.getByTestId('fuzzy-search-input'), 'child case');
+    await user.type(screen.getByTestId('fuzzy-search-input'), 'child');
     await user.click(screen.getByTestId('fuzzy-search-button'));
 
-    expect(await screen.findByRole('link', { name: 'Open item Child case' })).toHaveAttribute(
-      'href',
-      '/cases/parent-case/child-one'
-    );
+    expect(await screen.findByRole('link', { name: linkName })).toHaveAttribute('href', expectedHref);
   });
 });

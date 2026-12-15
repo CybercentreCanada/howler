@@ -39,7 +39,7 @@ const CurrentPath = () => {
   return <span id="current-path">{pathname}</span>;
 };
 
-const renderList = () =>
+const renderList = (overrides: Record<string, any> = {}) =>
   render(
     <MemoryRouter>
       <RecordContext.Provider value={{ selectedRecords: [] } as any}>
@@ -58,35 +58,34 @@ const renderList = () =>
               `Open ${record.__index} ${record.__index === 'case' ? record.case_id : record.howler.id}`
             }
             selectOnPlainClick={false}
-            renderItem={(record, wrapRecord) => {
-              if (record.__index === 'case') {
-                return wrapRecord(
+            renderItem={(record, wrapRecord) =>
+              wrapRecord(
+                record.__index === 'case' ? (
                   <>
                     <span>{record.title}</span>
                     <a href="/participants" aria-label="Open participant">
                       Participant
                     </a>
                   </>
-                );
-              }
-
-              return wrapRecord(
-                <>
-                  <a
-                    href={`/mitre/${record.howler.id}`}
-                    aria-label={`Technique ${record.howler.id}`}
-                    onClick={event => {
-                      event.preventDefault();
-                      mockInnerLinkClick();
-                    }}
-                  >
-                    Technique
-                  </a>
-                  <span id={`card-${record.howler.id}`}>{record.howler.id}</span>
-                </>
-              );
-            }}
+                ) : (
+                  <>
+                    <a
+                      href={`/mitre/${record.howler.id}`}
+                      aria-label={`Technique ${record.howler.id}`}
+                      onClick={e => {
+                        e.preventDefault();
+                        mockInnerLinkClick();
+                      }}
+                    >
+                      Technique
+                    </a>
+                    <span id={`card-${record.howler.id}`}>{record.howler.id}</span>
+                  </>
+                )
+              )
+            }
             showFilterActions={false}
+            {...overrides}
           />
           <CurrentPath />
         </ParameterContext.Provider>
@@ -113,7 +112,7 @@ describe('RecordList', () => {
       '/cases/parent/event-1'
     ]);
     expect(screen.getByRole('link', { name: 'Open case case-1' })).toBeInTheDocument();
-    expect(screen.getByText('Case one')).toBeInTheDocument();
+    expect(screen.getByText('Case one').closest('[data-record-id]')).toBeNull();
     expect(screen.getByRole('link', { name: 'Open case case-1' })).not.toContainElement(
       screen.getByRole('link', { name: 'Open participant' })
     );
@@ -147,55 +146,31 @@ describe('RecordList', () => {
   });
 
   it('does not make a non-link hit row a keyboard button', () => {
-    render(
-      <MemoryRouter>
-        <RecordContext.Provider value={{ selectedRecords: [] } as any}>
-          <ParameterContext.Provider value={{ selected: null } as any}>
-            <RecordList
-              items={[hit]}
-              getItemKey={record => record.howler.id}
-              getItemId={record => record.howler.id}
-              isSelectable={() => true}
-              renderItem={(_record, wrapRecord) => wrapRecord(<span>Plain hit row</span>)}
-            />
-          </ParameterContext.Provider>
-        </RecordContext.Provider>
-      </MemoryRouter>
-    );
+    renderList({
+      items: [hit],
+      getItemKey: (record: any) => record.howler.id,
+      getItemId: (record: any) => record.howler.id,
+      isSelectable: () => true,
+      getNavigationTarget: undefined,
+      renderItem: (_record: any, wrapRecord: any) => wrapRecord(<span>Plain hit row</span>)
+    });
 
     const recordRow = screen.getByText('Plain hit row').closest('[data-record-id]');
     expect(recordRow).not.toHaveAttribute('role');
     expect(recordRow).not.toHaveAttribute('tabindex');
   });
 
-  it('navigates CaseCard links without selection side effects', async () => {
+  it.each([
+    ['CaseCard link', () => screen.getByRole('link', { name: 'Open case case-1' }), '/cases/case-1'],
+    ['case record link', () => screen.getByRole('link', { name: 'Open hit hit-1' }), '/cases/parent/hit-1'],
+    ['record row body', () => screen.getByText('hit-1'), '/cases/parent/hit-1']
+  ])('navigates %s without selecting on plain click', async (_label, getTarget, expectedPath) => {
     const user = userEvent.setup();
     renderList();
 
-    await user.click(screen.getByRole('link', { name: 'Open case case-1' }));
+    await user.click(getTarget());
 
-    expect(screen.getByText('/cases/case-1')).toBeInTheDocument();
-    expect(mockOnClick).not.toHaveBeenCalled();
-    expect(screen.getByText('Case one').closest('[data-record-id]')).toBeNull();
-  });
-
-  it('navigates case record links without selecting the record on plain click', async () => {
-    const user = userEvent.setup();
-    renderList();
-
-    await user.click(screen.getByRole('link', { name: 'Open hit hit-1' }));
-
-    expect(screen.getByText('/cases/parent/hit-1')).toBeInTheDocument();
-    expect(mockOnClick).not.toHaveBeenCalled();
-  });
-
-  it('navigates by clicking the record row without selecting or double-navigating', async () => {
-    const user = userEvent.setup();
-    renderList();
-
-    await user.click(screen.getByText('hit-1'));
-
-    expect(screen.getByText('/cases/parent/hit-1')).toBeInTheDocument();
+    expect(screen.getByText(expectedPath)).toBeInTheDocument();
     expect(mockOnClick).not.toHaveBeenCalled();
   });
 

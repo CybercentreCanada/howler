@@ -1,18 +1,15 @@
 import { Box, Stack, useTheme, type SxProps, type Theme } from '@mui/material';
+import { grey } from '@mui/material/colors';
 import { ParameterContext } from 'components/app/providers/ParameterProvider';
 import { RecordContext } from 'components/app/providers/RecordProvider';
 import RecordContextMenu from 'components/elements/record/RecordContextMenu';
 import useRecordSelection from 'components/hooks/useRecordSelection';
-import type { Case } from 'models/entities/generated/Case';
-import type { Event } from 'models/entities/generated/Event';
-import type { Hit } from 'models/entities/generated/Hit';
 import type { ElementType, MouseEvent, ReactNode } from 'react';
 import { Fragment, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useContextSelector } from 'use-context-selector';
-import { grey } from '@mui/material/colors';
 
-export type RecordListItem = Hit | Event | Case;
+const INTERACTIVE_SELECTOR = 'a,button,input,select,textarea,[role="button"]';
 
 type RecordListProps<T> = {
   items: T[];
@@ -45,41 +42,35 @@ const RecordList = <T,>({
   const navigate = useNavigate();
   const selectedRecords = useContextSelector(RecordContext, ctx => ctx.selectedRecords);
   const selected = useContextSelector(ParameterContext, ctx => ctx.selected);
-  const selectableItems = items.filter(isSelectable).map(item => ({ howler: { id: getItemId(item) } }));
-  const { onClick } = useRecordSelection(selectableItems);
+  const { onClick } = useRecordSelection(items.filter(isSelectable).map(item => ({ howler: { id: getItemId(item) } })));
 
-  const getSelectedId = useCallback((event: React.MouseEvent<HTMLDivElement, globalThis.MouseEvent>) => {
-    const target = event.target as HTMLElement;
-    return target.closest<HTMLElement>('[data-record-id]')?.dataset.recordId;
-  }, []);
+  const getSelectedId = useCallback(
+    (event: MouseEvent<HTMLDivElement>) =>
+      (event.target as HTMLElement).closest<HTMLElement>('[data-record-id]')?.dataset.recordId,
+    []
+  );
 
   const renderedItems = items.map(item => {
     const id = getItemId(item);
     const selectable = isSelectable(item);
+    const href = getNavigationTarget?.(item);
     const selectedRecord = selectable && selectedRecords.some(record => record.howler.id === id);
     const isPrimarySelected = selectable && selected === id;
 
-    const href = getNavigationTarget?.(item);
     const wrapRecord = (content: ReactNode, sx?: SxProps<Theme>): ReactNode => {
       if (!selectable && !href) {
         return content;
       }
 
-      const handleClick = (event: React.MouseEvent<HTMLElement>) => {
-        const target = event.target as HTMLElement;
-        if (target.closest('a,button,input,select,textarea,[role="button"]')) {
+      const handleClick = (event: MouseEvent<HTMLElement>) => {
+        if ((event.target as HTMLElement).closest(INTERACTIVE_SELECTOR)) {
           return;
         }
 
-        if (event.ctrlKey || event.shiftKey) {
+        if (event.ctrlKey || event.shiftKey || (selectable && selectOnPlainClick)) {
           if (selectable) {
             onClick(event, { howler: { id } });
           }
-          return;
-        }
-
-        if (selectable && selectOnPlainClick) {
-          onClick(event, { howler: { id } });
           return;
         }
 
@@ -106,36 +97,29 @@ const RecordList = <T,>({
           '& .MuiCardContent-root:last-child': { paddingBottom: 'inherit' }
         },
         ...(Array.isArray(sx) ? sx : sx ? [sx] : []),
-        ...(selectedRecord
-          ? [{ '& > .MuiPaper-root': { borderColor: grey[500], boxShadow: `0px 0px 5px 2px ${grey[500]}` } }]
-          : []),
-        ...(isPrimarySelected
-          ? [
-              {
-                '& > .MuiPaper-root': {
-                  borderColor: 'primary.main',
-                  boxShadow: `0px 0px 5px 2px ${theme.palette.primary.main}`
-                }
-              }
-            ]
-          : [])
+        selectedRecord && {
+          '& > .MuiPaper-root': { borderColor: grey[500], boxShadow: `0px 0px 5px 2px ${grey[500]}` }
+        },
+        isPrimarySelected && {
+          '& > .MuiPaper-root': {
+            borderColor: 'primary.main',
+            boxShadow: `0px 0px 5px 2px ${theme.palette.primary.main}`
+          }
+        }
       ];
 
-      const sharedProps = {
-        'data-record-id': selectable ? id : undefined,
-        onClick: handleClick,
-        onContextMenu: selectable ? undefined : (event: React.MouseEvent<HTMLElement>) => event.stopPropagation(),
-        onAuxClick: (event: React.MouseEvent<HTMLElement>) => {
-          const target = event.target as HTMLElement;
-          if (!target.closest('a,button,input,select,textarea,[role="button"]')) {
-            onAuxClick?.(event, item);
-          }
-        },
-        sx: rowSx
-      };
-
       return (
-        <Box {...sharedProps}>
+        <Box
+          data-record-id={selectable ? id : undefined}
+          onClick={handleClick}
+          onContextMenu={selectable ? undefined : event => event.stopPropagation()}
+          onAuxClick={event => {
+            if (!(event.target as HTMLElement).closest(INTERACTIVE_SELECTOR)) {
+              onAuxClick?.(event, item);
+            }
+          }}
+          sx={rowSx}
+        >
           {content}
           {href && (
             <Box
@@ -180,14 +164,12 @@ const RecordList = <T,>({
     const content = renderItem(item, wrapRecord);
     const key = getItemKey(item);
 
-    return (
-      <Fragment key={key}>
-        {selectable || getNavigationTarget?.(item) ? (
-          content
-        ) : (
-          <Box onContextMenu={event => event.stopPropagation()}>{content}</Box>
-        )}
-      </Fragment>
+    return selectable || href ? (
+      <Fragment key={key}>{content}</Fragment>
+    ) : (
+      <Box key={key} onContextMenu={event => event.stopPropagation()}>
+        {content}
+      </Box>
     );
   });
 

@@ -11,7 +11,7 @@ import CaseCard from 'components/elements/case/CaseCard';
 import EventCard from 'components/elements/event/EventCard';
 import HitCard from 'components/elements/hit/HitCard';
 import { HitLayout } from 'components/elements/hit/HitLayout';
-import RecordList, { type RecordListItem } from 'components/elements/record/RecordList';
+import RecordList from 'components/elements/record/RecordList';
 import FuzzySearchBar from 'components/elements/search/FuzzySearchBar';
 import { useMyLocalStorageItem } from 'components/hooks/useMyLocalStorage';
 import type { Case } from 'models/entities/generated/Case';
@@ -42,13 +42,19 @@ const CaseSearch: FC = () => {
   const [offset, setOffset] = useState(0);
   const [relatedChildCases, setRelatedChildCases] = useState<Case[]>([]);
 
-  const caseIds = useMemo(
+  const childCaseIds = useMemo(
     () =>
-      [parentCaseId, ...parentCaseItems.filter(item => item.type === 'case').map(item => item.value)].filter(
-        (id): id is string => !!id
-      ),
-    [parentCaseId, parentCaseItems]
+      parentCaseItems
+        .filter(item => item.type === 'case')
+        .map(item => item.value)
+        .filter((id): id is string => !!id),
+    [parentCaseItems]
   );
+  const caseIds = useMemo(
+    () => [parentCaseId, ...childCaseIds].filter((id): id is string => !!id),
+    [childCaseIds, parentCaseId]
+  );
+
   const handleSearch = useCallback(
     async (_query: string, _indexes: string[]) => {
       setLoading(true);
@@ -75,31 +81,19 @@ const CaseSearch: FC = () => {
           return;
         }
 
-        const childCaseIds = new Set(
-          parentCaseItems
-            .filter(item => item.type === 'case')
-            .map(item => item.value)
-            .filter((id): id is string => !!id)
-        );
+        const childCaseIdSet = new Set(childCaseIds);
         const relatedChildCaseIds = [
           ...new Set(
             searchResponse.items.flatMap(record =>
-              isHit(record) || isEvent(record)
-                ? parentCaseItems.some(item => item.type === record.__index && item.value === record.howler.id)
-                  ? []
-                  : (record.howler.related ?? []).filter(id => childCaseIds.has(id))
+              (isHit(record) || isEvent(record)) &&
+              !parentCaseItems.some(item => item.type === record.__index && item.value === record.howler.id)
+                ? (record.howler.related ?? []).filter(id => childCaseIdSet.has(id))
                 : []
             )
           )
         ];
         const childCases = await Promise.all(
-          relatedChildCaseIds.map(async childCaseId => {
-            try {
-              return await api.v2.case.get(childCaseId);
-            } catch {
-              return undefined;
-            }
-          })
+          relatedChildCaseIds.map(childCaseId => api.v2.case.get(childCaseId).catch(() => undefined))
         );
 
         setRelatedChildCases(childCases.filter((childCase): childCase is Case => !!childCase));
@@ -112,18 +106,18 @@ const CaseSearch: FC = () => {
         setLoading(false);
       }
     },
-    [caseIds, loadRecords, offset, parentCaseId, parentCaseItems]
+    [caseIds, childCaseIds, loadRecords, offset, parentCaseId, parentCaseItems]
   );
 
   const getNavigationTarget = useCallback(
-    (record: RecordListItem) => {
+    (record: FuzzySearchItem) => {
       if (isCase(record)) {
         if (!record.case_id) {
           return undefined;
         }
 
         const caseItem = parentCaseItems.find(item => item.type === 'case' && item.value === record.case_id);
-        return caseItem?.id && caseItem.name && parentCaseId
+        return caseItem?.id && parentCaseId
           ? `/cases/${parentCaseId}/${buildPathFromID(parentCase!, caseItem.id)}`
           : `/cases/${record.case_id}`;
       }
@@ -133,23 +127,17 @@ const CaseSearch: FC = () => {
         return `/cases/${parentCaseId}/${buildPathFromID(parentCase!, caseItem.id)}`;
       }
 
-      const childCase = relatedChildCases.find(child =>
-        child.items?.some(item => item.type === record.__index && item.value === record.howler.id)
-      );
-      const childCaseItem = childCase?.items?.find(
-        item => item.type === record.__index && item.value === record.howler.id
-      );
-      const childCaseReference = parentCaseItems.find(
-        item => item.type === 'case' && item.value === childCase?.case_id
-      );
-
-      if (childCase && childCase.case_id && childCaseItem?.id) {
-        const childPath = buildPathFromID(childCase, childCaseItem.id);
-        if (childCaseReference?.id && childCaseReference.name && parentCaseId && parentCase) {
-          return `/cases/${parentCaseId}/${buildPathFromID(parentCase, childCaseReference.id)}/${childPath}`;
+      for (const childCase of relatedChildCases) {
+        const childCaseItem = childCase.items?.find(
+          item => item.type === record.__index && item.value === record.howler.id
+        );
+        if (childCase.case_id && childCaseItem?.id) {
+          const childPath = buildPathFromID(childCase, childCaseItem.id);
+          const childRef = parentCaseItems.find(item => item.type === 'case' && item.value === childCase.case_id);
+          return childRef?.id && parentCaseId && parentCase
+            ? `/cases/${parentCaseId}/${buildPathFromID(parentCase, childRef.id)}/${childPath}`
+            : `/cases/${childCase.case_id}/${childPath}`;
         }
-
-        return `/cases/${childCase.case_id}/${childPath}`;
       }
 
       return `/${record.__index}s/${record.howler.id}`;
