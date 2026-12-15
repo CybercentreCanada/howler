@@ -7,6 +7,7 @@ dedicated action queue.
 """
 
 import threading
+import time
 
 from apscheduler.schedulers.base import BaseScheduler
 
@@ -64,6 +65,8 @@ def run_worker(trigger: str) -> None:  # pragma: no cover – long-running loop,
                     )
                 except Exception:
                     logger.exception("Error processing action batch for trigger=%s", trigger)
+                    # A failed batch may have been requeued; avoid spinning on it while the datastore is down
+                    time.sleep(BATCH_TIMEOUT)
         except Exception:
             logger.exception("Unexpected error in action queue worker loop for trigger=%s", trigger)
 

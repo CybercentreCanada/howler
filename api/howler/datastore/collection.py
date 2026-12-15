@@ -713,6 +713,15 @@ class ESCollection(Generic[ModelType]):
         self.with_retries(self.datastore.client.indices.clear_cache, index=self.index_name)
         return True
 
+    @tracer.start_as_current_span(f"{__name__}.refresh_all")
+    def refresh_all(self):
+        """Refresh every physical index behind the collection alias, including historical ILM indexes.
+
+        Unlike ``commit``, which only refreshes the active index, this makes writes to any index searchable.
+        """
+        self.with_retries(self.datastore.client.indices.refresh, index=self.name)
+        return True
+
     def fix_replicas(self):
         """This function should be overloaded to fix the replica configuration of the index of all the different hosts
         specified in self.datastore.hosts.

@@ -371,7 +371,7 @@ def save_ai_lead(hit_id: str, user: User, content: str) -> bool:
         hit.howler.dossier = preserved
 
         try:
-            hit_service.save_hit(hit, version=version, refresh="wait_for")
+            hit_service.save_hit(hit, version=version, refresh="wait_for", user=user)
         except VersionConflictException:
             continue
 

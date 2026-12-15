@@ -813,7 +813,7 @@ def remove_case_items(  # noqa: C901
 
     for backing_obj, backing_obj_version in backing_objs:
         remove_backreference(backing_obj, case.case_id, user=user)
-        backing_obj.save(version=backing_obj_version)
+        backing_obj.save(version=backing_obj_version, user=user, cause="link")
 
     recompute_case_metadata(case)
 
@@ -872,9 +872,9 @@ def append_hit(
     case.items.append(item)
     add_backreference(hit, case.case_id, user=user)
     if refresh is None:
-        hit.save(version=hit_version)
+        hit.save(version=hit_version, user=user, cause="link")
     else:
-        hit.save(version=hit_version, refresh=refresh)
+        hit.save(version=hit_version, refresh=refresh, user=user, cause="link")
     if recompute_metadata:
         recompute_case_metadata(case)
     return case
@@ -956,7 +956,7 @@ def append_event(
     case.items.append(item)
 
     add_backreference(event, case.case_id, user=user)
-    event.save(version=event_version)
+    event.save(version=event_version, user=user, cause="link")
 
     recompute_case_metadata(case)
 
