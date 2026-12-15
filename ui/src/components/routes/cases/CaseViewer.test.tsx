@@ -54,7 +54,12 @@ vi.mock('api', () => ({
 }));
 
 vi.mock('./detail/CaseDetails', () => ({
-  default: ({ case: _case }: { case: ReturnType<typeof createMockCase> }) => <div id="case-details">{_case?.title}</div>
+  default: ({ case: _case, headerAction }: { case: ReturnType<typeof createMockCase>; headerAction?: ReactNode }) => (
+    <div id="case-details">
+      {headerAction}
+      {_case?.title}
+    </div>
+  )
 }));
 
 vi.mock('./detail/CaseSidebar', () => ({
@@ -166,8 +171,10 @@ describe('CaseViewer', () => {
     await screen.findByTestId('case-sidebar');
     fireEvent.keyDown(window, { code: 'Digit1', key: '!', altKey: true, shiftKey: true });
     fireEvent.keyDown(window, { code: 'Digit2', key: '@', altKey: true, shiftKey: true });
-    expect(screen.queryByTestId('case-sidebar')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('case-details')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId('case-sidebar')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('case-details')).not.toBeInTheDocument();
+    });
     const input = document.createElement('input');
     document.body.appendChild(input);
     input.focus();
@@ -176,8 +183,8 @@ describe('CaseViewer', () => {
     input.remove();
     fireEvent.keyDown(window, { code: 'Digit1', key: '!', altKey: true, shiftKey: true });
     fireEvent.keyDown(window, { code: 'Digit2', key: '@', altKey: true, shiftKey: true });
-    expect(screen.getByTestId('case-sidebar')).toBeInTheDocument();
-    expect(screen.getByTestId('case-details')).toBeInTheDocument();
+    expect(await screen.findByTestId('case-sidebar')).toBeInTheDocument();
+    expect(await screen.findByTestId('case-details')).toBeInTheDocument();
   });
 
   it('resizes both panes within bounds and restores widths on return', async () => {
@@ -257,6 +264,56 @@ describe('CaseViewer', () => {
     expect(screen.getByRole('link', { name: 'page.cases.search' })).toHaveAttribute('aria-current', 'page');
   });
 
+  it('places the chevron toggle button at the bottom of the navigation rail', async () => {
+    const user = userEvent.setup();
+    render(<CaseViewer />, { wrapper: createWrapper() });
+    await screen.findByTestId('case-sidebar');
+
+    const nav = screen.getByRole('navigation', { name: 'page.cases.panes.navigation' });
+    const toggleButton = screen.getByRole('button', { name: 'page.cases.panes.items' });
+    const chevron = toggleButton.querySelector('svg[data-testid="ChevronRightIcon"]');
+
+    expect(nav.lastElementChild).toBe(toggleButton);
+    expect(nav.querySelector('hr')).toBeInTheDocument();
+    expect(chevron).toBeInTheDocument();
+    expect(chevron).toHaveStyle({ transform: 'rotate(180deg)' });
+
+    await user.click(toggleButton);
+    expect(chevron).not.toHaveStyle({ transform: 'rotate(180deg)' });
+  });
+
+  it('places the details toggle inside the panel when open and shows a floating button when collapsed', async () => {
+    const user = userEvent.setup();
+    render(<CaseViewer />, { wrapper: createWrapper() });
+    await screen.findByTestId('case-details');
+
+    const detailsPane = screen.getByTestId('case-details');
+    expect(screen.getByTestId('case-sidebar').closest('.MuiCollapse-root')).toHaveClass('MuiCollapse-horizontal');
+    expect(detailsPane.closest('.MuiCollapse-root')).toHaveClass('MuiCollapse-horizontal');
+    const inPanelToggle = screen.getByRole('button', { name: 'page.cases.panes.details' });
+    expect(detailsPane).toContainElement(inPanelToggle);
+    expect(inPanelToggle.querySelector('svg[data-testid="ChevronLeftIcon"]')).toHaveStyle({
+      transform: 'rotate(180deg)'
+    });
+
+    await user.click(inPanelToggle);
+    await waitFor(() => {
+      expect(screen.queryByTestId('case-details')).not.toBeInTheDocument();
+    });
+
+    const floatingToggle = screen.getByRole('button', { name: 'page.cases.panes.details' });
+    expect(floatingToggle).toHaveClass('MuiFab-root');
+    expect(floatingToggle).toHaveStyle({ position: 'absolute', top: '8px', right: '8px' });
+    expect(floatingToggle.querySelector('svg[data-testid="ChevronLeftIcon"]')).not.toHaveStyle({
+      transform: 'rotate(180deg)'
+    });
+
+    await user.click(floatingToggle);
+    expect(await screen.findByTestId('case-details')).toContainElement(
+      screen.getByRole('button', { name: 'page.cases.panes.details' })
+    );
+  });
+
   it('toggles both panes and restores their collapsed state on return', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<CaseViewer />, { wrapper: createWrapper() });
@@ -264,8 +321,10 @@ describe('CaseViewer', () => {
 
     await user.click(screen.getByRole('button', { name: 'page.cases.panes.items' }));
     await user.click(screen.getByRole('button', { name: 'page.cases.panes.details' }));
-    expect(screen.queryByTestId('case-sidebar')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('case-details')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId('case-sidebar')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('case-details')).not.toBeInTheDocument();
+    });
     unmount();
 
     render(<CaseViewer />, { wrapper: createWrapper() });

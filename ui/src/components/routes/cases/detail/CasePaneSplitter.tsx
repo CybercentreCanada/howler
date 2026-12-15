@@ -8,12 +8,27 @@ interface CasePaneSplitterProps {
   min: number;
   max: number;
   side: 'left' | 'right';
+  active?: boolean;
   onResize: (width: number) => void;
 }
 
-const CasePaneSplitter: FC<CasePaneSplitterProps> = ({ label, controls, width, min, max, side, onResize }) => {
+const CasePaneSplitter: FC<CasePaneSplitterProps> = ({
+  label,
+  controls,
+  width,
+  min,
+  max,
+  side,
+  active = true,
+  onResize
+}) => {
   const cleanup = useRef<() => void>(() => {});
   useEffect(() => () => cleanup.current(), []);
+  useEffect(() => {
+    if (!active) {
+      cleanup.current();
+    }
+  }, [active]);
 
   const resize = (value: number) => onResize(Math.max(min, Math.min(max, value)));
   const onPointerDown = (event: PointerEvent) => {

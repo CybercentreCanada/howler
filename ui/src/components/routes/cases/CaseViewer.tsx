@@ -1,5 +1,5 @@
-import { InfoOutlined, ViewSidebar } from '@mui/icons-material';
-import { Box, IconButton, Stack, Tooltip } from '@mui/material';
+import { ChevronLeft, ChevronRight } from '@mui/icons-material';
+import { Box, Collapse, Divider, Fab, IconButton, Stack, Tooltip } from '@mui/material';
 import { useAppUser } from '@tui/core';
 import { SocketContext } from 'components/app/providers/SocketProvider';
 import useLocalStorageItem from 'components/hooks/useLocalStorageItem';
@@ -74,22 +74,34 @@ const CasePaneLayout: FC<{ case: Case; caseId?: string; update: (updatedCase: Ca
           bgcolor: 'background.paper'
         }}
       >
-        <Tooltip title={t('page.cases.panes.items_shortcut')}>
+        <CaseSidebarNavigation caseId={caseId} iconsOnly />
+        <Box sx={{ flexGrow: 1 }} />
+        <Divider />
+        <Tooltip title={t('page.cases.panes.items_shortcut')} placement="right">
           <IconButton
             aria-label={t('page.cases.panes.items')}
             aria-controls={itemsOpen ? 'case-items-pane' : undefined}
             aria-keyshortcuts="Alt+Shift+1"
             aria-pressed={itemsOpen}
-            color={itemsOpen ? 'primary' : 'default'}
             onClick={() => setItemsOpen(!itemsOpen)}
+            sx={{ borderRadius: 0, minHeight: theme => theme.spacing(6) }}
           >
-            <ViewSidebar />
+            <ChevronRight
+              sx={theme => ({
+                transform: itemsOpen ? 'rotate(180deg)' : undefined,
+                transition: theme.transitions.create('transform', {
+                  easing: theme.transitions.easing.sharp,
+                  duration: itemsOpen
+                    ? theme.transitions.duration.leavingScreen
+                    : theme.transitions.duration.enteringScreen
+                })
+              })}
+            />
           </IconButton>
         </Tooltip>
-        <CaseSidebarNavigation caseId={caseId} iconsOnly />
       </Stack>
-      {itemsOpen && (
-        <>
+      <Collapse in={itemsOpen} orientation="horizontal" unmountOnExit sx={{ flexShrink: 0, height: '100%' }}>
+        <Stack direction="row" height="100%">
           <Box id="case-items-pane" sx={{ width: itemsWidth, flexShrink: 0, minWidth: 0 }}>
             <CaseSidebar case={_case} update={update} />
           </Box>
@@ -100,17 +112,49 @@ const CasePaneLayout: FC<{ case: Case; caseId?: string; update: (updatedCase: Ca
             min={220}
             max={600}
             side="left"
+            active={itemsOpen}
             onResize={setItemsWidth}
           />
-        </>
-      )}
-      <Box sx={{ maxHeight: 'calc(100vh - 64px)', minWidth: 200, flex: 1, overflow: 'auto' }}>
-        <ErrorBoundary>
-          <Outlet context={_case} />
-        </ErrorBoundary>
+        </Stack>
+      </Collapse>
+      <Box
+        sx={{
+          flex: 1,
+          minWidth: 200,
+          maxHeight: 'calc(100vh - 64px)',
+          position: 'relative',
+          display: 'flex',
+          flexDirection: 'column'
+        }}
+      >
+        {!detailsOpen && (
+          <Tooltip title={t('page.cases.panes.details_shortcut')} placement="left">
+            <Fab
+              size="small"
+              color="primary"
+              aria-label={t('page.cases.panes.details')}
+              aria-keyshortcuts="Alt+Shift+2"
+              aria-pressed={detailsOpen}
+              onClick={() => setDetailsOpen(!detailsOpen)}
+              sx={theme => ({
+                position: 'absolute',
+                top: theme.spacing(1),
+                right: theme.spacing(1),
+                zIndex: 2
+              })}
+            >
+              <ChevronLeft />
+            </Fab>
+          </Tooltip>
+        )}
+        <Box sx={{ flex: 1, overflow: 'auto' }}>
+          <ErrorBoundary>
+            <Outlet context={_case} />
+          </ErrorBoundary>
+        </Box>
       </Box>
-      {detailsOpen && (
-        <>
+      <Collapse in={detailsOpen} orientation="horizontal" unmountOnExit sx={{ flexShrink: 0, height: '100%' }}>
+        <Stack direction="row" height="100%">
           <CasePaneSplitter
             label={t('page.cases.panes.resize_details')}
             controls="case-details-pane"
@@ -118,27 +162,39 @@ const CasePaneLayout: FC<{ case: Case; caseId?: string; update: (updatedCase: Ca
             min={240}
             max={600}
             side="right"
+            active={detailsOpen}
             onResize={setDetailsWidth}
           />
           <Box id="case-details-pane" sx={{ width: detailsWidth, flexShrink: 0, minWidth: 0 }}>
-            <CaseDetails case={_case} />
+            <CaseDetails
+              case={_case}
+              headerAction={
+                detailsOpen ? (
+                  <Tooltip title={t('page.cases.panes.details_shortcut')} placement="left">
+                    <IconButton
+                      aria-label={t('page.cases.panes.details')}
+                      aria-controls="case-details-pane"
+                      aria-keyshortcuts="Alt+Shift+2"
+                      aria-pressed={detailsOpen}
+                      onClick={() => setDetailsOpen(!detailsOpen)}
+                    >
+                      <ChevronLeft
+                        sx={theme => ({
+                          transform: 'rotate(180deg)',
+                          transition: theme.transitions.create('transform', {
+                            easing: theme.transitions.easing.sharp,
+                            duration: theme.transitions.duration.leavingScreen
+                          })
+                        })}
+                      />
+                    </IconButton>
+                  </Tooltip>
+                ) : null
+              }
+            />
           </Box>
-        </>
-      )}
-      <Stack sx={{ flexShrink: 0, position: 'sticky', right: 0, zIndex: 2, bgcolor: 'background.paper' }}>
-        <Tooltip title={t('page.cases.panes.details_shortcut')}>
-          <IconButton
-            aria-label={t('page.cases.panes.details')}
-            aria-controls={detailsOpen ? 'case-details-pane' : undefined}
-            aria-keyshortcuts="Alt+Shift+2"
-            aria-pressed={detailsOpen}
-            color={detailsOpen ? 'primary' : 'default'}
-            onClick={() => setDetailsOpen(!detailsOpen)}
-          >
-            <InfoOutlined />
-          </IconButton>
-        </Tooltip>
-      </Stack>
+        </Stack>
+      </Collapse>
     </Stack>
   );
 };
