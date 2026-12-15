@@ -818,9 +818,8 @@ def test_correlation_retry_uses_one_hook_and_does_not_repeat_create_side_effects
     newly_created_ids = {*replay_body["source_alert_hit_ids"], *replay_body["evidence_hit_ids"]}
     assert newly_created_ids
     assert len(hook_calls) == 2
-    assert set(hook_calls[1][0]) == {root_hit_id, *newly_created_ids}
-    assert hook_calls[1][1].correlation_only_ids == frozenset({root_hit_id})
-    assert set(correlation_attempts[1]) == {root_hit_id, *newly_created_ids}
+    assert set(hook_calls[1][0]) == newly_created_ids
+    assert set(correlation_attempts[1]) | set(correlation_attempts[2]) == {root_hit_id, *newly_created_ids}
     assert action_spy.call_count == analytics_spy.call_count == 2
     assert set(action_spy.call_args.args[0]) == newly_created_ids
     assert {record.howler.id for record in analytics_spy.call_args.args[0]} == newly_created_ids
@@ -832,7 +831,8 @@ def test_correlation_retry_uses_one_hook_and_does_not_repeat_create_side_effects
     assert successful_body["incident_hit_id"] == root_hit_id
     assert set(successful_body["source_alert_hit_ids"]) == set(replay_body["source_alert_hit_ids"])
     assert set(successful_body["evidence_hit_ids"]) == set(replay_body["evidence_hit_ids"])
-    assert len(hook_calls) == len(correlation_attempts) == 2
+    assert len(hook_calls) == 2
+    assert len(correlation_attempts) == 3
     assert action_spy.call_count == analytics_spy.call_count == 2
 
 

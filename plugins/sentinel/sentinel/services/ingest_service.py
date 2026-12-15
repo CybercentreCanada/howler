@@ -3,6 +3,7 @@ import json
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
+from howler.common.exceptions import HowlerRuntimeError
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.datastore.exceptions import VersionConflictException
@@ -11,7 +12,7 @@ from howler.odm.models.case import Case, CaseItem
 from howler.remote.datatypes.lock import Lock as RedisLock
 from howler.remote.datatypes.set import Set as RedisSet
 from howler.security.system_user import SYSTEM_USER
-from howler.services import case_service, comms_service, hit_service, post_write_service
+from howler.services import case_service, comms_service, correlation_service, hit_service, post_write_service
 from howler.utils.str_utils import sanitize_lucene_query
 
 from sentinel.mapping.sentinel_incident import SentinelIncident
@@ -260,6 +261,52 @@ def _persist_mapped_hit(hit: Any, stable_id: str, root_hit_id: str) -> Any:
     return hit
 
 
+def _retry_pending_correlations(pending_correlation: RedisSet, retry_ids: list[str]) -> list[str]:
+    """Re-enqueue correlation for hits whose create actions and analytics already completed."""
+    if not retry_ids:
+        return []
+    try:
+        correlation_service.enqueue_for_correlation(retry_ids)
+    except HowlerRuntimeError:
+        return [post_write_service.CORRELATION_WARNING]
+    # Enqueue and Redis acknowledgement are not atomic, so a crash before
+    # this removal can enqueue these IDs again. Remove only IDs acknowledged
+    # by this batch; IDs added concurrently remain durable for later dispatch.
+    pending_correlation.remove(*retry_ids)
+    return []
+
+
+def _dispatch_pending_creates(
+    pending_create: RedisSet,
+    pending_correlation: RedisSet,
+    create_ids: list[str],
+    hits_by_id: dict[str, Any],
+) -> list[str]:
+    """Run create post-write processing and retain failed correlation IDs for retry."""
+    if not create_ids:
+        return []
+    # Ensure newly written hits and their case back-references are search-visible
+    # before post-write actions query for them (including synchronous execution).
+    _refresh_hit_alias()
+    warnings = post_write_service.records_written(
+        "hit",
+        create_ids,
+        WriteContext(
+            cause="create",
+            user=SYSTEM_USER,
+            records=tuple(hits_by_id[hit_id] for hit_id in create_ids),
+            refresh="true",
+        ),
+    )
+    if warnings:
+        # The hook and this Redis transition are not atomic, so a crash before
+        # this marker can repeat create side effects. Once present, the marker
+        # proves correlation-only replay on retry.
+        pending_correlation.add(*create_ids)
+    pending_create.remove(*create_ids)
+    return warnings
+
+
 def _dispatch_created_hits(root_hit_id: str, created_hits: list[Any]) -> list[str]:
     """Dispatch persisted create hooks and retry correlation without replaying other side effects.
 
@@ -289,11 +336,9 @@ def _dispatch_created_hits(root_hit_id: str, created_hits: list[Any]) -> list[st
         # These IDs were registered before persistence so they survive a crash
         # during create. Drop stale registrations only after confirming that no
         # record was established; never submit an absent or not-yet-written hit.
-        missing_create_ids = missing_ids & pending_create_ids
-        missing_correlation_ids = missing_ids & pending_correlation_ids
-        if missing_create_ids:
+        if missing_create_ids := missing_ids & pending_create_ids:
             pending_create.remove(*missing_create_ids)
-        if missing_correlation_ids:
+        if missing_correlation_ids := missing_ids & pending_correlation_ids:
             pending_correlation.remove(*missing_correlation_ids)
     if not hits_to_dispatch:
         return []
@@ -301,51 +346,21 @@ def _dispatch_created_hits(root_hit_id: str, created_hits: list[Any]) -> list[st
     # A correlation marker is written only after create actions and analytics
     # complete. If the process stopped before removing the create marker, this
     # overlap proves those side effects must not be repeated.
-    completed_create_ids = pending_create_ids & pending_correlation_ids & available_ids
-    if completed_create_ids:
+    if completed_create_ids := pending_create_ids & pending_correlation_ids & available_ids:
         pending_create.remove(*completed_create_ids)
 
-    # Ensure newly written hits and their case back-references are search-visible
-    # before post-write actions query for them (including synchronous execution).
-    _refresh_hit_alias()
     ordered_ids = [hit.howler.id for hit in hits_to_dispatch]
     hits_by_id = {hit.howler.id: hit for hit in hits_to_dispatch}
+    retry_correlation_ids = [hit_id for hit_id in ordered_ids if hit_id in pending_correlation_ids]
     create_ids = [
         hit_id
         for hit_id in ordered_ids
         if hit_id not in pending_correlation_ids and (hit_id in pending_create_ids or hit_id in created_by_id)
     ]
-    correlation_ids = [hit_id for hit_id in ordered_ids if hit_id in pending_correlation_ids or hit_id in create_ids]
-    if not correlation_ids:
-        return []
 
-    # One post-write hook handles this complete batch. Previously completed IDs
-    # still correlate, but their actions and analytics are filtered by the seam.
-    warnings = post_write_service.records_written(
-        "hit",
-        correlation_ids,
-        WriteContext(
-            cause="create",
-            user=SYSTEM_USER,
-            records=tuple(hits_by_id[hit_id] for hit_id in correlation_ids),
-            refresh="true",
-            correlation_only_ids=frozenset(pending_correlation_ids & set(correlation_ids)),
-        ),
-    )
-
-    if create_ids:
-        # The hook and this Redis transition are not atomic, so a crash before
-        # this marker can repeat create side effects. Once present, the marker
-        # proves those effects completed; overlap is correlation-only on replay.
-        pending_correlation.add(*create_ids)
-        pending_create.remove(*create_ids)
-
-    if not warnings:
-        # Enqueue and Redis acknowledgement are not atomic, so a crash before
-        # this removal can enqueue these IDs again. Remove only IDs acknowledged
-        # by this batch; IDs added concurrently remain durable for later dispatch.
-        pending_correlation.remove(*correlation_ids)
-    return warnings
+    retry_warnings = _retry_pending_correlations(pending_correlation, retry_correlation_ids)
+    create_warnings = _dispatch_pending_creates(pending_create, pending_correlation, create_ids, hits_by_id)
+    return list(dict.fromkeys([*retry_warnings, *create_warnings]))
 
 
 def _create_mapped_hit(mapped_hit: dict[str, Any], stable_id: str, root_hit_id: str) -> Any:
