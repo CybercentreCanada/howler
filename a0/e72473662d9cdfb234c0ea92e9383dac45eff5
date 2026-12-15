@@ -1,0 +1,28 @@
+ui/src/components/elements/record/RecordList.tsx
+  s_290f288250733f::t_7294793a546242 117-121,123-125
+  s_290f288250733f::t_c87f1a8d398e8b 122
+ui/src/components/elements/record/RecordList.test.tsx
+  s_290f288250733f::t_f57b3f0f280451 188-192,194-195,204-211,213-217,222-226
+  s_290f288250733f::t_fd2085e046a0b8 193,212,218-221
+  s_290f288250733f::t_c87f1a8d398e8b 196-203
+ui/src/components/elements/record/RecordContextMenu.test.tsx
+  s_290f288250733f::t_f57b3f0f280451 286-311
+ui/src/components/elements/record/RecordContextMenu.tsx
+  s_290f288250733f::t_7294793a546242 136-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a0e72473662d9cdfb234c0ea92e9383dac45eff5",
+  "prompts": {},
+  "sessions": {
+    "s_290f288250733f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d85d78bd8ffeGAquOMLVXVmWZr",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
