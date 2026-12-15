@@ -50,6 +50,19 @@ describe('buildTree', () => {
     expect(result.folders?.Parent.folders?.Child.leaves).toEqual([item]);
   });
 
+  it('sorts folders by displayed name, ignoring case, at each level', () => {
+    const result = buildTree([
+      { id: 'z', type: 'folder', name: 'zebra' },
+      { id: 'b', type: 'folder', value: 'banana' },
+      { id: 'a', type: 'folder', name: 'Apple' },
+      { id: 'nz', type: 'folder', name: 'Zulu', parent: 'a' },
+      { id: 'na', type: 'folder', name: 'alpha', parent: 'a' }
+    ]);
+
+    expect(Object.keys(result.folders ?? {})).toEqual(['Apple', 'banana', 'zebra']);
+    expect(Object.keys(result.folders?.Apple.folders ?? {})).toEqual(['alpha', 'Zulu']);
+  });
+
   it('includes folder id in tree nodes', () => {
     const folder: Item = { id: 'folder-1', type: 'folder', value: 'Folder', name: 'Folder' };
     const result = buildTree([folder]);
@@ -81,6 +94,20 @@ describe('buildTree', () => {
     const b: Item = { id: 'b', type: 'hit', value: 'hit-b', parent: 'f1' };
     const result = buildTree([folder, a, b]);
     expect(result.folders?.Alerts.leaves).toHaveLength(2);
+  });
+
+  it('sorts leaves by displayed name, ignoring case, at each level', () => {
+    const folder: Item = { id: 'f1', type: 'folder', name: 'Folder' };
+    const zebra: Item = { id: 'z', type: 'hit', name: 'zebra', value: 'aaa' };
+    const apple: Item = { id: 'a', type: 'case', name: 'Apple', value: 'zzz' };
+    const fallback: Item = { id: 'b', type: 'reference', value: 'banana' };
+    const nestedZebra: Item = { ...zebra, id: 'nz', parent: 'f1' };
+    const nestedApple: Item = { ...apple, id: 'na', parent: 'f1' };
+
+    const result = buildTree([folder, zebra, nestedZebra, fallback, apple, nestedApple]);
+
+    expect(result.leaves).toEqual([apple, fallback, zebra]);
+    expect(result.folders?.Folder.leaves).toEqual([nestedApple, nestedZebra]);
   });
 
   it('handles items with name field', () => {

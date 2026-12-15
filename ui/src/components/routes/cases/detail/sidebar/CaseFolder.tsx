@@ -208,8 +208,9 @@ const CaseFolder: FC<CaseFolderProps> = ({
             })}
 
           {/* Folders listed after child cases */}
-          {Object.entries(tree.folders ?? {}).map(([folderName, subfolder]) => {
-            return (
+          {Object.entries(tree.folders ?? {})
+            .sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+            .map(([folderName, subfolder]) => (
               <CaseFolder
                 key={subfolder.item?.id ?? folderName}
                 name={folderName}
@@ -220,8 +221,7 @@ const CaseFolder: FC<CaseFolderProps> = ({
                 onItemUpdated={onItemUpdated}
                 collapseKey={collapseKey}
               />
-            );
-          })}
+            ))}
 
           {/* Non-case leaves listed last */}
           {tree.leaves
