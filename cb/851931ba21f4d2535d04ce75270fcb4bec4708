@@ -1,0 +1,25 @@
+plugins/sentinel/test/unit/test_correlation_retry.py
+  s_67ae7f3b29596b::t_e0726b8e19a2fb 47-49,56-57,65,68-73,75-76,85-89,97-99,106-107,111,115-119,123,132-133,138,150-151,158-159,161,163,165,169,180,182-187,191,205-206,209-217,221,245,257-258,262,269-270
+plugins/sentinel/test/unit/test_ingest.py
+  s_67ae7f3b29596b::t_b1e6b4680aafad 821-822,834-835
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_67ae7f3b29596b::t_70a148ec101f58 6,15
+  s_67ae7f3b29596b::t_02c674025e87e4 264-309,339,341,349,361-363
+  s_67ae7f3b29596b::t_4f81b1cdff9548 354
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cb851931ba21f4d2535d04ce75270fcb4bec4708",
+  "prompts": {},
+  "sessions": {
+    "s_67ae7f3b29596b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d855c667effeTATX3JfFGZfQ0L",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
