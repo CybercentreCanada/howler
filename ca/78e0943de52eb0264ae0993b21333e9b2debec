@@ -1,0 +1,46 @@
+ui/src/components/routes/cases/detail/CaseSearch.test.tsx
+  s_3cdebc60bd20ac::t_fdc5a1ba152cdc 306,376-410,412-415,419,421-422,483-485,493-496,506-524
+  s_3cdebc60bd20ac::t_c36f749b6f1f17 411,416-418,420,423-428,431,434-438
+  s_3cdebc60bd20ac::t_79ca8d212b3909 476,478,481
+  s_3cdebc60bd20ac::t_27bda073619c34 21,23-29,88-89,91,104-105,198-203,219
+  s_3cdebc60bd20ac::t_dbd9dbf36b166e 20,22,30,38-39,44-55,80-86,90,99-100,107
+  s_3cdebc60bd20ac::t_6459c409ec9a88 139-145,464
+  s_3cdebc60bd20ac::t_b6874fc1025ec6 154
+  s_3cdebc60bd20ac::t_665e642d23d73c 486-492
+  s_3cdebc60bd20ac::t_07cadadbd42915 178
+  s_3cdebc60bd20ac::t_d94f45ac92cd68 56-67,146-147,153,155-163
+  s_3cdebc60bd20ac::t_6983f6ed39e87a 220,354
+  s_3cdebc60bd20ac::t_04f9551ead2ba4 148-152,501
+  s_3cdebc60bd20ac::t_4ee70049138899 474-475,477,479-480,482,502-505
+  s_3cdebc60bd20ac::t_25519c9c9804e3 7,15-16
+  s_3cdebc60bd20ac::t_b83658b61c597a 441-463,465-473
+  s_3cdebc60bd20ac::t_c06982fa7d72dc 98
+  s_3cdebc60bd20ac::t_30cef178bcb9c9 185-191,218
+  s_3cdebc60bd20ac::t_79d89478382745 429-430,432-433,439-440
+  s_3cdebc60bd20ac::t_89a761bf2488a5 6,112-115,122,179,184,210
+  s_3cdebc60bd20ac::t_1d5e3243fa1519 87
+  s_3cdebc60bd20ac::t_e16874f89ec0a0 102,119-121,123-138,164-165,183,192-197,206,212-217,221-227
+  s_3cdebc60bd20ac::t_4404f66ef0c5fe 70-74,497-500
+  s_3cdebc60bd20ac::t_ee5750e75451ce 295
+ui/src/components/routes/cases/detail/CaseSearch.tsx
+  s_3cdebc60bd20ac::t_b83b263a3a8e3b 102-104
+  s_3cdebc60bd20ac::t_82ca3902cbca50 18
+  s_3cdebc60bd20ac::t_18c3a7a4f2d450 141
+  s_3cdebc60bd20ac::t_8e8c15f7423e01 101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ca78e0943de52eb0264ae0993b21333e9b2debec",
+  "prompts": {},
+  "sessions": {
+    "s_3cdebc60bd20ac": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d85d78b8dffequBHWc9gWOjjTo",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
