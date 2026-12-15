@@ -103,25 +103,6 @@ def test_records_written_returns_warning_if_correlation_enqueue_fails():
     assert warnings == ["Correlation processing could not be scheduled."]
 
 
-def test_records_written_correlates_mixed_batch_but_skips_create_effects_for_retry_ids(side_effects):
-    enqueue_correlation, enqueue_action, save_analytics = side_effects
-    new_record, retry_record = _hit("new-hit"), _hit("retry-hit")
-    user = MagicMock(uname="analyst")
-    context = WriteContext(
-        cause="create",
-        user=user,
-        records=[new_record, retry_record],
-        correlation_only_ids=frozenset({"retry-hit"}),
-    )
-
-    warnings = records_written("hit", ["new-hit", "retry-hit"], context)
-
-    assert warnings == []
-    enqueue_correlation.assert_called_once_with(["new-hit", "retry-hit"])
-    enqueue_action.assert_called_once_with(["new-hit"], trigger="create", user=user, refresh=None)
-    save_analytics.assert_called_once_with([new_record], user, refresh=None)
-
-
 def test_records_written_actions_skip_refresh_when_search_visible_but_analytics_keep_write_policy(side_effects):
     _, enqueue_action, save_analytics = side_effects
     user, record = MagicMock(uname="analyst"), _hit("hit-1")

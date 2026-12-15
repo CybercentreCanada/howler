@@ -110,7 +110,6 @@ class PendingWrites:
                 context.cause,
                 id(context.user),
                 context.refresh,
-                context.correlation_only_ids,
                 context.search_visible,
             )
             _, ids, records, _ = groups.setdefault(key, (record_type, {}, {}, context))
@@ -219,17 +218,15 @@ def records_written(record_type: RecordType, record_ids: list[str], context: Wri
     from howler.services import action_service, analytic_service, correlation_service
 
     written_ids = set(record_ids)
-    create_effect_ids = written_ids - context.correlation_only_ids if context.cause == "create" else written_ids
-    records = [record for record in context.records if record.howler.id in create_effect_ids]
-    action_ids = [record_id for record_id in record_ids if record_id in create_effect_ids]
+    records = [record for record in context.records if record.howler.id in written_ids]
     warnings: list[str] = []
 
     if record_type == "hit" and context.user is not None:
         if context.cause == "create" and records:
             analytic_service.save_from_hits(cast("list[Hit]", records), context.user, refresh=context.refresh)
-        if action_ids and context.cause in ("create", "add_label", "remove_label", "promote", "demote"):
+        if context.cause in ("create", "add_label", "remove_label", "promote", "demote"):
             action_service.enqueue_action_execution(
-                action_ids,
+                record_ids,
                 trigger=context.cause,
                 user=context.user,
                 refresh="true" if context.search_visible else context.refresh,
