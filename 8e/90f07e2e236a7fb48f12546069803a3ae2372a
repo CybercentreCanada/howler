@@ -1,0 +1,49 @@
+ui/src/components/routes/hits/search/SearchPane.tsx
+  s_2e1064aebda0cc::t_eaf5a60e20a8f8 17,19-20,27
+  s_2e1064aebda0cc::t_94a88438aca202 50-51,130-141
+ui/src/components/elements/record/RecordList.tsx
+  s_2e1064aebda0cc::t_1bc76346eb3f55 2,12,45,47-51,56,65-66,70,100-101,103-109,112-122,167-172
+ui/src/components/routes/cases/detail/CaseTimeline.tsx
+  s_2e1064aebda0cc::t_b75528c5504913 2-13
+  s_2e1064aebda0cc::t_b07b8dd6f3a524 27,42,48
+ui/src/components/elements/record/RecordContextMenu.tsx
+  s_2e1064aebda0cc::t_76236cab7c07d5 225
+  s_2e1064aebda0cc::t_9e4718a52de185 402
+ui/src/components/routes/cases/detail/CaseSearch.test.tsx
+  s_2e1064aebda0cc::t_f716998df6e039 87,270-275
+  s_2e1064aebda0cc::t_f273a9d59a86e9 258-262,264-269,276-278,285
+  s_2e1064aebda0cc::t_48d6153870ec3a 282
+  s_2e1064aebda0cc::t_1ceb1d929dc594 56-68
+ui/src/components/routes/cases/detail/CaseTimeline.test.tsx
+  s_2e1064aebda0cc::t_27b2bc1ee3a924 87
+  s_2e1064aebda0cc::t_52ae727afc02a9 90
+ui/src/components/routes/hits/search/SearchPane.test.tsx
+  s_2e1064aebda0cc::t_27e24d96d70ada 148
+ui/src/components/routes/cases/detail/CaseSearch.tsx
+  s_2e1064aebda0cc::t_9820463f637421 45,51-55,57,84,88-90,96,109,113,130-136,138-139
+  s_2e1064aebda0cc::t_27b2bc1ee3a924 47-50
+  s_2e1064aebda0cc::t_f7503e9ae56c1c 120,137
+  s_2e1064aebda0cc::t_8a159275bc65dc 14
+ui/src/components/routes/cases/detail/AlertPanel.test.tsx
+  s_2e1064aebda0cc::t_5522e6d6cb69c6 29-34,37
+ui/src/components/routes/cases/detail/AlertPanel.tsx
+  s_2e1064aebda0cc::t_f996b66bb58451 45-47
+ui/src/components/elements/record/RecordList.test.tsx
+  s_2e1064aebda0cc::t_a534edf970cfc7 42,61-63,70-86,88,115,149-156,163-167,171,173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8e90f07e2e236a7fb48f12546069803a3ae2372a",
+  "prompts": {},
+  "sessions": {
+    "s_2e1064aebda0cc": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d85f30b24ffe0xo90Z506RxIAo",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

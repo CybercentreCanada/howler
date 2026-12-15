@@ -1,0 +1,36 @@
+ui/src/components/routes/cases/detail/sidebar/utils.test.ts
+  s_6ca050700f63ed::t_b9652c9aa0f0c6 53-65
+  s_6ca050700f63ed::t_4971534488d0c8 99-112
+ui/src/components/routes/cases/detail/sidebar/CaseFolder.tsx
+  s_6ca050700f63ed::t_9ed47b7e7c72d2 213,224
+  s_6ca050700f63ed::t_ddd2ca53645b92 211-212
+ui/src/components/routes/cases/detail/sidebar/utils.ts
+  s_6ca050700f63ed::t_3711267a63d224 54
+  s_6ca050700f63ed::t_ddd2ca53645b92 51-53
+  s_6ca050700f63ed::t_f49aa676908530 29-31
+ui/src/components/routes/cases/modals/hooks.test.ts
+  s_6ca050700f63ed::t_c71316effdc4be 1-4,6-29,47
+  s_6ca050700f63ed::t_9db3b74fe9a83c 30-33,40-46
+  s_6ca050700f63ed::t_7479a4c37f1a76 36-39
+  s_6ca050700f63ed::t_5d30cda26d7ec0 5,34-35
+ui/src/components/routes/cases/modals/hooks.ts
+  s_6ca050700f63ed::t_c1f1be81a81361 28
+ui/src/components/routes/cases/detail/sidebar/CaseFolder.test.tsx
+  s_6ca050700f63ed::t_7bdd9565ab3aac 86-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3dd317a4969e96fa7dee87d4489ef73ada2e4c1d",
+  "prompts": {},
+  "sessions": {
+    "s_6ca050700f63ed": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d866e2831ffeyIR5mbq9vqOd8w",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
