@@ -13,9 +13,13 @@ vi.mock('components/elements/ObjectDetails', () => ({
 }));
 vi.mock('components/routes/404', () => ({ default: () => <div>Not found</div> }));
 
-import { eventRoute } from './EventRoute';
+import EventRoute from './EventRoute';
 
-const TestRoutes = () => useRoutes([eventRoute, { path: '*', element: <div>Unmatched route</div> }]);
+const TestRoutes = () =>
+  useRoutes([
+    { path: '/events/:id', element: <EventRoute /> },
+    { path: '*', element: <div>Unmatched route</div> }
+  ]);
 
 const NavigateToSecondEvent = () => {
   const navigate = useNavigate();

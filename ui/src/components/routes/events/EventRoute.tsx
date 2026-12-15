@@ -4,7 +4,7 @@ import useMyApi from 'components/hooks/useMyApi';
 import NotFoundPage from 'components/routes/404';
 import type { Event } from 'models/entities/generated/Event';
 import { useEffect, useState } from 'react';
-import { useParams, type RouteObject, type UIMatch } from 'react-router';
+import { useParams } from 'react-router';
 import EventViewer from './EventViewer';
 
 const EventLoader = ({ id }: { id: string }) => {
@@ -34,6 +34,7 @@ const EventLoader = ({ id }: { id: string }) => {
   if (event === undefined) {
     return <Skeleton height={120} />;
   }
+
   return event ? <EventViewer event={event} /> : <NotFoundPage />;
 };
 
@@ -42,10 +43,4 @@ const EventRoute = () => {
   return id ? <EventLoader key={id} id={id} /> : <NotFoundPage />;
 };
 
-export const eventRoute: RouteObject = {
-  path: 'events/:id',
-  element: <EventRoute />,
-  handle: {
-    breadcrumb: (match: UIMatch) => [{ route: match.pathname, path: match.pathname, i18nKey: 'event.open' }]
-  }
-};
+export default EventRoute;
