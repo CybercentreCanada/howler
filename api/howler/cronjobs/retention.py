@@ -21,13 +21,8 @@ from howler.utils.uid import get_random_id
 logger = get_logger(__file__)
 hit_helper = OdmHelper(Hit)
 
-RETENTION_PAGE_SIZE = 2000
-RETENTION_QUERY_CHUNK_SIZE = 500
-RETENTION_UPDATE_CHUNK_SIZE = 200
 RETENTION_LOCK_KEY = "howler:cronjobs:retention:lock"
-RETENTION_LOCK_TTL = 600
 RETENTION_TICK_KEY = "howler:cronjobs:retention:tick"
-RETENTION_TICK_TTL = 30
 
 _EXTEND_LOCK_SCRIPT = (
     "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], ARGV[2]) else return 0 end"
@@ -41,8 +36,9 @@ def execute():
     """Delete any hits older than the configured time"""
     from howler.common.loader import datastore
 
+    retention_cfg = config.system.retention
     token = get_random_id()
-    acquired = retry_call(redis.set, RETENTION_LOCK_KEY, token, nx=True, ex=RETENTION_LOCK_TTL)
+    acquired = retry_call(redis.set, RETENTION_LOCK_KEY, token, nx=True, ex=retention_cfg.lock_ttl)
     if not acquired:
         logger.info("Retention job already running on another worker; skipping")
         return
@@ -59,7 +55,7 @@ def execute():
             1,
             RETENTION_LOCK_KEY,
             token,
-            RETENTION_LOCK_TTL,
+            retention_cfg.lock_ttl,
         )
         if not refreshed:
             logger.warning("Lost retention leader lock; stopping sweep")
@@ -69,7 +65,7 @@ def execute():
         return True
 
     try:
-        delta_kwargs = {str(config.system.retention.limit_unit): config.system.retention.limit_amount}
+        delta_kwargs = {str(retention_cfg.limit_unit): retention_cfg.limit_amount}
 
         cutoff = (datetime.now() - timedelta(**delta_kwargs)).strftime("%Y-%m-%d")
 
@@ -166,10 +162,11 @@ def _execute_rules(ds: HowlerDatastore, on_page: Callable[[], bool] | None = Non
 
 def _delete_hit_page(ds: HowlerDatastore, page_ids: list[str]) -> None:
     """Clean case and related hit references for one page of hit IDs, then delete them."""
+    retention_cfg = config.system.retention
     page_id_set = set(page_ids)
 
     cases_by_id: dict[str, Case] = {}
-    for id_chunk in chunk(page_ids, RETENTION_QUERY_CHUNK_SIZE):
+    for id_chunk in chunk(page_ids, retention_cfg.query_chunk_size):
         chunk_query = " OR ".join(id_chunk)
         for case in ds.case.stream_search(f"items.value:({chunk_query})"):
             cases_by_id.setdefault(case.case_id, case)
@@ -179,7 +176,7 @@ def _delete_hit_page(ds: HowlerDatastore, page_ids: list[str]) -> None:
         if item_ids:
             case_service.remove_case_items(case, item_ids)
 
-    for id_chunk in chunk(page_ids, RETENTION_UPDATE_CHUNK_SIZE):
+    for id_chunk in chunk(page_ids, retention_cfg.update_chunk_size):
         chunk_query = " OR ".join(id_chunk)
         updated = ds.hit.update_by_query(
             f"howler.related:({chunk_query})",
@@ -188,7 +185,7 @@ def _delete_hit_page(ds: HowlerDatastore, page_ids: list[str]) -> None:
         if updated is False:
             raise RuntimeError("Failed to remove howler.related references for retention page")
 
-    for id_chunk in chunk(page_ids, RETENTION_QUERY_CHUNK_SIZE):
+    for id_chunk in chunk(page_ids, retention_cfg.query_chunk_size):
         chunk_query = " OR ".join(id_chunk)
         ds.hit.delete_by_query(f"howler.id:({chunk_query})")
 
@@ -203,7 +200,7 @@ def _delete_matching_hits(
 ) -> None:
     """Remove matching hits in bounded search_after pages after cleaning references."""
     if page_size is None:
-        page_size = RETENTION_PAGE_SIZE
+        page_size = config.system.retention.page_size
 
     if page_size <= 0:
         raise ValueError("page_size must be a positive integer")
@@ -214,17 +211,7 @@ def _delete_matching_hits(
     while True:
         search_args: dict[str, Any] = {
             "index": ds.hit.name,
-            "query": {
-                "bool": {
-                    "must": {
-                        "query_string": {
-                            "query": query,
-                            "default_field": ds.hit.DEFAULT_SEARCH_FIELD,
-                        }
-                    },
-                    "filter": [],
-                }
-            },
+            "query": {"query_string": {"query": query, "default_field": ds.hit.DEFAULT_SEARCH_FIELD}},
             "sort": [{"id": "asc"}],
             "size": page_size,
             "_source": False,
@@ -326,7 +313,7 @@ def _find_analytics_with_hits(ds: HowlerDatastore) -> list[str] | None:
 
 def _execute_scheduled() -> None:
     """Run scheduled retention once per schedule tick across workers."""
-    if not retry_call(redis.set, RETENTION_TICK_KEY, get_random_id(), nx=True, ex=RETENTION_TICK_TTL):
+    if not retry_call(redis.set, RETENTION_TICK_KEY, get_random_id(), nx=True, ex=config.system.retention.tick_ttl):
         logger.info("Retention schedule tick already claimed by another worker; skipping")
         return
 

@@ -4,7 +4,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from howler.odm.models.config import Config, System
+from howler.odm.models.config import Config, Retention, System
 
 yml_config_good = Path(__file__).parent / "config.yml"
 yml_config_good_mapping = Path(__file__).parent / "mappings.yml"
@@ -68,3 +68,19 @@ def test_custom_bad_config_mapping():
         Config.model_validate(_conf)
 
     assert "random-key" in str(err)
+
+
+def test_retention_config_validates_positive_bounds():
+    defaults = Retention()
+    assert (defaults.page_size, defaults.query_chunk_size, defaults.update_chunk_size) == (2000, 500, 200)
+    assert (defaults.lock_ttl, defaults.tick_ttl) == (600, 30)
+
+    for bad_kwargs in (
+        {"page_size": 0},
+        {"query_chunk_size": 0},
+        {"update_chunk_size": 0},
+        {"lock_ttl": 0},
+        {"tick_ttl": 0},
+    ):
+        with pytest.raises(ValidationError):
+            Retention(**bad_kwargs)

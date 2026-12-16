@@ -418,6 +418,31 @@ class Retention(BaseModel):
             "with a retention window. Rules run after the global sweep."
         ),
     )
+    page_size: int = Field(
+        default=2000,
+        ge=1,
+        description="Number of matching hits fetched per search_after page during retention sweeps.",
+    )
+    query_chunk_size: int = Field(
+        default=500,
+        ge=1,
+        description="Maximum hit IDs included per Lucene query during case reference lookup and deletion.",
+    )
+    update_chunk_size: int = Field(
+        default=200,
+        ge=1,
+        description="Maximum hit IDs updated per howler.related update_by_query batch.",
+    )
+    lock_ttl: int = Field(
+        default=600,
+        ge=1,
+        description="TTL in seconds for the retention leader execution lock.",
+    )
+    tick_ttl: int = Field(
+        default=30,
+        ge=1,
+        description="TTL in seconds for the retention schedule-tick deduplication key.",
+    )
 
 
 class ViewCleanup(BaseModel):
