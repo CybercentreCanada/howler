@@ -1525,7 +1525,15 @@ class ESCollection(Generic[ModelType]):
             return self.normalize(data, as_obj=as_obj), version
         return self.normalize(data, as_obj=as_obj)
 
-    def save(self: Self, key, data, version=None, refresh: Literal["true", "false", "wait_for"] | None = None):
+    def save(
+        self: Self,
+        key,
+        data,
+        version=None,
+        refresh: Literal["true", "false", "wait_for"] | None = None,
+        *,
+        version_holder: list[str] | None = None,
+    ):
         """Save to document to the datastore using the key as its document id.
 
         The document data will be normalized before being saved in the datastore.
@@ -1571,7 +1579,7 @@ class ESCollection(Generic[ModelType]):
             )
 
         try:
-            self.with_retries(
+            res = self.with_retries(
                 self.datastore.client.index,
                 index=index,
                 id=key,
@@ -1587,6 +1595,13 @@ class ESCollection(Generic[ModelType]):
                 f"When saving document {key} to elasticsearch, an exception occurred:\n{repr(e)}\n\n"
                 f"Data: {json.dumps(saved_data)}"
             ) from e
+
+        if version_holder is not None and hasattr(res, "__contains__") and "_seq_no" in res and "_primary_term" in res:
+            version_holder.append(
+                f"{res['_index']}---{res['_seq_no']}---{res['_primary_term']}"
+                if self.ilm_config and "_index" in res
+                else f"{res['_seq_no']}---{res['_primary_term']}"
+            )
 
         return True
 

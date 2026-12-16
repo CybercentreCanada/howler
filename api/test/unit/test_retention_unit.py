@@ -53,6 +53,12 @@ class FakeRedis:
 
     def eval(self, script: str, numkeys: int, *keys_and_args):
         key, token = keys_and_args[0], keys_and_args[1]
+        if "redis.call('set'" in script:
+            cur = self.store.get(key)
+            if cur is None:
+                self.store[key] = token
+                return 1
+            return 1 if cur == token else 0
         if self.store.get(key) != token:
             return 0
         if "del" in script:
@@ -81,6 +87,16 @@ def _make_datastore(hit_ids: list[str], cases_by_hit: dict[str, MagicMock] | Non
     def fake_case_stream(query: str, *args, **kwargs):
         events.append(("case_search", query))
         seen: set[int] = set()
+        if query == f"items.type:{CaseItemTypes.HIT}":
+            return iter(
+                [
+                    case
+                    for case in cases_by_hit.values()
+                    if any(item.type == CaseItemTypes.HIT for item in case.items)
+                    and id(case) not in seen
+                    and not seen.add(id(case))
+                ]
+            )
         return iter(
             [
                 case
@@ -246,16 +262,18 @@ def test_setup_job_runs_only_one_worker_per_schedule_tick(fake_redis, monkeypatc
 
 def test_tick_key_frozen_before_redis_retry(fake_redis, monkeypatch):
     monkeypatch.setattr(retention, "time", lambda: 125)
-    monkeypatch.setattr(retention, "execute", MagicMock())
+    mock_execute = MagicMock()
+    monkeypatch.setattr(retention, "execute", mock_execute)
 
-    def delayed_retry(func, key, *args, **kwargs):
+    def delayed_retry(func, script, numkeys, key, token, ttl):
         monkeypatch.setattr(retention, "time", lambda: 185)
-        assert kwargs["ex"] > retention.RETRY_DEADLINE + retention.MISFIRE_GRACE
-        return func(key, *args, **kwargs)
+        assert ttl > retention.RETRY_DEADLINE + retention.MISFIRE_GRACE
+        return func(script, numkeys, key, token, ttl)
 
     monkeypatch.setattr(retention, "retry_call", delayed_retry)
     retention._execute_scheduled()
     assert list(fake_redis.store) == [f"{retention.RETENTION_TICK_KEY}:120"]
+    assert mock_execute.call_count == 1
 
 
 @pytest.mark.parametrize("field,limit", [("page_size", 10000), ("query_chunk_size", 500), ("update_chunk_size", 200)])
@@ -377,3 +395,138 @@ def test_metadata_rebuilt_once_across_pages_and_retried_on_failure(fake_redis, m
         assert rebuild.call_count == 1 and fake_redis.pending == {"case"}
         execute()
         assert rebuild.call_count == 2 and not fake_redis.pending
+
+
+def test_execute_and_scheduled_handle_lost_set_acknowledgement(fake_redis, monkeypatch):
+    monkeypatch.setattr("howler.common.loader.datastore", lambda: _make_datastore([])[0])
+    monkeypatch.setattr(retention, "_delete_matching_hits", MagicMock())
+    monkeypatch.setattr(retention, "_execute_rules", MagicMock())
+    monkeypatch.setattr(retention, "_remove_analytics_without_hits", MagicMock())
+    monkeypatch.setattr(retention, "time", lambda: 120)
+
+    original_eval = fake_redis.eval
+    attempts = {"lock": 0, "tick": 0}
+
+    def drop_first_ack(script: str, numkeys: int, *keys_and_args):
+        result = original_eval(script, numkeys, *keys_and_args)
+        key = keys_and_args[0]
+        if "redis.call('set'" in script:
+            if key == retention.RETENTION_LOCK_KEY and attempts["lock"] == 0:
+                attempts["lock"] += 1
+                raise ConnectionError("lost lock reply")
+            if key.startswith(retention.RETENTION_TICK_KEY) and attempts["tick"] == 0:
+                attempts["tick"] += 1
+                raise ConnectionError("lost tick reply")
+        return result
+
+    fake_redis.eval = drop_first_ack
+    monkeypatch.setattr("time.sleep", lambda *_args: None)
+
+    retention._execute_scheduled()
+
+    assert attempts == {"lock": 1, "tick": 1}
+    assert f"{retention.RETENTION_TICK_KEY}:120" in fake_redis.store
+    assert retention.RETENTION_LOCK_KEY not in fake_redis.store
+
+    # A different worker token must still fail to claim the already-claimed tick.
+    assert fake_redis.eval(retention._ACQUIRE_LOCK_SCRIPT, 1, f"{retention.RETENTION_TICK_KEY}:120", "other", 90) == 0
+
+
+def test_scheduled_tick_rejects_claim_after_deadline(fake_redis, monkeypatch):
+    now = {"value": 125}
+    monkeypatch.setattr(retention, "time", lambda: now["value"])
+    mock_execute = MagicMock()
+    monkeypatch.setattr(retention, "execute", mock_execute)
+
+    original_eval = fake_redis.eval
+
+    def slow_claim(script: str, numkeys: int, *keys_and_args):
+        result = original_eval(script, numkeys, *keys_and_args)
+        if "redis.call('set'" in script:
+            ttl = keys_and_args[2]
+            now["value"] = 120 + ttl
+        return result
+
+    fake_redis.eval = slow_claim
+    retention._execute_scheduled()
+
+    mock_execute.assert_not_called()
+    assert f"{retention.RETENTION_TICK_KEY}:120" not in fake_redis.store
+
+
+def test_lease_uses_bounded_timeout_client_and_bounded_heartbeat_join(fake_redis, monkeypatch):
+    monkeypatch.setattr(retention, "_LEASE_REDIS", None)
+    monkeypatch.setattr(retention, "redis", retention._DEFAULT_REDIS)
+    with patch("howler.cronjobs.retention.get_client", return_value="bounded-client") as mock_get_client:
+        assert retention._lease_redis() == "bounded-client"
+    assert mock_get_client.call_args.kwargs["socket_timeout"] == retention.LEASE_REDIS_SOCKET_TIMEOUT
+
+    monkeypatch.setattr(retention, "redis", fake_redis)
+    monkeypatch.setattr("howler.common.loader.datastore", lambda: _make_datastore([])[0])
+    monkeypatch.setattr(retention, "_delete_matching_hits", MagicMock())
+    monkeypatch.setattr(retention, "_execute_rules", MagicMock())
+    monkeypatch.setattr(retention, "_remove_analytics_without_hits", MagicMock())
+    monkeypatch.setattr(retention, "LEASE_HEARTBEAT_JOIN_TIMEOUT", 0.05)
+
+    release_heartbeat = Event()
+
+    def stuck_renew(self):
+        release_heartbeat.wait(2)
+
+    monkeypatch.setattr(retention._Lease, "renew", stuck_renew)
+    execute()
+    release_heartbeat.set()
+    assert retention.RETENTION_LOCK_KEY not in fake_redis.store
+
+
+@pytest.mark.parametrize("partial", [{"timed_out": True}, {"_shards": {"failed": 1}}])
+def test_find_analytics_with_hits_rejects_incomplete_aggregation(partial):
+    ds = MagicMock()
+    ds.analytic.count.return_value = {"count": 1}
+    ds.hit.CUSTOM_AGG_PREFIX = "_custom_agg__"
+    ds.hit._search.return_value = {
+        "aggregations": {"_custom_agg__matched_analytics": {"buckets": []}},
+        **partial,
+    }
+
+    assert retention._find_analytics_with_hits(ds) is None
+    retention._remove_analytics_without_hits(ds)
+    ds.analytic.delete_by_search_object.assert_not_called()
+
+
+@patch("howler.cronjobs.retention.case_service.remove_case_items")
+def test_wildcard_hit_id_falls_back_to_hit_item_case_scan(mock_remove_case_items):
+    case = MagicMock(
+        case_id="case-wildcard",
+        items=[MagicMock(id="item-wild", type=CaseItemTypes.HIT, value="*")],
+    )
+    ds, events = _make_datastore(["*"], {"*": case})
+
+    outcome = _delete_matching_hits(ds, "event.created:{* TO 2020-01-01}")
+
+    assert outcome.deleted == 1
+    assert ("case_search", f"items.type:{CaseItemTypes.HIT}") in events
+    mock_remove_case_items.assert_called_once()
+    assert mock_remove_case_items.call_args.args[:2] == (case, ["item-wild"])
+
+
+def test_delete_hit_page_deletes_version_matched_hit_when_predicate_unmatched_after_unlink():
+    case = MagicMock(case_id="case-1", items=[MagicMock(id="item-1", type=CaseItemTypes.HIT, value="hit-1")])
+    ds, _ = _make_datastore(["hit-1"], {"hit-1": case})
+    ds.hit.ilm_config = None
+    ds.hit.with_retries.side_effect = [
+        {"hits": {"hits": [{"_id": "hit-1", "sort": ["hit-1"]}]}},
+        {"hits": {"hits": [{"_id": "hit-1", "_seq_no": 5, "_primary_term": 1}]}},
+    ]
+    ds.hit.delete_by_search_object.side_effect = None
+    ds.hit.delete_by_search_object.return_value = 0
+    ds.hit.delete.return_value = True
+
+    def fake_remove_case_items(case, item_ids, **kwargs):
+        kwargs["updated_hit_versions"]["hit-1"] = "6---1"
+
+    with patch("howler.cronjobs.retention.case_service.remove_case_items", side_effect=fake_remove_case_items):
+        outcome = _delete_matching_hits(ds, "howler.related:case-1")
+
+    assert outcome.deleted == 1
+    ds.hit.delete.assert_called_once_with("hit-1", version="6---1")

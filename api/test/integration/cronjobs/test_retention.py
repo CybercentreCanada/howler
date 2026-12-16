@@ -234,12 +234,25 @@ def test_retention_rechecks_eligibility_and_treats_wildcard_id_literally(
     datastore_connection_no_extra_analytics, monkeypatch
 ):
     ds = datastore_connection_no_extra_analytics
-    wildcard, extended = ds.hit.search("howler.id:*", rows=2)["items"]
+    wildcard, extended, recent = ds.hit.search("howler.id:*", rows=3)["items"]
     wildcard.howler.id = "*"
     for hit in (wildcard, extended):
         hit.event.created = "1900-01-01T00:00:00Z"
         ds.hit.save(hit.howler.id, hit)
+    recent.event.created = "2025-01-01T00:00:00Z"
+    ds.hit.save(recent.howler.id, recent)
     ds.hit.refresh_all()
+    case = Case(
+        {
+            "title": "Wildcard Hit Case",
+            "summary": "Wildcard hit",
+            "items": [
+                {"type": CaseItemTypes.HIT, "value": "*"},
+                {"type": CaseItemTypes.HIT, "value": recent.howler.id},
+            ],
+        }
+    )
+    ds.case.save(case.case_id, case, refresh="true")
     before = get_hit_count(ds)
     delete = ds.hit.delete_by_search_object
 
@@ -248,12 +261,61 @@ def test_retention_rechecks_eligibility_and_treats_wildcard_id_literally(
         ds.hit.save(extended.howler.id, extended, refresh="true")
         return delete(query, **kwargs)
 
-    monkeypatch.setattr(ds.hit, "delete_by_search_object", extend_before_delete)
-    result = retention_cronjob._delete_matching_hits(ds, "event.created:{* TO 1901-01-01}")
-    assert result.status == "ok" and result.deleted == 1
-    assert get_hit_count(ds) == before - 1
-    assert ds.hit.get(extended.howler.id) is not None
-    assert ds.hit.get("*") is None
+    try:
+        monkeypatch.setattr(ds.hit, "delete_by_search_object", extend_before_delete)
+        result = retention_cronjob._delete_matching_hits(ds, "event.created:{* TO 1901-01-01}")
+        assert result.status == "ok" and result.deleted == 1
+        assert get_hit_count(ds) == before - 1
+        assert ds.hit.get(extended.howler.id) is not None
+        assert ds.hit.get("*") is None
+        saved_case = ds.case.get(case.case_id)
+        assert [item.value for item in saved_case.items] == [recent.howler.id]
+    finally:
+        ds.case.delete(case.case_id)
+
+
+def test_retention_deletes_howler_related_rule_hit_and_preserves_concurrent_user_edit(
+    datastore_connection_no_extra_analytics, monkeypatch
+):
+    ds = datastore_connection_no_extra_analytics
+    deleted_hit, edited_hit = ds.hit.search("howler.id:*", rows=2)["items"]
+    case = Case(
+        {
+            "title": "Related Rule Case",
+            "summary": "Related rule",
+            "items": [
+                {"type": CaseItemTypes.HIT, "value": deleted_hit.howler.id},
+                {"type": CaseItemTypes.HIT, "value": edited_hit.howler.id},
+            ],
+        }
+    )
+    for hit in (deleted_hit, edited_hit):
+        hit.event.created = "1900-01-01T00:00:00Z"
+        hit.howler.related.append(case.case_id)
+        ds.hit.save(hit.howler.id, hit)
+    ds.hit.refresh_all()
+    ds.case.save(case.case_id, case, refresh="true")
+
+    original_delete = ds.hit.delete
+
+    def extend_edited_hit_before_delete(key, **kwargs):
+        if key == edited_hit.howler.id:
+            fresh, version = ds.hit.get(edited_hit.howler.id, as_obj=True, version=True)
+            fresh.event.created = "2025-01-01T00:00:00Z"
+            ds.hit.save(fresh.howler.id, fresh, version=version, refresh="true")
+        return original_delete(key, **kwargs)
+
+    try:
+        monkeypatch.setattr(ds.hit, "delete", extend_edited_hit_before_delete)
+        result = retention_cronjob._delete_matching_hits(
+            ds, f"howler.related:{case.case_id} AND event.created:{{* TO 1901-01-01}}"
+        )
+        assert result.status == "ok" and result.deleted == 1
+        assert ds.hit.get(deleted_hit.howler.id) is None
+        assert ds.hit.get(edited_hit.howler.id) is not None
+        assert ds.case.get(case.case_id).items == []
+    finally:
+        ds.case.delete(case.case_id)
 
 
 def test_retention_streams_case_across_pages(datastore_connection_no_extra_analytics, monkeypatch):

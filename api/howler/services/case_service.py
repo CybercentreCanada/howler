@@ -22,7 +22,7 @@ from howler.common.loader import APP_NAME, datastore
 from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
-from howler.datastore.exceptions import DataStoreException
+from howler.datastore.exceptions import DataStoreException, VersionConflictException
 from howler.odm.models.case import Case, CaseItem, CaseItemTypes, CaseLog, CaseRule
 from howler.odm.models.ecs.related import Related
 from howler.odm.models.event import Event
@@ -759,6 +759,8 @@ def remove_case_items(  # noqa: C901
     *,
     defer_metadata: bool = False,
     before_write: Callable[[], None] | None = None,
+    expected_hit_versions: dict[str, str] | None = None,
+    updated_hit_versions: dict[str, str] | None = None,
 ) -> Case:  # noqa: C901
     """Remove items from a case by their IDs.
 
@@ -772,6 +774,10 @@ def remove_case_items(  # noqa: C901
         user: User performing the removal.
         defer_metadata: Caller will rebuild metadata after a batch of removals.
         before_write: Guard that raises if the caller no longer owns the job.
+        expected_hit_versions: Optional map of hit IDs to expected version tokens
+            checked before unlinking back-references.
+        updated_hit_versions: Optional map populated with new hit version tokens
+            produced when back-references are removed.
 
     Returns:
         The updated Case object.
@@ -780,6 +786,7 @@ def remove_case_items(  # noqa: C901
         NotFoundException: If the case or any item does not exist.
         InvalidDataException: If a non-empty folder is being removed without force=True.
         DataStoreException: If saving the case fails.
+        VersionConflictException: If a referenced hit changed concurrently.
     """
     ds = datastore()
 
@@ -816,6 +823,13 @@ def remove_case_items(  # noqa: C901
         if item.type in [CaseItemTypes.HIT, CaseItemTypes.EVENT]:
             obj, obj_version = ds[item.type].get(item.value, as_obj=True, version=True)
             if obj:
+                if (
+                    expected_hit_versions is not None
+                    and item.type == CaseItemTypes.HIT
+                    and item.value in expected_hit_versions
+                    and obj_version != expected_hit_versions[item.value]
+                ):
+                    raise VersionConflictException(f"Hit {item.value} changed concurrently before case item removal")
                 backing_objs.append((obj, obj_version))
 
     case.items = [item for item in case.items if item.id not in ids_to_remove]
@@ -824,7 +838,15 @@ def remove_case_items(  # noqa: C901
         remove_backreference(backing_obj, case.case_id, user=user)
         if before_write:
             before_write()
-        backing_obj.save(version=backing_obj_version, user=user, cause="link")
+        if updated_hit_versions is not None and isinstance(backing_obj, Hit):
+            saved_version: list[str] = []
+            backing_obj.save(version=backing_obj_version, user=user, cause="link", version_holder=saved_version)
+            if saved_version:
+                updated_hit_versions[backing_obj.howler.id] = saved_version[0]
+                if expected_hit_versions is not None:
+                    expected_hit_versions[backing_obj.howler.id] = saved_version[0]
+        else:
+            backing_obj.save(version=backing_obj_version, user=user, cause="link")
 
     if not defer_metadata:
         recompute_case_metadata(case)
