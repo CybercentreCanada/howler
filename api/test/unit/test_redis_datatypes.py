@@ -353,18 +353,6 @@ def test_get_client_disables_socket_timeout():
     assert call_log[0]["kwargs"]["socket_timeout"] is None
 
 
-def test_get_client_overrides_socket_timeout_with_separate_pool():
-    default_pool = get_pool("localhost", 6379)
-    bounded_pool = get_pool("localhost", 6379, socket_timeout=5.0)
-    assert default_pool is not bounded_pool
-
-    fake_strict_redis, call_log = _make_fake_strict_redis()
-    with patch("redis.StrictRedis", fake_strict_redis):
-        get_client("some-managed-redis", 6379, private=True, socket_timeout=5.0)
-
-    assert call_log[0]["kwargs"]["socket_timeout"] == 5.0
-
-
 def test_get_client_pins_resp2_protocol():
     """get_client must pin protocol=2 so the redis-py 8.0 RESP3 default does not
     change wire behaviour unexpectedly."""

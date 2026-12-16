@@ -34,7 +34,7 @@ class RedisScriptClient(Protocol):
 
 
 log = logging.getLogger(f"{APP_NAME}.queue")
-pool: dict[tuple[str, str, bool, float | None], redis.BlockingConnectionPool] = {}
+pool: dict[tuple[str, str, bool], redis.BlockingConnectionPool] = {}
 
 # TCP keepalive tuning so a connection to a primary that has gone away (e.g.
 # during an Azure Managed Redis failover) is detected in ~90s instead of the
@@ -143,8 +143,6 @@ def get_client(
     host: str | redis.Redis | redis.StrictRedis | redis.RedisCluster | None,
     port: int | None,
     private: bool = False,
-    *,
-    socket_timeout: float | None = None,
 ) -> redis.Redis | redis.StrictRedis | redis.RedisCluster:
     """
     Get Redis instance.
@@ -153,7 +151,6 @@ def get_client(
         host: Redis host, defaults to nonpersistent host
         port: Redis port, defaults to nonpersistent port
         private: If true then use standard connection, otherwise use a Pool
-        socket_timeout: Optional per-read socket timeout override in seconds
 
     Returns:
         Redis instance
@@ -173,8 +170,6 @@ def get_client(
     # client can detect and recover from managed Redis failovers instead of
     # hanging.
     extra_conn_config.update(RESILIENCE_CONFIG)
-    if socket_timeout is not None:
-        extra_conn_config["socket_timeout"] = socket_timeout
 
     # Pin RESP2 on the wire. redis-py 8.0 switched the default to RESP3; pinning
     # protocol=2 preserves the exact wire behaviour this codebase was written
@@ -237,7 +232,7 @@ def get_pool(host, port, **kwargs):
     Returns:
         Redis BlockingConnectionPool
     """
-    key = (host, str(port), kwargs.get("ssl", False), kwargs.get("socket_timeout"))
+    key = (host, str(port), kwargs.get("ssl", False))
     connection_pool = pool.get(key, None)
 
     if not connection_pool:

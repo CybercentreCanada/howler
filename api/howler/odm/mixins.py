@@ -101,7 +101,6 @@ class DatastoreMixin(Generic[ModelType]):
         *,
         user: User | None = None,
         cause: WriteCause | None = None,
-        version_holder: list[str] | None = None,
     ) -> bool:
         """Persist the current model instance to the datastore.
 
@@ -121,10 +120,7 @@ class DatastoreMixin(Generic[ModelType]):
         if index_name in ("hit", "event") and cause is None:
             raise TypeError(f"A write cause is required when saving a {index_name}.")
 
-        if version_holder is not None:
-            result = collection.save(current_id, self, version=version, refresh=refresh, version_holder=version_holder)
-        else:
-            result = collection.save(current_id, self, version=version, refresh=refresh)
+        result = collection.save(current_id, self, version=version, refresh=refresh)
 
         if index_name in ("hit", "event") and cause is not None:
             # Deferred import: the services package imports the ODM models that use this mixin.

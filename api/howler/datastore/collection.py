@@ -340,9 +340,9 @@ class ESCollection(Generic[ModelType]):
         scroll_id = resp.get("_scroll_id")
 
         try:
-            while True:
-                if resp.get("timed_out") or resp["_shards"].get("failed"):
-                    raise HowlerScanError("Incomplete Elasticsearch scroll response")
+            while scroll_id and resp["hits"]["hits"]:
+                yield from resp["hits"]["hits"]
+
                 # Default to 0 if the value isn't included in the response
                 shards_successful = resp["_shards"].get("successful", 0)
                 shards_skipped = resp["_shards"].get("skipped", 0)
@@ -355,11 +355,6 @@ class ESCollection(Generic[ModelType]):
                         f"(+{shards_skipped} skipped) shards out of {shards_total}."
                     )
                     raise HowlerScanError(shards_message)
-                if not resp["hits"]["hits"]:
-                    break
-                if not scroll_id:
-                    raise HowlerScanError("Missing Elasticsearch scroll ID")
-                yield from resp["hits"]["hits"]
                 resp = self.with_retries(self.datastore.client.scroll, scroll_id=scroll_id, scroll=scroll)
                 scroll_id = resp.get("_scroll_id")
 
@@ -1525,15 +1520,7 @@ class ESCollection(Generic[ModelType]):
             return self.normalize(data, as_obj=as_obj), version
         return self.normalize(data, as_obj=as_obj)
 
-    def save(
-        self: Self,
-        key,
-        data,
-        version=None,
-        refresh: Literal["true", "false", "wait_for"] | None = None,
-        *,
-        version_holder: list[str] | None = None,
-    ):
+    def save(self: Self, key, data, version=None, refresh: Literal["true", "false", "wait_for"] | None = None):
         """Save to document to the datastore using the key as its document id.
 
         The document data will be normalized before being saved in the datastore.
@@ -1579,7 +1566,7 @@ class ESCollection(Generic[ModelType]):
             )
 
         try:
-            res = self.with_retries(
+            self.with_retries(
                 self.datastore.client.index,
                 index=index,
                 id=key,
@@ -1595,13 +1582,6 @@ class ESCollection(Generic[ModelType]):
                 f"When saving document {key} to elasticsearch, an exception occurred:\n{repr(e)}\n\n"
                 f"Data: {json.dumps(saved_data)}"
             ) from e
-
-        if version_holder is not None and hasattr(res, "__contains__") and "_seq_no" in res and "_primary_term" in res:
-            version_holder.append(
-                f"{res['_index']}---{res['_seq_no']}---{res['_primary_term']}"
-                if self.ilm_config and "_index" in res
-                else f"{res['_seq_no']}---{res['_primary_term']}"
-            )
 
         return True
 
@@ -1663,19 +1643,18 @@ class ESCollection(Generic[ModelType]):
         success = self.delete_by_search_object(query=query_obj, sort=sort, max_docs=max_docs, refresh=refresh)
         return success
 
-    def delete_by_search_object(self: Self, query: dict, sort=None, max_docs=None, refresh=None, *, return_count=False):
+    def delete_by_search_object(self: Self, query: dict, sort=None, max_docs=None, refresh=None):
         """Delete the underlying documents matching the query object.
         Returns true if the documents were in fact properly deleted.
 
         :param query: Query object following elasticsearch request structure
-        :param return_count: Return the number deleted instead of a boolean.
-        :return: Deleted count or whether any documents were deleted.
+        :param workers: Number of workers used for deletion if basic currency delete is used
+        :return: True is delete successful
         """
         info = self._delete_async(
             self.name, query=query, sort=sort_str(parse_sort(sort)), max_docs=max_docs, refresh=refresh
         )
-        deleted = info.get("deleted", 0)
-        return deleted if return_count else deleted != 0
+        return info.get("deleted", 0) != 0
 
     def _create_scripts_from_operations(self: Self, operations):
         op_sources = []
