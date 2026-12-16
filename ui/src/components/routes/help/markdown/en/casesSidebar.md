@@ -2,13 +2,13 @@
 
 ## Navigate a case
 
-The top card shows the case title, creation date, and escalation. The navigation links open the dashboard, record search, observables, timeline, and correlation rules. Below them, the item tree shows linked cases first, folders next, and other items last.
+The icon rail opens the dashboard, record search, observables, timeline, and correlation rules. Hover over an icon to see its label. Beside it, the items pane shows the case title, creation date, and escalation above the item tree, which lists linked cases first, folders next, and other items last.
 
 `case_navigation`
 
 ## Sidebar controls
 
-Use the toolbar below the navigation to add an event, add an item, create a folder, refresh the case, or collapse all folders. **Add event** opens the manual evidence-entry dialog, while **Add item** creates a reference or Markdown note. See [Adding records to cases](/help/cases?tab=records) for the event's required fields and optional folder placement.
+Use the toolbar in the items pane to add an event, add an item, create a folder, refresh the case, or collapse all folders. **Add event** opens the manual evidence-entry dialog, while **Add item** creates a reference or Markdown note. See [Adding records to cases](/help/cases?tab=records) for the event's required fields and optional folder placement.
 
 Drag items onto a folder to move them; a highlighted border indicates a valid drop target. While dragging, the root drop zone at the bottom moves an item back to the top level.
 

@@ -104,7 +104,7 @@ const CasePaneLayout: FC<{ case: Case; caseId?: string; update: (updatedCase: Ca
           bgcolor: 'background.paper'
         }}
       >
-        <CaseSidebarNavigation caseId={caseId} iconsOnly />
+        <CaseSidebarNavigation caseId={caseId} />
         <Box sx={{ flexGrow: 1 }} />
         <Divider />
         <Tooltip title={t('page.cases.panes.items_shortcut')} placement="right">
