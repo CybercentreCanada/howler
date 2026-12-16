@@ -1,0 +1,55 @@
+api/howler/odm/models/config.py
+  s_cf1649d6e9efe1::t_6fe8cfb7a9ac21 424,430-431,436,447
+api/test/integration/cronjobs/test_retention.py
+  s_cf1649d6e9efe1::t_28a1abc6a8b711 233-256,292-293
+  s_cf1649d6e9efe1::t_4ca9b74d08a27f 11,257-291
+  s_cf1649d6e9efe1::t_0dd9e53f82f8d1 69,73-74
+  s_cf1649d6e9efe1::t_a911b0bd87cea5 378,381,389
+  s_cf1649d6e9efe1::t_ba874b095f4e99 13,55-60,64-65,67-68,70-72,75-81,83-84,145
+api/howler/datastore/collection.py
+  s_cf1649d6e9efe1::t_6fe8cfb7a9ac21 1651,1656-1657,1662-1663
+  s_cf1649d6e9efe1::t_abe030cf53e59e 343-345,358-362
+api/test/unit/test_retention_unit.py
+  s_cf1649d6e9efe1::t_c962247e58a0d3 9,22-24,278-309,328
+  s_cf1649d6e9efe1::t_2e4795c4825d10 2,37-46,67,88,92-98,101-104,108-109,130-135,142-145,149,151-153,161,170,173-174,221-222
+  s_cf1649d6e9efe1::t_ebc4c52a8da7fe 11,227,242-277,310-327,329-379
+api/howler/cronjobs/retention.py
+  s_cf1649d6e9efe1::t_b065443c7e39c9 1,6,233-245,247-254,257,270,280,296
+  s_cf1649d6e9efe1::t_2e4795c4825d10 3,228
+  s_cf1649d6e9efe1::t_815e9d5b591d76 370
+  s_cf1649d6e9efe1::t_aee646f61bbc88 4,7-8,16,19,21,24,32-33,43-55,57-59,63-88,90-94,96-101,113-115,125,128,131-137,140,142,145,147-151,153-154,161,176,206-213,224-225
+  s_cf1649d6e9efe1::t_a5f5b3b52f85f9 278-279
+  s_cf1649d6e9efe1::t_3602c03b33e2c6 246
+  s_cf1649d6e9efe1::t_86d1aaf4fbabeb 229-230,255-256,258-261,263-269,272-277,283-284,286,288,294-295,298,312-313,323-324,329,338,340-342,344,353,356-359,371,374,378-379,440-444,477
+  s_cf1649d6e9efe1::t_a911b0bd87cea5 56,60-62,299,301-305,339
+  s_cf1649d6e9efe1::t_cffa0bc37ee21f 185,326
+  s_3142e77236e473::t_b668942834173f 89,95,262,271,297
+api/howler/services/case_service.py
+  s_cf1649d6e9efe1::t_6fe8cfb7a9ac21 759-761,770-774,825-826,829-830,832-833,842-856
+  s_cf1649d6e9efe1::t_a911b0bd87cea5 7
+  s_cf1649d6e9efe1::t_81e94f9973c289 857-858
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b614fde2e25017b353272279f2773a71e8edfa1b",
+  "prompts": {},
+  "sessions": {
+    "s_3142e77236e473": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7fe977dbffeqO0cAHvd3XRW3G",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_cf1649d6e9efe1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d80028bbcffePJ3yBx8vF72a1M",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
