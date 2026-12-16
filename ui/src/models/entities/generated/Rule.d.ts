@@ -11,4 +11,5 @@ export interface Rule {
   timeframe?: number;
   expire_after_resolved?: boolean;
   indexes?: ('hit' | 'event')[];
+  triggers?: ('create' | 'promote' | 'demote' | 'add_label' | 'remove_label')[];
 }

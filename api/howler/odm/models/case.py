@@ -6,8 +6,33 @@ from howler.config import CLASSIFICATION
 from howler.odm.constants import CaseEscalation, Status
 from howler.odm.howler_enum import HowlerEnum
 from howler.odm.mixins import DatastoreMixin
+from howler.odm.models.action import VALID_TRIGGERS
 
 RULE_INDEX_TYPES = {"hit", "event"}
+
+
+def validate_rule_triggers(triggers: object) -> list[str]:
+    """Validate and deduplicate a list of case rule trigger names.
+
+    Args:
+        triggers: Candidate triggers value to validate.
+
+    Returns:
+        Deduplicated list of valid trigger names preserving order.
+
+    Raises:
+        HowlerValueError: If triggers is not a non-empty list of valid trigger names.
+    """
+    if not isinstance(triggers, list) or not triggers:
+        raise HowlerValueError("Rule triggers must be a non-empty list")
+
+    invalid = [t for t in triggers if not isinstance(t, str) or t not in VALID_TRIGGERS]
+    if invalid:
+        raise HowlerValueError(
+            f"Invalid rule trigger(s): {', '.join(map(str, invalid))}. Must be one of: {', '.join(VALID_TRIGGERS)}"
+        )
+
+    return list(dict.fromkeys(triggers))
 
 
 class RuleIndexTypes(str, HowlerEnum):
@@ -133,13 +158,28 @@ class CaseRule(odm.Model):
         default=[RuleIndexTypes.HIT],
         description="Indexes to run this rule against (hit, event, or both).",
     )
+    triggers: list[str] = odm.List(
+        odm.Enum(values=VALID_TRIGGERS),
+        default=["create"],
+        description="Events that trigger evaluation of this rule (create, promote, demote, add_label, remove_label).",
+    )
 
     def __init__(self, data: dict = None, *args, **kwargs):
+        """Initialize a CaseRule and validate timeframe and triggers constraints.
+
+        Args:
+            data: Initial field mapping for the rule.
+            *args: Positional arguments forwarded to ``odm.Model.__init__``.
+            **kwargs: Keyword arguments forwarded to ``odm.Model.__init__``.
+        """
         timeframe = data.get("timeframe") if data else None
         if timeframe is not None and (isinstance(timeframe, bool) or not isinstance(timeframe, int) or timeframe <= 0):
             raise HowlerValueError("Rule timeframe must be a positive integer or None")
-        elif timeframe is None and data.get("expire_after_resolved", False):
+        elif timeframe is None and data and data.get("expire_after_resolved", False):
             raise HowlerValueError("Rule cannot expire after resolved when no timeframe is set")
+
+        if data and "triggers" in data:
+            data = {**data, "triggers": validate_rule_triggers(data["triggers"])}
 
         super().__init__(data, *args, **kwargs)
 

@@ -34,6 +34,13 @@ const CaseRuleRow: FC<CaseRuleRowProps> = ({ rule, onToggleEnabled, onBackfill, 
         </Stack>
       </TableCell>
       <TableCell>
+        <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+          {(rule.triggers ?? ['create']).map(trigger => (
+            <Chip key={trigger} size="small" label={t(`route.actions.trigger.${trigger}`)} variant="outlined" />
+          ))}
+        </Stack>
+      </TableCell>
+      <TableCell>
         {rule.timeframe != null ? (
           <Chip
             size="small"

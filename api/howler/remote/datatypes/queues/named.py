@@ -90,9 +90,12 @@ class NamedQueue(Generic[T]):
         self._conditional_expire()
 
     def unpop(self, *messages: T):
-        """Put all messages passed back at the head of the FIFO queue."""
-        for message in messages:
-            retry_call(self.c.lpush, self.name, self._serialize(message))
+        """Put all messages passed back at the head of the FIFO queue, preserving their order."""
+        if not messages:
+            return
+        # A single LPUSH is atomic; pushing in reverse leaves the first message at the head.
+        raw_messages = [self._serialize(message) for message in reversed(messages)]
+        retry_call(self.c.lpush, self.name, *raw_messages)
         self._conditional_expire()
 
 

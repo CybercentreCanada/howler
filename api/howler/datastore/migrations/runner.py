@@ -16,6 +16,7 @@ from howler.datastore.migrations.action_arguments import ActionArgumentsMigratio
 from howler.datastore.migrations.action_owner import ActionOwnerMigration
 from howler.datastore.migrations.base import Migration
 from howler.datastore.migrations.case_insensitive_metadata import CaseInsensitiveMetadataMigration
+from howler.datastore.migrations.case_rule_triggers import CaseRuleTriggersMigration
 from howler.utils.isotime import now_as_iso
 
 if TYPE_CHECKING:
@@ -29,6 +30,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     ActionOwnerMigration(),
     CaseInsensitiveMetadataMigration(),
     ActionArgumentsMigration(),
+    CaseRuleTriggersMigration(),
 )
 DEFAULT_WAIT_TIMEOUT = 14400.0
 DEFAULT_POLL_INTERVAL = 0.5

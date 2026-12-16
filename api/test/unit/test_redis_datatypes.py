@@ -98,7 +98,8 @@ def test_named_queue_push_and_unpop_round_trip(client, typed):
     queue.unpop(*items)
 
     assert [json.loads(p) for p in client.rpush.call_args.args[1:]] == jobs
-    assert [json.loads(c.args[1]) for c in client.lpush.call_args_list] == jobs
+    client.lpush.assert_called_once()
+    assert [json.loads(p) for p in client.lpush.call_args.args[1:]] == list(reversed(jobs))
     client.lpop.return_value = [p.encode() for p in client.rpush.call_args.args[1:]]
     assert queue.pop_batch(2) == items
 

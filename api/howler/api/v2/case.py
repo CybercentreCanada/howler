@@ -463,7 +463,10 @@ def add_rule(id: str, user: User, refresh: Literal["true", "false", "wait_for"] 
         "query": "howler.analytic:Suspicious*",
         "destination": "alerts/{{howler.analytic}}",
         "timeframe": 14,                        // optional, days until expiry (null = no expiry)
-        "expire_after_resolved": true           // optional, start countdown after case resolution
+        "expire_after_resolved": true,          // optional, start countdown after case resolution
+        "indexes": ["hit"],                     // optional, indexes to match against (hit, event)
+        "triggers": ["create"]                  // optional, evaluation triggers (create, promote, demote,
+                                                // add_label, remove_label)
     }
 
     Result Example:
@@ -529,7 +532,7 @@ def update_rule(
     """Update a correlation rule on a case
 
     Allows updating individual fields on a rule: enabled, query, destination,
-    timeframe, expire_after_resolved.
+    timeframe, expire_after_resolved, triggers.
 
     Variables:
     id        => The id of the case
@@ -541,8 +544,9 @@ def update_rule(
     Data Block:
     {
         "enabled": false,
-        "timeframe": 7,                 // days until expiry
-        "expire_after_resolved": true   // start countdown after resolution
+        "timeframe": 7,                         // days until expiry
+        "expire_after_resolved": true,          // start countdown after resolution
+        "triggers": ["promote", "demote"]       // events that trigger evaluation
     }
 
     Result Example:

@@ -52,6 +52,8 @@ const OPTIONS: editor.IStandaloneEditorConstructionOptions = {
 };
 
 const INDEX_OPTIONS = ['hit', 'event'] as const;
+const TRIGGER_OPTIONS = ['create', 'promote', 'demote', 'add_label', 'remove_label'] as const;
+type RuleTrigger = (typeof TRIGGER_OPTIONS)[number];
 
 const Subtitle: FC<{ i18nKey: string }> = ({ i18nKey }) => {
   const { t } = useTranslation();
@@ -78,6 +80,7 @@ const CreateRuleDialog: FC<CreateRuleDialogProps> = ({ open, onClose, onSubmit }
   const [query, setQuery] = useState('');
   const [destination, setDestination] = useState('');
   const [indexes, setIndexes] = useState<('hit' | 'event')[]>(['hit']);
+  const [triggers, setTriggers] = useState<RuleTrigger[]>(['create']);
   const [timeframeDays, setTimeframeDays] = useState<number>(DEFAULT_TIMEFRAME_DAYS);
   const [hasExpiry, setHasExpiry] = useState(true);
   const [expireAfterResolved, setExpireAfterResolved] = useState(false);
@@ -89,10 +92,15 @@ const CreateRuleDialog: FC<CreateRuleDialogProps> = ({ open, onClose, onSubmit }
     setQuery('');
     setDestination('');
     setIndexes(['hit']);
+    setTriggers(['create']);
     setTimeframeDays(DEFAULT_TIMEFRAME_DAYS);
     setHasExpiry(true);
     setExpireAfterResolved(false);
     setResponse(undefined);
+  }, []);
+
+  const handleToggleTrigger = useCallback((trigger: RuleTrigger) => {
+    setTriggers(prev => (prev.includes(trigger) ? prev.filter(item => item !== trigger) : [...prev, trigger]));
   }, []);
 
   const handleSearch = useCallback(async () => {
@@ -117,7 +125,7 @@ const CreateRuleDialog: FC<CreateRuleDialogProps> = ({ open, onClose, onSubmit }
   }, []);
 
   const handleSubmit = useCallback(async () => {
-    if (!query.trim() || !destination.trim()) {
+    if (!query.trim() || !destination.trim() || !triggers.length) {
       return;
     }
 
@@ -128,14 +136,15 @@ const CreateRuleDialog: FC<CreateRuleDialogProps> = ({ open, onClose, onSubmit }
         destination: destination.trim(),
         timeframe: hasExpiry ? timeframeDays : undefined,
         expire_after_resolved: hasExpiry ? expireAfterResolved : false,
-        indexes
+        indexes,
+        triggers
       });
 
       onClose();
     } finally {
       setLoading(false);
     }
-  }, [query, destination, hasExpiry, timeframeDays, expireAfterResolved, indexes, onSubmit, onClose]);
+  }, [query, destination, hasExpiry, timeframeDays, expireAfterResolved, indexes, triggers, onSubmit, onClose]);
 
   const onMount = useCallback((ed: editor.IStandaloneCodeEditor) => {
     ed.createContextKey('isRecordQuery', true);
@@ -280,6 +289,31 @@ const CreateRuleDialog: FC<CreateRuleDialogProps> = ({ open, onClose, onSubmit }
             <Subtitle i18nKey="page.cases.rules.destination.help" />
           </Box>
 
+          <Box>
+            <Typography variant="subtitle2" gutterBottom>
+              {t('page.cases.rules.triggers')}
+            </Typography>
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+              {TRIGGER_OPTIONS.map(trigger => {
+                const selected = triggers.includes(trigger);
+                return (
+                  <Chip
+                    key={trigger}
+                    id={`rule-trigger-${trigger}`}
+                    label={t(`route.actions.trigger.${trigger}`)}
+                    icon={selected ? <CheckCircleOutline /> : <RadioButtonUnchecked />}
+                    variant="filled"
+                    color={selected ? 'primary' : 'default'}
+                    clickable
+                    aria-pressed={selected}
+                    onClick={() => handleToggleTrigger(trigger)}
+                  />
+                );
+              })}
+            </Stack>
+            <Subtitle i18nKey="page.cases.rules.triggers.help" />
+          </Box>
+
           <Stack>
             <TextField
               id="rule-timeframe-input"
@@ -325,7 +359,7 @@ const CreateRuleDialog: FC<CreateRuleDialogProps> = ({ open, onClose, onSubmit }
           id="rule-submit-button"
           variant="contained"
           onClick={handleSubmit}
-          disabled={!response || loading || !query.trim() || !destination.trim() || indexes.length === 0}
+          disabled={!response || loading || !query.trim() || !destination.trim() || !indexes.length || !triggers.length}
         >
           {t('page.cases.rules.create')}
         </Button>

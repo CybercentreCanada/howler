@@ -2020,6 +2020,28 @@ class TestAddCaseRule:
 
         assert result.rules[0].rule_id != "client-supplied-id"
 
+    @pytest.mark.parametrize(
+        ("triggers", "expected"),
+        [(["promote", "demote"], ["promote", "demote"]), (None, ["create"]), (["invalid"], None), ([], None)],
+    )
+    @patch("howler.services.case_service.comms_service")
+    @patch("howler.services.case_service.datastore")
+    def test_add_rule_triggers(self, mock_ds_fn, mock_events, triggers, expected):
+        """add_case_rule stores valid triggers, defaults to ['create'], and rejects invalid ones."""
+        mock_case = Case({"case_id": "case-001", "title": "T", "summary": "S", "overview": "O", "escalation": "normal"})
+        mock_ds_fn.return_value.case.get.return_value = _versioned(mock_case)
+        rule_data = {"query": "*:*", "destination": "alerts/all"} | (
+            {"triggers": triggers} if triggers is not None else {}
+        )
+
+        if expected is None:
+            with pytest.raises(InvalidDataException):
+                case_service.add_case_rule("case-001", rule_data, _make_user("analyst1"))
+        else:
+            assert (
+                case_service.add_case_rule("case-001", rule_data, _make_user("analyst1")).rules[0].triggers == expected
+            )
+
 
 # ---------------------------------------------------------------------------
 # remove_case_rule()
@@ -2151,6 +2173,37 @@ class TestUpdateCaseRule:
 
         with pytest.raises(NotFoundException, match="Case"):
             case_service.update_case_rule("nonexistent", "rule-id", {"enabled": False}, user)
+
+    @pytest.mark.parametrize(
+        ("triggers", "expected"),
+        [
+            (["promote", "demote", "promote"], ["promote", "demote"]),
+            ([], None),
+            (None, None),
+            ("promote", None),
+            (["invalid"], None),
+        ],
+    )
+    @patch("howler.services.case_service.comms_service")
+    @patch("howler.services.case_service.datastore")
+    def test_update_rule_triggers(self, mock_ds_fn, mock_events, triggers, expected):
+        """update_case_rule deduplicates valid triggers and rejects invalid or empty ones."""
+        rule = CaseRule({"query": "*:*", "destination": "alerts/all", "author": "admin"})
+        mock_case = Case({"case_id": "case-001", "title": "T", "summary": "S", "overview": "O", "escalation": "normal"})
+        mock_case.rules.append(rule)
+        mock_ds_fn.return_value.case.get.return_value = _versioned(mock_case)
+        update = {"triggers": triggers}
+
+        if expected is None:
+            with pytest.raises(InvalidDataException):
+                case_service.update_case_rule("case-001", rule.rule_id, update, _make_user("analyst1"))
+        else:
+            assert (
+                case_service.update_case_rule("case-001", rule.rule_id, update, _make_user("analyst1"))
+                .rules[0]
+                .triggers
+                == expected
+            )
 
 
 # ---------------------------------------------------------------------------

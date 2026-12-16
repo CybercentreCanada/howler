@@ -66,7 +66,7 @@ def _dispatch_harness(
         write_calls.append((record_type, list(record_ids), context))
         return on_write(record_type, list(record_ids), context) if on_write else []
 
-    def enqueue_correlation(record_ids):
+    def enqueue_correlation(record_ids, **kwargs):
         correlation_calls.append(list(record_ids))
         if on_correlate:
             return on_correlate(list(record_ids))

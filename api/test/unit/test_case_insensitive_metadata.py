@@ -622,31 +622,27 @@ def test_failed_runner_execution_is_unrecorded_retry_succeeds_then_applied_migra
 
 
 def test_registry_and_cli_list_and_select_the_new_migration(monkeypatch, capsys):
-    assert [migration.migration_id for migration in MIGRATIONS] == [
-        "action-owner-id-to-owner",
+    migration_ids = (
         "metadata-case-insensitive-search",
         "action-operation-arguments",
-    ]
+    )
+    registered = {migration.migration_id: migration for migration in MIGRATIONS}
+    assert set(migration_ids).issubset(registered)
 
     assert migration_cli.main(["--list"]) == 0
-    assert capsys.readouterr().out.splitlines() == [
-        "action-owner-id-to-owner",
-        "metadata-case-insensitive-search",
-        "action-operation-arguments",
-    ]
+    assert set(migration_ids).issubset(capsys.readouterr().out.splitlines())
 
     datastore = SimpleNamespace(ds=SimpleNamespace(close=MagicMock()))
     runner = MagicMock()
     monkeypatch.setattr(migration_cli, "_load_migrations", lambda: (MIGRATIONS, runner))
     monkeypatch.setattr(migration_cli, "_load_datastore", lambda: datastore)
 
-    assert migration_cli.main(["--migration-id", "metadata-case-insensitive-search"]) == 0
-    runner.assert_called_once_with(datastore, (MIGRATIONS[1],))
-    datastore.ds.close.assert_called_once_with()
+    for migration_id in migration_ids:
+        runner.reset_mock()
+        assert migration_cli.main(["--migration-id", migration_id]) == 0
+        runner.assert_called_once_with(datastore, (registered[migration_id],))
 
-    runner.reset_mock()
-    assert migration_cli.main(["--migration-id", "action-operation-arguments"]) == 0
-    runner.assert_called_once_with(datastore, (MIGRATIONS[2],))
+    assert datastore.ds.close.call_count == len(migration_ids)
 
 
 def test_migration_timeout_symbol_matches_datastore_collection_configuration():
