@@ -1,0 +1,37 @@
+ui/src/components/routes/help/CaseDocumentation.test.tsx
+  s_b7fee967a50866::t_92ebf61bbe692f 144
+  s_b7fee967a50866::t_d1b86f52f4b82a 145-151
+  s_b7fee967a50866::t_e9fee9d42fca2a 152-153
+ui/src/components/routes/help/markdown/en/casesSidebar.md
+  s_b7fee967a50866::t_d1b86f52f4b82a 5,11
+ui/src/components/routes/cases/CaseViewer.tsx
+  s_b7fee967a50866::t_0863cd4e867ea6 107
+ui/src/components/routes/help/markdown/fr/casesSidebar.md
+  s_b7fee967a50866::t_d1b86f52f4b82a 5,11
+ui/src/components/routes/cases/detail/CaseSidebarNavigation.test.tsx
+  s_b7fee967a50866::t_0863cd4e867ea6 7-21
+  s_b7fee967a50866::t_0d4e90cc7b867f 2,22-23,35-37
+  s_b7fee967a50866::t_d1b86f52f4b82a 29-33
+ui/src/components/routes/cases/detail/CaseSidebarNavigation.tsx
+  s_b7fee967a50866::t_0863cd4e867ea6 34
+  s_b7fee967a50866::t_780696d1a7a472 24
+  s_b7fee967a50866::t_d1b86f52f4b82a 2,35-45,47-49
+ui/src/components/routes/help/components/CaseDocumentationPreviews.tsx
+  s_b7fee967a50866::t_d1b86f52f4b82a 105-109,131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "78a7cf860ccf11802edb5bc34c7f231324442dc8",
+  "prompts": {},
+  "sessions": {
+    "s_b7fee967a50866": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7fa79aeaffe0vuHtcmb1Uq21P",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
