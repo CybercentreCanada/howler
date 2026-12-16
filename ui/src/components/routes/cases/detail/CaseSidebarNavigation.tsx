@@ -28,7 +28,7 @@ const CaseSidebarNavigation: FC<CaseSidebarNavigationProps> = ({
   return (
     <Stack>
       {NAV_ITEMS.filter(item => sections.includes(item.id)).map(({ id, Icon, label, path, fontSize }) => {
-        const basePath = `/cases/${caseId}${path ? `/${path}` : ''}`;
+        const basePath = `/cases/${caseId + (path ? `/${path}` : '')}`;
         const active =
           !!caseId && (location.pathname === basePath || (!!path && location.pathname.startsWith(`${basePath}/`)));
         return (
