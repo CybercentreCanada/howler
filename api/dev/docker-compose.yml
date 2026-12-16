@@ -22,7 +22,7 @@ services:
       retries: 10
 
   redis:
-    image: redis
+    image: public.ecr.aws/docker/library/redis
     ports:
       - "6379:6379"
       - "6380:6379"
