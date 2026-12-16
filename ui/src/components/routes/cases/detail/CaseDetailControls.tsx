@@ -23,15 +23,14 @@ export const CaseStatusControl: FC<CaseStatusControlProps> = ({
 
   return (
     <Stack spacing={1}>
-      <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
-        <Stack direction="row" spacing={1} alignItems="center">
-          {{
-            'in-progress': <HourglassBottom color="warning" />,
-            'on-hold': <Pause color="disabled" />,
-            resolved: <Check color="success" />
-          }[value ?? ''] ?? <WarningRounded fontSize="small" />}
-          <Typography variant="body1">{t('page.cases.detail.status')}</Typography>
-        </Stack>
+      <Stack direction="row" spacing={1} alignItems="center">
+        {{
+          'in-progress': <HourglassBottom color="warning" />,
+          'on-hold': <Pause color="disabled" />,
+          resolved: <Check color="success" />
+        }[value ?? ''] ?? <WarningRounded fontSize="small" />}
+        <Typography variant="body1">{t('page.cases.detail.status')}</Typography>
+        <div style={{ flex: 1 }} />
         {action}
       </Stack>
       <Autocomplete
