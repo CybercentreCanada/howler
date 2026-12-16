@@ -1,0 +1,38 @@
+api/howler/odm/mixins.py
+  s_8180cbd160c041::t_91aac3f7a402f0 123
+api/howler/cronjobs/retention.py
+  s_8180cbd160c041::t_db7c966e510cee 320,327,336,338
+  s_8180cbd160c041::t_8b68e137dba53e 2,13,18,27-28,30,32,34,61,65-70,72,81,92,94,98,101,106,121,151,169,178-183,189-192,201,205,209-210,213,215-216,227,229-233,237-242,246,276-283,287,331-332,348-350
+  s_8180cbd160c041::t_0d91e2a9751538 186-188,193-194,197-199
+  s_8180cbd160c041::t_44d29d5d6c8671 200,202,204,206,208,211
+  s_8180cbd160c041::t_9c4bfda217c7f6 260-262
+api/test/unit/test_retention_unit.py
+  s_8180cbd160c041::t_6b047c43e98ef7 9,13,19-21,23,28,39,43,54-59,61,63-68,70-72,75-77,79-80,82-84,87-107,110-112,114-115,117-120,123-128,131-139,141,143-149,152-156,158,160,164,168-170,172,176-177,180-181,195,197,201,209,212-216
+  s_8180cbd160c041::t_db7c966e510cee 204-205
+api/test/unit/test_config.py
+  s_8180cbd160c041::t_91aac3f7a402f0 7
+api/howler/datastore/collection.py
+  s_8180cbd160c041::t_91aac3f7a402f0 343-345,1523,1569,1646,1651-1652,1657
+api/howler/services/case_service.py
+  s_8180cbd160c041::t_9f4d9c7fc59876 24,770,821,834-835,838,844
+api/test/integration/cronjobs/test_retention.py
+  s_8180cbd160c041::t_1bd94b88a4a120 237,251-255,258,260,269,277,281-282
+api/howler/remote/datatypes/__init__.py
+  s_8180cbd160c041::t_91aac3f7a402f0 37,235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a41c194f5e9d90c56cf743bb9edc9e1e2b1f83e5",
+  "prompts": {},
+  "sessions": {
+    "s_8180cbd160c041": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7f9e69f7ffeCVuEwfF2fiMQj1",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
