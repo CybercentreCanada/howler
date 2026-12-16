@@ -1,0 +1,19 @@
+api/howler/models/mixins.py
+  s_3dceb1c9a235e0::t_886014d371d83a 23-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1a1e60cf586928e808d2ca071791ffa81263f247",
+  "prompts": {},
+  "sessions": {
+    "s_3dceb1c9a235e0": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d80d64c96ffetNPCYotQp6g3Iy",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
