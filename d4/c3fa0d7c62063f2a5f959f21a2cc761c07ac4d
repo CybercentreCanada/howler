@@ -1,0 +1,52 @@
+api/howler/remote/datatypes/__init__.py
+  s_92709c2ebf42d1::t_b8c47f6883bb90 240
+  s_92709c2ebf42d1::t_2bd00cb8c89eb3 37,146-147,156,176-177
+api/howler/datastore/collection.py
+  s_92709c2ebf42d1::t_3a27545b27e9d9 1582,1600-1604
+  s_92709c2ebf42d1::t_679e49b72920ea 1528-1536
+  s_92709c2ebf42d1::t_650b96d2390b89 1599,1605
+api/test/unit/test_retention_unit.py
+  s_92709c2ebf42d1::t_2f2e6e11d01239 56-61
+  s_92709c2ebf42d1::t_69786df7520cfb 398-513,516-532
+  s_92709c2ebf42d1::t_fb80d6dd0c6d41 514-515
+  s_92709c2ebf42d1::t_abe8f518f79210 90-99,265-266,268,270-271,276
+api/test/integration/cronjobs/test_retention.py
+  s_92709c2ebf42d1::t_aaf47c2cfce116 248
+  s_92709c2ebf42d1::t_61e5ee0c6a4992 237,242-243,251,272
+  s_92709c2ebf42d1::t_3353fc808a17f3 245-247,249-250,252-255,264-271,273-284,286-318
+  s_92709c2ebf42d1::t_b7f7702a34d679 285
+api/howler/services/case_service.py
+  s_92709c2ebf42d1::t_1e3f8d8f51ee85 25,762-763,777-780,789
+  s_92709c2ebf42d1::t_b3e8c74392591e 826-832,841-849
+api/howler/odm/mixins.py
+  s_92709c2ebf42d1::t_5eda0a81d6a996 104,124-127
+api/howler/cronjobs/retention.py
+  s_92709c2ebf42d1::t_76957ca0d0a24c 134,136
+  s_92709c2ebf42d1::t_5968555e4afadb 350-353
+  s_92709c2ebf42d1::t_1ad10ed5df644d 281-292,298,344-349,354-367
+  s_92709c2ebf42d1::t_8901ee2fd39483 528-534,536-549,551-553,555-558,574-582,586-592
+  s_92709c2ebf42d1::t_5ca7d4b0c6f03b 17,22,35-43,51-68,83,267-278,293-295,301-302,306-313,315-322,340-341,343,396,412-414
+  s_92709c2ebf42d1::t_45e807e3e29840 370-386,415
+  s_92709c2ebf42d1::t_92d65383fac1f9 182-184,186
+  s_92709c2ebf42d1::t_08e4f305687de1 279-280
+  s_92709c2ebf42d1::t_34d032b961c0c4 368-369
+  s_92709c2ebf42d1::t_2aa24d1556f466 593
+api/test/unit/test_redis_datatypes.py
+  s_92709c2ebf42d1::t_457b97e000e91c 356-367
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d4c3fa0d7c62063f2a5f959f21a2cc761c07ac4d",
+  "prompts": {},
+  "sessions": {
+    "s_92709c2ebf42d1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7fca25fcffe7ZqqqWlnzJdsim",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
