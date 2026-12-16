@@ -1,0 +1,19 @@
+ui/src/components/routes/cases/detail/CaseSidebarNavigation.tsx
+  s_b7fee967a50866::t_1960658d534190 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5fa653cf54a68270e91440ba0ea3b0ccbcba5c4e",
+  "prompts": {},
+  "sessions": {
+    "s_b7fee967a50866": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7fa79aeaffe0vuHtcmb1Uq21P",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
