@@ -1,0 +1,23 @@
+ui/src/components/routes/cases/CasePaneLayout.tsx
+  s_b7fee967a50866::t_7173795dfed641 1-237
+ui/src/components/routes/cases/detail/CaseDetailControls.tsx
+  s_b7fee967a50866::t_70af336178bc3d 26-33
+ui/src/components/routes/cases/CaseViewer.tsx
+  s_b7fee967a50866::t_7173795dfed641 4-5,8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a00183292522e0ef44252dbe93ca1bc1ab3e5bd9",
+  "prompts": {},
+  "sessions": {
+    "s_b7fee967a50866": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7fa79aeaffe0vuHtcmb1Uq21P",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": null
+    }
+  }
+}
