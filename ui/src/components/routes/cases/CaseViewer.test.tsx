@@ -196,18 +196,18 @@ describe('CaseViewer', () => {
     expect(details).toHaveAttribute('aria-valuenow', '300');
 
     fireEvent(items, new MouseEvent('pointerdown', { bubbles: true, clientX: 350, button: 0 }));
-    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 410 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 410, buttons: 1 }));
     expect(items).toHaveAttribute('aria-valuenow', '410');
     expect(document.getElementById('case-items-pane')).toHaveStyle({ width: '410px' });
-    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 1000 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 1000, buttons: 1 }));
     fireEvent(window, new MouseEvent('pointerup', { bubbles: true, clientX: 1000 }));
     expect(items).toHaveAttribute('aria-valuenow', '600');
 
     fireEvent(details, new MouseEvent('pointerdown', { bubbles: true, clientX: 700, button: 0 }));
-    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 610 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 610, buttons: 1 }));
     expect(details).toHaveAttribute('aria-valuenow', '390');
     expect(document.getElementById('case-details-pane')).toHaveStyle({ width: '390px' });
-    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 1500 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 1500, buttons: 1 }));
     fireEvent(window, new MouseEvent('pointerup', { bubbles: true, clientX: 1500 }));
     expect(details).toHaveAttribute('aria-valuenow', '240');
     unmount();
@@ -224,20 +224,25 @@ describe('CaseViewer', () => {
     );
   });
 
-  it('stops resizing after pointer cancellation or pane collapse', async () => {
+  it('stops resizing after pointer cancellation, missing pointerup, or pane collapse', async () => {
     const user = userEvent.setup();
     render(<CaseViewer />, { wrapper: createWrapper() });
     await screen.findByTestId('case-sidebar');
     let items = screen.getByRole('separator', { name: 'page.cases.panes.resize_items' });
     fireEvent(items, new MouseEvent('pointerdown', { bubbles: true, clientX: 350, button: 0 }));
-    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 400 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 400, buttons: 1 }));
     fireEvent(window, new MouseEvent('pointercancel', { bubbles: true }));
-    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 500 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 500, buttons: 1 }));
+    expect(items).toHaveAttribute('aria-valuenow', '400');
+
+    fireEvent(items, new MouseEvent('pointerdown', { bubbles: true, clientX: 400, button: 0 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 450, buttons: 0 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 520, buttons: 1 }));
     expect(items).toHaveAttribute('aria-valuenow', '400');
 
     fireEvent(items, new MouseEvent('pointerdown', { bubbles: true, clientX: 400, button: 0 }));
     await user.click(screen.getByRole('button', { name: 'page.cases.panes.items' }));
-    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 500 }));
+    fireEvent(window, new MouseEvent('pointermove', { bubbles: true, clientX: 500, buttons: 1 }));
     await user.click(screen.getByRole('button', { name: 'page.cases.panes.items' }));
     items = screen.getByRole('separator', { name: 'page.cases.panes.resize_items' });
     expect(items).toHaveAttribute('aria-valuenow', '400');
@@ -282,7 +287,7 @@ describe('CaseViewer', () => {
     expect(chevron).not.toHaveStyle({ transform: 'rotate(180deg)' });
   });
 
-  it('places the details toggle inside the panel when open and shows a floating button when collapsed', async () => {
+  it('places the details toggle inside the panel when open and in a separate right rail when collapsed', async () => {
     const user = userEvent.setup();
     render(<CaseViewer />, { wrapper: createWrapper() });
     await screen.findByTestId('case-details');
@@ -290,28 +295,93 @@ describe('CaseViewer', () => {
     const detailsPane = screen.getByTestId('case-details');
     expect(screen.getByTestId('case-sidebar').closest('.MuiCollapse-root')).toHaveClass('MuiCollapse-horizontal');
     expect(detailsPane.closest('.MuiCollapse-root')).toHaveClass('MuiCollapse-horizontal');
+    expect(screen.queryByTestId('case-details-rail')).not.toBeInTheDocument();
+
     const inPanelToggle = screen.getByRole('button', { name: 'page.cases.panes.details' });
     expect(detailsPane).toContainElement(inPanelToggle);
     expect(inPanelToggle.querySelector('svg[data-testid="ChevronLeftIcon"]')).toHaveStyle({
       transform: 'rotate(180deg)'
     });
 
-    await user.click(inPanelToggle);
+    inPanelToggle.focus();
+    await user.keyboard('{Enter}');
     await waitFor(() => {
       expect(screen.queryByTestId('case-details')).not.toBeInTheDocument();
     });
 
-    const floatingToggle = screen.getByRole('button', { name: 'page.cases.panes.details' });
-    expect(floatingToggle).toHaveClass('MuiFab-root');
-    expect(floatingToggle).toHaveStyle({ position: 'absolute', top: '8px', right: '8px' });
-    expect(floatingToggle.querySelector('svg[data-testid="ChevronLeftIcon"]')).not.toHaveStyle({
+    const detailsRail = screen.getByTestId('case-details-rail');
+    const railToggle = screen.getByRole('button', { name: 'page.cases.panes.details' });
+    expect(detailsRail).toContainElement(railToggle);
+    expect(screen.getByTestId('outlet').parentElement).not.toContainElement(detailsRail);
+    expect(railToggle).not.toHaveStyle({ position: 'absolute' });
+    expect(railToggle).toHaveFocus();
+    expect(railToggle.querySelector('svg[data-testid="ChevronLeftIcon"]')).not.toHaveStyle({
       transform: 'rotate(180deg)'
     });
 
-    await user.click(floatingToggle);
-    expect(await screen.findByTestId('case-details')).toContainElement(
-      screen.getByRole('button', { name: 'page.cases.panes.details' })
-    );
+    await user.keyboard('{Enter}');
+    const reopenedToggle = await screen.findByRole('button', { name: 'page.cases.panes.details' });
+    expect(screen.getByTestId('case-details')).toContainElement(reopenedToggle);
+    expect(reopenedToggle).toHaveFocus();
+  });
+
+  it('moves focus to the persistent toggle before collapsing a focused pane with shortcuts', async () => {
+    render(<CaseViewer />, { wrapper: createWrapper() });
+    await screen.findByTestId('case-sidebar');
+
+    const itemsToggle = screen.getByRole('button', { name: 'page.cases.panes.items' });
+    const itemsSplitter = screen.getByRole('separator', { name: 'page.cases.panes.resize_items' });
+    act(() => {
+      itemsSplitter.focus();
+    });
+    expect(itemsSplitter).toHaveFocus();
+    fireEvent.keyDown(window, { code: 'Digit1', key: '!', altKey: true, shiftKey: true });
+    await waitFor(() => {
+      expect(screen.queryByTestId('case-sidebar')).not.toBeInTheDocument();
+    });
+    expect(itemsToggle).toHaveFocus();
+
+    fireEvent.keyDown(window, { code: 'Digit1', key: '!', altKey: true, shiftKey: true });
+    const sidebar = await screen.findByTestId('case-sidebar');
+    const innerControl = document.createElement('button');
+    sidebar.appendChild(innerControl);
+    act(() => {
+      innerControl.focus();
+    });
+    expect(innerControl).toHaveFocus();
+    fireEvent.keyDown(window, { code: 'Digit1', key: '!', altKey: true, shiftKey: true });
+    await waitFor(() => {
+      expect(screen.queryByTestId('case-sidebar')).not.toBeInTheDocument();
+    });
+    expect(itemsToggle).toHaveFocus();
+
+    const detailsSplitter = screen.getByRole('separator', { name: 'page.cases.panes.resize_details' });
+    act(() => {
+      detailsSplitter.focus();
+    });
+    expect(detailsSplitter).toHaveFocus();
+    fireEvent.keyDown(window, { code: 'Digit2', key: '@', altKey: true, shiftKey: true });
+    await waitFor(() => {
+      expect(screen.queryByTestId('case-details')).not.toBeInTheDocument();
+    });
+    const railToggle = screen.getByRole('button', { name: 'page.cases.panes.details' });
+    expect(railToggle).toHaveFocus();
+
+    fireEvent.keyDown(window, { code: 'Digit2', key: '@', altKey: true, shiftKey: true });
+    const detailsPanelToggle = await screen.findByRole('button', { name: 'page.cases.panes.details' });
+    expect(detailsPanelToggle).toHaveFocus();
+
+    const outsideButton = document.createElement('button');
+    document.body.appendChild(outsideButton);
+    act(() => {
+      outsideButton.focus();
+    });
+    fireEvent.keyDown(window, { code: 'Digit2', key: '@', altKey: true, shiftKey: true });
+    await waitFor(() => {
+      expect(screen.queryByTestId('case-details')).not.toBeInTheDocument();
+    });
+    expect(outsideButton).toHaveFocus();
+    outsideButton.remove();
   });
 
   it('toggles both panes and restores their collapsed state on return', async () => {

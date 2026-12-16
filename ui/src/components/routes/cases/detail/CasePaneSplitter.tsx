@@ -44,9 +44,16 @@ const CasePaneSplitter: FC<CasePaneSplitterProps> = ({
     const pointerId = event.pointerId;
 
     const move = (next: globalThis.PointerEvent) => {
-      if (next.pointerId === pointerId) {
-        resize(width + (next.clientX - start) * (side === 'left' ? 1 : -1));
+      if (next.pointerId !== pointerId) {
+        return;
       }
+
+      if ((next.buttons & 1) === 0) {
+        cleanup.current();
+        return;
+      }
+
+      resize(width + (next.clientX - start) * (side === 'left' ? 1 : -1));
     };
 
     const stop = (next: globalThis.PointerEvent) => {
