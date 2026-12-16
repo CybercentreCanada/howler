@@ -1,0 +1,48 @@
+ui/src/components/routes/cases/detail/CreateRuleDialog.test.tsx
+  s_3142e77236e473::t_1225f98e6c08b4 334,341
+  s_3142e77236e473::t_8a3b01f4a422f5 319-333,335-340,342-361
+ui/src/locales/fr/translation.json
+  s_3142e77236e473::t_d14f9a0df95a78 539-540
+ui/src/components/routes/cases/detail/CreateRuleDialog.tsx
+  s_3142e77236e473::t_fcdc10fb30a408 55-56,128,139-140,147
+  s_3142e77236e473::t_3025a60cd6950f 83,95,102-103
+  s_3142e77236e473::t_a4147738f3d251 362-367
+  s_3142e77236e473::t_8199275db34715 361,368
+  s_3142e77236e473::t_ad6f2011826d3c 292-313
+  s_3142e77236e473::t_8b79f351557887 104-105,314-315
+ui/src/components/routes/cases/detail/CaseRules.test.tsx
+  s_3142e77236e473::t_588665022c52d8 236-251
+ui/src/models/entities/generated/Rule.d.ts
+  s_3142e77236e473::t_faf2f2ea4fc52a 14
+ui/src/components/routes/help/markdown/fr/casesRules.md
+  s_3142e77236e473::t_a502211f791876 3,7,9,13-21
+  s_3142e77236e473::t_19db44e593cace 38
+  s_3142e77236e473::t_cf029e9e7ab9a1 22
+ui/src/components/routes/help/markdown/en/casesRules.md
+  s_3142e77236e473::t_0c8cc988043198 38
+  s_3142e77236e473::t_e7b9fe44c72b9c 3,7,9,13-21
+  s_3142e77236e473::t_705a25271fb32f 22
+ui/src/components/routes/cases/detail/CaseRules.tsx
+  s_3142e77236e473::t_681f1f107c9f50 188
+ui/src/components/routes/cases/detail/CaseRuleRow.tsx
+  s_3142e77236e473::t_68188c2e1c814e 37-42
+  s_3142e77236e473::t_e56855f7036481 36
+ui/src/locales/en/translation.json
+  s_3142e77236e473::t_19c7e011e26ec4 539-540
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "36b331f59dde12c9e494775b758dbba65c5a4bad",
+  "prompts": {},
+  "sessions": {
+    "s_3142e77236e473": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7fe977dbffeqO0cAHvd3XRW3G",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

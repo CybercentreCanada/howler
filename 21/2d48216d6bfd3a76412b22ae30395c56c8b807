@@ -1,0 +1,25 @@
+ui/src/components/routes/cases/detail/CasePaneSplitter.tsx
+  s_432d8c67f91774::t_848fbe6301fcbe 47-48,50-56
+ui/src/components/routes/cases/CaseViewer.test.tsx
+  s_432d8c67f91774::t_5adce57608eb8a 199,202,207,210,227,233,235-240,245
+  s_432d8c67f91774::t_2d112005e978bb 290,298-299,306-307,312-318,322-333,337-347,351-358,362-375,379-384
+  s_432d8c67f91774::t_97edde35b67382 334-336,348-350,359-361,376-378
+ui/src/components/routes/cases/CaseViewer.tsx
+  s_432d8c67f91774::t_e105c82aec1a10 2,8,34-53,72-74,78-84,112,134-140,157-160,162-168,187,192,211-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "212d48216d6bfd3a76412b22ae30395c56c8b807",
+  "prompts": {},
+  "sessions": {
+    "s_432d8c67f91774": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7fbe1322ffe46omORRIJWPfv8",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
