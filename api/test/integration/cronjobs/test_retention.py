@@ -8,7 +8,9 @@ from howler.datastore.howler_store import HowlerDatastore
 from howler.odm import random_data
 from howler.odm.helper import EXAMPLE_ANALYTICS
 from howler.odm.models.analytic import Analytic
+from howler.odm.models.case import Case, CaseItemTypes
 from howler.odm.models.config import RetentionRule
+from howler.odm.models.hit import Hit
 from howler.odm.randomizer import random_model_obj
 
 
@@ -50,30 +52,36 @@ def orphan_analytics(orphan_analytic_names):
 
 
 @pytest.fixture(scope="function")
-def datastore_connection_with_hits(datastore_connection, orphan_analytics):
-    try:
-        random_data.wipe_hits(datastore_connection)
-        random_data.wipe_analytics(datastore_connection)
-        random_data.create_hits(datastore_connection, hit_count=50)
-        for analytic in orphan_analytics:
-            datastore_connection.analytic.save(analytic.analytic_id, analytic)
-        datastore_connection.analytic.commit()
-        yield datastore_connection
-    finally:
-        random_data.wipe_hits(datastore_connection)
-        random_data.wipe_analytics(datastore_connection)
+def datastore_connection_with_hits(datastore_connection_no_extra_analytics, orphan_analytics):
+    ds = datastore_connection_no_extra_analytics
+    for analytic in orphan_analytics:
+        ds.analytic.save(analytic.analytic_id, analytic, refresh="false")
+    ds.analytic.refresh_all()
+    return ds
 
 
 @pytest.fixture(scope="function")
-def datastore_connection_no_extra_analytics(datastore_connection):
+def datastore_connection_no_extra_analytics(datastore_connection, expected_analytics):
+    ds = datastore_connection
     try:
-        random_data.wipe_hits(datastore_connection)
-        random_data.wipe_analytics(datastore_connection)
-        random_data.create_hits(datastore_connection, hit_count=50)
-        yield datastore_connection
+        ds.hit.delete_by_query("*:*", refresh="true")
+        ds.analytic.delete_by_query("*:*", refresh="true")
+        for index, name in enumerate(expected_analytics):
+            analytic = Analytic({"name": name})
+            hit = Hit(
+                {
+                    "howler": {"analytic": name, "hash": f"{index:064x}"},
+                    "event": {"created": "NOW"},
+                }
+            )
+            ds.analytic.save(analytic.analytic_id, analytic, refresh="false")
+            ds.hit.save(hit.howler.id, hit, refresh="false")
+        ds.hit.refresh_all()
+        ds.analytic.refresh_all()
+        yield ds
     finally:
-        random_data.wipe_hits(datastore_connection)
-        random_data.wipe_analytics(datastore_connection)
+        ds.hit.delete_by_query("*:*", refresh="true")
+        ds.analytic.delete_by_query("*:*", refresh="true")
 
 
 @pytest.fixture(scope="function")
@@ -134,7 +142,7 @@ def set_all_hit_created(ds: HowlerDatastore, created_at: str) -> None:
     for hit in hits:
         hit.event.created = created_at
         hit.timestamp = created_at
-        ds.hit.save(hit.howler.id, hit)
+        ds.hit.save(hit.howler.id, hit, refresh="false")
 
     ds.hit.commit()
 
@@ -222,6 +230,67 @@ def test_too_many_analytics_does_not_run_cleanup(monkeypatch, datastore_connecti
     assert lists_equivalent(after_delete, before_delete)
 
 
+def test_retention_rechecks_eligibility_and_treats_wildcard_id_literally(
+    datastore_connection_no_extra_analytics, monkeypatch
+):
+    ds = datastore_connection_no_extra_analytics
+    wildcard, extended = ds.hit.search("howler.id:*", rows=2)["items"]
+    wildcard.howler.id = "*"
+    for hit in (wildcard, extended):
+        hit.event.created = "1900-01-01T00:00:00Z"
+        ds.hit.save(hit.howler.id, hit)
+    ds.hit.refresh_all()
+    before = get_hit_count(ds)
+    delete = ds.hit.delete_by_search_object
+
+    def extend_before_delete(query, **kwargs):
+        extended.event.created = "2025-01-01T00:00:00Z"
+        ds.hit.save(extended.howler.id, extended, refresh="true")
+        return delete(query, **kwargs)
+
+    monkeypatch.setattr(ds.hit, "delete_by_search_object", extend_before_delete)
+    result = retention_cronjob._delete_matching_hits(ds, "event.created:{* TO 1901-01-01}")
+    assert result.status == "ok" and result.deleted == 1
+    assert get_hit_count(ds) == before - 1
+    assert ds.hit.get(extended.howler.id) is not None
+    assert ds.hit.get("*") is None
+
+
+def test_retention_streams_case_across_pages(datastore_connection_no_extra_analytics, monkeypatch):
+    ds = datastore_connection_no_extra_analytics
+    hits = ds.hit.search("howler.id:*", rows=2)["items"]
+    case = Case(
+        {
+            "title": "Retention",
+            "summary": "Two pages",
+            "targets": ["old"],
+            "items": [{"type": CaseItemTypes.HIT, "value": hit.howler.id} for hit in hits],
+        }
+    )
+    for hit in hits:
+        hit.event.created = "1900-01-01T00:00:00Z"
+        hit.howler.related.append(case.case_id)
+        ds.hit.save(hit.howler.id, hit)
+    ds.hit.refresh_all()
+    ds.case.save(case.case_id, case, refresh="true")
+    monkeypatch.setattr(retention_cronjob, "RETENTION_LOCK_KEY", f"test-lock:{case.case_id}")
+    monkeypatch.setattr(retention_cronjob, "PENDING_CASES", f"test-pending:{case.case_id}")
+    lease = retention_cronjob._Lease(case.case_id, 60)
+    retention_cronjob.redis.set(retention_cronjob.RETENTION_LOCK_KEY, case.case_id, ex=60)
+    try:
+        outcome = retention_cronjob._delete_matching_hits(
+            ds, "event.created:{* TO 1901-01-01}", page_size=1, lease=lease
+        )
+        assert outcome.status == "ok" and outcome.deleted == 2
+        retention_cronjob._flush_metadata(lease)
+        saved = ds.case.get(case.case_id)
+        assert not saved.items and not saved.targets
+    finally:
+        ds.case.delete(case.case_id)
+        retention_cronjob.redis.delete(retention_cronjob.RETENTION_LOCK_KEY)
+        retention_cronjob.redis_persistent.delete(retention_cronjob.PENDING_CASES)
+
+
 def test_execute_rules_deletes_matching_hits(
     datastore_connection_no_extra_analytics: HowlerDatastore, monkeypatch, retention_rule_factory
 ):
@@ -306,10 +375,10 @@ def test_execute_rules_continues_after_bad_rule(
     ]
     monkeypatch.setattr(retention_cronjob.config.system.retention, "rules", rules)
 
-    original_delete_by_query = ds.hit.delete_by_query
+    original_delete_by_query = ds.hit.delete_by_search_object
     call_state = {"count": 0}
 
-    def flaky_delete_by_query(query: str, *args, **kwargs):
+    def flaky_delete_by_query(query: dict, *args, **kwargs):
         call_state["count"] += 1
 
         if call_state["count"] == 1:
@@ -317,7 +386,7 @@ def test_execute_rules_continues_after_bad_rule(
 
         return original_delete_by_query(query, *args, **kwargs)
 
-    monkeypatch.setattr(ds.hit, "delete_by_query", flaky_delete_by_query)
+    monkeypatch.setattr(ds.hit, "delete_by_search_object", flaky_delete_by_query)
     before_count = get_hit_count(ds)
 
     assert before_count > 0

@@ -340,9 +340,9 @@ class ESCollection(Generic[ModelType]):
         scroll_id = resp.get("_scroll_id")
 
         try:
-            while scroll_id and resp["hits"]["hits"]:
-                yield from resp["hits"]["hits"]
-
+            while True:
+                if resp.get("timed_out") or resp["_shards"].get("failed"):
+                    raise HowlerScanError("Incomplete Elasticsearch scroll response")
                 # Default to 0 if the value isn't included in the response
                 shards_successful = resp["_shards"].get("successful", 0)
                 shards_skipped = resp["_shards"].get("skipped", 0)
@@ -355,6 +355,11 @@ class ESCollection(Generic[ModelType]):
                         f"(+{shards_skipped} skipped) shards out of {shards_total}."
                     )
                     raise HowlerScanError(shards_message)
+                if not resp["hits"]["hits"]:
+                    break
+                if not scroll_id:
+                    raise HowlerScanError("Missing Elasticsearch scroll ID")
+                yield from resp["hits"]["hits"]
                 resp = self.with_retries(self.datastore.client.scroll, scroll_id=scroll_id, scroll=scroll)
                 scroll_id = resp.get("_scroll_id")
 
@@ -1643,18 +1648,19 @@ class ESCollection(Generic[ModelType]):
         success = self.delete_by_search_object(query=query_obj, sort=sort, max_docs=max_docs, refresh=refresh)
         return success
 
-    def delete_by_search_object(self: Self, query: dict, sort=None, max_docs=None, refresh=None):
+    def delete_by_search_object(self: Self, query: dict, sort=None, max_docs=None, refresh=None, *, return_count=False):
         """Delete the underlying documents matching the query object.
         Returns true if the documents were in fact properly deleted.
 
         :param query: Query object following elasticsearch request structure
-        :param workers: Number of workers used for deletion if basic currency delete is used
-        :return: True is delete successful
+        :param return_count: Return the number deleted instead of a boolean.
+        :return: Deleted count or whether any documents were deleted.
         """
         info = self._delete_async(
             self.name, query=query, sort=sort_str(parse_sort(sort)), max_docs=max_docs, refresh=refresh
         )
-        return info.get("deleted", 0) != 0
+        deleted = info.get("deleted", 0)
+        return deleted if return_count else deleted != 0
 
     def _create_scripts_from_operations(self: Self, operations):
         op_sources = []

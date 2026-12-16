@@ -1,6 +1,11 @@
+import json
 import os
-from collections.abc import Callable
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+from tempfile import SpooledTemporaryFile
+from threading import Event, Thread
+from time import time
 from typing import Any
 
 from apscheduler.schedulers.base import BaseScheduler
@@ -8,14 +13,15 @@ from apscheduler.triggers.cron import CronTrigger
 from pytz import timezone
 
 from howler.common.logging import get_logger
-from howler.config import DEBUG, config, redis
+from howler.config import DEBUG, config, redis, redis_persistent
 from howler.datastore.howler_store import HowlerDatastore
 from howler.datastore.operations import OdmHelper
-from howler.odm.models.case import Case, CaseItemTypes
+from howler.odm.models.case import CaseItemTypes
 from howler.odm.models.hit import Hit
-from howler.remote.datatypes import retry_call
+from howler.remote.datatypes import RETRY_DEADLINE, retry_call
 from howler.services import case_service
 from howler.utils.chunk import chunk
+from howler.utils.str_utils import sanitize_lucene_query
 from howler.utils.uid import get_random_id
 
 logger = get_logger(__file__)
@@ -23,6 +29,8 @@ hit_helper = OdmHelper(Hit)
 
 RETENTION_LOCK_KEY = "howler:cronjobs:retention:lock"
 RETENTION_TICK_KEY = "howler:cronjobs:retention:tick"
+PENDING_CASES = "howler:cronjobs:retention:pending_cases"
+MISFIRE_GRACE = 30
 
 _EXTEND_LOCK_SCRIPT = (
     "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], ARGV[2]) else return 0 end"
@@ -30,6 +38,65 @@ _EXTEND_LOCK_SCRIPT = (
 _RELEASE_LOCK_SCRIPT = (
     "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end"
 )
+
+
+class _Lease:
+    """Renew independently of slow datastore calls and verify ownership before writes."""
+
+    def __init__(self, token: str, ttl: int):
+        self.token = token
+        self.ttl = ttl
+        self.stopped = Event()
+
+    def check(self) -> None:
+        """Fail closed on both token mismatch and Redis errors."""
+        if self.stopped.is_set():
+            raise RuntimeError("Retention lease inactive")
+        try:
+            refreshed = redis.eval(_EXTEND_LOCK_SCRIPT, 1, RETENTION_LOCK_KEY, self.token, self.ttl)
+        except Exception:
+            self.stopped.set()
+            raise
+        if not refreshed or self.stopped.is_set():
+            self.stopped.set()
+            raise RuntimeError("Lost retention leader lock")
+
+    def renew(self) -> None:
+        """Maintain ownership even while waiting for Elasticsearch tasks."""
+        while not self.stopped.wait(self.ttl / 3):
+            try:
+                self.check()
+            except Exception:
+                logger.exception("Retention lease renewal failed")
+                return
+
+
+@dataclass
+class _Outcome:
+    deleted: int = 0
+    failed_pages: int = 0
+    aborted: bool = False
+
+    @property
+    def status(self) -> str:
+        if self.aborted:
+            return "aborted"
+        return "error" if self.failed_pages else "ok"
+
+
+def _flush_metadata(lease: _Lease) -> None:
+    """Drain the Redis work set, leaving failed or interrupted rebuilds for the next leader."""
+    for key in redis_persistent.sscan_iter(PENDING_CASES):
+        lease.check()
+        case_id = key.decode() if isinstance(key, bytes) else key
+        try:
+            case_service.refresh_case_metadata(case_id, lease.check)
+            lease.check()
+            redis_persistent.srem(PENDING_CASES, key)
+        except Exception:
+            logger.exception("Failed to rebuild retention metadata for case %s", case_id)
+            if lease.stopped.is_set():
+                raise
 
 
 def execute():
@@ -43,27 +110,9 @@ def execute():
         logger.info("Retention job already running on another worker; skipping")
         return
 
-    lock_state = {"active": True}
-
-    def _refresh_lock() -> bool:
-        if not lock_state["active"]:
-            return False
-
-        refreshed = retry_call(
-            redis.eval,
-            _EXTEND_LOCK_SCRIPT,
-            1,
-            RETENTION_LOCK_KEY,
-            token,
-            retention_cfg.lock_ttl,
-        )
-        if not refreshed:
-            logger.warning("Lost retention leader lock; stopping sweep")
-            lock_state["active"] = False
-            return False
-
-        return True
-
+    lease = _Lease(token, retention_cfg.lock_ttl)
+    heartbeat = Thread(target=lease.renew, name="retention-lease", daemon=True)
+    heartbeat.start()
     try:
         delta_kwargs = {str(retention_cfg.limit_unit): retention_cfg.limit_amount}
 
@@ -73,32 +122,43 @@ def execute():
 
         ds = datastore()
 
-        _delete_matching_hits(
+        outcome = _delete_matching_hits(
             ds,
             f"event.created:{{* TO {cutoff}}} OR howler.expiry:{{* TO now}}",
-            on_page=_refresh_lock,
+            lease=lease,
         )
 
-        if not lock_state["active"]:
+        logger.info(
+            "Global retention result: status=%s deleted=%d failed_pages=%d",
+            outcome.status,
+            outcome.deleted,
+            outcome.failed_pages,
+        )
+        if outcome.aborted:
             return
 
-        logger.debug("Deletion complete")
+        _execute_rules(ds, lease=lease)
 
-        _execute_rules(ds, on_page=_refresh_lock)
-
-        if not lock_state["active"]:
+        if lease.stopped.is_set():
             return
 
+        _flush_metadata(lease)
         logger.debug("Cleaning analytics with no matching hits")
-        _remove_analytics_without_hits(ds)
+        _remove_analytics_without_hits(ds, lease)
+    except Exception:
+        if not lease.stopped.is_set():
+            raise
+        logger.exception("Retention stopped after lease loss")
     finally:
+        lease.stopped.set()
+        heartbeat.join()
         try:
             retry_call(redis.eval, _RELEASE_LOCK_SCRIPT, 1, RETENTION_LOCK_KEY, token)
         except Exception:
             logger.warning("Failed to release retention leader lock", exc_info=True)
 
 
-def _execute_rules(ds: HowlerDatastore, on_page: Callable[[], bool] | None = None) -> None:
+def _execute_rules(ds: HowlerDatastore, lease: _Lease | None = None) -> None:
     """Execute dynamic retention rules from config.
 
     Iterates each enabled rule, computes its cutoff date, and deletes
@@ -113,8 +173,7 @@ def _execute_rules(ds: HowlerDatastore, on_page: Callable[[], bool] | None = Non
 
     Args:
         ds: Active HowlerDatastore instance.
-        on_page: Optional callback invoked before processing each page; returning
-            ``False`` aborts remaining pages.
+        lease: Scheduled worker's leadership guard.
     """
     rules = config.system.retention.rules
     if not rules:
@@ -123,7 +182,7 @@ def _execute_rules(ds: HowlerDatastore, on_page: Callable[[], bool] | None = Non
     logger.info("Processing dynamic retention rules:")
 
     for rule in rules:
-        result = {}
+        result: dict[str, str | int]
 
         if not rule.enabled:
             logger.debug("Skipping disabled retention rule '%s'", rule.name)
@@ -144,10 +203,14 @@ def _execute_rules(ds: HowlerDatastore, on_page: Callable[[], bool] | None = Non
         )
 
         try:
-            count = ds.hit.count(combined_query, filters=None).get("count", -1)
-            _delete_matching_hits(ds, combined_query, on_page=on_page)
-            logger.debug("Retention rule '%s' complete", rule.name)
-            result = {"rule": rule.name, "status": "ok", "deleted": count, "cutoff": cutoff}
+            outcome = _delete_matching_hits(ds, combined_query, lease=lease)
+            result = {
+                "rule": rule.name,
+                "status": outcome.status,
+                "deleted": outcome.deleted,
+                "failed_pages": outcome.failed_pages,
+                "cutoff": cutoff,
+            }
         except Exception:
             logger.error(
                 "Retention rule '%s' failed — skipping. query=%s",
@@ -158,46 +221,96 @@ def _execute_rules(ds: HowlerDatastore, on_page: Callable[[], bool] | None = Non
             result = {"rule": rule.name, "status": "error", "query": combined_query}
 
         logger.info("Rule result: '%s'", result)
+        if result["status"] == "aborted" or (lease and lease.stopped.is_set()):
+            return
 
 
-def _delete_hit_page(ds: HowlerDatastore, page_ids: list[str]) -> None:
+def _id_query(field: str, ids: Sequence[str]) -> str:
+    literals = " OR ".join(f'"{sanitize_lucene_query(value)}"' for value in ids)
+    return f"{field}:({literals})"
+
+
+def _eligible_query(predicate: dict, ids: Sequence[str]) -> dict:
+    return {"bool": {"filter": [predicate, {"terms": {"howler.id": ids}}]}}
+
+
+def _clean_cases(ds: HowlerDatastore, page_ids: list[str], predicate: dict, lease: _Lease | None) -> list[str]:
+    """Validate the entire scan before writing, spilling only candidate IDs to disk."""
+    with SpooledTemporaryFile(max_size=256 * 1024, mode="w+t", encoding="utf-8") as candidates:
+        for id_chunk in chunk(page_ids, config.system.retention.query_chunk_size):
+            for candidate in ds.case.stream_search(_id_query("items.value", id_chunk), fl="case_id"):
+                candidates.write(json.dumps(candidate.case_id) + "\n")
+
+        # A long scan may outlive a hit's eligibility. Check again before unlinking
+        # and retain the same condition at deletion for subsequent concurrent edits.
+        eligible: set[str] = set()
+        for ids in chunk(page_ids, config.system.retention.query_chunk_size):
+            hits = _search_page(
+                ds, {"index": ds.hit.name, "query": _eligible_query(predicate, ids), "size": len(ids), "_source": False}
+            )
+            eligible.update(hit["_id"] for hit in hits)
+        candidates.seek(0)
+        for line in candidates:
+            case, version = ds.case.get(json.loads(line), as_obj=True, version=True)
+            if not case:
+                continue
+            item_ids = [item.id for item in case.items if item.type == CaseItemTypes.HIT and item.value in eligible]
+            if not item_ids:
+                continue
+            if lease:
+                lease.check()
+                redis_persistent.sadd(PENDING_CASES, case.case_id)
+            case_service.remove_case_items(
+                case,
+                item_ids,
+                version=version,
+                defer_metadata=lease is not None,
+                before_write=lease.check if lease else None,
+            )
+    return [hit_id for hit_id in page_ids if hit_id in eligible]
+
+
+def _delete_hit_page(
+    ds: HowlerDatastore, page_ids: list[str], predicate: dict, outcome: _Outcome, lease: _Lease | None
+) -> None:
     """Clean case and related hit references for one page of hit IDs, then delete them."""
     retention_cfg = config.system.retention
-    page_id_set = set(page_ids)
-
-    cases_by_id: dict[str, Case] = {}
-    for id_chunk in chunk(page_ids, retention_cfg.query_chunk_size):
-        chunk_query = " OR ".join(id_chunk)
-        for case in ds.case.stream_search(f"items.value:({chunk_query})"):
-            cases_by_id.setdefault(case.case_id, case)
-
-    for case in cases_by_id.values():
-        item_ids = [item.id for item in case.items if item.type == CaseItemTypes.HIT and item.value in page_id_set]
-        if item_ids:
-            case_service.remove_case_items(case, item_ids)
+    if lease:
+        lease.check()
+    page_ids = _clean_cases(ds, page_ids, predicate, lease)
 
     for id_chunk in chunk(page_ids, retention_cfg.update_chunk_size):
-        chunk_query = " OR ".join(id_chunk)
+        if lease:
+            lease.check()
         updated = ds.hit.update_by_query(
-            f"howler.related:({chunk_query})",
+            _id_query("howler.related", id_chunk),
             [hit_helper.list_remove("howler.related", hit_id, silent=True) for hit_id in id_chunk],
+            refresh="true",
         )
         if updated is False:
             raise RuntimeError("Failed to remove howler.related references for retention page")
 
     for id_chunk in chunk(page_ids, retention_cfg.query_chunk_size):
-        chunk_query = " OR ".join(id_chunk)
-        ds.hit.delete_by_query(f"howler.id:({chunk_query})")
+        if lease:
+            lease.check()
+        outcome.deleted += ds.hit.delete_by_search_object(_eligible_query(predicate, id_chunk), return_count=True)
 
-    ds.hit.commit()
+    ds.hit.refresh_all()
+
+
+def _search_page(ds: HowlerDatastore, search_args: dict[str, Any]) -> list[dict]:
+    response = ds.hit.with_retries(ds.hit.datastore.client.search, **search_args)
+    if response.get("timed_out") or response.get("_shards", {}).get("failed"):
+        raise RuntimeError("Incomplete Elasticsearch retention page")
+    return response["hits"]["hits"]
 
 
 def _delete_matching_hits(
     ds: HowlerDatastore,
     query: str,
     page_size: int | None = None,
-    on_page: Callable[[], bool] | None = None,
-) -> None:
+    lease: _Lease | None = None,
+) -> _Outcome:
     """Remove matching hits in bounded search_after pages after cleaning references."""
     if page_size is None:
         page_size = config.system.retention.page_size
@@ -207,11 +320,13 @@ def _delete_matching_hits(
 
     search_after: list[Any] | None = None
     page_num = 0
+    outcome = _Outcome()
+    predicate = {"query_string": {"query": query, "default_field": ds.hit.DEFAULT_SEARCH_FIELD}}
 
-    while True:
+    while not (lease and lease.stopped.is_set()):
         search_args: dict[str, Any] = {
             "index": ds.hit.name,
-            "query": {"query_string": {"query": query, "default_field": ds.hit.DEFAULT_SEARCH_FIELD}},
+            "query": predicate,
             "sort": [{"id": "asc"}],
             "size": page_size,
             "_source": False,
@@ -220,12 +335,13 @@ def _delete_matching_hits(
         if search_after is not None:
             search_args["search_after"] = search_after
 
-        response = ds.hit.with_retries(ds.hit.datastore.client.search, **search_args)
-        hits = response["hits"]["hits"]
-        if not hits:
+        try:
+            hits = _search_page(ds, search_args)
+        except Exception:
+            logger.exception("Retention search failed for page %d; stopping query=%s", page_num + 1, query)
+            outcome.failed_pages += 1
             break
-
-        if on_page is not None and not on_page():
+        if not hits:
             break
 
         page_num += 1
@@ -234,9 +350,13 @@ def _delete_matching_hits(
 
         logger.info("Processing retention page %d (%d hit(s))", page_num, len(page_ids))
         try:
-            _delete_hit_page(ds, page_ids)
+            _delete_hit_page(ds, page_ids, predicate, outcome, lease)
             logger.info("Completed retention page %d (%d hit(s))", page_num, len(page_ids))
         except Exception:
+            if lease and lease.stopped.is_set():
+                logger.exception("Retention aborted after lease loss")
+                break
+            outcome.failed_pages += 1
             logger.error(
                 "Retention page %d failed (%d hit(s)) — continuing. query=%s",
                 page_num,
@@ -247,12 +367,16 @@ def _delete_matching_hits(
 
         if len(hits) < page_size:
             break
+    outcome.aborted = lease is not None and lease.stopped.is_set()
+    return outcome
 
 
-def _remove_analytics_without_hits(ds: HowlerDatastore):
+def _remove_analytics_without_hits(ds: HowlerDatastore, lease: _Lease | None = None):
     matched_analytics = _find_analytics_with_hits(ds)
 
     if matched_analytics is not None:
+        if lease:
+            lease.check()
         ds.analytic.delete_by_search_object(
             {
                 "bool": {
@@ -313,7 +437,11 @@ def _find_analytics_with_hits(ds: HowlerDatastore) -> list[str] | None:
 
 def _execute_scheduled() -> None:
     """Run scheduled retention once per schedule tick across workers."""
-    if not retry_call(redis.set, RETENTION_TICK_KEY, get_random_id(), nx=True, ex=config.system.retention.tick_ttl):
+    # Five-field cron fires on minute boundaries. Grace is shorter than a minute,
+    # so capture that scheduled instant before Redis retries can cross a boundary.
+    scheduled = int(time() // 60) * 60
+    ttl = max(config.system.retention.tick_ttl, MISFIRE_GRACE + RETRY_DEADLINE + 1)
+    if not retry_call(redis.set, f"{RETENTION_TICK_KEY}:{scheduled}", get_random_id(), nx=True, ex=ttl):
         logger.info("Retention schedule tick already claimed by another worker; skipping")
         return
 
@@ -346,6 +474,7 @@ def setup_job(sched: BaseScheduler):
     sched.add_job(
         id="retention",
         func=_execute_scheduled,
+        misfire_grace_time=MISFIRE_GRACE,
         trigger=CronTrigger.from_crontab(
             config.system.retention.crontab, timezone=timezone(os.getenv("SCHEDULER_TZ", "America/Toronto"))
         ),

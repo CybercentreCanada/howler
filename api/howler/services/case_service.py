@@ -4,6 +4,7 @@ This module provides functionality for creating, updating, retrieving, and manag
 cases - collections of security alerts and investigation data organized by analysts.
 """
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any, Literal, cast, overload
 
@@ -755,6 +756,9 @@ def remove_case_items(  # noqa: C901
     refresh: Literal["true", "false", "wait_for"] | None = None,
     version: str | None = None,
     user: User | None = None,
+    *,
+    defer_metadata: bool = False,
+    before_write: Callable[[], None] | None = None,
 ) -> Case:  # noqa: C901
     """Remove items from a case by their IDs.
 
@@ -763,6 +767,11 @@ def remove_case_items(  # noqa: C901
         item_ids: List of item UUIDs to remove.
         force: If True, also remove children of folder items. If False,
             reject removal of non-empty folders.
+        refresh: Elasticsearch refresh policy for the case save.
+        version: Expected case version.
+        user: User performing the removal.
+        defer_metadata: Caller will rebuild metadata after a batch of removals.
+        before_write: Guard that raises if the caller no longer owns the job.
 
     Returns:
         The updated Case object.
@@ -813,16 +822,38 @@ def remove_case_items(  # noqa: C901
 
     for backing_obj, backing_obj_version in backing_objs:
         remove_backreference(backing_obj, case.case_id, user=user)
+        if before_write:
+            before_write()
         backing_obj.save(version=backing_obj_version, user=user, cause="link")
 
-    recompute_case_metadata(case)
+    if not defer_metadata:
+        recompute_case_metadata(case)
 
+    if before_write:
+        before_write()
     if not case.save(refresh=refresh, version=version):  # pragma: no cover
         raise DataStoreException("Failed to save case after item removal")
 
     comms_service.emit("cases", {"case": case.as_primitives()})
 
     return case
+
+
+def refresh_case_metadata(case_id: str, before_write: Callable[[], None]) -> None:
+    """Rebuild deferred metadata from the latest case without overwriting concurrent edits.
+
+    Args:
+        case_id: Case whose items changed during retention.
+        before_write: Guard that raises if the worker lost its lease.
+    """
+    case, version = get_case(case_id, as_odm=True, version=True)
+    if case is None:
+        return
+    recompute_case_metadata(case)
+    before_write()
+    if not case.save(version=version):
+        raise DataStoreException("Failed to save refreshed case metadata")
+    comms_service.emit("cases", {"case": case.as_primitives()})
 
 
 def _collect_descendant_ids(items: list[CaseItem], parent_id: str) -> set[str]:

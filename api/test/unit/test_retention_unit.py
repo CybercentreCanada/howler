@@ -1,11 +1,14 @@
 import logging
+from threading import Event
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from howler.cronjobs import retention
 from howler.cronjobs.retention import _delete_matching_hits, execute, setup_job
+from howler.datastore.collection import ESCollection
 from howler.odm.models.case import CaseItemTypes
+from howler.odm.models.config import Retention, RetentionRule
 
 
 class FakeHitClient:
@@ -16,6 +19,9 @@ class FakeHitClient:
         self.search_after_calls: list[list[str] | None] = []
 
     def search(self, *, size, search_after=None, **kwargs):
+        if "bool" in kwargs["query"]:
+            ids = kwargs["query"]["bool"]["filter"][1]["terms"]["howler.id"]
+            return {"hits": {"hits": [{"_id": key} for key in ids if key in self.hit_ids]}}
         self.search_after_calls.append(search_after)
         remaining = sorted(self.hit_ids)
         if search_after is not None:
@@ -28,6 +34,16 @@ class FakeRedis:
 
     def __init__(self):
         self.store: dict[str, str] = {}
+        self.pending = set()
+
+    def sadd(self, key, value):
+        self.pending.add(value)
+
+    def sscan_iter(self, key):
+        return iter(self.pending.copy())
+
+    def srem(self, key, value):
+        self.pending.remove(value)
 
     def set(self, key: str, value: str, *, nx: bool = False, ex: int | None = None):
         if nx and key in self.store:
@@ -48,6 +64,7 @@ class FakeRedis:
 def fake_redis(monkeypatch):
     client = FakeRedis()
     monkeypatch.setattr(retention, "redis", client)
+    monkeypatch.setattr(retention, "redis_persistent", client)
     return client
 
 
@@ -68,23 +85,28 @@ def _make_datastore(hit_ids: list[str], cases_by_hit: dict[str, MagicMock] | Non
             [
                 case
                 for hit_id, case in cases_by_hit.items()
-                if hit_id in query and id(case) not in seen and not seen.add(id(case))
+                if hit_id in query.replace("\\", "") and id(case) not in seen and not seen.add(id(case))
             ]
         )
 
-    def fake_delete_by_query(query: str, *args, **kwargs):
-        events.append(("delete_hits", query))
-        datastore.hit.datastore.client.hit_ids[:] = [
-            hit_id for hit_id in datastore.hit.datastore.client.hit_ids if hit_id not in query
-        ]
-        return True
+    def fake_delete_by_query(query, *, return_count):
+        ids = query["bool"]["filter"][1]["terms"]["howler.id"]
+        events.append(("delete_hits", ids))
+        hits = datastore.hit.datastore.client.hit_ids
+        before = len(hits)
+        hits[:] = [hit_id for hit_id in hits if hit_id not in ids]
+        return before - len(hits)
 
     datastore.case.stream_search.side_effect = fake_case_stream
+    datastore.case.get.side_effect = lambda key, **kw: (
+        next(c for c in cases_by_hit.values() if c.case_id == key),
+        "v1",
+    )
     datastore.hit.update_by_query.side_effect = lambda query, ops, *a, **kw: (
         events.append(("update_related", query, len(ops))) or 1
     )
-    datastore.hit.delete_by_query.side_effect = fake_delete_by_query
-    datastore.hit.commit.side_effect = lambda: events.append(("commit", None))
+    datastore.hit.delete_by_search_object.side_effect = fake_delete_by_query
+    datastore.hit.refresh_all.side_effect = lambda: events.append(("refresh", None))
     return datastore, events
 
 
@@ -105,23 +127,30 @@ def test_delete_matching_hits_walks_bounded_pages_and_cleans_before_deleting(moc
         hit_ids,
         cases_by_hit={hit_ids[0]: case_p1, hit_ids[599]: case_p1, hit_ids[600]: case_p2},
     )
-    mock_remove_case_items.side_effect = lambda case, item_ids: events.append(("remove_case_items", case, item_ids))
+
+    def remove(case, item_ids, **kwargs):
+        events.append(("remove_case_items", case, item_ids))
+        case.items = [item for item in case.items if item.id not in item_ids]
+
+    mock_remove_case_items.side_effect = remove
 
     _delete_matching_hits(datastore, "event.created:{* TO 2020-01-01}", page_size=600)
 
     assert datastore.hit.datastore.client.hit_ids == []
     assert datastore.hit.datastore.client.search_after_calls == [None, [hit_ids[599]]]
 
-    commit_idx = events.index(("commit", None))
-    p1_events, p2_events = events[: commit_idx + 1], events[commit_idx + 1 :]
+    refresh_idx = events.index(("refresh", None))
+    p1_events, p2_events = events[: refresh_idx + 1], events[refresh_idx + 1 :]
+    datastore.hit.commit.assert_not_called()
+    assert all(call.kwargs["refresh"] == "true" for call in datastore.hit.update_by_query.call_args_list)
     assert [e for e in p1_events if e[0] == "remove_case_items"] == [
         ("remove_case_items", case_p1, ["item-first", "item-last"])
     ]
-    assert [e for e in p2_events if e[0] in ("remove_case_items", "update_related", "delete_hits", "commit")] == [
+    assert [e for e in p2_events if e[0] in ("remove_case_items", "update_related", "delete_hits", "refresh")] == [
         ("remove_case_items", case_p2, ["item-p2"]),
-        ("update_related", "howler.related:(hit-0600 OR hit-0601)", 2),
-        ("delete_hits", "howler.id:(hit-0600 OR hit-0601)"),
-        ("commit", None),
+        ("update_related", r'howler.related:("hit\-0600" OR "hit\-0601")', 2),
+        ("delete_hits", hit_ids[600:]),
+        ("refresh", None),
     ]
 
     case_queries = [payload for kind, payload, *_ in p1_events if kind == "case_search"]
@@ -129,7 +158,7 @@ def test_delete_matching_hits_walks_bounded_pages_and_cleans_before_deleting(moc
     delete_queries = [payload for kind, payload, *_ in p1_events if kind == "delete_hits"]
     assert len(case_queries) == 2 and all(q.count(" OR ") < 500 for q in case_queries)
     assert len(update_ops) == 3 and all(count <= 200 for count in update_ops)
-    assert len(delete_queries) == 2 and all(q.count(" OR ") < 500 for q in delete_queries)
+    assert len(delete_queries) == 2 and all(len(q) <= 500 for q in delete_queries)
 
 
 @patch("howler.cronjobs.retention.case_service.remove_case_items")
@@ -138,11 +167,11 @@ def test_delete_matching_hits_logs_failed_page_and_continues_to_next_page(mock_r
     datastore.hit.update_by_query.side_effect = [False, 1]
 
     with caplog.at_level(logging.INFO, logger=retention.logger.name):
-        _delete_matching_hits(datastore, "event.created:{* TO 2020-01-01}", page_size=2)
+        outcome = _delete_matching_hits(datastore, "event.created:{* TO 2020-01-01}", page_size=2)
 
     assert datastore.hit.datastore.client.hit_ids == ["hit-1", "hit-2"]
-    assert datastore.hit.delete_by_query.call_count == 1
-    assert datastore.hit.delete_by_query.call_args.args[0] == "howler.id:(hit-3 OR hit-4)"
+    assert datastore.hit.delete_by_search_object.call_count == 1
+    assert (outcome.status, outcome.deleted, outcome.failed_pages) == ("error", 2, 1)
 
     error_records = [rec for rec in caplog.records if rec.levelno == logging.ERROR]
     assert len(error_records) == 1
@@ -189,11 +218,13 @@ def test_execute_refreshes_lock_per_page_and_stops_if_lock_lost(mock_remove_case
 
     execute()
 
-    assert datastore.hit.datastore.client.hit_ids == ["hit-3", "hit-4"]
+    assert datastore.hit.datastore.client.hit_ids == ["hit-1", "hit-2", "hit-3", "hit-4"]
+    datastore.hit.update_by_query.assert_not_called()
     assert fake_redis.store[retention.RETENTION_LOCK_KEY] == "stolen-by-other-worker"
 
 
 def test_setup_job_runs_only_one_worker_per_schedule_tick(fake_redis, monkeypatch):
+    monkeypatch.setattr(retention, "time", lambda: 120)
     mock_execute = MagicMock()
     monkeypatch.setattr(retention, "execute", mock_execute)
     monkeypatch.setattr(retention.config.system.retention, "enabled", True)
@@ -208,3 +239,141 @@ def test_setup_job_runs_only_one_worker_per_schedule_tick(fake_redis, monkeypatc
         call.kwargs["func"]()
 
     assert mock_execute.call_count == 1
+    monkeypatch.setattr(retention, "time", lambda: 180)
+    retention._execute_scheduled()
+    assert mock_execute.call_count == 2
+
+
+def test_tick_key_frozen_before_redis_retry(fake_redis, monkeypatch):
+    monkeypatch.setattr(retention, "time", lambda: 125)
+    monkeypatch.setattr(retention, "execute", MagicMock())
+
+    def delayed_retry(func, key, *args, **kwargs):
+        monkeypatch.setattr(retention, "time", lambda: 185)
+        assert kwargs["ex"] > retention.RETRY_DEADLINE + retention.MISFIRE_GRACE
+        return func(key, *args, **kwargs)
+
+    monkeypatch.setattr(retention, "retry_call", delayed_retry)
+    retention._execute_scheduled()
+    assert list(fake_redis.store) == [f"{retention.RETENTION_TICK_KEY}:120"]
+
+
+@pytest.mark.parametrize("field,limit", [("page_size", 10000), ("query_chunk_size", 500), ("update_chunk_size", 200)])
+def test_retention_limits(field, limit):
+    Retention(**{field: limit})
+    with pytest.raises(ValueError, match=field):
+        Retention(**{field: limit + 1})
+
+
+@pytest.mark.parametrize("partial", [{"timed_out": True}, {"_shards": {"failed": 1}}])
+def test_incomplete_page_stops_before_cleanup(partial):
+    ds, events = _make_datastore(["one", "two"])
+    ds.hit.with_retries.side_effect = lambda func, **kw: {**func(**kw), **partial}
+    result = _delete_matching_hits(ds, "*:*", page_size=1)
+    assert result.status == "error" and result.deleted == 0
+    assert not events
+    assert ds.hit.datastore.client.search_after_calls == [None]
+
+
+@pytest.mark.parametrize("partial", [{"timed_out": True}, {"_shards": {"failed": 1}}])
+def test_incomplete_later_case_scroll_blocks_all_page_writes(partial):
+    ds, _ = _make_datastore(["hit"])
+    first = {"_scroll_id": "scroll", "_shards": {"successful": 1, "total": 1}, "hits": {"hits": [{"case_id": "one"}]}}
+    ds.case.with_retries.side_effect = [first, {**first, "hits": {"hits": []}, **partial}, {"succeeded": True}]
+
+    def stream(query, **kwargs):
+        for row in ESCollection.scan_with_retry(ds.case, query):
+            yield MagicMock(case_id=row["case_id"])
+
+    ds.case.stream_search.side_effect = stream
+    result = _delete_matching_hits(ds, "*:*")
+    assert result.status == "error" and ds.case.with_retries.call_count == 3
+    ds.case.get.assert_not_called()
+    ds.hit.update_by_query.assert_not_called()
+    ds.hit.delete_by_search_object.assert_not_called()
+
+
+@patch("howler.cronjobs.retention.case_service.remove_case_items")
+def test_eligibility_change_during_case_scan_keeps_links(remove):
+    case = MagicMock(case_id="case", items=[MagicMock(id="item", type=CaseItemTypes.HIT, value="extended")])
+    ds, _ = _make_datastore(["extended", "expired"], {"extended": case})
+    ds.hit.with_retries.side_effect = [
+        ds.hit.datastore.client.search(size=2, query={}),
+        {"hits": {"hits": [{"_id": "expired"}]}},
+    ]
+    result = _delete_matching_hits(ds, "howler.expiry:{* TO now}")
+    assert result.deleted == 1 and ds.hit.datastore.client.hit_ids == ["extended"]
+    remove.assert_not_called()
+    assert "extended" not in ds.hit.update_by_query.call_args.args[0]
+
+
+def test_delete_rechecks_predicate_with_literal_ids_and_counts_actual_deletions():
+    ds, _ = _make_datastore(["*", "extended"])
+    ds.hit.delete_by_search_object.side_effect = None
+    ds.hit.delete_by_search_object.return_value = 1
+    query = "howler.expiry:{* TO now}"
+    outcome = _delete_matching_hits(ds, query)
+    assert outcome.deleted == 1
+    assert ds.hit.delete_by_search_object.call_args.args[0]["bool"]["filter"] == [
+        {"query_string": {"query": query, "default_field": "__text__"}},
+        {"terms": {"howler.id": ["*", "extended"]}},
+    ]
+
+
+def test_rule_renewal_error_stops_remaining_rules_and_analytics(fake_redis, monkeypatch):
+    ds, _ = _make_datastore(["one"])
+    monkeypatch.setattr("howler.common.loader.datastore", lambda: ds)
+    rules = [RetentionRule(name=name, query="*:*", limit_amount=1) for name in ("first", "second")]
+    monkeypatch.setattr(retention.config.system.retention, "rules", rules)
+    ds.hit.with_retries.side_effect = [{"hits": {"hits": []}}, ds.hit.datastore.client.search(size=1, query={})]
+    fake_redis.eval = MagicMock(side_effect=[ConnectionError(), 1])
+    execute()
+    assert ds.hit.with_retries.call_count == 2
+    ds.hit.update_by_query.assert_not_called()
+    ds.analytic.count.assert_not_called()
+
+
+def test_heartbeat_renews_while_analytics_blocked(fake_redis, monkeypatch):
+    ds, _ = _make_datastore([])
+    monkeypatch.setattr("howler.common.loader.datastore", lambda: ds)
+    monkeypatch.setattr(retention.config.system.retention, "rules", [])
+    monkeypatch.setattr(retention.config.system.retention, "lock_ttl", 1)
+    renewed = Event()
+    original = fake_redis.eval
+
+    def renew(*args):
+        result = original(*args)
+        if args[0] == retention._EXTEND_LOCK_SCRIPT:
+            renewed.set()
+        return result
+
+    def blocked_search(ds):
+        renewed.clear()
+        assert renewed.wait(3)
+        fake_redis.store[retention.RETENTION_LOCK_KEY] = "new-owner"
+        return []
+
+    fake_redis.eval = renew
+    monkeypatch.setattr(retention, "_find_analytics_with_hits", blocked_search)
+    execute()
+    ds.analytic.delete_by_search_object.assert_not_called()
+    assert fake_redis.store[retention.RETENTION_LOCK_KEY] == "new-owner"
+
+
+def test_metadata_rebuilt_once_across_pages_and_retried_on_failure(fake_redis, monkeypatch):
+    items = [MagicMock(id=key, type=CaseItemTypes.HIT, value=key) for key in ("a", "b")]
+    case = MagicMock(case_id="case", items=items)
+    ds, _ = _make_datastore(["a", "b"], {"a": case, "b": case})
+    monkeypatch.setattr("howler.common.loader.datastore", lambda: ds)
+    monkeypatch.setattr(retention.config.system.retention, "rules", [])
+    monkeypatch.setattr(retention.config.system.retention, "page_size", 1)
+    monkeypatch.setattr(retention, "_remove_analytics_without_hits", MagicMock())
+    with (
+        patch.object(retention.case_service, "remove_case_items") as remove,
+        patch.object(retention.case_service, "refresh_case_metadata", side_effect=[RuntimeError(), None]) as rebuild,
+    ):
+        execute()
+        assert remove.call_count == 2 and all(c.kwargs["defer_metadata"] for c in remove.call_args_list)
+        assert rebuild.call_count == 1 and fake_redis.pending == {"case"}
+        execute()
+        assert rebuild.call_count == 2 and not fake_redis.pending
