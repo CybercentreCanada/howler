@@ -31,33 +31,41 @@ const CasePaneSplitter: FC<CasePaneSplitterProps> = ({
   }, [active]);
 
   const resize = (value: number) => onResize(Math.max(min, Math.min(max, value)));
+
   const onPointerDown = (event: PointerEvent) => {
     if (event.button !== 0) {
       return;
     }
+
     event.preventDefault();
     cleanup.current();
+
     const start = event.clientX;
     const pointerId = event.pointerId;
+
     const move = (next: globalThis.PointerEvent) => {
       if (next.pointerId === pointerId) {
         resize(width + (next.clientX - start) * (side === 'left' ? 1 : -1));
       }
     };
+
     const stop = (next: globalThis.PointerEvent) => {
       if (next.pointerId === pointerId) {
         cleanup.current();
       }
     };
+
     cleanup.current = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', stop);
       window.removeEventListener('pointercancel', stop);
     };
+
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', stop);
     window.addEventListener('pointercancel', stop);
   };
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
@@ -81,7 +89,7 @@ const CasePaneSplitter: FC<CasePaneSplitterProps> = ({
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
       sx={{
-        width: 6,
+        width: 3,
         flexShrink: 0,
         cursor: 'col-resize',
         touchAction: 'none',

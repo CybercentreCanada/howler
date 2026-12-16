@@ -33,7 +33,7 @@ const CasePaneLayout: FC<{ case: Case; caseId?: string; update: (updatedCase: Ca
   const detailsWidth = Number.isFinite(storedDetailsWidth) ? Math.max(240, Math.min(600, storedDetailsWidth)) : 300;
 
   useEffect(() => {
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+    const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target;
       if (
         event.defaultPrevented ||
