@@ -35,7 +35,7 @@ def test_cache_populated_on_successful_bcrypt(mock_ds, mock_verify, mock_redis):
     """After a successful bcrypt verification, the result is cached."""
     mock_redis.get.return_value = None
     user_data = _mock_user_with_apikey()
-    mock_ds.return_value.user.get_if_exists.return_value = user_data
+    mock_ds.return_value.user.get.return_value = user_data
 
     result_user, result_acl = auth_service.validate_apikey("alice", "dev:s3cret")
 
@@ -53,7 +53,7 @@ def test_cache_hit_skips_bcrypt(mock_ds, mock_verify, mock_redis):
     expected_hash = auth_service._hash_secret("alice", "dev", "s3cret")
     mock_redis.get.return_value = expected_hash.encode()
     user_data = _mock_user_with_apikey()
-    mock_ds.return_value.user.get_if_exists.return_value = user_data
+    mock_ds.return_value.user.get.return_value = user_data
 
     result_user, result_acl = auth_service.validate_apikey("alice", "dev:s3cret")
 
@@ -69,7 +69,7 @@ def test_failed_bcrypt_does_not_cache(mock_ds, mock_verify, mock_redis):
     """A failed bcrypt verification should not populate the cache."""
     mock_redis.get.return_value = None
     user_data = _mock_user_with_apikey()
-    mock_ds.return_value.user.get_if_exists.return_value = user_data
+    mock_ds.return_value.user.get.return_value = user_data
 
     result_user, result_acl = auth_service.validate_apikey("alice", "dev:wrong")
 
@@ -86,7 +86,7 @@ def test_stale_cache_triggers_bcrypt(mock_ds, mock_verify, mock_redis):
     old_hash = auth_service._hash_secret("alice", "dev", "old_secret")
     mock_redis.get.return_value = old_hash.encode()
     user_data = _mock_user_with_apikey()
-    mock_ds.return_value.user.get_if_exists.return_value = user_data
+    mock_ds.return_value.user.get.return_value = user_data
 
     result_user, result_acl = auth_service.validate_apikey("alice", "dev:new_secret")
 

@@ -3,8 +3,8 @@ import json
 import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.models.analytic import Analytic
-from howler.odm.random_data import create_analytics, wipe_analytics
+from howler.models.analytic import Analytic
+from howler.sample_data.random_data import create_analytics, wipe_analytics
 from test.conftest import get_api_data
 
 
@@ -31,7 +31,7 @@ def test_get_analytics(datastore: HowlerDatastore, login_session):
 def test_get_analytic(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    analytic_id = datastore.analytic.search("analytic_id:*")["items"][0]["analytic_id"]
+    analytic_id = datastore.analytic.search("analytic_id:*")["items"][0].analytic_id
 
     resp = get_api_data(session, f"{host}/api/v1/analytic/{analytic_id}")
 
@@ -85,7 +85,7 @@ def test_comments(datastore: HowlerDatastore, login_session):
 
     new_comments = []
     for c in analytic.comment:
-        c["user"] = "admin"
+        c.user = "admin"
         new_comments.append(c)
 
     analytic.comment = new_comments
@@ -138,7 +138,7 @@ def test_favourite(datastore: HowlerDatastore, login_session):
 
     datastore.user.commit()
 
-    assert analytic.analytic_id in datastore.user.search(f"uname:{uname}")["items"][0]["favourite_analytics"]
+    assert analytic.analytic_id in datastore.user.search(f"uname:{uname}")["items"][0].favourite_analytics
 
     get_api_data(
         session,
@@ -148,7 +148,7 @@ def test_favourite(datastore: HowlerDatastore, login_session):
 
     datastore.user.commit()
 
-    assert analytic.analytic_id not in datastore.user.search(f"uname:{uname}")["items"][0]["favourite_analytics"]
+    assert analytic.analytic_id not in datastore.user.search(f"uname:{uname}")["items"][0].favourite_analytics
 
 
 # def test_delete(datastore: HowlerDatastore, login_session):

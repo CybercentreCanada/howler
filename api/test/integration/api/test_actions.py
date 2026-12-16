@@ -12,10 +12,10 @@ import requests
 from howler.common import loader
 from howler.config import CLASSIFICATION
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.helper import generate_useful_hit
-from howler.odm.models.action import Action
-from howler.odm.models.howler_data import Assessment, HitStatusTransition
-from howler.odm.random_data import create_actions, create_hits, wipe_actions, wipe_hits
+from howler.models.action import Action
+from howler.models.howler_data import Assessment, HitStatusTransition
+from howler.sample_data.helper import generate_useful_hit
+from howler.sample_data.random_data import create_actions, create_hits, wipe_actions, wipe_hits
 from howler.services import hit_service
 from test.conftest import APIError, get_api_data
 
@@ -44,7 +44,7 @@ def datastore(datastore_connection):
 def test_get_action(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    action_id = datastore.action.search("*:*", rows=1)["items"][0]["action_id"]
+    action_id = datastore.action.search("*:*", rows=1)["items"][0].action_id
 
     response = get_api_data(session, f"{host}/api/v1/action/{action_id}", raw=True)
 
@@ -282,7 +282,7 @@ def test_valid_action_on_triage(datastore: HowlerDatastore, login_session):
     datastore.hit.save(test_hit_demote.howler.id, test_hit_demote)
 
     # Create actions
-    action_demote = Action(
+    action_demote = Action.model_validate(
         {
             "triggers": ["demote"],
             "name": "Test demote on triage",
@@ -302,7 +302,7 @@ def test_valid_action_on_triage(datastore: HowlerDatastore, login_session):
     assert datastore.action.exists(action_demote.action_id)
 
     # Create actions
-    action_promote = Action(
+    action_promote = Action.model_validate(
         {
             "triggers": ["promote"],
             "name": "Test promote on triage",
@@ -380,7 +380,7 @@ def test_execute_transition_skipped(datastore: HowlerDatastore, login_session):
         hit = datastore.hit.search("howler.status:open AND -howler.assignment:goose", rows=1)["items"][0]
 
         hit_service.transition_hit(
-            hit["howler"]["id"],
+            hit.howler.id,
             HitStatusTransition.ASSESS,
             datastore.user.search("*:*", rows=1)["items"][0],
             assessment=Assessment.ATTEMPT,
@@ -720,7 +720,7 @@ def test_create_action_rejects_invalid_operation_arguments(datastore: HowlerData
 def test_update_action_success(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    action_id = datastore.action.search("*:*", rows=1)["items"][0]["action_id"]
+    action_id = datastore.action.search("*:*", rows=1)["items"][0].action_id
 
     req = {
         "name": "Test Update action",
@@ -749,7 +749,7 @@ def test_unmigrated_action_rejects_metadata_update_and_execution(datastore: Howl
     """Stored unmigrated actions with obsolete arguments fail metadata-only updates and execution."""
     session, host = login_session
     legacy_arguments = {"category": "generic", "label": "legacy", "obsolete": "stored value"}
-    action = Action(
+    action = Action.model_validate(
         {
             "owner": "admin",
             "name": "Legacy action",
@@ -790,7 +790,7 @@ def test_update_action_forbidden(datastore: HowlerDatastore, login_session):
     session = requests.Session()
     session.headers.update({"Authorization": f"Basic {base64.b64encode(b'user:user').decode('utf-8')}"})
 
-    action_id = datastore.action.search("*:*", rows=1)["items"][0]["action_id"]
+    action_id = datastore.action.search("*:*", rows=1)["items"][0].action_id
 
     req = {"triggers": ["trigger no existy"]}
 
@@ -811,7 +811,7 @@ def test_update_action_failed(datastore: HowlerDatastore, login_session):
     session = requests.Session()
     session.headers.update({"Authorization": f"Basic {base64.b64encode(b'admin:admin').decode('utf-8')}"})
 
-    action_id = datastore.action.search("*:*", rows=1)["items"][0]["action_id"]
+    action_id = datastore.action.search("*:*", rows=1)["items"][0].action_id
 
     req = {"triggers": ["trigger no existy"]}
 

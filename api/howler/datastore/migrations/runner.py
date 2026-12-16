@@ -5,7 +5,7 @@ import math
 import os
 import time
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -16,7 +16,7 @@ from howler.datastore.migrations.action_arguments import ActionArgumentsMigratio
 from howler.datastore.migrations.action_owner import ActionOwnerMigration
 from howler.datastore.migrations.base import Migration
 from howler.datastore.migrations.case_insensitive_metadata import CaseInsensitiveMetadataMigration
-from howler.utils.isotime import now_as_iso
+from howler.utils.isotime import now_as_datetime, now_as_iso, parse_datetime
 
 if TYPE_CHECKING:
     from howler.datastore.collection import ESCollection
@@ -74,24 +74,12 @@ def _validate_migrations(migrations: Sequence[Migration]) -> None:
 
 
 def _parse_record_timestamp(value: Any, field_name: str, migration_id: str) -> datetime:
-    if isinstance(value, datetime):
-        timestamp = value
-    elif isinstance(value, str):
-        try:
-            timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        except ValueError as error:
-            raise DataStoreException(
-                f"Migration {migration_id} has an invalid {field_name} value in the migration index."
-            ) from error
-    else:
-        raise DataStoreException(f"Migration {migration_id} has an invalid {field_name} value in the migration index.")
-
-    if timestamp.tzinfo is None:
+    try:
+        return parse_datetime(value, require_timezone=True)
+    except (TypeError, ValueError) as error:
         raise DataStoreException(
-            f"Migration {migration_id} has a timezone-naive {field_name} value in the migration index."
-        )
-
-    return timestamp.astimezone(timezone.utc)
+            f"Migration {migration_id} has an invalid {field_name} value in the migration index."
+        ) from error
 
 
 def _record_status(record: dict[str, Any] | None, migration_id: str) -> str | None:
@@ -135,7 +123,7 @@ def _record_status(record: dict[str, Any] | None, migration_id: str) -> str | No
 
 def _is_stale_claim(record: dict[str, Any], migration_id: str) -> bool:
     started_at = _parse_record_timestamp(record.get("started_at"), "started_at", migration_id)
-    return datetime.now(tz=timezone.utc) - started_at >= timedelta(seconds=_migration_stale_claim_timeout())
+    return now_as_datetime() - started_at >= timedelta(seconds=_migration_stale_claim_timeout())
 
 
 def _claim_record(migration_id: str, claim_id: str) -> dict[str, str]:
@@ -183,10 +171,11 @@ def _wait_for_existing_claim(record_collection: ESCollection, migration_id: str)
     poll_interval = _migration_poll_interval()
 
     while True:
-        record = record_collection.get_if_exists(migration_id, as_obj=False)
+        record = record_collection.get(migration_id, as_obj=False)
         status = _record_status(record, migration_id)
         if status is None:
             return "missing"
+        assert record is not None  # noqa: S101
         if status == "applied":
             return "applied"
         if _is_stale_claim(record, migration_id):
@@ -202,7 +191,7 @@ def _wait_for_existing_claim(record_collection: ESCollection, migration_id: str)
 
 def _acquire_claim(record_collection: ESCollection, migration_id: str, claim_id: str) -> bool:
     while True:
-        record, version = record_collection.get_if_exists(migration_id, as_obj=False, version=True)
+        record, version = record_collection.get(migration_id, as_obj=False, version=True)
         status = _record_status(record, migration_id)
         if status == "applied":
             return False
@@ -212,6 +201,7 @@ def _acquire_claim(record_collection: ESCollection, migration_id: str, claim_id:
                 return True
             continue
 
+        assert record is not None  # noqa: S101
         if _is_stale_claim(record, migration_id):
             if _replace_stale_claim(record_collection, migration_id, version, claim_id):
                 return True
@@ -228,7 +218,7 @@ def _mark_applied(
     claim_id: str,
     affected_documents: int,
 ) -> None:
-    record, version = record_collection.get_if_exists(migration_id, as_obj=False, version=True)
+    record, version = record_collection.get(migration_id, as_obj=False, version=True)
     if record is None or version == CREATE_TOKEN:
         raise DataStoreException(f"Migration claim for {migration_id} disappeared before it could be completed.")
     if _record_status(record, migration_id) != "running" or record.get("claim_id") != claim_id:
@@ -251,7 +241,7 @@ def _mark_applied(
 
 def _release_claim(record_collection: ESCollection, migration_id: str, claim_id: str) -> None:
     for _ in range(2):
-        record, version = record_collection.get_if_exists(migration_id, as_obj=False, version=True)
+        record, version = record_collection.get(migration_id, as_obj=False, version=True)
         if record is None or version == CREATE_TOKEN:
             raise DataStoreException(f"Migration claim for {migration_id} disappeared before it could be released.")
         if _record_status(record, migration_id) != "running" or record.get("claim_id") != claim_id:
@@ -321,7 +311,7 @@ def run_migrations(
         statuses = []
         active_claims = []
         for migration in selected_migrations:
-            record = record_collection.get_if_exists(migration.migration_id, as_obj=False)
+            record = record_collection.get(migration.migration_id, as_obj=False)
             status = _record_status(record, migration.migration_id)
             statuses.append(status)
             if status == "running" and record is not None and not _is_stale_claim(record, migration.migration_id):

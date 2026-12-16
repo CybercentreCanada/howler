@@ -41,7 +41,6 @@ def parse_parameters(**requested_params: parser_t | Literal["required"] | tuple[
     """
 
     def decorator(func):
-
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             try:
@@ -69,7 +68,14 @@ def parse_parameters(**requested_params: parser_t | Literal["required"] | tuple[
 
 
 def int_parser(name: str, default: int, *, minimum: int, maximum: int | None = None) -> parser_t:
-    """Build a parser that validates an integer query parameter within the given bounds."""
+    """Build a bounded integer query parameter parser.
+
+    Args:
+        name: Parameter name for error messages.
+        default: Value when the parameter is absent.
+        minimum: Inclusive lower bound.
+        maximum: Optional inclusive upper bound.
+    """
 
     def parse(raw_value: str | None) -> int:
         if raw_value is None:
@@ -78,7 +84,10 @@ def int_parser(name: str, default: int, *, minimum: int, maximum: int | None = N
         if not raw_value.isascii() or not raw_value.isdigit():
             raise HowlerInvalidParameterException(f"'{name}' must be an integer.")
 
-        value = int(raw_value)
+        try:
+            value = int(raw_value)
+        except ValueError as error:
+            raise HowlerInvalidParameterException(f"'{name}' must be an integer.") from error
         if value < minimum:
             raise HowlerInvalidParameterException(f"'{name}' must be at least {minimum}.")
         if maximum is not None and value > maximum:

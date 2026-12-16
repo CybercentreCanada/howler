@@ -31,7 +31,7 @@ def get_token(access_token: str) -> str:
     get_clue_token: Callable[[str], str] | None = None
 
     for plugin in get_plugins():
-        if get_clue_token := plugin.modules.token_functions.get("clue", None):
+        if get_clue_token := plugin.modules.token_functions.get("clue"):
             break
 
     if get_clue_token:

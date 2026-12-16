@@ -5,8 +5,7 @@ from uuid import uuid4
 import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.models.hit import Hit
-from howler.odm.random_data import (
+from howler.sample_data.random_data import (
     create_hits,
     create_overviews,
     create_templates,
@@ -322,7 +321,7 @@ def test_hit_analytic_search(datastore: HowlerDatastore, login_session):
 def test_hit_detection_search(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    example_hit: Hit = get_api_data(
+    example_hit = get_api_data(
         session,
         f"{host}/api/v2/search/hit",
         params={"query": "_exists_:howler.detection", "rows": 1},

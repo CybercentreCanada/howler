@@ -6,7 +6,7 @@ import pytest
 from pydantic_settings import SettingsConfigDict
 
 from howler.app import app
-from howler.plugins.config import BasePluginConfig
+from howler.plugins.config import BasePluginConfig, PluginReference
 
 
 class HowlerTestPluginConfig(BasePluginConfig):
@@ -41,7 +41,9 @@ def test_auth_hooks(caplog):
 
         from howler.plugins import PLUGINS
 
-        cast(BasePluginConfig, PLUGINS["test-plugin"]).modules.token_functions["clue"] = mock_get_token
+        cast(BasePluginConfig, PLUGINS["test-plugin"]).modules.token_functions["clue"] = PluginReference.of(
+            mock_get_token, plugin="test-plugin"
+        )
 
         with caplog.at_level(logging.INFO):
             assert get_token("bad_token") == "access_token"

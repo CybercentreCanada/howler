@@ -1,17 +1,23 @@
-from collections.abc import Mapping
-from collections.abc import Mapping as _Mapping
-from typing import TYPE_CHECKING, Any, AnyStr, cast
+from collections.abc import Iterator, Mapping, Sequence
+from typing import Any, cast, get_args, get_origin
 
-if TYPE_CHECKING:
-    from howler.odm.base import Model, _Field
+from pydantic import BaseModel
 
 
-def strip_nulls(d: Any):
-    """Remove null values from a dict"""
-    if isinstance(d, dict):
-        return {k: strip_nulls(v) for k, v in d.items() if v is not None}
-    else:
-        return d
+def get_nested_value(data: Mapping[str, Any], dotted_key: str) -> Any:
+    """Get a value from a nested mapping using a dot-delimited key.
+
+    Args:
+        data: The mapping to read from
+        dotted_key: The dot-delimited path to the value
+
+    Returns:
+        The value at the given path
+    """
+    current: Any = data
+    for part in dotted_key.split("."):
+        current = current[part]
+    return current
 
 
 def remove_path(value: Any, path: str) -> None:
@@ -35,11 +41,18 @@ def remove_path(value: Any, path: str) -> None:
 
 def recursive_update(
     d: dict[str, Any] | None,
-    u: _Mapping[str, Any] | None,
-    stop_keys: list[AnyStr] = [],
+    u: Mapping[str, Any] | None,
+    stop_keys: Sequence[str] = (),
     allow_recursion: bool = True,
 ) -> dict[str, Any]:
-    "Recursively update a dict with another value"
+    """Apply updates to a dictionary in place.
+
+    Args:
+        d: Destination dictionary, or None to use the updates directly.
+        u: Updates to apply.
+        stop_keys: Keys whose child mappings receive a shallow update.
+        allow_recursion: Merge nested mappings instead of replacing them.
+    """
     if d is None:
         return cast(dict, u or {})
 
@@ -56,12 +69,19 @@ def recursive_update(
 
 
 def get_recursive_delta(
-    d1: _Mapping[str, Any] | None,
-    d2: _Mapping[str, Any] | None,
-    stop_keys: list[AnyStr] = [],
+    d1: Mapping[str, Any] | None,
+    d2: Mapping[str, Any] | None,
+    stop_keys: Sequence[str] = (),
     allow_recursion: bool = True,
 ) -> dict[str, Any] | None:
-    "Get the recursive difference between two objects"
+    """Return added or changed values from the updated mapping.
+
+    Args:
+        d1: Original mapping.
+        d2: Updated mapping.
+        stop_keys: Keys whose child mappings are compared shallowly.
+        allow_recursion: Compare nested mappings recursively.
+    """
     if d1 is None:
         return cast(dict, d2)
 
@@ -92,13 +112,20 @@ def get_recursive_delta(
     return out
 
 
-def flatten(data: _Mapping, parent_key: str | None = None, odm: type["Model"] | None = None) -> dict[str, Any]:
+def flatten(
+    data: Mapping,
+    parent_key: str | None = None,
+    odm: type[BaseModel] | None = None,
+    *,
+    preserve_empty: bool = True,
+) -> dict[str, Any]:
     """Flatten a nested dict.
 
     Args:
         data: The mapping to flatten
         parent_key: Optional parent key for nested flattening
         odm: Optional ODM model for field validation
+        preserve_empty: Keep empty dictionaries instead of flattening them away
 
     Returns:
         Flattened dictionary with dot-notation keys
@@ -106,16 +133,18 @@ def flatten(data: _Mapping, parent_key: str | None = None, odm: type["Model"] | 
     # Pre-compute ODM valid keys if provided
     valid_keys_set: set[str] | None = None
     if odm:
-        valid_keys_set = set(odm.flat_fields().keys())
+        from howler.models.registry import model_registry
 
-    def _flatten_recursive(mapping: _Mapping, prefix: str = "") -> dict[str, Any]:
+        valid_keys_set = set(model_registry.flat_fields(odm))
+
+    def _flatten_recursive(mapping: Mapping, prefix: str = "") -> dict[str, Any]:
         """Inner recursive function for flattening."""
         result = {}
 
         for key, value in mapping.items():
             current_key = f"{prefix}.{key}" if prefix else key
 
-            if isinstance(value, dict):
+            if isinstance(value, dict) and (value or not preserve_empty):
                 # ODM validation check
                 if valid_keys_set and not any(valid_key.startswith(f"{current_key}.") for valid_key in valid_keys_set):
                     result[current_key] = value
@@ -131,92 +160,126 @@ def flatten(data: _Mapping, parent_key: str | None = None, odm: type["Model"] | 
     return flattened
 
 
-def flatten_deep(data: _Mapping):
-    "Aggressively and completely flatten an object."
+def flatten_deep(data: Mapping) -> dict[str, Any]:
+    """Flatten an object including nested lists.
+
+    Args:
+        data: Mapping to flatten.
+    """
     partially_flattened = flatten(data)
 
     final: dict[str, Any] = {}
     for key, value in partially_flattened.items():
-        if not isinstance(value, list) or len(value) == 0 or all(not isinstance(entry, dict) for entry in value):
+        if not isinstance(value, list):
             final[key] = value
+        elif not any(isinstance(entry, dict) for entry in value):
+            # A later compound list can contribute to this same dotted key.
+            final[key] = value.copy()
         else:
             for entry in value:
                 flat_value = flatten_deep(entry)
                 for child_key, child_value in flat_value.items():
                     full_key = f"{key}.{child_key}"
-                    if full_key not in final:
-                        if isinstance(child_value, list):
-                            final[full_key] = child_value
-                        else:
-                            final[full_key] = [child_value]
-                    else:
-                        if isinstance(child_value, list):
-                            final[full_key].extend(child_value)
-                        else:
-                            final[full_key].append(child_value)
+                    final.setdefault(full_key, []).extend(
+                        child_value if isinstance(child_value, list) else [child_value]
+                    )
 
     return final
 
 
-def unflatten(data: _Mapping) -> _Mapping:
-    "Unflatten a nested dict"
-    out: dict[str, Any] = dict()
-    for k, v in data.items():
-        parts = k.split(".")
-        d = out
-        for p in parts[:-1]:
-            if p not in d:
-                d[p] = dict()
-            d = d[p]
-        d[parts[-1]] = v
-    return out
+def unflatten(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Expand dotted paths, replacing non-dictionary parents as needed.
+
+    Args:
+        data: Mapping of paths to values, processed in insertion order.
+    """
+    nested: dict[str, Any] = {}
+    for key, value in data.items():
+        path = key.split(".")
+        current = nested
+        for component in path[:-1]:
+            if not isinstance(current.get(component), dict):
+                current[component] = {}
+            current = current[component]
+        current[path[-1]] = value
+    return nested
 
 
-def extra_keys(odm: type["Model"], data: _Mapping) -> set[str]:
-    "Geta list of extra keys when compared to a list of permitted keys"
-    from howler.odm.base import Mapping, Optional
+def _leaf_paths(value: Any, path: str) -> Iterator[str]:
+    """Walk document fields, keeping the same field path across array elements."""
+    if isinstance(value, Mapping) and value:
+        for key, child in value.items():
+            yield from _leaf_paths(child, f"{path}.{key}")
+    elif isinstance(value, list) and value:
+        for child in value:
+            yield from _leaf_paths(child, path)
+    else:
+        yield path
 
-    data = flatten_deep(data)
 
-    result: set[str] = set()
-    for key in data.keys():
-        parts = key.split(".")
-        current_odm = odm
-        for part in parts:
-            sub_fields: dict[str, Any] = current_odm.fields()
+def _known_field_path(model: type[BaseModel], path: str) -> bool:
+    """Follow serialized field names and consume one dynamic key per typed mapping."""
+    from howler.models.registry import field_metadata, model_registry, unwrap_annotation
 
-            if part in sub_fields:
-                current_odm = sub_fields[part]
-            else:
-                if isinstance(current_odm, Optional):
-                    current_odm = current_odm.child_type
+    annotation: Any = model
+    metadata = None
+    for part in path.split("."):
+        value_type = unwrap_annotation(annotation)
+        while get_origin(value_type) is list:
+            annotation = get_args(value_type)[0]
+            metadata = field_metadata(annotation)
+            value_type = unwrap_annotation(annotation)
 
-                if isinstance(current_odm, Mapping):
-                    current_odm = current_odm.child_type
-                else:
-                    result.add(key)
-                    break
+        if isinstance(value_type, type) and issubclass(value_type, BaseModel):
+            definition = model_registry.fields(value_type).get(part)
+            if definition is None:
+                return False
+            annotation, metadata = definition.annotation, definition.metadata
+        elif metadata and metadata.kind in {"FlattenedObject", "FlattenedListObject", "Json"}:
+            return True
+        elif metadata and metadata.kind == "Mapping" and get_origin(value_type) is dict:
+            annotation = get_args(value_type)[1]
+            metadata = field_metadata(annotation)
+        else:
+            return False
+    return True
 
-    return result
+
+def extra_keys(model: type[BaseModel], data: Mapping) -> set[str]:
+    """Return unknown flattened paths, allowing dynamic mapping keys.
+
+    Args:
+        model: Model defining the known paths.
+        data: Mapping to check.
+    """
+    paths = {path for key, value in data.items() for path in _leaf_paths(value, key)}
+    return {path for path in paths if not _known_field_path(model, path)}
 
 
 def prune(  # noqa: C901
-    data: _Mapping, keys: list[str], fields: dict[str, "_Field"], mapping_class: type, parent_key: str | None = None
+    data: Mapping, keys: list[str], mapping_paths: set[str], parent_key: str | None = None
 ) -> dict[str, Any]:
-    "Remove all keys in the given list from the dict if they exist"
+    """Remove specified paths from a mapping.
+
+    Args:
+        data: Mapping to prune.
+        keys: Paths to remove.
+        mapping_paths: Paths of dynamic mapping fields.
+        parent_key: Prefix for paths in a nested mapping.
+    """
     pruned_items: list[tuple[str, Any]] = []
 
     for key, val in data.items():
         cur_key = f"{parent_key}.{key}" if parent_key else key
 
         # If this key is a mapping, preserve all children
-        if isinstance(fields.get(cur_key, None), mapping_class):
+        if cur_key in mapping_paths:
             pruned_items.append((key, val))
         elif isinstance(val, dict):
             child_keys = [_key for _key in keys if _key.startswith(cur_key)]
 
             if len(child_keys) > 0:
-                pruned_items.append((key, prune(val, child_keys, fields, mapping_class, cur_key)))
+                pruned_items.append((key, prune(val, child_keys, mapping_paths, cur_key)))
         elif isinstance(val, list):
             if cur_key not in keys and not any(_key.startswith(cur_key) for _key in keys):
                 continue
@@ -227,7 +290,7 @@ def prune(  # noqa: C901
                     child_keys = [_key for _key in keys if _key.startswith(cur_key)]
 
                     if len(child_keys) > 0:
-                        pruned_items.append((key, prune(val, child_keys, fields, mapping_class, cur_key)))
+                        pruned_items.append((key, prune(val, child_keys, mapping_paths, cur_key)))
                 else:
                     list_result.append(entry)
 

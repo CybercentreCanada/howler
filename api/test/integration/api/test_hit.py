@@ -1,18 +1,17 @@
 import base64
 import json
 import uuid
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
 from howler.config import CLASSIFICATION
 from howler.datastore.collection import ESCollection
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm import Model
-from howler.odm.helper import create_users_with_username
-from howler.odm.models.hit import Hit
-from howler.odm.random_data import create_hits, wipe_analytics, wipe_hits
-from howler.odm.randomizer import (
+from howler.models.hit import Hit
+from howler.sample_data.helper import create_users_with_username
+from howler.sample_data.random_data import create_hits, wipe_analytics, wipe_hits
+from howler.sample_data.randomizer import (
     get_random_filename,
     get_random_hash,
     get_random_ip,
@@ -33,8 +32,8 @@ valid_hit_data = [
             "hash": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
             "labels": {"assignments": ["test", "test2"], "generic": ["test", "test2"]},
             "votes": {"benign": [], "obscure": [], "malicious": []},
-            "source": {"address": "test", "geo": {"city_name": "test_city", "continent_code": "TT"}, "packets": 64},
         },
+        "source": {"address": "test", "geo": {"city_name": "test_city", "continent_code": "TT"}, "packets": 64},
     },
     {
         "howler": {
@@ -618,7 +617,9 @@ def test_create_with_howler_data_field(datastore: HowlerDatastore, login_session
     assert len(response["valid"]) == 2
 
     for new_hit in response["valid"]:
-        for entry in datastore.hit.get_if_exists(new_hit["howler"]["id"])["howler"]["data"]:
+        stored_hit = datastore.hit.get(new_hit["howler"]["id"])
+        assert stored_hit is not None
+        for entry in stored_hit.howler.data:
             assert isinstance(entry, str)
             assert json.loads(entry)["extra"]
 
@@ -812,7 +813,7 @@ def test_add_labels(datastore: HowlerDatastore, login_session):
         # get current hit
         current_hit = datastore.hit.get(hit["howler"]["id"])
 
-        for label_set in current_hit.howler.labels.fields().keys():
+        for label_set in type(current_hit.howler.labels).model_fields:
             new_labels = ["apa2b", "cccs"]
 
             response = get_api_data(
@@ -826,7 +827,7 @@ def test_add_labels(datastore: HowlerDatastore, login_session):
 
             updated_hit = datastore.hit.get(hit["howler"]["id"])
             for label in new_labels:
-                assert label in updated_hit.howler.labels[label_set]
+                assert label in getattr(updated_hit.howler.labels, label_set)
                 assert label in [log.new_value for log in updated_hit.howler.log]
 
 
@@ -837,8 +838,8 @@ def test_add_labels_existing(datastore: HowlerDatastore, login_session):
     # get current hit
     current_hit = datastore.hit.get(hit["howler"]["id"])
 
-    for label_set in current_hit.howler.labels.fields().keys():
-        existing_labels = current_hit[f"howler.labels.{label_set}"]
+    for label_set in type(current_hit.howler.labels).model_fields:
+        existing_labels = getattr(current_hit.howler.labels, label_set)
 
         if len(existing_labels) != 0:
             with pytest.raises(APIError) as err:
@@ -859,8 +860,8 @@ def test_remove_labels(datastore: HowlerDatastore, login_session):
         # get current hit
         current_hit = datastore.hit.get(hit["howler"]["id"])
 
-        for label_set in current_hit.howler.labels.fields().keys():
-            remove_labels = current_hit[f"howler.labels.{label_set}"]
+        for label_set in type(current_hit.howler.labels).model_fields:
+            remove_labels = getattr(current_hit.howler.labels, label_set)
 
             if len(remove_labels) != 0:
                 response = get_api_data(
@@ -873,7 +874,7 @@ def test_remove_labels(datastore: HowlerDatastore, login_session):
                 assert response["howler"]
 
                 updated_hit = datastore.hit.get(hit["howler"]["id"])
-                assert len(updated_hit.howler.labels[label_set]) == 0
+                assert len(getattr(updated_hit.howler.labels, label_set)) == 0
                 for removed_label in remove_labels:
                     assert removed_label in [log.new_value for log in updated_hit.howler.log]
 
@@ -899,17 +900,22 @@ def test_add_labels_missing(datastore: HowlerDatastore, login_session):
 def test_overwrite_hit(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    hit_to_update: Hit = random_model_obj(cast(Model, Hit))
+    hit_to_update: Hit = random_model_obj(Hit)
     hit_to_update.classification = CLASSIFICATION.UNRESTRICTED
     datastore.hit.save(hit_to_update.howler.id, hit_to_update)
     datastore.hit.commit()
 
-    result = get_api_data(
+    response = get_api_data(
         session=session,
         url=f"{host}/api/v1/hit/{hit_to_update.howler.id}/overwrite",
         data=json.dumps({"source.ip": "127.0.0.1"}),
         method="PUT",
+        params={"refresh": "wait_for"},
+        raw=True,
     )
+    assert response.status_code == 200
+    assert response.headers.get("ETag")
+    result = response.json()["api_response"]
 
     assert result["source"]["ip"] == "127.0.0.1"
     assert result["howler"]["assignment"] == hit_to_update.howler.assignment
@@ -928,7 +934,7 @@ def test_overwrite_hit(datastore: HowlerDatastore, login_session):
 def test_update_hit(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    hit_to_update: Hit = random_model_obj(cast(Model, Hit))
+    hit_to_update: Hit = random_model_obj(Hit)
     hit_to_update.classification = CLASSIFICATION.UNRESTRICTED
     datastore.hit.save(hit_to_update.howler.id, hit_to_update)
     datastore.hit.commit()
@@ -977,7 +983,7 @@ def test_update_hit_fails(datastore: HowlerDatastore, login_session):
 def test_update_by_query(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    hit_to_check: Hit = random_model_obj(cast(Model, Hit))
+    hit_to_check: Hit = random_model_obj(Hit)
     datastore.hit.save(hit_to_check.howler.id, hit_to_check)
     datastore.hit.commit()
 
@@ -1222,7 +1228,7 @@ def test_hit_worklog(datastore: HowlerDatastore, login_session):
 
     get_api_data(
         session=session,
-        url=f"{host}/api/v1/hit/{current_hit['howler']['id']}/comments",
+        url=f"{host}/api/v1/hit/{current_hit.howler.id}/comments",
         method="POST",
         data=json.dumps({"value": "hello", "version_no": None}),
         headers={
@@ -1231,7 +1237,7 @@ def test_hit_worklog(datastore: HowlerDatastore, login_session):
         },
     )
 
-    updated_hit = datastore.hit.get(current_hit["howler"]["id"])
+    updated_hit = datastore.hit.get(current_hit.howler.id)
     assert len(updated_hit.howler.log) > current_worklog_len
 
 

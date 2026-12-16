@@ -20,9 +20,9 @@ import pytest
 from howler.common import loader
 from howler.common.classification import Classification
 from howler.common.exceptions import InvalidClassification
-from howler.datastore.collection import CREATE_TOKEN
+from howler.config_models import OAuthProvider
+from howler.datastore.collection import CREATE_TOKEN, ESCollection
 from howler.helper import oauth as oauth_module
-from howler.odm.models.config import OAuthProvider
 from howler.services import hit_service, user_service
 
 # ---------------------------------------------------------------------------
@@ -181,7 +181,7 @@ class TestHitGetterAccessControl:
     @patch("howler.services.hit_service.datastore")
     def test_get_hit_returns_none_for_inaccessible_user(self, mock_datastore):
         hit = MagicMock(classification="RESTRICTED")
-        mock_datastore.return_value.hit.get_if_exists.return_value = (hit, "version-1")
+        mock_datastore.return_value.hit.get.return_value = (hit, "version-1")
 
         with patch("howler.services.hit_service.is_classification_accessible", return_value=False):
             result = hit_service.get_hit("hit-001", as_odm=True, version=True, user={"type": ["user"]})
@@ -191,7 +191,7 @@ class TestHitGetterAccessControl:
     @patch("howler.services.hit_service.datastore")
     def test_get_hit_returns_accessible_hit(self, mock_datastore):
         hit = MagicMock(classification="UNRESTRICTED")
-        mock_datastore.return_value.hit.get_if_exists.return_value = (hit, "version-1")
+        mock_datastore.return_value.hit.get.return_value = (hit, "version-1")
 
         with patch("howler.services.hit_service.is_classification_accessible", return_value=True):
             result = hit_service.get_hit("hit-001", as_odm=True, version=True, user={"type": ["user"]})
@@ -517,3 +517,41 @@ class TestExampleClassifications:
     def test_invalid_classifications(self, cl_engine: Classification, c12n: str):
         with pytest.raises(InvalidClassification):
             cl_engine.get_access_control_parts(c12n)
+
+
+@pytest.fixture()
+def count_collection(monkeypatch):
+    monkeypatch.setattr(ESCollection, "IGNORE_ENSURE_COLLECTION", True)
+    datastore = MagicMock()
+    datastore.client.count.return_value = {"count": 8}
+    return ESCollection(datastore, "testcol")
+
+
+@pytest.mark.parametrize(
+    ("filters", "access_control", "expected_filters"),
+    [
+        (["status:open", "owner:alice"], "classification:U", ["status:open", "owner:alice", "classification:U"]),
+        ("status:open", "classification:U", ["status:open", "classification:U"]),
+        (None, "classification:U", ["classification:U"]),
+        (["status:open"], None, ["status:open"]),
+        (["status:open"], "", ["status:open"]),
+    ],
+)
+def test_collection_count_applies_access_control_without_mutating_filters(
+    count_collection, filters, access_control, expected_filters
+):
+    original_filters = filters.copy() if isinstance(filters, list) else filters
+
+    result = count_collection.count("id:*", filters, access_control=access_control)
+
+    assert result == {"count": 8}
+    count_collection.datastore.client.count.assert_called_once_with(
+        index=count_collection.name,
+        query={
+            "bool": {
+                "must": [{"query_string": {"query": "id:*"}}],
+                "filter": [{"query_string": {"query": value}} for value in expected_filters],
+            }
+        },
+    )
+    assert filters == original_filters

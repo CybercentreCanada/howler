@@ -6,7 +6,7 @@ import pytest
 
 from howler.common.exceptions import InvalidDataException, NotFoundException
 from howler.datastore.exceptions import SearchException
-from howler.odm.models.notification import Notification
+from howler.models.notification import Notification
 from howler.services import notification_service
 
 
@@ -16,7 +16,7 @@ def _notification(
     sender: str = "bob",
     read: bool = False,
 ) -> Notification:
-    return Notification(
+    return Notification.model_validate(
         {
             "notification_id": notification_id,
             "recipient": recipient,

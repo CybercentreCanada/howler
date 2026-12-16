@@ -10,7 +10,7 @@ on the same machine Howler is hosted on:
 
 ```python
 from howler.common.logging import get_logger
-from howler.odm.models.user import User
+from howler.models.user import User
 from howler.security.utils import get_password_hash
 from howler.common.loader import datastore
 
@@ -22,7 +22,7 @@ def create_user(name: str, email: str, username: str):
 
     ds = datastore()
 
-    user_data = User(
+    user_data = User.model_validate(
         {
             "name": name,
             "email": email,

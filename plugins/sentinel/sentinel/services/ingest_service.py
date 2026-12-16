@@ -1,5 +1,4 @@
 import hashlib
-import json
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
@@ -8,11 +7,12 @@ from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.datastore.exceptions import VersionConflictException
 from howler.datastore.write_context import WriteContext
-from howler.odm.models.case import Case, CaseItem
+from howler.models.case import Case, CaseItem
 from howler.remote.datatypes.lock import Lock as RedisLock
 from howler.remote.datatypes.set import Set as RedisSet
 from howler.security.system_user import SYSTEM_USER
 from howler.services import case_service, comms_service, correlation_service, hit_service, post_write_service
+from howler.utils.json_utils import canonical_json, content_digest
 from howler.utils.str_utils import sanitize_lucene_query
 
 from sentinel.mapping.sentinel_incident import SentinelIncident
@@ -62,7 +62,7 @@ def ingest_incident(xdr_incident: dict[str, Any], tenant_mapping: dict[str, str]
         for key, value in xdr_incident.items()
         if key not in {"alerts", "status", "lastUpdateDateTime", "comments", "customTags", "systemTags"}
     }
-    incident_identity = incident_source_id or f"payload:{_content_digest(identity_payload)}"
+    incident_identity = incident_source_id or f"payload:{content_digest(identity_payload)}"
     root_hit_id = _stable_hit_id(tenant_id, incident_identity, "incident")
     hit_collection = datastore().hit
     lock_name = f"sentinel-ingest:{hit_collection.name}:{root_hit_id}"
@@ -99,14 +99,6 @@ def _source_id(value: Any) -> str | None:
         return None
     identifier = str(value)
     return identifier if identifier.strip() else None
-
-
-def _canonical_json(value: Any) -> str:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, default=str)
-
-
-def _content_digest(value: Any) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("utf-8")).hexdigest()
 
 
 def _evidence_identity(evidence: Any) -> dict[str, Any]:
@@ -190,7 +182,7 @@ def _composite_evidence_identity(evidence: dict[str, Any], evidence_type: str) -
 
 def _stable_hit_id(*parts: str) -> str:
     """Create a stable UUID scoped to this tenant and Sentinel record identity."""
-    return str(uuid5(NAMESPACE_URL, f"howler-sentinel:{_canonical_json(parts)}"))
+    return str(uuid5(NAMESPACE_URL, f"howler-sentinel:{canonical_json(parts)}"))
 
 
 def _find_existing_incident(tenant_id: str, incident_identity: str) -> Any | None:
@@ -517,7 +509,7 @@ def _queue_case_hit(case: Case, pending: list[CaseItem], hit_id: str, name: str,
         item.type == "hit" and item.value == hit_id for item in pending
     ):
         return
-    pending.append(CaseItem({"type": "hit", "value": hit_id, "parent": parent_id, "name": name}))
+    pending.append(CaseItem.model_validate({"type": "hit", "value": hit_id, "parent": parent_id, "name": name}))
 
 
 def _record_matches_incident(hit: Any, tenant_id: str, incident_identity: str) -> bool:
@@ -606,7 +598,7 @@ def _reconcile_alerts(  # noqa C901
         if graph_alert_id:
             alert_identity = graph_alert_id
         else:
-            alert_digest = _content_digest(identity_payload)
+            alert_digest = content_digest(identity_payload)
             occurrence = anonymous_alert_counts.get(alert_digest, 0)
             anonymous_alert_counts[alert_digest] = occurrence + 1
             alert_identity = f"payload:{alert_digest}:{occurrence}"
@@ -652,7 +644,7 @@ def _reconcile_alerts(  # noqa C901
         duplicate_counts: dict[str, int] = {}
         for evidence in evidence_values:
             external_evidence_id = _source_id(evidence.get("id")) if isinstance(evidence, dict) else None
-            evidence_basis = external_evidence_id or _content_digest(_evidence_identity(evidence))
+            evidence_basis = external_evidence_id or content_digest(_evidence_identity(evidence))
             occurrence = duplicate_counts.get(evidence_basis, 0)
             duplicate_counts[evidence_basis] = occurrence + 1
             evidence_identity = evidence_basis if occurrence == 0 else f"{evidence_basis}:{occurrence}"

@@ -1,11 +1,11 @@
-from typing import Any, cast
+from typing import Any
 
 from howler.common.exceptions import InvalidDataException
 from howler.common.logging import get_logger
 from howler.datastore.operations import OdmHelper, OdmUpdateOperation
 from howler.helper.workflow import Transition
-from howler.odm.models.hit import Hit
-from howler.odm.models.howler_data import (
+from howler.models.hit import Hit
+from howler.models.howler_data import (
     Assessment,
     AssessmentEscalationMap,
     Escalation,
@@ -13,7 +13,7 @@ from howler.odm.models.howler_data import (
     Status,
     Vote,
 )
-from howler.odm.models.user import User
+from howler.models.user import User
 
 odm_helper = OdmHelper(Hit)
 
@@ -43,11 +43,11 @@ def assess_hit(
         # In case the assessment is set to empty string
         assessment = None
     else:
-        if assessment not in Assessment:
-            assessment_list = ", ".join(Assessment)
+        if assessment not in Assessment.list():
+            assessment_list = ", ".join(Assessment.list())
             raise InvalidDataException(f"Must set assessment to one of {assessment_list}.")
 
-        escalation = cast(Escalation, AssessmentEscalationMap[assessment])
+        escalation = Escalation(AssessmentEscalationMap[Assessment(assessment).name].value)
 
     if assessment is None and rationale:
         rationale = None
@@ -60,14 +60,15 @@ def assess_hit(
         triaged_timestamp = "NOW"
         status = Status.RESOLVED
 
+    hit_id = hit.howler.id if isinstance(hit, Hit) else hit["howler"]["id"] if hit else "unknown"
     logger.debug(
         "Updating assessment of %s to %s",
-        hit["howler"]["id"] if hit else "unknown",
+        hit_id,
         assessment,
     )
     logger.debug(
         "Updating escalation of %s to %s",
-        hit["howler"]["id"] if hit else "unknown",
+        hit_id,
         escalation,
     )
 
@@ -97,7 +98,7 @@ def unassign_hit(
     Returns:
         list[OdmUpdateOperation]: A list of the operations necessary to update the hit
     """
-    if user and hit["howler"]["assignment"] == user.get("uname", user.get("username", None)):
+    if user and hit["howler"]["assignment"] == user.uname:
         return [odm_helper.update("howler.assignment", "unassigned")]
 
     raise InvalidDataException("Cannot release hit that isn't assigned to you.")
@@ -137,21 +138,29 @@ def assign_hit(
     return [
         odm_helper.update(
             "howler.assignment",
-            assignee or user.get("uname", user.get("username", None)) if user else None,
+            assignee or user.uname if user else None,
         )
     ]
 
 
+def _get_username(user: User | dict[str, Any] | None) -> str | None:
+    if user is None:
+        return None
+    if isinstance(user, User):
+        return user.uname
+    return user.get("uname", user.get("username", None))
+
+
 def check_ownership(
     hit: dict[str, Any],
-    user: dict[str, Any] | None = None,
+    user: User | dict[str, Any] | None = None,
     **kwargs,
 ) -> list[OdmUpdateOperation]:
     """Check the ownership of a hit, and throw an exception if it doesnt match
 
     Args:
         hit (dict[str, Any]): The hit to check
-        user (Optional[dict[str, Any]], optional): The user to check for ownership of. Defaults to None.
+        user (Optional[User | dict[str, Any]], optional): The user to check for ownership of. Defaults to None.
 
     Raises:
         InvalidDataException: Raised when the hit assignee doesn't match the user
@@ -159,7 +168,7 @@ def check_ownership(
     Returns:
         list[OdmUpdateOperation]: An empty list
     """
-    if user and hit["howler"]["assignment"] != user.get("uname", user.get("username", None)):
+    if user and hit["howler"]["assignment"] != _get_username(user):
         raise InvalidDataException("Cannot use this transition when the hit is not assigned to you.")
 
     return []
@@ -187,7 +196,7 @@ def vote_hit(
     hit: dict[str, Any],
     vote: str,
     email: str,
-    user: dict[str, Any] | None = None,
+    user: User | dict[str, Any] | None = None,
     **kwargs,
 ) -> list[OdmUpdateOperation]:
     """Add a vote to the given hit
@@ -207,8 +216,8 @@ def vote_hit(
     if not email:
         raise InvalidDataException("Could not vote on Hit as no email was provided")
 
-    if vote not in Vote or vote == "" or vote is None:
-        raise InvalidDataException(f"vote is not optional. Provide a value from: {', '.join(Vote)}")
+    if vote not in Vote.list() or vote == "" or vote is None:
+        raise InvalidDataException(f"vote is not optional. Provide a value from: {', '.join(Vote.list())}")
 
     actions = []
 
@@ -233,7 +242,7 @@ def vote_hit(
         logger.debug("Adding vote of %s to %s", vote, id)
         actions.append(odm_helper.list_add(f"howler.votes.{vote}", email, if_missing=True))
 
-    if user and hit["howler"]["assignment"] == user.get("uname", user.get("username", None)):
+    if user and hit["howler"]["assignment"] == _get_username(user):
         if hit["howler"]["status"] in [
             Status.IN_PROGRESS,
             Status.OPEN,

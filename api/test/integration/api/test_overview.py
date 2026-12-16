@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.random_data import create_overviews, wipe_overviews
+from howler.sample_data.random_data import create_overviews, wipe_overviews
 from test.conftest import APIError, get_api_data
 
 
@@ -118,7 +118,7 @@ def test_overview_conflict(datastore: HowlerDatastore, login_session):
 def test_set_overview(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    id = datastore.overview.search("owner:admin")["items"][0]["overview_id"]
+    id = datastore.overview.search("owner:admin")["items"][0].overview_id
     resp = get_api_data(
         session,
         f"{host}/api/v1/overview/{id}/",

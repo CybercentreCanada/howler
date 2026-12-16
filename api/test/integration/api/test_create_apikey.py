@@ -1,5 +1,5 @@
 import base64
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import jwt
 import pytest
@@ -8,6 +8,7 @@ from flask import json
 
 from howler.config import config
 from howler.datastore.howler_store import HowlerDatastore
+from howler.utils.isotime import format_datetime
 from test.conftest import APIError, get_api_data
 from test.utils.oauth_credentials import get_token
 
@@ -97,8 +98,9 @@ def test_max_expiry_oauth(datastore: HowlerDatastore, login_session):
     access_token = get_token()
 
     jwt_data = jwt.decode(access_token, options={"verify_signature": False})
+    max_expiry = datetime.fromtimestamp(jwt_data["exp"], timezone.utc)
 
-    key_expiry = (datetime.fromtimestamp(jwt_data["exp"]) + timedelta(weeks=6)).isoformat()
+    key_expiry = format_datetime(max_expiry + timedelta(weeks=6))
 
     result = requests.post(
         f"{host}/api/v1/auth/apikey",
@@ -111,10 +113,7 @@ def test_max_expiry_oauth(datastore: HowlerDatastore, login_session):
     )
 
     assert not result.ok
-    assert (
-        result.json()["api_error_message"]
-        == f"Expiry date must be before {datetime.fromtimestamp(jwt_data['exp']).isoformat()}."
-    )
+    assert result.json()["api_error_message"] == f"Expiry date must be before {format_datetime(max_expiry)}."
 
 
 def test_invalid_apikey_expiry(datastore: HowlerDatastore, login_session):

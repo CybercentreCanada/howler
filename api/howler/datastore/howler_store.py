@@ -2,23 +2,21 @@ from typing import TYPE_CHECKING
 
 from howler.common.exceptions import HowlerAttributeError
 from howler.config import config
-from howler.datastore.collection import ESCollection, logger
-from howler.odm.base import Compound
-from howler.odm.models.action import Action
-from howler.odm.models.analytic import Analytic
-from howler.odm.models.case import Case
-from howler.odm.models.clue import Clue
-from howler.odm.models.config import ILMIndexConfig
-from howler.odm.models.dossier import Dossier
-from howler.odm.models.event import Event
-from howler.odm.models.hit import Hit
-from howler.odm.models.migration import MigrationRecord
-from howler.odm.models.notification import Notification
-from howler.odm.models.overview import Overview
-from howler.odm.models.template import Template
-from howler.odm.models.user import User
-from howler.odm.models.view import View
-from howler.plugins import get_plugins
+from howler.config_models import ILMIndexConfig
+from howler.datastore.collection import ESCollection
+from howler.models import schema
+from howler.models.action import Action
+from howler.models.analytic import Analytic
+from howler.models.case import Case
+from howler.models.dossier import Dossier
+from howler.models.event import Event
+from howler.models.hit import Hit
+from howler.models.migration import MigrationRecord
+from howler.models.notification import Notification
+from howler.models.overview import Overview
+from howler.models.template import Template
+from howler.models.user import User
+from howler.models.view import View
 
 if TYPE_CHECKING:
     from howler.datastore.store import ESStore
@@ -42,33 +40,30 @@ INDEXES = {
 ILM_ENABLED_INDEXES = {"hit", "event", "case"}
 
 
+def validate_model_mappings() -> None:
+    """Check that every registered document model produces a valid Elasticsearch mapping."""
+    for _schema in INDEXES.values():
+        if _schema is not None:
+            schema.document_mapping(_schema)
+
+
 class HowlerDatastore:
     def __init__(self, datastore_object: "ESStore"):
         self.ds: ESStore = datastore_object
 
-        for plugin in get_plugins():
-            for _index, _odm in INDEXES.items():
-                if _odm is None:
-                    continue
-
-                if modify_odm := plugin.modules.odm.modify_odm.get(_index):
-                    logger.info("Modifying %s odm with function from plugin %s", _index, plugin.name)
-                    modify_odm(_odm)
-
-        if config.core.clue.enabled:
-            Hit.add_namespace(
-                "clue",
-                Compound(Clue, description="Clue-specific overrides for this alert", default=None, optional=True),
-            )
-
-        for _index, _odm in INDEXES.items():
+        validate_model_mappings()
+        for _index, _schema in INDEXES.items():
             ilm_index_config = config.datastore.ilm.indices.get(_index)
             if ilm_index_config is None:
                 ilm_index_config = ILMIndexConfig(enabled=_index in ILM_ENABLED_INDEXES)
             if not (config.datastore.ilm.enabled and ilm_index_config.enabled):
                 ilm_index_config = None
 
-            self.ds.register(_index, _odm, ilm_config=ilm_index_config)
+            self.ds.register(
+                _index,
+                _schema,
+                ilm_config=ilm_index_config,
+            )
 
     def __enter__(self):
         return self

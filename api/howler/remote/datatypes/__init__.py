@@ -5,7 +5,6 @@ import logging
 import os
 import socket
 import time
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -14,7 +13,7 @@ from packaging.version import parse
 from redis.backoff import ExponentialBackoff
 from redis.retry import Retry
 
-from howler.odm.models.config import config
+from howler.config_models import config
 from howler.utils.uid import get_random_id
 
 # Add a version warning if redis python client is < 2.10.0. Older versions
@@ -83,11 +82,6 @@ if _KEEPALIVE_OPTIONS:
 # Redis reads rely on TCP keepalive to notice a dead peer, and that detection can
 # take longer than this retry budget.
 RETRY_DEADLINE = 60
-
-
-def now_as_iso():
-    s = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
-    return f"{s}Z"
 
 
 def reply_queue_name(prefix=None, suffix=None):

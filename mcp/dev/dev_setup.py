@@ -1,6 +1,6 @@
 """Dev environment setup for the Howler MCP server.
 
-Mirrors the purpose of api/howler/odm/random_data.py — a single script
+Mirrors the purpose of api/howler/sample_data/random_data.py — a single script
 that bootstraps everything needed for local development.
 
 What it does:

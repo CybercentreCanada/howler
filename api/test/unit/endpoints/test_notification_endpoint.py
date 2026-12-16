@@ -6,8 +6,8 @@ import pytest
 from flask import Flask, Response
 
 from howler.common.exceptions import InvalidDataException, NotFoundException
-from howler.odm.models.notification import Notification
-from howler.odm.models.user import User
+from howler.models.notification import Notification
+from howler.models.user import User
 
 
 @pytest.fixture(scope="module")
@@ -18,7 +18,7 @@ def request_context():
 
 
 def _user() -> User:
-    return User(
+    return User.model_validate(
         {
             "uname": "authenticated-user",
             "name": "Authenticated User",
@@ -486,11 +486,11 @@ class TestAnalyticCommentNotification:
         _mock_api_quota,
         request_context: Flask,
     ):
-        from howler.odm.models.analytic import Analytic
+        from howler.models.analytic import Analytic
 
         _configure_auth(mock_auth_service, _user(), ["R", "W"])
         mock_login_quota.begin.return_value = True
-        analytic = Analytic(
+        analytic = Analytic.model_validate(
             {
                 "analytic_id": "a7c2f1f0-2f43-4d2b-9b4c-2c7e9f6d1e11",
                 "name": "Suspicious Login",
