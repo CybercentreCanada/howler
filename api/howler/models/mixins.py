@@ -20,8 +20,8 @@ from howler.utils.compat import Self
 if TYPE_CHECKING:
     from howler.datastore.collection import ESCollection
     from howler.datastore.write_context import WriteCause
-    from howler.models.event import Event
-    from howler.models.hit import Hit
+    from howler.models.event import Event  # codeql[py/unused-import]
+    from howler.models.hit import Hit  # codeql[py/unused-import]
     from howler.models.user import User
 
 ModelType = TypeVar("ModelType", bound=HowlerESModel)
