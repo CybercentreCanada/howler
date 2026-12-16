@@ -132,7 +132,6 @@ describe('CaseDocumentation', () => {
 
   it.each([
     { tab: 'folders', example: 'Investigation' },
-    { tab: 'investigation', example: 'page.cases.search' },
     { tab: 'rules', example: 'alerts/{{howler.analytic}}' }
   ])('renders the actual $tab example control', ({ tab, example }) => {
     mockSearchParams.value = new URLSearchParams({ tab });
@@ -140,6 +139,16 @@ describe('CaseDocumentation', () => {
     render(<CaseDocumentation />);
 
     expect(screen.getAllByText(example).length).toBeGreaterThan(0);
+  });
+
+  it.each(['sidebar', 'investigation'])('renders icon-only case navigation in the %s guide', tab => {
+    mockSearchParams.value = new URLSearchParams({ tab });
+
+    render(<CaseDocumentation />);
+
+    expect(screen.getByRole('button', { name: 'page.cases.search' })).toBeInTheDocument();
+    expect(screen.queryByText('page.cases.search')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'page.cases.search' })).not.toBeInTheDocument();
   });
 
   it('renders the actual item-type selector in the items guide', () => {

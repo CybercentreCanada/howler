@@ -1,6 +1,6 @@
 import { Check, HourglassBottom, Pause, TrendingUp, WarningRounded } from '@mui/icons-material';
 import { Autocomplete, Stack, TextField, Typography } from '@mui/material';
-import type { FC } from 'react';
+import type { FC, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ESCALATION_COLOR_MAP } from '../constants';
 
@@ -9,9 +9,16 @@ interface CaseStatusControlProps {
   options: string[];
   disabled?: boolean;
   onChange: (status: string) => void;
+  action?: ReactNode;
 }
 
-export const CaseStatusControl: FC<CaseStatusControlProps> = ({ value, options, disabled = false, onChange }) => {
+export const CaseStatusControl: FC<CaseStatusControlProps> = ({
+  value,
+  options,
+  disabled = false,
+  onChange,
+  action
+}) => {
   const { t } = useTranslation();
 
   return (
@@ -23,6 +30,8 @@ export const CaseStatusControl: FC<CaseStatusControlProps> = ({ value, options, 
           resolved: <Check color="success" />
         }[value ?? ''] ?? <WarningRounded fontSize="small" />}
         <Typography variant="body1">{t('page.cases.detail.status')}</Typography>
+        <div style={{ flex: 1 }} />
+        {action}
       </Stack>
       <Autocomplete
         size="small"

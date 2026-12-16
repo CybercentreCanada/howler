@@ -1,5 +1,5 @@
 /// <reference types="vitest" />
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { HowlerSearchResponse } from 'api/search';
 import type { FuzzySearchItem } from 'api/v2/fuzzy';
@@ -49,7 +49,7 @@ vi.mock('components/hooks/useMyApi', () => ({
 vi.mock('components/elements/record/RecordContextMenu', () => ({
   default: ({ children, ...props }: any) => {
     mockRecordContextMenuProps.current.push(props);
-    return <>{children}</>;
+    return <div id="search-results">{children}</div>;
   }
 }));
 
@@ -252,7 +252,7 @@ describe('CaseSearch', () => {
       // Total text appears
       expect(screen.getByText(/Showing 1 to 2 of 100 results/)).toBeInTheDocument();
       // Pagination navigation renders
-      expect(screen.getByRole('navigation')).toBeInTheDocument();
+      expect(screen.getByRole('navigation', { name: 'pagination navigation' })).toBeInTheDocument();
     });
   });
 
@@ -297,11 +297,11 @@ describe('CaseSearch', () => {
       expect(screen.getByTestId('case-card-case-789')).toBeInTheDocument();
     });
 
-    expect(screen.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
-      '/cases/parent-case/hit-123',
-      '/cases/parent-case/event-456',
-      '/cases/case-789'
-    ]);
+    expect(
+      within(screen.getByTestId('search-results'))
+        .getAllByRole('link')
+        .map(link => link.getAttribute('href'))
+    ).toEqual(['/cases/parent-case/hit-123', '/cases/parent-case/event-456', '/cases/case-789']);
     expect(mockCaseGet).not.toHaveBeenCalled();
     expect(mockRecordContextMenuProps.current.at(-1)).toHaveProperty('showFilterActions', false);
   });
@@ -319,11 +319,8 @@ describe('CaseSearch', () => {
     await user.type(input, 'page');
     await user.click(screen.getByTestId('fuzzy-search-button'));
 
-    await waitFor(() => {
-      expect(screen.getByRole('navigation')).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByText('2'));
+    const pagination = await screen.findByRole('navigation', { name: 'pagination navigation' });
+    await user.click(within(pagination).getByRole('button', { name: 'Go to page 2' }));
 
     await waitFor(() => {
       // Second call should include offset 25

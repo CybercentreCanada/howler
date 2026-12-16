@@ -102,8 +102,11 @@ export const CaseNavigationPreview: FC = () => {
   const { t } = useTranslation();
 
   return (
-    <Stack sx={{ width: 350 }}>
-      <Card sx={{ borderRadius: 0, px: 2, py: 1 }}>
+    <Stack direction="row" sx={{ width: 350 }}>
+      <Box sx={{ borderRight: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+        <CaseSidebarNavigation />
+      </Box>
+      <Card sx={{ borderRadius: 0, px: 2, py: 1, flex: 1, alignSelf: 'flex-start' }}>
         <Typography variant="body1">{EXAMPLE_CASE.title}</Typography>
         <Stack
           direction="row"
@@ -120,13 +123,12 @@ export const CaseNavigationPreview: FC = () => {
           />
         </Stack>
       </Card>
-      <CaseSidebarNavigation />
     </Stack>
   );
 };
 
 export const CaseInvestigationViewsPreview: FC = () => (
-  <Box sx={{ width: 350 }}>
+  <Box sx={{ width: 'fit-content', borderRight: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
     <CaseSidebarNavigation sections={['search', 'observables', 'timeline']} />
   </Box>
 );

@@ -2,13 +2,13 @@
 
 ## Naviguer dans un cas
 
-La carte supérieure affiche le titre du cas, sa date de création et son niveau d'escalade. Les liens de navigation ouvrent le tableau de bord, la recherche d'enregistrements, les observables, la chronologie et les règles de corrélation. L'arborescence affiche d'abord les cas liés, puis les dossiers et les autres éléments.
+La barre d'icônes ouvre le tableau de bord, la recherche d'enregistrements, les observables, la chronologie et les règles de corrélation. Survolez une icône pour voir son libellé. À côté, le volet des éléments affiche le titre du cas, sa date de création et son niveau d'escalade au-dessus de l'arborescence, qui présente d'abord les cas liés, puis les dossiers et les autres éléments.
 
 `case_navigation`
 
 ## Commandes de la barre latérale
 
-Utilisez la barre d'outils sous la navigation pour ajouter un événement, ajouter un élément, créer un dossier, actualiser le cas ou réduire tous les dossiers. **Ajouter un événement** ouvre la boîte de dialogue de saisie manuelle d'un élément de preuve, alors qu'**Ajouter un élément** crée une référence ou une note Markdown. Consultez [Ajouter des enregistrements aux cas](/help/cases?tab=records) pour connaître les champs requis de l'événement et le choix facultatif d'un dossier.
+Utilisez la barre d'outils du volet des éléments pour ajouter un événement, ajouter un élément, créer un dossier, actualiser le cas ou réduire tous les dossiers. **Ajouter un événement** ouvre la boîte de dialogue de saisie manuelle d'un élément de preuve, alors qu'**Ajouter un élément** crée une référence ou une note Markdown. Consultez [Ajouter des enregistrements aux cas](/help/cases?tab=records) pour connaître les champs requis de l'événement et le choix facultatif d'un dossier.
 
 Glissez des éléments sur un dossier pour les déplacer; une bordure en surbrillance indique une cible valide. Pendant le glissement, la zone de dépôt racine au bas permet de ramener un élément au niveau supérieur.
 

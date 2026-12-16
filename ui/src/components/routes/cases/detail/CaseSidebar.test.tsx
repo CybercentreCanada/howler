@@ -128,13 +128,12 @@ beforeEach(() => {
 });
 
 describe('CaseSidebar', () => {
-  it('renders navigation links and DnD wrappers', () => {
+  it('renders the case item DnD wrappers', () => {
     const { container } = renderSidebar();
     expect(container.querySelector('#dnd-context')).toBeInTheDocument();
     expect(container.querySelector('#case-folder')).toBeInTheDocument();
     expect(container.querySelector('#drag-overlay')).toBeInTheDocument();
     expect(container.querySelector('#root-drop-zone')).toHaveAttribute('data-case-id', 'case-1');
-    expect(screen.getByText('page.cases.dashboard').closest('a')).toHaveAttribute('href', '/cases/case-1');
   });
 
   it('shows and clears drag overlay label across drag start/end', async () => {
