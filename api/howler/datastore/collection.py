@@ -62,6 +62,8 @@ from howler.utils.compat import Self
 from howler.utils.dict_utils import prune, recursive_update
 
 if typing.TYPE_CHECKING:
+    from howler.odm.models.config import ILMIndexConfig
+
     from .operations import OdmUpdateOperation
     from .store import ESStore
 
@@ -232,7 +234,13 @@ class ESCollection(Generic[ModelType]):
     CUSTOM_AGG_PREFIX: str = "_custom_agg__"
 
     def __init__(
-        self: Self, datastore: ESStore, name, model_class=None, validate=True, max_attempts=10, ilm_config=None
+        self: Self,
+        datastore: ESStore,
+        name: str,
+        model_class: Any = None,
+        validate: bool = True,
+        max_attempts: int = 10,
+        ilm_config: ILMIndexConfig | None = None,
     ):
         self.replicas = int(
             environ.get(
@@ -1372,14 +1380,7 @@ class ESCollection(Generic[ModelType]):
                     doc = self.with_retries(self.datastore.client.get, index=self.name, id=key)
 
                 if version:
-                    if self.ilm_config:
-                        version_token = f"{doc['_index']}---{doc['_seq_no']}---{doc['_primary_term']}"
-                    else:
-                        version_token = f"{doc['_seq_no']}---{doc['_primary_term']}"
-                    return (
-                        normalize_output(doc["_source"]),
-                        version_token,
-                    )
+                    return normalize_output(doc["_source"]), self._version_token(doc)
                 return normalize_output(doc["_source"])
             except elasticsearch.exceptions.NotFoundError:
                 pass
@@ -1396,6 +1397,11 @@ class ESCollection(Generic[ModelType]):
             return None, CREATE_TOKEN
 
         return None
+
+    def _version_token(self, document: ABCMapping[str, Any]) -> str:
+        """Build a version token from an Elasticsearch read or write response."""
+        version = f"{document['_seq_no']}---{document['_primary_term']}"
+        return f"{document['_index']}---{version}" if self.ilm_config else version
 
     def get_version_write_target(self: Self, version: str) -> tuple[str, str, str]:
         """Return the concrete write target and optimistic-concurrency values from a version token."""
@@ -1507,6 +1513,33 @@ class ESCollection(Generic[ModelType]):
 
         return self.normalize(data, as_obj=as_obj)
 
+    def get_realtime_if_exists(
+        self: Self, key: str, as_obj: bool = False, version: bool = False
+    ) -> tuple[dict[str, Any] | ModelType | None, str] | dict[str, Any] | ModelType | None:
+        """Read a document in real time when ILM is enabled by checking physical rollover indexes."""
+        if not self.ilm_config:
+            return cast("Any", self.get_if_exists)(key, as_obj=as_obj, version=version)
+
+        candidate_indexes = list(dict.fromkeys([*reversed(self._get_ilm_index_names()), self.index_name]))
+        for phys_index in candidate_indexes:
+            try:
+                doc = self.with_retries(self.datastore.client.get, index=phys_index, id=key)
+            except elasticsearch.exceptions.NotFoundError:
+                continue
+
+            source = dict(doc["_source"])
+            if "__non_doc_raw__" in source:
+                normalized: Any = source["__non_doc_raw__"]
+            else:
+                source.pop("id", None)
+                normalized = cast("Any", self.normalize)(source, as_obj=as_obj)
+
+            if version:
+                return normalized, self._version_token(cast("ABCMapping[str, Any]", doc))
+            return normalized
+
+        return cast("Any", self.get_if_exists)(key, as_obj=as_obj, version=version)
+
     def require(self: Self, key, as_obj=True, version=False) -> tuple[dict[str, Any] | ModelType | None, str] | (
         dict[str, Any] | ModelType | None
     ):
@@ -1526,7 +1559,39 @@ class ESCollection(Generic[ModelType]):
             return self.normalize(data, as_obj=as_obj), version
         return self.normalize(data, as_obj=as_obj)
 
-    def save(self: Self, key, data, version=None, refresh: Literal["true", "false", "wait_for"] | None = None):
+    @overload
+    def save(
+        self: Self,
+        key: Any,
+        data: Any,
+        version: str | None = None,
+        refresh: Literal["true", "false", "wait_for"] | None = None,
+        *,
+        return_version: Literal[False] = False,
+    ) -> bool:
+        pass
+
+    @overload
+    def save(
+        self: Self,
+        key: Any,
+        data: Any,
+        version: str | None = None,
+        refresh: Literal["true", "false", "wait_for"] | None = None,
+        *,
+        return_version: Literal[True],
+    ) -> str:
+        pass
+
+    def save(
+        self: Self,
+        key: Any,
+        data: Any,
+        version: str | None = None,
+        refresh: Literal["true", "false", "wait_for"] | None = None,
+        *,
+        return_version: bool = False,
+    ) -> bool | str:
         """Save to document to the datastore using the key as its document id.
 
         The document data will be normalized before being saved in the datastore.
@@ -1537,7 +1602,8 @@ class ESCollection(Generic[ModelType]):
         :param refresh: 'true' | 'false' | 'wait_for' | None
              Whether to refresh the datastore before returning. 'wait_for' will wait for the change to be visible
              in search.
-        :return: True if the document was saved properly
+        :param return_version: Return the version token from the successful write instead of True.
+        :return: The version token if requested, otherwise True.
         """
         if " " in key:
             raise DataStoreException("You are not allowed to use spaces in datastore keys.")
@@ -1550,7 +1616,7 @@ class ESCollection(Generic[ModelType]):
             if not isinstance(data, dict):
                 saved_data = {"__non_doc_raw__": data}
             else:
-                saved_data = deepcopy(data)
+                saved_data = deepcopy(cast(dict[str, Any], data))
 
         saved_data["id"] = key
         operation = "index"
@@ -1572,7 +1638,7 @@ class ESCollection(Generic[ModelType]):
             )
 
         try:
-            self.with_retries(
+            response = self.with_retries(
                 self.datastore.client.index,
                 index=index,
                 id=key,
@@ -1589,7 +1655,7 @@ class ESCollection(Generic[ModelType]):
                 f"Data: {json.dumps(saved_data)}"
             ) from e
 
-        return True
+        return self._version_token(response.body) if return_version else True
 
     def delete(self: Self, key: str, refresh=None, version=None):
         """This function should delete the underlying document referenced by the key.
@@ -2188,7 +2254,7 @@ class ESCollection(Generic[ModelType]):
         track_total_hits: bool = False,
         script_fields: list[str] = [],
         *,
-        aggregations: list[tuple[str, dict]],
+        aggregations: list[tuple[str, dict[str, Any]]],
     ) -> AggSearchResult[ModelType]: ...  # codeql[py/ineffectual-statement]
 
     @overload
@@ -2207,7 +2273,7 @@ class ESCollection(Generic[ModelType]):
         track_total_hits: bool = False,
         script_fields: list[str] = [],
         *,
-        aggregations: list[tuple[str, dict]],
+        aggregations: list[tuple[str, dict[str, Any]]],
     ) -> AggSearchResult[dict[str, typing.Any]]: ...  # codeql[py/ineffectual-statement]
 
     def search(
@@ -2584,9 +2650,9 @@ class ESCollection(Generic[ModelType]):
 
     def count(
         self: Self,
-        query,
-        filters,
-        access_control=None,
+        query: str,
+        filters: list[str] | str | None,
+        access_control: str | None = None,
     ):
         """This function should perform a count operation through the datastore and return a
         search result object that consists of the following:
@@ -2599,16 +2665,21 @@ class ESCollection(Generic[ModelType]):
         :param access_control: access control parameters to limit the scope of the query
         :return: a count result object
         """
+        filter_list: list[str]
         if filters is None:
-            filters = []
+            filter_list = []
         elif isinstance(filters, str):
-            filters = [filters]
+            filter_list = [filters]
+        else:
+            filter_list = list(filters)
+        if access_control:
+            filter_list = [*filter_list, access_control]
 
         query_body: dict[str, Any] = {
             "query": {
                 "bool": {
                     "must": {"query_string": {"query": query}},
-                    "filter": [{"query_string": {"query": ff}} for ff in filters],
+                    "filter": [{"query_string": {"query": ff}} for ff in filter_list],
                 }
             }
         }

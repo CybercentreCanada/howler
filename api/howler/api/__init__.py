@@ -23,7 +23,7 @@ RAW_API_COUNTER = Counter(
 logger = get_logger(__file__)
 
 
-def make_subapi_blueprint(name, api_version=1):
+def make_subapi_blueprint(name: str, api_version: int = 1) -> Blueprint:
     """Create a flask Blueprint for a subapi in a standard way."""
     full_name = f"v{api_version}_{name}"
     return Blueprint(full_name, full_name, url_prefix="/".join([API_PREFIX, f"v{api_version}", name]))
@@ -162,12 +162,12 @@ def forbidden(data=DEFAULT_DATA[False], err="", cookies=None):
     return _make_api_response(data, err, status_code=403, cookies=cookies)
 
 
-def not_found(data=DEFAULT_DATA[False], err="", cookies=None):
+def not_found(data: Any = DEFAULT_DATA[False], err: str = "", cookies: Any = None) -> Response:
     """Returns response with status code 404"""
     return _make_api_response(data, err, status_code=404, cookies=cookies)
 
 
-def conflict(data=DEFAULT_DATA[False], err="", cookies=None):
+def conflict(data: Any = DEFAULT_DATA[False], err: str = "", cookies: Any = None) -> Response:
     """Returns response with status code 409"""
     return _make_api_response(data, err, status_code=409, cookies=cookies)
 

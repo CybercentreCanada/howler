@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from fnmatch import fnmatchcase
 from typing import Any
 
 import elasticsearch
@@ -29,9 +30,15 @@ from howler.datastore.utils import (
     select_stored_fields,
     stored_field_paths,
 )
-from howler.helper.search import INDEX_MAP, get_collection, get_default_sort, has_access_control
+from howler.helper.search import (
+    INDEX_MAP,
+    V2_ONLY_INDEX_MAP,
+    get_collection,
+    get_default_sort,
+    get_search_access_control,
+)
 from howler.odm.models.user import User
-from howler.services import case_service
+from howler.services import annotation_service, case_service
 from howler.utils.indexes import get_logical_index_name, normalize_indexes
 
 DEFAULT_OFFSET = 0
@@ -56,7 +63,9 @@ def _resolve_search_collections(index_list: list[str], user: User | None) -> dic
 
     collection_factories: dict[str, Callable[[], ESCollection]] = {}
     for index in index_list:
-        collection_factory = get_collection(index, user) if user else INDEX_MAP.get(index)
+        collection_factory = V2_ONLY_INDEX_MAP.get(index) or (
+            get_collection(index, user) if user else INDEX_MAP.get(index)
+        )
         if collection_factory is None:
             raise SearchException(f"Not a valid index to search in: {index}")
         collection_factories[index] = collection_factory
@@ -173,7 +182,15 @@ def search(  # noqa: C901
         allowed_fields_by_index: dict[str, list[str]] = {}
         selected_id = False
     else:
-        source_fields, allowed_fields_by_index, selected_id = select_stored_fields(search_collections, fl)
+        source_fields, allowed_fields_by_index, selected_id = select_stored_fields(
+            search_collections, fl, default_excludes={"annotation": annotation_service.SEARCH_DETAIL_FIELDS}
+        )
+        if "annotation" in allowed_fields_by_index and any(
+            fnmatchcase("log", field) for field in normalize_field_list(fl)
+        ):
+            # Fetch the list itself so an explicitly requested empty log is retained.
+            source_fields.append("log")
+            allowed_fields_by_index["annotation"].append("log")
     include_id = include_id or selected_id
 
     if source_fields is not None and user and user.classification and "case" in allowed_fields_by_index:
@@ -195,8 +212,8 @@ def search(  # noqa: C901
     # NOTE: This means index searches must be either ALL access controlled or none of them have access control.
     # Otherwise, the access control requirements on one index will cause the other index to return no items.
     # This is pretty reasonable constraint, as all the relevant, searchable items support classifications.
-    if user and user.access_control and has_access_control(index_list):
-        parsed_filters.append(user.access_control)
+    if access_control := get_search_access_control(index_list, user):
+        parsed_filters.append(access_control)
 
     if query is None:
         query = "id:*"
@@ -266,6 +283,12 @@ def search(  # noqa: C901
     items = _format_items(hits, user.classification if user else None, include_id=include_id)
     if not include_all_source:
         items = project_stored_fields(items, allowed_fields_by_index, include_id, fields=fl)
+    if "annotation" in index_list:
+        for item in items:
+            if item.get("__index") == "annotation":
+                if include_all_source:
+                    annotation_service.omit_search_details(item)
+                annotation_service.serialize_details(item)
 
     response: SearchResult[dict[str, Any]] = {
         "offset": int(offset),
@@ -371,12 +394,12 @@ def _resolve_facet_context(index_list: list[str], user: User | None) -> tuple[li
     index_fields: list[set[str]] = []
 
     for index in index_list:
-        collection = get_collection(index, user) if user else None
+        collection = V2_ONLY_INDEX_MAP.get(index) or (get_collection(index, user) if user else None)
         if collection is None:
             raise SearchException(f"Not a valid index to search in: {index}")
 
         resolved_collection = collection()
-        normalized_indexes.append(resolved_collection.index_name)
+        normalized_indexes.append(resolved_collection.name)
         index_fields.append(set(resolved_collection.fields().keys()))
 
     return normalized_indexes, index_fields
@@ -468,8 +491,8 @@ def facet(
 
     parsed_filters = _parse_filters(filters)
 
-    if user and user.access_control and has_access_control(index_list):
-        parsed_filters.append(user.access_control)
+    if access_control := get_search_access_control(index_list, user):
+        parsed_filters.append(access_control)
 
     effective_query = query or "id:*"
 

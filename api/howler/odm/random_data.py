@@ -48,8 +48,9 @@ from howler.odm.models.template import Template
 from howler.odm.models.user import User
 from howler.odm.models.view import View
 from howler.odm.randomizer import get_random_string, get_random_word, random_model_obj
+from howler.security.system_user import SYSTEM_USER
 from howler.security.utils import get_password_hash
-from howler.services import analytic_service, user_service
+from howler.services import analytic_service, annotation_service, user_service
 
 classification = loader.get_classification()
 
@@ -647,6 +648,44 @@ def wipe_events(ds):
     ds.event.wipe()
 
 
+def create_annotations(ds: HowlerDatastore, num_annotations: int = 20, *, hit_query: str = "howler.id:*"):
+    """Seed random annotations against existing hits.
+
+    Args:
+        ds: Datastore containing the seeded hits.
+        num_annotations: Maximum number of annotations to create.
+        hit_query: Query selecting the hits to annotate.
+    """
+    hits = ds.hit.search(hit_query, rows=num_annotations, fl="howler.id", as_obj=False)["items"]
+    for hit in hits:
+        hit_id = hit["howler"]["id"]
+        annotation_service.create_annotation(
+            {
+                "link": choice([f"$hit:{hit_id}", f"$hit:{hit_id}:message"]),
+                "rationale": f"Sample annotation: {get_random_word()}",
+                "opinion": {
+                    "criteria": "behaviour",
+                    "sentiment": "anomalous",
+                    "factor": get_random_word(),
+                    "rating": {"sign": choice(["concern", "assurance"]), "scale": randint(1, 5)},
+                },
+                "source": {"method": "routine", "name": "Random data"},
+            },
+            user=SYSTEM_USER,
+            ds=ds,
+        )
+    ds.annotation.commit()
+
+
+def wipe_annotations(ds: HowlerDatastore):
+    """Wipe the annotation index.
+
+    Args:
+        ds: Datastore containing the annotations.
+    """
+    ds.annotation.wipe()
+
+
 def create_cases(ds: HowlerDatastore, num_cases: int = 5):
     """Create random cases using references to random alerts and events."""
     generated_case_ids: list[str] = []
@@ -1003,6 +1042,7 @@ INDEXES: dict[str, tuple[Callable, list[Callable]]] = {
     "views": (wipe_views, [create_views]),
     "events": (wipe_events, [create_events]),
     "hits": (wipe_hits, [create_hits]),
+    "annotations": (wipe_annotations, [create_annotations]),
     "cases": (wipe_cases, [create_cases]),
     "analytics": (wipe_analytics, [create_analytics]),
     "actions": (wipe_actions, [create_actions]),

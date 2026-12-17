@@ -694,7 +694,7 @@ class Classification:
             else:
                 raise
 
-    def get_access_control_req(self) -> KeysView | list:
+    def get_access_control_req(self) -> KeysView[str] | list[str]:
         """Returns a list of the different possible REQUIRED parts"""
         if not self.enforce or self.invalid_mode:
             return []

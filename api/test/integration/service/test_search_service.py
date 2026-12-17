@@ -987,16 +987,17 @@ class TestFacet:
         user = _build_user()
 
         hit_collection = MagicMock()
+        hit_collection.return_value.name = "howler-hit"
         hit_collection.return_value.index_name = "howler-hit_hot"
         hit_collection.return_value.fields.return_value = {"howler.analytic": {}}
 
         event_collection = MagicMock()
+        event_collection.return_value.name = "howler-event"
         event_collection.return_value.index_name = "howler-event_hot"
         event_collection.return_value.fields.return_value = {"howler.analytic": {}}
 
         get_collection_mock = MagicMock(side_effect=[hit_collection, event_collection])
         monkeypatch.setattr(search_service, "get_collection", get_collection_mock)
-        monkeypatch.setattr(search_service, "has_access_control", lambda _index: False)
 
         search_mock = MagicMock(
             return_value={"aggregations": {"howler.analytic": {"buckets": [{"key": "AnalyticA", "doc_count": 8}]}}}
@@ -1018,7 +1019,7 @@ class TestFacet:
         assert get_collection_mock.call_count == 2
 
         search_kwargs = search_mock.call_args.kwargs
-        assert search_kwargs["index"] == "howler-hit_hot,howler-event_hot"
+        assert search_kwargs["index"] == "howler-hit,howler-event"
 
     def test_facet_invalid_index_raises_search_exception(self, monkeypatch):
         user = _build_user()
@@ -1031,10 +1032,10 @@ class TestFacet:
         user = _build_user()
 
         collection = MagicMock()
+        collection.return_value.name = "howler-hit"
         collection.return_value.index_name = "howler-hit_hot"
         collection.return_value.fields.return_value = {"howler.analytic": {}}
         monkeypatch.setattr(search_service, "get_collection", lambda _index, _user: collection)
-        monkeypatch.setattr(search_service, "has_access_control", lambda _index: False)
 
         search_mock = MagicMock(
             return_value={"aggregations": {"howler.analytic": {"buckets": [{"key": "AnalyticA", "doc_count": 5}]}}}
@@ -1060,10 +1061,10 @@ class TestFacet:
         user = _build_user()
 
         collection = MagicMock()
+        collection.return_value.name = "howler-hit"
         collection.return_value.index_name = "howler-hit_hot"
         collection.return_value.fields.return_value = {"howler.analytic": {}}
         monkeypatch.setattr(search_service, "get_collection", lambda _index, _user: collection)
-        monkeypatch.setattr(search_service, "has_access_control", lambda _index: True)
 
         search_mock = MagicMock(return_value={"aggregations": {"howler.analytic": {"buckets": []}}})
         monkeypatch.setattr(

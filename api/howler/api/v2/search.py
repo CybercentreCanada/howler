@@ -6,12 +6,13 @@ from flask import request
 
 from howler.api import bad_request, forbidden, internal_error, make_subapi_blueprint, ok, service_unavailable
 from howler.api.search_utils import InvalidScrollTokenException
+from howler.common.loader import USER_TYPES
 from howler.common.logging import get_logger
 from howler.common.logging.audit import audit
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import SearchException, SearchRetryException, SensitiveUserFieldsException
 from howler.datastore.utils import needs_internal_id_for_dossiers, strip_id_field
-from howler.helper.search import get_collection, has_access_control
+from howler.helper.search import V2_ONLY_INDEX_MAP, can_search_indexes, get_collection, get_search_access_control
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.services import hit_service, lucene_service, search_service
@@ -31,7 +32,7 @@ def _audit_request(user: User, func: Callable[..., Any], **fields):
 
 @generate_swagger_docs()
 @search_api.route("/<indexes>", methods=["GET", "POST"])
-@api_login(required_priv=["R"])
+@api_login(required_priv=["R"], required_type=sorted(USER_TYPES))
 def search(indexes: str, user: User, **kwargs):  # noqa: C901
     """Search through specified index for a given query. Uses lucene search syntax for query.
 
@@ -77,6 +78,8 @@ def search(indexes: str, user: User, **kwargs):  # noqa: C901
      "next_deep_paging_id": "asX3f...342",  # ID to pass back for the next page during deep paging
      "items": []}                           # List of results
     """
+    if not can_search_indexes(indexes, user):
+        return forbidden(err="You do not have access to search these indexes.")
     index_list = [index.strip() for index in indexes.split(",") if index.strip()]
 
     fields = [
@@ -147,7 +150,7 @@ def search(indexes: str, user: User, **kwargs):  # noqa: C901
 
 @generate_swagger_docs()
 @search_api.route("/scroll", methods=["DELETE"])
-@api_login(required_priv=["R"])
+@api_login(required_priv=["R"], required_type=sorted(USER_TYPES))
 def clear_scroll(user: User, **kwargs):
     """Clear an Elasticsearch scroll context.
 
@@ -234,8 +237,8 @@ def explain_query(index, **kwargs):
 
 @generate_swagger_docs()
 @search_api.route("/count/<index>", methods=["GET", "POST"])
-@api_login(required_priv=["R"])
-def count(index, **kwargs):
+@api_login(required_priv=["R"], required_type=sorted(USER_TYPES))
+def count(index: str, **kwargs: Any):
     """Returns number of documents matching a query. Uses lucene search syntax for query.
 
     Variables:
@@ -262,8 +265,10 @@ def count(index, **kwargs):
         "count": 201,                          # Total results found
     }
     """
-    user = kwargs["user"]
-    collection = get_collection(index, user)
+    user: User = kwargs["user"]
+    if not can_search_indexes(index, user):
+        return forbidden(err="You do not have access to search this index.")
+    collection = V2_ONLY_INDEX_MAP.get(index) or get_collection(index, user)
 
     if collection is None:
         return bad_request(err=f"Not a valid index to search in: {index}")
@@ -279,7 +284,7 @@ def count(index, **kwargs):
         }
     )
 
-    access_control = user["access_control"] if has_access_control(index) else None
+    access_control = get_search_access_control([index], user)
 
     query = req_data.get("query", None)
     if not query:
@@ -297,8 +302,8 @@ def count(index, **kwargs):
 
 @generate_swagger_docs()
 @search_api.route("/facet/<indexes>", methods=["GET", "POST"])
-@api_login(required_priv=["R"])
-def facet(indexes: str, **kwargs):
+@api_login(required_priv=["R"], required_type=sorted(USER_TYPES))
+def facet(indexes: str, **kwargs: Any):
     """Perform field analysis on the selected fields. (Also known as facetting in lucene).
 
     This essentially counts the number of instances a field is seen with each specific
@@ -332,7 +337,9 @@ def facet(indexes: str, **kwargs):
         ...
     }
     """
-    user = kwargs["user"]
+    user: User = kwargs["user"]
+    if not can_search_indexes(indexes, user):
+        return forbidden(err="You do not have access to search these indexes.")
 
     fields = ["query", "mincount", "rows"]
     multi_fields = ["filters", "fields"]
