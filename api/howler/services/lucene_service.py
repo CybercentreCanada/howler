@@ -23,15 +23,31 @@ def _response_body(response: Any) -> dict[str, Any]:
     return dict(body)
 
 
-def explain_query(query: str, index_name: str) -> dict[str, Any]:
-    """Ask Elasticsearch to validate and explain a Lucene query for one index."""
+def explain_query(
+    query: str, index_name: str, default_field: str | None = None, timeout: float | None = None
+) -> dict[str, Any]:
+    """Ask Elasticsearch to validate and explain a Lucene query for one index.
+
+    The query is sent in the request body like searches, as Elasticsearch limits URLs to 4 KB.
+
+    Args:
+        query: The Lucene query to explain.
+        index_name: The index, or alias of indexes, to validate the query against.
+        default_field: Optional field searched by terms without a field, as ``DEFAULT_SEARCH_FIELD`` in hit searches.
+        timeout: Optional request timeout in seconds, without retries.
+
+    Raises:
+        SearchRetryException: If a shard failed, as Elasticsearch then reports the query valid without checking it.
+    """
+    client = datastore().hit.datastore.client
+    if timeout is not None:
+        client = client.options(request_timeout=timeout, max_retries=0)
+
+    query_string = {"query": query, **({"default_field": default_field} if default_field else {})}
     result = _response_body(
-        datastore().hit.datastore.client.indices.validate_query(
-            q=query,
-            explain=True,
-            index=index_name,
-        )
+        client.indices.validate_query(index=index_name, query={"query_string": query_string}, explain=True)
     )
+    _validate_search_response(result)
     result.pop("_shards", None)
     for explanation in result.get("explanations", []):
         explanation.pop("index", None)

@@ -48,6 +48,7 @@ from howler.api.v1.tool import tool_api
 from howler.api.v1.user import user_api
 from howler.api.v1.view import view_api
 from howler.api.v2 import apiv2
+from howler.api.v2.ai import ai_api
 from howler.api.v2.case import case_api
 from howler.api.v2.fuzzy import fuzzy_api
 from howler.api.v2.ingest import ingest_api
@@ -161,6 +162,7 @@ if HWL_USE_REST_API or DEBUG:
 
     # v2
     app.register_blueprint(apiv2)
+    app.register_blueprint(ai_api)
     app.register_blueprint(case_api)
     app.register_blueprint(fuzzy_api)
     app.register_blueprint(ingest_api)

@@ -85,7 +85,14 @@ export const safeStringPropertyCompare = (propertyPath: string) => {
 };
 
 export const sanitizeMultilineLucene = (query: string) => {
-  return query.replace(/#.+/g, '').replace(/\n{2,}/, '\n');
+  // A # starts a comment at the start of a word, outside escapes, quoted phrases, and regular expressions starting a
+  // term, so Case#42, a\"b, "a #b", and /a #b/ are kept
+  return query
+    .replace(
+      /\\.|"(?:\\.|[^"\\])*"|(?:^|[\s:(])\/(?:\\.|[^/\\])*\/|(^|\s)#.*/gm,
+      (match: string, prefix?: string) => prefix ?? match
+    )
+    .replace(/\n{2,}/, '\n');
 };
 
 export const validateRegex = (regex: string) => {
