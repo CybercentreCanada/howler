@@ -98,7 +98,7 @@ if __name__ == "__main__":
             sys.exit(1)
 
     for index_name in selected:
-        collection: ESCollection = getattr(ds, index_name)
+        collection = getattr(ds, index_name)
         collection._refresh_ilm_index_name()
 
         if args.verbose:

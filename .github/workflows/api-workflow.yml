@@ -94,11 +94,8 @@ jobs:
       - name: Run ruff linter checks
         run: poetry run ruff check howler --output-format=github
 
-      - name: Run mypy type checking
+      - name: Run type checking
         run: poetry run type_check
-
-      - name: Run pyright type checking
-        run: poetry run pyright --project pyproject.toml --level warning
 
       - name: Run hadolint formatting checks
         uses: hadolint/hadolint-action@v3.5.0

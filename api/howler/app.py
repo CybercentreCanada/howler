@@ -63,7 +63,6 @@ from howler.config import (
     HWL_USE_WEBSOCKET_API,
     SECRET_KEY,
     cache,
-    config,
 )
 from howler.cronjobs import setup_jobs
 from howler.error import errors

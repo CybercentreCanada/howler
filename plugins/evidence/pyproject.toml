@@ -127,7 +127,8 @@ suppress-none-returning = true
 "test/*" = ["D", "ANN", "S", "N818", "TRY", "PIE", "E402"]
 "build_scripts/*" = ["D", "ANN", "S", "N818", "T20", "TRY"]
 
-[tool.pyright]
+[tool.basedpyright]
+typeCheckingMode = "standard"
 exclude = [
     "**/build",
     "**/.venv",

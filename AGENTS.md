@@ -25,7 +25,6 @@ Run these from `api/` after `poetry install --with test,dev,types`:
 poetry run ruff format howler --diff
 poetry run ruff check howler --output-format=github
 poetry run type_check
-poetry run pyright --project pyproject.toml --level warning
 poetry run test <specific_test_file_paths>
 ```
 

@@ -75,7 +75,8 @@ disable_error_code = "assignment"
 module = "requests"
 ignore_missing_imports = true
 
-[tool.pyright]
+[tool.basedpyright]
+typeCheckingMode = "strict"
 extraPaths = ["../scripts"]
 exclude = [
     "**/build",
@@ -95,35 +96,35 @@ strictListInference = true
 venvPath = "."
 venv = ".venv"
 
-[[tool.pyright.executionEnvironments]]
+[[tool.basedpyright.executionEnvironments]]
 extraPaths = [".", "../scripts"]
 root = "build_scripts"
 
-[[tool.pyright.executionEnvironments]]
+[[tool.basedpyright.executionEnvironments]]
 extraPaths = ["."]
 reportArgumentType = "none"
 reportAssignmentType = "none"
 root = "howler/odm/models"
 
-[[tool.pyright.executionEnvironments]]
+[[tool.basedpyright.executionEnvironments]]
 extraPaths = ["."]
 reportArgumentType = "information"
 reportAttributeAccessIssue = "information"
 reportOptionalCall = "information"
 root = "howler/datastore"
 
-[[tool.pyright.executionEnvironments]]
+[[tool.basedpyright.executionEnvironments]]
 extraPaths = ["."]
 reportOptionalMemberAccess = "information"
 reportPossiblyUnboundVariable = "information"
 root = "howler/odm/helper.py"
 
-[[tool.pyright.executionEnvironments]]
+[[tool.basedpyright.executionEnvironments]]
 extraPaths = ["."]
 reportPossiblyUnboundVariable = "information"
 root = "howler/odm/random_data.py"
 
-[[tool.pyright.executionEnvironments]]
+[[tool.basedpyright.executionEnvironments]]
 extraPaths = ["."]
 reportArgumentType = "information"
 reportAttributeAccessIssue = "information"
@@ -133,12 +134,12 @@ reportOptionalMemberAccess = "information"
 reportPossiblyUnboundVariable = "information"
 root = "howler/odm/base.py"
 
-[[tool.pyright.executionEnvironments]]
+[[tool.basedpyright.executionEnvironments]]
 extraPaths = ["."]
 reportAttributeAccessIssue = "information"
 root = "howler/security/login.py"
 
-[[tool.pyright.executionEnvironments]]
+[[tool.basedpyright.executionEnvironments]]
 extraPaths = ["."]
 reportArgumentType = "information"
 reportOperatorIssue = "information"
@@ -146,19 +147,19 @@ reportOptionalMemberAccess = "information"
 reportPossiblyUnboundVariable = "information"
 root = "howler/helper/ws.py"
 
-[[tool.pyright.executionEnvironments]]
+[[tool.basedpyright.executionEnvironments]]
 extraPaths = ["."]
 reportArgumentType = "information"
 reportIncompatibleMethodOverride = "information"
 reportReturnType = "information"
 root = "howler/remote/datatypes"
 
-[[tool.pyright.executionEnvironments]]
+[[tool.basedpyright.executionEnvironments]]
 extraPaths = ["."]
 reportArgumentType = "none"
 root = "howler/common/classification.py"
 
-[[tool.pyright.executionEnvironments]]
+[[tool.basedpyright.executionEnvironments]]
 extraPaths = ["."]
 reportArgumentType = "none"
 reportAttributeAccessIssue = "none"
@@ -330,8 +331,8 @@ azure-monitor-opentelemetry = "^1.8.12"
 [tool.poetry.group.dev.dependencies]
 pre-commit = "^3.7.0"
 ruff = ">=0.8,<0.18"
-pyright = { extras = ["nodejs"], version = "^1.1.408" }
 mypy = "^1.6.1"
+basedpyright = "^1.40.2"
 
 [tool.poetry.group.test.dependencies]
 pytest = "9.2.0"

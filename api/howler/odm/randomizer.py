@@ -50,7 +50,9 @@ from howler.utils.uid import get_random_id
 ALPHA = "ABCDEFGHIJKLMNOPQRSTUPVXYZabcdefghijklmnopqrstuvwxyz"
 HASH_ALPHA = "abcdef0123456789"
 SSDEEP_ALPHA = f"{ALPHA}0123456789"
-WORDS = """The Cyber Centre stays on the cutting edge of technology by working with commercial vendors of cyber security
+WORDS = list(
+    set(
+        """The Cyber Centre stays on the cutting edge of technology by working with commercial vendors of cyber security
 technology to support their development of enhanced cyber defence tools To do this our experts survey the cyber
 security market evaluate emerging technologies in order to determine their potential to improve cyber security
 across the country The Cyber Centre supports innovation by collaborating with all levels of government private
@@ -61,7 +63,8 @@ BCIP The BCIP helps Canadian companies of all sizes transition their state of th
 laboratory to the marketplace For certain cyber security innovations the Cyber Centre performs the role of technical
 authority We evaluate participating companies new technology provide feedback in order to assist them in bringing
 their product to market To learn more about selling testing an innovation visit the BCIP website""".split()
-WORDS = list(set(WORDS))
+    )
+)
 
 
 with open(os.path.join(os.path.dirname(__file__), "charter.txt")) as f:

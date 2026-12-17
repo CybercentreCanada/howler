@@ -176,10 +176,6 @@ class _Field:
         return f"{type(self).__name__}({', '.join([f'{key}={str(getattr(self, key))}' for key in keys])})"
 
 
-class _DeletedField:
-    pass
-
-
 class Date(_Field):
     """A field storing a datetime value."""
 
