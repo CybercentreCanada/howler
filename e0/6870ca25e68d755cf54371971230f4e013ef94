@@ -1,0 +1,19 @@
+plugins/sentinel/test/unit/test_ingest.py
+  s_abcb27c657e15c::t_7bc158455addfa 607,784,788
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e06870ca25e68d755cf54371971230f4e013ef94",
+  "prompts": {},
+  "sessions": {
+    "s_abcb27c657e15c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7c1d17b6ffee7K4XgCdvIN51R",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
