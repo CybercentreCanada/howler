@@ -1,0 +1,19 @@
+api/test/unit/test_case_insensitive_metadata.py
+  s_abcb27c657e15c::t_f59a9e45be37f2 625,628-630,633,640-643,645
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "84ddd6eea88d72fac6b8e7b54cc4ddc9e45c0720",
+  "prompts": {},
+  "sessions": {
+    "s_abcb27c657e15c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7c1d17b6ffee7K4XgCdvIN51R",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
