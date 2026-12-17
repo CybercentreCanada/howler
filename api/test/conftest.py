@@ -77,7 +77,8 @@ def datastore_connection(config, auth_fail_queue):
     try:
         random_data.wipe_users(ds)
         random_data.create_users(ds)
-        setup_jobs()
+        if os.environ.get("HWL_START_BACKGROUND_SERVICES", "").lower() != "false":
+            setup_jobs()
         yield ds
 
     finally:
