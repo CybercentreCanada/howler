@@ -1,0 +1,21 @@
+api/dev/docker-compose.yml
+  s_8180cbd160c041::t_455020d8ea7a66 25
+client/test/docker-compose.yml
+  s_8180cbd160c041::t_455020d8ea7a66 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cbcaa6a485aae5fe1605b5f2cca08545d1146164",
+  "prompts": {},
+  "sessions": {
+    "s_8180cbd160c041": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7f9e69f7ffeCVuEwfF2fiMQj1",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
