@@ -1,0 +1,19 @@
+.pre-commit-config.yaml
+  s_da3628f195aa9c::t_3e4c0a806c6485 33-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "67a16884ef72a8430a26a6a858e3b024d8320a72",
+  "prompts": {},
+  "sessions": {
+    "s_da3628f195aa9c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7acf8408ffe8F1TrvyHeNccAt",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
