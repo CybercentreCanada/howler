@@ -280,18 +280,22 @@ def test_execute_aborts_rules_and_analytics_when_lock_renewal_raises(fake_redis,
     ds.analytic.count.assert_not_called()
 
 
-def test_scan_with_retry_raises_on_failed_shards_with_empty_hits():
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"_shards": {"total": 2, "successful": 1, "skipped": 0, "failed": 1}, "hits": {"hits": []}},
+        {"_shards": {"total": 3, "successful": 2, "skipped": 1, "failed": 1}, "hits": {"hits": []}},
+        {"timed_out": True, "_shards": {"total": 2, "successful": 2, "skipped": 0, "failed": 0}, "hits": {"hits": []}},
+    ],
+)
+def test_scan_with_retry_raises_on_failed_shards_or_timeout_with_empty_hits(response):
     from howler.datastore.collection import ESCollection
     from howler.datastore.exceptions import HowlerScanError
 
     col = ESCollection.__new__(ESCollection)
     col.datastore = MagicMock()
     col.max_attempts = 1
-    col.datastore.client.search.return_value = {
-        "_scroll_id": "scroll-1",
-        "_shards": {"total": 2, "successful": 1, "skipped": 0, "failed": 1},
-        "hits": {"hits": []},
-    }
+    col.datastore.client.search.return_value = {"_scroll_id": "scroll-1", **response}
     col.datastore.client.clear_scroll.return_value = {"succeeded": True}
 
     with pytest.raises(HowlerScanError):

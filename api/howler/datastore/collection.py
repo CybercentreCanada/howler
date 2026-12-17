@@ -345,13 +345,14 @@ class ESCollection(Generic[ModelType]):
                 shards = resp.get("_shards", {})
                 shards_successful = shards.get("successful", 0)
                 shards_skipped = shards.get("skipped", 0)
+                shards_failed = shards.get("failed", 0)
                 shards_total = shards.get("total", 0)
 
                 # check if we have any errors
-                if (shards_successful + shards_skipped) < shards_total:
+                if resp.get("timed_out") or shards_failed > 0 or (shards_successful + shards_skipped) < shards_total:
                     shards_message = (
-                        f"{scroll_id}: Scroll request has only succeeded on {shards_successful} "
-                        f"(+{shards_skipped} skipped) shards out of {shards_total}."
+                        f"{scroll_id}: Scroll request timed out or only succeeded on {shards_successful} "
+                        f"(+{shards_skipped} skipped, {shards_failed} failed) shards out of {shards_total}."
                     )
                     raise HowlerScanError(shards_message)
 
