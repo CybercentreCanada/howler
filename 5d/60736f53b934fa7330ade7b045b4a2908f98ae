@@ -1,0 +1,22 @@
+ui/src/components/routes/cases/detail/CreateRuleDialog.tsx
+  s_81a23ef265e081::t_af4140a2c96b0d 308
+ui/src/components/routes/cases/detail/CreateRuleDialog.test.tsx
+  s_81a23ef265e081::t_8f92112a06d431 328-330,335-336
+  s_81a23ef265e081::t_fcd5df78e2262f 337
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5d60736f53b934fa7330ade7b045b4a2908f98ae",
+  "prompts": {},
+  "sessions": {
+    "s_81a23ef265e081": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7b695ddcffe1YcSTtYbW2M3mp",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
