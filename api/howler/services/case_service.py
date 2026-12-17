@@ -22,7 +22,7 @@ from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import DataStoreException
-from howler.odm.models.case import Case, CaseItem, CaseItemTypes, CaseLog, CaseRule
+from howler.odm.models.case import Case, CaseItem, CaseItemTypes, CaseLog, CaseRule, validate_rule_triggers
 from howler.odm.models.ecs.related import Related
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
@@ -1218,7 +1218,7 @@ def rename_case_item(
 
 
 def add_case_rule(
-    case_id: str, rule_data: dict, user: User, refresh: Literal["true", "false", "wait_for"] | None = None
+    case_id: str, rule_data: dict[str, Any], user: User, refresh: Literal["true", "false", "wait_for"] | None = None
 ) -> Case:
     """Add a correlation rule to a case.
 
@@ -1322,34 +1322,35 @@ def remove_case_rule(
 def update_case_rule(
     case_id: str,
     rule_id: str,
-    update_data: dict,
+    update_data: dict[str, Any],
     user: User,
     refresh: Literal["true", "false", "wait_for"] | None = None,
 ) -> Case:
     """Update fields on an existing correlation rule.
 
     Allowed fields: ``enabled``, ``query``, ``destination``, ``timeframe``,
-    ``expire_after_resolved``.
+    ``expire_after_resolved``, ``triggers``.
 
     Args:
         case_id: Unique identifier of the case.
         rule_id: UUID of the rule to update.
         update_data: Dictionary of fields to patch.
         user: The user performing the update.
+        refresh: Optional Elasticsearch refresh policy for saving the updated case.
 
     Returns:
         The updated Case object.
 
     Raises:
         NotFoundException: If the case or rule does not exist.
-        InvalidDataException: If no valid fields are provided.
+        InvalidDataException: If no valid fields are provided or a field value is invalid.
         DataStoreException: If loading or saving the case fails.
     """
     case, version = get_case(case_id, as_odm=True, version=True, user=user)
     if not case:
         raise NotFoundException(f"Case {case_id} does not exist")
 
-    allowed_fields = {"enabled", "query", "destination", "timeframe", "expire_after_resolved"}
+    allowed_fields = {"enabled", "query", "destination", "timeframe", "expire_after_resolved", "triggers"}
     patch = {k: v for k, v in update_data.items() if k in allowed_fields}
     if not patch:
         raise InvalidDataException(
@@ -1364,6 +1365,11 @@ def update_case_rule(
     for key, value in patch.items():
         if key == "timeframe" and value is not None and (not isinstance(value, int) or value <= 0):
             raise HowlerValueError("Rule timeframe must be a positive integer or None")
+        if key == "triggers":
+            try:
+                value = validate_rule_triggers(value)
+            except HowlerValueError as ex:
+                raise InvalidDataException(str(ex)) from ex
 
         old_value = getattr(rule, key, None)
         setattr(rule, key, value)

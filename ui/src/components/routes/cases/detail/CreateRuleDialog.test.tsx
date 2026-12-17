@@ -316,4 +316,38 @@ describe('CreateRuleDialog', () => {
     // 'hit' should still be selected because deselecting the last index is prevented
     expect(screen.getAllByText('hit.search.index.hit').length).toBeGreaterThan(0);
   });
+
+  it('defaults triggers to create, requires one, and submits selected triggers', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    mockDispatchApi.mockResolvedValueOnce({ items: [], total: 1, offset: 0, rows: 0 });
+    (api.search.hit.post as ReturnType<typeof vi.fn>).mockReturnValue('search-request');
+
+    render(<CreateRuleDialog {...defaultProps} onSubmit={onSubmit} />);
+
+    expect(screen.getByTestId('rule-trigger-create')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('rule-trigger-promote')).toHaveAttribute('aria-pressed', 'false');
+
+    await user.type(screen.getByTestId('rule-query-editor'), 'howler.assessment:*');
+    await user.click(screen.getByTestId('rule-search-button'));
+    await user.type(screen.getByTestId('rule-destination-input'), 'actioned/alerts');
+    await user.click(screen.getByTestId('rule-trigger-create'));
+    expect(screen.getByTestId('rule-submit-button')).toBeDisabled();
+
+    await user.click(screen.getByTestId('rule-trigger-promote'));
+    await user.click(screen.getByTestId('rule-trigger-demote'));
+    expect(screen.getByTestId('rule-trigger-promote')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('rule-trigger-create')).toHaveAttribute('aria-pressed', 'false');
+    await user.click(screen.getByTestId('rule-submit-button'));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: 'howler.assessment:*',
+          destination: 'actioned/alerts',
+          triggers: ['promote', 'demote']
+        })
+      );
+    });
+  });
 });

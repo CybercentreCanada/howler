@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Any, Literal, cast
 
 from flask import request
 from werkzeug.exceptions import UnsupportedMediaType
@@ -463,7 +463,10 @@ def add_rule(id: str, user: User, refresh: Literal["true", "false", "wait_for"] 
         "query": "howler.analytic:Suspicious*",
         "destination": "alerts/{{howler.analytic}}",
         "timeframe": 14,                        // optional, days until expiry (null = no expiry)
-        "expire_after_resolved": true           // optional, start countdown after case resolution
+        "expire_after_resolved": true,          // optional, start countdown after case resolution
+        "indexes": ["hit"],                     // optional, indexes to match against (hit, event)
+        "triggers": ["create"]                  // optional, evaluation triggers (create, promote, demote,
+                                                // add_label, remove_label)
     }
 
     Result Example:
@@ -477,7 +480,7 @@ def add_rule(id: str, user: User, refresh: Literal["true", "false", "wait_for"] 
         return bad_request(err="Request body must be a JSON object with rule data.")
 
     try:
-        updated_case = case_service.add_case_rule(id, body, user, refresh=refresh)
+        updated_case = case_service.add_case_rule(id, cast(dict[str, Any], body), user, refresh=refresh)
 
         case_service.filter_case_items_by_classification(updated_case, user.classification)
 
@@ -529,7 +532,7 @@ def update_rule(
     """Update a correlation rule on a case
 
     Allows updating individual fields on a rule: enabled, query, destination,
-    timeframe, expire_after_resolved.
+    timeframe, expire_after_resolved, triggers.
 
     Variables:
     id        => The id of the case
@@ -541,8 +544,9 @@ def update_rule(
     Data Block:
     {
         "enabled": false,
-        "timeframe": 7,                 // days until expiry
-        "expire_after_resolved": true   // start countdown after resolution
+        "timeframe": 7,                         // days until expiry
+        "expire_after_resolved": true,          // start countdown after resolution
+        "triggers": ["promote", "demote"]       // events that trigger evaluation
     }
 
     Result Example:
@@ -556,7 +560,7 @@ def update_rule(
         return bad_request(err="Request body must be a JSON object with fields to update.")
 
     try:
-        updated_case = case_service.update_case_rule(id, rule_id, body, user, refresh=refresh)
+        updated_case = case_service.update_case_rule(id, rule_id, cast(dict[str, Any], body), user, refresh=refresh)
 
         case_service.filter_case_items_by_classification(updated_case, user.classification)
 

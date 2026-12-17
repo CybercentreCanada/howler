@@ -41,6 +41,7 @@ def _make_rule(
 def _make_case(case_id: str, items: list | None = None) -> MagicMock:
     case = MagicMock()
     case.case_id = case_id
+    case.classification = CLASSIFICATION.UNRESTRICTED
     case.items = items if items is not None else []
     return case
 
@@ -150,7 +151,7 @@ class TestIngestedAlertsCorrelation:
         mock_ds.hit.get_bulk_plan.return_value.add_update_operation.assert_called_once_with(
             "ingested-hit-1", hit, index="howler-hit-000003", fields=["howler.related"]
         )
-        mock_ds.hit.bulk.assert_called_once_with(mock_ds.hit.get_bulk_plan.return_value)
+        mock_ds.hit.bulk.assert_called_once_with(mock_ds.hit.get_bulk_plan.return_value, refresh="wait_for")
         mock_ds.case.get_bulk_plan.return_value.add_update_operation.assert_called_once_with(
             "case-1", case, index="howler-case-000001", fields=["items", "targets", "threats", "indicators"]
         )
@@ -347,7 +348,7 @@ class TestIngestedEventsCorrelation:
         mock_ds.event.get_bulk_plan.return_value.add_update_operation.assert_called_once_with(
             "obs-1", event, index="howler-event-000004", fields=["howler.related"]
         )
-        mock_ds.event.bulk.assert_called_once_with(mock_ds.event.get_bulk_plan.return_value)
+        mock_ds.event.bulk.assert_called_once_with(mock_ds.event.get_bulk_plan.return_value, refresh="wait_for")
         mock_ds.case.get_bulk_plan.return_value.add_update_operation.assert_called_once_with(
             "case-1", case, index="howler-case-000002", fields=["items", "targets", "threats", "indicators"]
         )

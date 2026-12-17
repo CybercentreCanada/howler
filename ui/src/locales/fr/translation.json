@@ -543,6 +543,8 @@
   "page.cases.rules.timeframe.after_resolved": "{{days}} jour(s) après résolution",
   "page.cases.rules.timeframe.days": "{{days}} jour(s)",
   "page.cases.rules.timeframe.help": "Nombre de jours avant l'expiration de la règle",
+  "page.cases.rules.triggers": "Déclencheurs",
+  "page.cases.rules.triggers.help": "Événements qui évaluent cette règle. Les enregistrements correspondants déjà dans le cas sont déplacés vers la destination.",
   "page.cases.search": "Rechercher",
   "page.cases.sidebar.add_event": "Ajouter un événement",
   "page.cases.sidebar.add_folder": "Ajouter un dossier",

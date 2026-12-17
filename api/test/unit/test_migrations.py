@@ -555,3 +555,92 @@ def test_action_arguments_migration_restores_lazy_collection_validation():
     assert ActionArgumentsMigration().run(LazyDatastore()) == 0
     assert store.validate is True
     collection.scan_with_retry.assert_called_once_with(query={"match_all": {}}, index="howler-actions")
+
+
+def test_case_rule_triggers_migration_updates_cases_and_queued_jobs(monkeypatch: pytest.MonkeyPatch):
+    from howler.config import CORRELATION_QUEUE_NAME
+    from howler.datastore.migrations.case_rule_triggers import CaseRuleTriggersMigration
+    from howler.datastore.migrations.runner import MIGRATIONS
+
+    assert any(isinstance(m, CaseRuleTriggersMigration) for m in MIGRATIONS)
+
+    case_collection = SimpleNamespace(
+        name="howler-case",
+        _update_async=MagicMock(return_value={"updated": 4}),
+    )
+    datastore = SimpleNamespace(case=case_collection)
+
+    fake_pipe = MagicMock()
+    fake_pipe.__enter__.return_value = fake_pipe
+    fake_pipe.lrange.return_value = [
+        json.dumps({"id": "hit-1", "rule_id": None}).encode(),
+        json.dumps({"id": "hit-2", "rule_id": "rule-1", "trigger": "promote"}).encode(),
+        json.dumps("legacy-hit-3").encode(),
+        b"not-valid-json",
+    ]
+    fake_pipe.pttl.return_value = 60000
+    fake_redis = MagicMock()
+    fake_redis.pipeline.return_value = fake_pipe
+
+    def _get_client(*_a: object, **_kw: object) -> MagicMock:
+        return fake_redis
+
+    monkeypatch.setattr("howler.datastore.migrations.case_rule_triggers.get_client", _get_client)
+
+    affected = CaseRuleTriggersMigration().run(datastore)
+
+    assert affected == 4
+    case_collection._update_async.assert_called_once()
+    call_kwargs = case_collection._update_async.call_args.kwargs
+    assert call_kwargs["query"] == {"bool": {"filter": [{"exists": {"field": "rules.rule_id"}}]}}
+    assert call_kwargs["refresh"] is True
+    assert "triggers" in call_kwargs["script"]["source"]
+
+    fake_redis.pipeline.assert_called_once_with(transaction=True)
+    fake_pipe.watch.assert_called_once()
+    fake_pipe.multi.assert_called_once()
+    fake_pipe.execute.assert_called_once()
+    fake_pipe.lset.assert_not_called()
+    fake_pipe.delete.assert_called_once_with(CORRELATION_QUEUE_NAME)
+    fake_pipe.rpush.assert_called_once()
+    _, *pushed = fake_pipe.rpush.call_args.args
+    assert json.loads(pushed[0]) == {"id": "hit-1", "rule_id": None, "trigger": "create"}
+    assert json.loads(pushed[1]) == {"id": "hit-2", "rule_id": "rule-1", "trigger": "promote"}
+    assert json.loads(pushed[2]) == {"id": "legacy-hit-3", "rule_id": None, "trigger": "create"}
+    assert pushed[3] == b"not-valid-json"
+    fake_pipe.pexpire.assert_called_once_with(CORRELATION_QUEUE_NAME, 60000)
+
+
+def test_case_rule_triggers_migration_tolerates_unreachable_redis(monkeypatch: pytest.MonkeyPatch):
+    import redis
+
+    from howler.datastore.migrations.case_rule_triggers import CaseRuleTriggersMigration
+
+    case_collection = SimpleNamespace(name="howler-case", _update_async=MagicMock(return_value={"updated": 2}))
+    fake_redis = MagicMock()
+    fake_redis.pipeline.side_effect = redis.ConnectionError("no redis")
+
+    def _get_client(*_a: object, **_kw: object) -> MagicMock:
+        return fake_redis
+
+    monkeypatch.setattr("howler.datastore.migrations.case_rule_triggers.get_client", _get_client)
+
+    assert CaseRuleTriggersMigration().run(SimpleNamespace(case=case_collection)) == 2
+
+
+def test_case_rule_triggers_migration_rejects_invalid_update_count(monkeypatch: pytest.MonkeyPatch):
+    from howler.datastore.migrations.case_rule_triggers import CaseRuleTriggersMigration
+
+    case_collection = SimpleNamespace(
+        name="howler-case",
+        _update_async=MagicMock(return_value={"updated": None}),
+    )
+    datastore = SimpleNamespace(case=case_collection)
+
+    def _get_client(*_a: object, **_kw: object) -> MagicMock:
+        return MagicMock()
+
+    monkeypatch.setattr("howler.datastore.migrations.case_rule_triggers.get_client", _get_client)
+
+    with pytest.raises(DataStoreException, match="invalid update count"):
+        CaseRuleTriggersMigration().run(datastore)

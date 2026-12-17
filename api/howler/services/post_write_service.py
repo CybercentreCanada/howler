@@ -1,10 +1,10 @@
 """Run cause-aware side effects after hit and event writes.
 
 Every known-ID write calls this hook after persistence, with a :class:`WriteContext`
-that identifies the cause and acting user. ``create`` writes enqueue correlation;
-hits additionally enqueue ``create`` actions and update analytics when the context
-contains a user and the just-written records. Label changes and promote/demote
-transitions enqueue their matching hit action only. ``update`` and ``link`` writes
+that identifies the cause and acting user. ``create``, ``add_label``, ``remove_label``,
+``promote``, and ``demote`` writes enqueue correlation with their matching trigger;
+hits additionally enqueue matching actions and, on ``create``, update analytics when
+the context contains a user and the just-written records. ``update`` and ``link`` writes
 have no correlation, action, or analytic side effects. Events only participate in
 correlation.
 
@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Literal, TypedDict, cast
 from howler.common.exceptions import HowlerRuntimeError
 from howler.common.logging import get_logger
 from howler.datastore.write_context import WriteContext
+from howler.odm.models.action import VALID_TRIGGERS
 
 if TYPE_CHECKING:
     from howler.datastore.bulk import ElasticBulkPlan
@@ -232,9 +233,13 @@ def records_written(record_type: RecordType, record_ids: list[str], context: Wri
                 refresh="true" if context.search_visible else context.refresh,
             )
 
-    if context.cause == "create":
+    if context.cause in VALID_TRIGGERS:
         try:
-            correlation_service.enqueue_for_correlation(record_ids)
+            correlation_service.enqueue_for_correlation(
+                record_ids,
+                trigger=context.cause,
+                search_visible=context.search_visible or context.refresh in ("true", "wait_for"),
+            )
         except HowlerRuntimeError:
             warnings.append(CORRELATION_WARNING)
 

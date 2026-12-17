@@ -543,6 +543,8 @@
   "page.cases.rules.timeframe.after_resolved": "{{days}} day(s) after resolved",
   "page.cases.rules.timeframe.days": "{{days}} day(s)",
   "page.cases.rules.timeframe.help": "Number of days before the rule expires",
+  "page.cases.rules.triggers": "Triggers",
+  "page.cases.rules.triggers.help": "Events that evaluate this rule. Matching records already in the case are moved to the destination.",
   "page.cases.search": "Search",
   "page.cases.sidebar.add_event": "Add event",
   "page.cases.sidebar.add_folder": "Add folder",
