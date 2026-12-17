@@ -124,7 +124,7 @@ class CaseRuleTriggersMigration(Migration):
 
         try:
             migrated_jobs = _migrate_queued_correlation_jobs()
-        except redis.RedisError:
+        except (redis.RedisError, FileNotFoundError):
             # Optional: the correlation worker already treats jobs without a trigger as "create".
             logger.warning("Could not reach persistent Redis; queued correlation jobs keep the worker fallback.")
             migrated_jobs = 0
