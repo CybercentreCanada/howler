@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.5.0](https://github.com/CybercentreCanada/howler/compare/client-v3.4.0...client-v3.5.0) (2026-12-17)
+
+
+### Features
+
+* **client,api:** added elasticsearch scroll support ([#652](https://github.com/CybercentreCanada/howler/issues/652)) ([2d7cf10](https://github.com/CybercentreCanada/howler/commit/2d7cf109e34e324c659d1eef6d2ff34e098db7c0))
+* **client:** add methods for adding and removing hit labels ([#818](https://github.com/CybercentreCanada/howler/issues/818)) ([98d3cb4](https://github.com/CybercentreCanada/howler/commit/98d3cb4282d5a945d9d2e58090d4606a61046b40))
+* migrating to basedpyright from pyright ([#876](https://github.com/CybercentreCanada/howler/issues/876)) ([9391080](https://github.com/CybercentreCanada/howler/commit/93910808a869d4aa66e60bf93f8c6a8c24df6711))
+
+
+### Bug Fixes
+
+* **api:** paginate retention sweep and enforce single leader ([#893](https://github.com/CybercentreCanada/howler/issues/893)) ([e767298](https://github.com/CybercentreCanada/howler/commit/e7672987a573bb76b97ce9f7a3fd7105e908e701))
+* remove sticky pull requests pr comment ([#728](https://github.com/CybercentreCanada/howler/issues/728)) ([ca54427](https://github.com/CybercentreCanada/howler/commit/ca5442796b626ab38194d7c165a72be3a8b854a7))
+
 ## [3.4.0](https://github.com/CybercentreCanada/howler/compare/client-v3.3.0...client-v3.4.0) (2026-10-24)
 
 
