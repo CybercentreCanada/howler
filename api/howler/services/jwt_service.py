@@ -145,7 +145,7 @@ def decode(
     algorithms: list[str] | None = None,
     audience: str | None = None,
     validate_audience: bool = False,
-    **kwargs,
+    **kwargs: Any,
 ) -> dict[str, Any]:
     """Decode an access token into a JSON Web Token dict
 

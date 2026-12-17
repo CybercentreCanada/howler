@@ -1,6 +1,6 @@
 """Create and read AIM annotations."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from flask import request
 
@@ -25,7 +25,7 @@ annotation_api._doc = "Create and read annotations on hits and events"  # type: 
 @api_login(required_priv=["R", "W"], required_type=sorted(USER_TYPES), require_all_privileges=True)
 @parse_parameters(refresh=parse_refresh)
 @add_etag()
-def create_annotation(user: User, refresh: Literal["true", "false", "wait_for"] | None = None, **kwargs):
+def create_annotation(user: User, refresh: Literal["true", "false", "wait_for"] | None = None, **kwargs: Any):
     """Create one annotation on a hit or event.
 
     Variables:
@@ -66,7 +66,7 @@ def create_annotation(user: User, refresh: Literal["true", "false", "wait_for"] 
 @annotation_api.route("/<id>", methods=["GET"])
 @api_login(required_priv=["R"], required_type=sorted(USER_TYPES))
 @add_etag(getter=annotation_service.get_annotation)
-def get_annotation(id: str, user: User, record: Annotation | None = None, **kwargs):
+def get_annotation(id: str, user: User, record: Annotation | None = None, **kwargs: Any):
     """Read an annotation, including the original snapshot and change log.
 
     Variables:

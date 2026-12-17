@@ -2,6 +2,7 @@
 
 import selectors
 from time import time
+from typing import Any
 
 from wsproto import ConnectionType, WSConnection
 from wsproto.events import (
@@ -89,7 +90,7 @@ class Base:
         # to be implemented by subclasses
         pass
 
-    def send(self, data):
+    def send(self, data: Any):
         """Send data over the WebSocket connection.
 
         :param data: The data to send. If ``data`` is of type ``bytes``, then

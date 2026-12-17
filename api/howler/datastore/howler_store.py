@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from howler.common.exceptions import HowlerAttributeError
 from howler.config import config
@@ -107,7 +107,7 @@ class HowlerDatastore:
 
     @property
     def annotation(self) -> ESCollection[Annotation]:
-        return self.ds.annotation
+        return cast(ESCollection[Annotation], self.ds.annotation)
 
     @property
     def template(self) -> ESCollection[Template]:

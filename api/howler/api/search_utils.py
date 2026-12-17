@@ -61,7 +61,11 @@ def _scroll_token_key() -> bytes:
 def _access_fingerprint(user: User, indexes: str) -> str:
     """Hash the access rules used when opening a scroll."""
     index_list = indexes.split(",")
-    access = get_search_access_control(index_list, user) if "annotation" in index_list else user["access_control"]
+    access: str | None = (
+        get_search_access_control(index_list, user)
+        if "annotation" in index_list
+        else cast(str | None, user["access_control"])
+    )
     return hashlib.sha256(str(access or "").encode()).hexdigest()
 
 
@@ -93,12 +97,12 @@ def issue_scroll_token(user: User, indexes: str, scroll_id: str, query: str) -> 
     """Encrypt a scroll ID with the opener, index set, query, and access-control fingerprint it is bound to."""
     _warn_if_default_secret()
     indexes = _normalize_indexes(indexes)
-    claims = {
+    claims: dict[str, str] = {
         "a": _access_fingerprint(user, indexes),
         "i": indexes,
         "q": _query_fingerprint(query),
         "s": scroll_id,
-        "u": user["uname"],
+        "u": cast(str, user["uname"]),
     }
     payload = json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()
     return _jwe.serialize_compact(dict(_SCROLL_TOKEN_HEADER), payload, _scroll_token_key()).decode("ascii")

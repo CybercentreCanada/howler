@@ -3,7 +3,7 @@
 import json
 import re
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from howler.common.exceptions import HowlerValueError, InvalidClassification, NotFoundException
 from howler.common.loader import datastore
@@ -253,7 +253,7 @@ def _read_link(value: Any) -> dict[str, Any]:
     if isinstance(value, str):
         return normalize_link(ref=value)
     if isinstance(value, dict):
-        return normalize_link(structured={key: val for key, val in value.items() if key != "ref"})
+        return normalize_link(structured={key: val for key, val in cast(dict[str, Any], value).items() if key != "ref"})
     raise _field_error("link", "must be a reference string or an object")
 
 
@@ -276,7 +276,7 @@ def _object(value: Any, field: str) -> dict[str, Any]:
     """Require a JSON object for a structured field."""
     if not isinstance(value, dict):
         raise _field_error(field, "must be an object")
-    return value
+    return cast(dict[str, Any], value)
 
 
 def _opinion(data: dict[str, Any]) -> dict[str, Any]:
@@ -400,7 +400,9 @@ def create_annotation(
     link = _read_link(data.get("link"))
     ds = ds if ds is not None else datastore()
     target_collection = ds.hit if link["type"] == "hit" else ds.event
-    record, target_version = target_collection.get_if_exists(link["id"], as_obj=False, version=True)
+    record, target_version = cast(
+        "tuple[dict[str, Any] | None, str]", target_collection.get_if_exists(link["id"], as_obj=False, version=True)
+    )
     if record is None or not is_classification_accessible(user, record.get("classification")):
         raise NotFoundException("link.id: target does not exist")
 
@@ -435,7 +437,7 @@ def create_annotation(
     except TypeError as exc:
         raise _field_error("annotation", str(exc)) from exc
 
-    annotation_id = annotation["annotation_id"]
+    annotation_id = cast(str, annotation["annotation_id"])
     version = ds.annotation.save(annotation_id, annotation, version=CREATE_TOKEN, refresh=refresh, return_version=True)
     result = serialize_details(annotation.as_primitives())
     comms_service.emit("annotations", {"action": "created", "annotation": result, "version": version})
@@ -453,7 +455,9 @@ def get_annotation(
         version: Include the datastore version token.
         user: Reader whose classification is checked.
     """
-    annotation, token = datastore().annotation.get_if_exists(id, as_obj=as_odm, version=version)
-    if annotation is None or not is_classification_accessible(user, str(annotation["classification"])):
+    annotation, token = cast(
+        "tuple[Annotation | None, str | None]", datastore().annotation.get_if_exists(id, as_obj=as_odm, version=version)
+    )
+    if annotation is None or not is_classification_accessible(user, cast(str, annotation["classification"])):
         return None, None
     return annotation, token

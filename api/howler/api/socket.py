@@ -77,7 +77,12 @@ def get_viewers(entity_id: str, **kwargs):  # pragma: no cover
 @socket_api.route("/connect", websocket=True)  # type: ignore
 @websocket_auth(required_priv=["R"])
 def connect(  # noqa: C901
-    ws: Server, *args: Any, ws_id: str, current_reader: Callable[[], User | None], user: User | None = None, **kwargs
+    ws: Server,
+    *args: Any,
+    ws_id: str,
+    current_reader: Callable[[], User | None],
+    user: User | None = None,
+    **kwargs: Any,
 ):
     """Connect to the server to monitor for updates via websocket
 

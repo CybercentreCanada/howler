@@ -10,11 +10,11 @@ from howler.utils.indexes import normalize_indexes
 # List of indices where queries are protected with classification access control
 ACCESS_CONTROLLED_INDICES: set[str] = {"hit", "event", "case", "annotation"}
 
-ADMIN_INDEX_MAP: dict[str, Callable[[], ESCollection]] = {}
+ADMIN_INDEX_MAP: dict[str, Callable[[], ESCollection[Any]]] = {}
 
 ADMIN_INDEX_ORDER_MAP: dict[str, str] = {}
 
-INDEX_MAP: dict[str, Callable[[], ESCollection]] = {
+INDEX_MAP: dict[str, Callable[[], ESCollection[Any]]] = {
     "action": lambda: datastore().action,
     "analytic": lambda: datastore().analytic,
     "dossier": lambda: datastore().dossier,
@@ -27,7 +27,7 @@ INDEX_MAP: dict[str, Callable[[], ESCollection]] = {
     "view": lambda: datastore().view,
 }
 
-V2_ONLY_INDEX_MAP: dict[str, Callable[[], ESCollection]] = {"annotation": lambda: datastore().annotation}
+V2_ONLY_INDEX_MAP: dict[str, Callable[[], ESCollection[Any]]] = {"annotation": lambda: datastore().annotation}
 
 INDEX_ORDER_MAP: dict[str, str] = {
     "action": "name asc",
@@ -44,7 +44,7 @@ INDEX_ORDER_MAP: dict[str, str] = {
 }
 
 
-def get_collection(index: str, user: User | dict[str, Any]) -> Callable[[], ESCollection] | None:
+def get_collection(index: str, user: User | dict[str, Any]) -> Callable[[], ESCollection[Any]] | None:
     """Get the ESCollection for a given index
 
     Args:

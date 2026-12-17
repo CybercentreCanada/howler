@@ -62,6 +62,8 @@ from howler.utils.compat import Self
 from howler.utils.dict_utils import prune, recursive_update
 
 if typing.TYPE_CHECKING:
+    from howler.odm.models.config import ILMIndexConfig
+
     from .operations import OdmUpdateOperation
     from .store import ESStore
 
@@ -232,7 +234,13 @@ class ESCollection(Generic[ModelType]):
     CUSTOM_AGG_PREFIX: str = "_custom_agg__"
 
     def __init__(
-        self: Self, datastore: ESStore, name, model_class=None, validate=True, max_attempts=10, ilm_config=None
+        self: Self,
+        datastore: ESStore,
+        name: str,
+        model_class: Any = None,
+        validate: bool = True,
+        max_attempts: int = 10,
+        ilm_config: ILMIndexConfig | None = None,
     ):
         self.replicas = int(
             environ.get(
@@ -1579,7 +1587,7 @@ class ESCollection(Generic[ModelType]):
             if not isinstance(data, dict):
                 saved_data = {"__non_doc_raw__": data}
             else:
-                saved_data = deepcopy(data)
+                saved_data = deepcopy(cast(dict[str, Any], data))
 
         saved_data["id"] = key
         operation = "index"
@@ -2217,7 +2225,7 @@ class ESCollection(Generic[ModelType]):
         track_total_hits: bool = False,
         script_fields: list[str] = [],
         *,
-        aggregations: list[tuple[str, dict]],
+        aggregations: list[tuple[str, dict[str, Any]]],
     ) -> AggSearchResult[ModelType]: ...  # codeql[py/ineffectual-statement]
 
     @overload
@@ -2236,7 +2244,7 @@ class ESCollection(Generic[ModelType]):
         track_total_hits: bool = False,
         script_fields: list[str] = [],
         *,
-        aggregations: list[tuple[str, dict]],
+        aggregations: list[tuple[str, dict[str, Any]]],
     ) -> AggSearchResult[dict[str, typing.Any]]: ...  # codeql[py/ineffectual-statement]
 
     def search(
@@ -2613,9 +2621,9 @@ class ESCollection(Generic[ModelType]):
 
     def count(
         self: Self,
-        query,
-        filters,
-        access_control=None,
+        query: str,
+        filters: list[str] | str | None,
+        access_control: str | None = None,
     ):
         """This function should perform a count operation through the datastore and return a
         search result object that consists of the following:
@@ -2628,18 +2636,21 @@ class ESCollection(Generic[ModelType]):
         :param access_control: access control parameters to limit the scope of the query
         :return: a count result object
         """
+        filter_list: list[str]
         if filters is None:
-            filters = []
+            filter_list = []
         elif isinstance(filters, str):
-            filters = [filters]
+            filter_list = [filters]
+        else:
+            filter_list = list(filters)
         if access_control:
-            filters = [*filters, access_control]
+            filter_list = [*filter_list, access_control]
 
         query_body: dict[str, Any] = {
             "query": {
                 "bool": {
                     "must": {"query_string": {"query": query}},
-                    "filter": [{"query_string": {"query": ff}} for ff in filters],
+                    "filter": [{"query_string": {"query": ff}} for ff in filter_list],
                 }
             }
         }

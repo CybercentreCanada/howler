@@ -11,7 +11,7 @@ from howler.remote.datatypes.events import EventSender, EventWatcher
 logger = get_logger(__file__)
 tracer = trace.get_tracer(__name__)
 
-handlers: dict[str, list[Callable]] = {}
+handlers: dict[str, list[Callable[..., Any]]] = {}
 
 HWL_INTERPOD_COMMS_SECRET = os.getenv("HWL_INTERPOD_COMMS_SECRET", "secret")
 
@@ -102,7 +102,7 @@ def emit(event: str, data: Any):
         logger.exception("Failed to publish event %s to Redis", event)
 
 
-def on(event: str, handler: Callable):
+def on(event: str, handler: Callable[..., Any]):
     """Add a new listener to the specified event
 
     Args:
@@ -117,7 +117,7 @@ def on(event: str, handler: Callable):
     logger.debug("event:%s - added listener", event)
 
 
-def off(event: str, handler: Callable):
+def off(event: str, handler: Callable[..., Any]):
     """Remove an existing listener from the specified event
 
     Args:

@@ -238,7 +238,7 @@ def explain_query(index, **kwargs):
 @generate_swagger_docs()
 @search_api.route("/count/<index>", methods=["GET", "POST"])
 @api_login(required_priv=["R"], required_type=sorted(USER_TYPES))
-def count(index, **kwargs):
+def count(index: str, **kwargs: Any):
     """Returns number of documents matching a query. Uses lucene search syntax for query.
 
     Variables:
@@ -265,7 +265,7 @@ def count(index, **kwargs):
         "count": 201,                          # Total results found
     }
     """
-    user = kwargs["user"]
+    user: User = kwargs["user"]
     if not can_search_indexes(index, user):
         return forbidden(err="You do not have access to search this index.")
     collection = V2_ONLY_INDEX_MAP.get(index) or get_collection(index, user)
@@ -303,7 +303,7 @@ def count(index, **kwargs):
 @generate_swagger_docs()
 @search_api.route("/facet/<indexes>", methods=["GET", "POST"])
 @api_login(required_priv=["R"], required_type=sorted(USER_TYPES))
-def facet(indexes: str, **kwargs):
+def facet(indexes: str, **kwargs: Any):
     """Perform field analysis on the selected fields. (Also known as facetting in lucene).
 
     This essentially counts the number of instances a field is seen with each specific
@@ -337,7 +337,7 @@ def facet(indexes: str, **kwargs):
         ...
     }
     """
-    user = kwargs["user"]
+    user: User = kwargs["user"]
     if not can_search_indexes(indexes, user):
         return forbidden(err="You do not have access to search these indexes.")
 
