@@ -1,0 +1,19 @@
+api/test/unit/test_annotation_api.py
+  s_50423fc50a2c50::t_5a2a38c8d151d3 6,37-50,121,124,271,273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4f787f452a06fdf773bcfa3ec8a87331926cfe55",
+  "prompts": {},
+  "sessions": {
+    "s_50423fc50a2c50": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7aebb5eaffe2T6M1YboMyHbXY",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
