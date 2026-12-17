@@ -1,7 +1,6 @@
 import { CalendarMonth, Dashboard, Dataset, Rule, Search } from '@mui/icons-material';
-import { alpha, Stack, Typography, useTheme } from '@mui/material';
+import { IconButton, Stack, Tooltip } from '@mui/material';
 import type { FC } from 'react';
-import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 
@@ -26,63 +25,28 @@ const CaseSidebarNavigation: FC<CaseSidebarNavigationProps> = ({
 }) => {
   const { t } = useTranslation();
   const location = useLocation();
-  const theme = useTheme();
-
-  const navItemSx = useCallback(
-    (isActive: boolean) => [
-      {
-        cursor: caseId ? 'pointer' : 'default',
-        px: 0.5,
-        py: 0.5,
-        transition: theme.transitions.create('background', { duration: 100 }),
-        color: `${theme.palette.text.primary} !important`,
-        textDecoration: 'none',
-        background: 'transparent',
-        borderRight: `thin solid ${theme.palette.divider}`,
-        '&:hover': {
-          background: alpha(theme.palette.grey[600], 0.25)
-        }
-      },
-      isActive && {
-        background: alpha(theme.palette.grey[600], 0.15),
-        borderRight: `3px solid ${theme.palette.primary.main}`
-      }
-    ],
-    [caseId, theme]
-  );
-
   return (
     <Stack>
       {NAV_ITEMS.filter(item => sections.includes(item.id)).map(({ id, Icon, label, path, fontSize }) => {
-        const active = !!caseId && (path ? location.pathname.endsWith(path) : location.pathname.endsWith(caseId));
-        const child = (
-          <>
-            <Icon fontSize={fontSize} />
-            <Typography
-              variant="body2"
-              sx={{ pl: 1, textWrap: 'nowrap', ...(id !== 'dashboard' && { userSelect: 'none' }) }}
+        const basePath = `/cases/${caseId + (path ? `/${path}` : '')}`;
+        const active =
+          !!caseId && (location.pathname === basePath || (!!path && location.pathname.startsWith(`${basePath}/`)));
+        return (
+          <Tooltip key={id} title={t(label)} placement="right">
+            <IconButton
+              component={caseId ? Link : 'button'}
+              to={caseId ? basePath : undefined}
+              aria-label={t(label)}
+              aria-current={active ? 'page' : undefined}
+              sx={{
+                borderRadius: 0,
+                borderLeft: active ? '3px solid' : '3px solid transparent',
+                borderColor: active ? 'primary.main' : 'transparent'
+              }}
             >
-              {t(label)}
-            </Typography>
-          </>
-        );
-        const sx = navItemSx(active);
-
-        return caseId ? (
-          <Stack
-            key={id}
-            direction="row"
-            alignItems="center"
-            sx={sx}
-            component={Link}
-            to={`/cases/${caseId}${path ? `/${path}` : ''}`}
-          >
-            {child}
-          </Stack>
-        ) : (
-          <Stack key={id} direction="row" alignItems="center" sx={sx}>
-            {child}
-          </Stack>
+              <Icon fontSize={fontSize} />
+            </IconButton>
+          </Tooltip>
         );
       })}
     </Stack>

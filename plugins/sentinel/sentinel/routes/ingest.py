@@ -83,7 +83,8 @@ def ingest_xdr_incident(**kwargs) -> tuple[dict[str, Any], int]:
 
     try:
         response_body, status_code = ingest_service.ingest_incident(xdr_incident, tenant_mapping)
-        return created(response_body) if status_code == 201 else ok(response_body)
+        warnings = response_body.pop("warnings", [])
+        return created(response_body, warnings=warnings) if status_code == 201 else ok(response_body, warnings=warnings)
     except SentinelIngestMappingError as e:
         logger.exception("Failed to map XDR incident")
         return internal_error(err=str(e))

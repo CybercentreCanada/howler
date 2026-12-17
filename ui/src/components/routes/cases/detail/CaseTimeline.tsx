@@ -1,11 +1,23 @@
 import { FilterList } from '@mui/icons-material';
-import { Autocomplete, Box, Chip, Divider, Skeleton, Stack, TextField, Tooltip, Typography } from '@mui/material';
+import {
+  Autocomplete,
+  Box,
+  Chip,
+  Divider,
+  Skeleton,
+  Stack,
+  TextField,
+  Tooltip,
+  Typography,
+  type StackProps
+} from '@mui/material';
 import api from 'api';
 import { ApiConfigContext } from 'components/app/providers/ApiConfigProvider';
 import { RecordContext } from 'components/app/providers/RecordProvider';
 import EventCard from 'components/elements/event/EventCard';
 import HitCard from 'components/elements/hit/HitCard';
 import { HitLayout } from 'components/elements/hit/HitLayout';
+import RecordList from 'components/elements/record/RecordList';
 import useMyApi from 'components/hooks/useMyApi';
 import dayjs from 'dayjs';
 import { capitalize } from 'lodash-es';
@@ -14,7 +26,7 @@ import type { Event } from 'models/entities/generated/Event';
 import type { Hit } from 'models/entities/generated/Hit';
 import { memo, useContext, useEffect, useMemo, useState, type FC } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useOutletContext } from 'react-router';
+import { useOutletContext } from 'react-router';
 import { useContextSelector } from 'use-context-selector';
 import { isHit } from 'utils/typeUtils';
 import { getEscalationColor } from 'utils/utils';
@@ -26,6 +38,15 @@ interface MitreOption {
   name: string;
   kind: 'tactic' | 'technique';
 }
+
+const TimelineListRoot: FC<StackProps> = props => (
+  <Stack
+    component="ol"
+    spacing={0}
+    sx={{ px: 2, py: 1, listStyle: 'none', m: 0, overflow: 'auto', flex: 1, minHeight: 0 }}
+    {...props}
+  />
+);
 
 // builds the additional filters for the lucene query
 export const buildFilters = (mitre: MitreOption[], escalations: string[]): string[] => {
@@ -203,11 +224,22 @@ const CaseTimeline: FC<{ case?: Case; caseId?: string }> = ({ case: providedCase
           <Typography color="textSecondary">{t('page.cases.timeline.empty')}</Typography>
         </Box>
       ) : (
-        <Stack component="ol" spacing={0} sx={{ px: 2, py: 1, listStyle: 'none', m: 0, overflow: 'auto' }}>
-          {displayedEntries.map(entry => (
-            <Stack component="li" spacing={1} key={entry.howler.id} sx={{ pb: 1 }}>
+        <RecordList
+          items={displayedEntries}
+          getItemKey={entry => entry.howler.id}
+          getItemId={entry => entry.howler.id}
+          isSelectable={() => true}
+          showFilterActions={false}
+          selectOnPlainClick={false}
+          contextMenuComponent={TimelineListRoot}
+          getNavigationTarget={entry =>
+            `/cases/${_case.case_id}/${buildPathFromID(_case, getItemId(entry.howler.id) ?? entry.howler.id)}`
+          }
+          getNavigationLabel={entry => `${t(isHit(entry) ? 'hit.open' : 'event.open')} ${entry.howler.id}`}
+          renderItem={(entry, wrapRecord) => (
+            <Stack component="li" spacing={1} sx={{ pb: 1 }}>
               <Stack direction="row" spacing={2} alignItems="flex-start">
-                <Stack spacing={0.5} alignItems="end">
+                <Stack spacing={0.5} alignItems="end" onContextMenu={event => event.stopPropagation()}>
                   <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
                     {dayjs(entry.event?.created ?? entry.timestamp).format('YYYY-MM-DD HH:mm:ss')}
                   </Typography>
@@ -244,35 +276,20 @@ const CaseTimeline: FC<{ case?: Case; caseId?: string }> = ({ case: providedCase
                   )}
                 </Stack>
                 <Box sx={{ flex: 1, minWidth: 0, textDecoration: 'none', position: 'relative' }}>
-                  {isHit(entry) ? (
-                    <HitCard id={entry.howler.id} hit={entry} layout={HitLayout.DENSE} readOnly />
-                  ) : (
-                    <EventCard id={entry.howler.id} event={entry} />
+                  {wrapRecord(
+                    isHit(entry) ? (
+                      <HitCard id={entry.howler.id} layout={HitLayout.DENSE} readOnly />
+                    ) : (
+                      <EventCard id={entry.howler.id} />
+                    ),
+                    { mb: 0, width: '100%' }
                   )}
-                  <Box
-                    component={Link}
-                    to={`/cases/${_case.case_id}/${buildPathFromID(_case, getItemId(entry.howler.id) ?? entry.howler.id)}`}
-                    sx={theme => ({
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: '100%',
-                      height: '100%',
-                      cursor: 'pointer',
-                      zIndex: 100,
-                      borderRadius: '4px',
-                      '&:hover': {
-                        background: theme.palette.divider,
-                        border: `thin solid ${theme.palette.primary.light}`
-                      }
-                    })}
-                  />
                 </Box>
               </Stack>
               <Divider flexItem />
             </Stack>
-          ))}
-        </Stack>
+          )}
+        />
       )}
     </Stack>
   );

@@ -119,11 +119,20 @@ describe('CaseDetails', () => {
     Object.keys(mockViewers).forEach(k => delete mockViewers[k]);
   });
 
-  it('renders a skeleton and no controls when the case is null', () => {
-    render(<CaseDetails case={null as any} />, { wrapper: Wrapper });
+  it('renders a skeleton and optional header action when the case is null', () => {
+    render(<CaseDetails case={null as any} headerAction={<button type="button">toggle</button>} />, {
+      wrapper: Wrapper
+    });
 
     expect(document.querySelector('.MuiSkeleton-root')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'toggle' })).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('renders an optional header action beside the status label', () => {
+    render(<CaseDetails case={testCase} headerAction={<button type="button">toggle</button>} />, { wrapper: Wrapper });
+
+    expect(screen.getByRole('button', { name: 'toggle' })).toBeInTheDocument();
   });
 
   it('renders the status label and current status value', () => {

@@ -9,13 +9,20 @@ Elasticsearch datastore without boilerplate.
 from __future__ import annotations
 
 from operator import attrgetter
-from typing import Generic, Literal, TypeVar, overload
+from typing import TYPE_CHECKING, Generic, Literal, TypeVar, cast, overload
 
 from howler.common.exceptions import HowlerRuntimeError
 from howler.common.loader import datastore
 from howler.datastore.collection import ESCollection
+from howler.datastore.write_context import WriteContext
 from howler.odm.base import Model
 from howler.utils.compat import Self
+
+if TYPE_CHECKING:
+    from howler.datastore.write_context import WriteCause
+    from howler.odm.models.event import Event
+    from howler.odm.models.hit import Hit
+    from howler.odm.models.user import User
 
 ModelType = TypeVar("ModelType", bound=Model)
 
@@ -91,6 +98,9 @@ class DatastoreMixin(Generic[ModelType]):
         self: Self,
         refresh: Literal["true", "false", "wait_for"] | None = None,
         version: str | None = None,
+        *,
+        user: User | None = None,
+        cause: WriteCause | None = None,
     ) -> bool:
         """Persist the current model instance to the datastore.
 
@@ -107,11 +117,16 @@ class DatastoreMixin(Generic[ModelType]):
         current_id = attrgetter(id_field)(self)
         collection = self.ds[index_name]
 
+        if index_name in ("hit", "event") and cause is None:
+            raise TypeError(f"A write cause is required when saving a {index_name}.")
+
         result = collection.save(current_id, self, version=version, refresh=refresh)
 
-        # Deferred import: the services package imports the ODM models that use this mixin.
-        from howler.services import post_write_service
+        if index_name in ("hit", "event") and cause is not None:
+            # Deferred import: the services package imports the ODM models that use this mixin.
+            from howler.services import post_write_service
 
-        post_write_service.record_saved(index_name, current_id)
+            write_context = WriteContext(cause=cause, user=user, records=(cast("Hit | Event", self),), refresh=refresh)
+            post_write_service.record_saved(index_name, current_id, write_context)
 
         return result

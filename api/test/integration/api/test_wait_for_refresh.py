@@ -21,11 +21,11 @@ from howler.odm.models.hit import Hit
 _TEST_TOKEN = f"Basic {base64.b64encode(b'admin:devkey:admin').decode('utf-8')}"
 
 
-def _build_request(test_client, endpoint: str, method: str, data: str):
+def _build_request(test_client, endpoint: str, method: str, data: str, refresh: str | None = "wait_for"):
     request = EnvironBuilder(
         path=f"/api/v1{endpoint}",
         method=method,
-        query_string={"refresh": "wait_for"},
+        query_string={"refresh": refresh} if refresh is not None else {},
         content_type="application/json",
         data=data,
         headers={"Authorization": _TEST_TOKEN},
@@ -154,6 +154,9 @@ def tool_hit_raw_hit(datastore_connection):
 
     yield raw_hit
 
+    # Explicit refresh=false writes must become searchable before delete-by-query cleanup.
+    datastore_connection.hit.commit()
+    datastore_connection.analytic.commit()
     datastore_connection.hit.delete_by_query("howler.analytic:tool-refresh-forwarding", refresh="true")
     datastore_connection.analytic.delete_by_query("name:tool-refresh-forwarding", refresh="true")
 
@@ -219,26 +222,6 @@ def _assert_refresh_for_all_writes(
 
     calls_without_expected_refresh = [call for call in history if call["refresh"] != expected_refresh]
     assert not calls_without_expected_refresh
-
-
-def _assert_refresh_by_index(
-    datastore_connection,
-    expected_refresh_by_index: dict[str, str],
-    expected_indexes: set[str],
-    min_writes: int,
-):
-    history = _get_spy_history(datastore_connection)
-    assert len(history) >= min_writes, f"Expected at least {min_writes} writes, got {len(history)}"
-
-    indexes_written = {call["index"] for call in history}
-    assert indexes_written == expected_indexes
-
-    invalid_calls = [
-        call
-        for call in history
-        if call["index"] in expected_refresh_by_index and call["refresh"] != expected_refresh_by_index[call["index"]]
-    ]
-    assert not invalid_calls
 
 
 @pytest.fixture(scope="function")
@@ -316,7 +299,29 @@ def test_hit_post_refresh_forwards_all_writes(test_client, datastore_connection,
     )
 
 
-def test_hit_post_force_refresh_mixed_by_index(test_client, datastore_connection, hit_list, monkeypatch):
+@pytest.mark.parametrize(("refresh", "expected"), [(None, "wait_for"), ("false", "false")])
+def test_hit_post_defaults_and_explicit_refresh(
+    test_client, datastore_connection, hit_list, monkeypatch, refresh, expected
+):
+    hit_module = importlib.import_module("howler.api.v1.hit")
+    monkeypatch.setattr(hit_module, "DEBUG_FORCE_REFRESH", False)
+    _clear_spy_history(datastore_connection)
+
+    response = _build_request(
+        test_client,
+        endpoint="/hit",
+        method="POST",
+        data=json.dumps([_external_hit_payload(hit) for hit in hit_list]),
+        refresh=refresh,
+    )
+
+    assert response.status_code == 201, response.data.decode("utf-8")
+    _assert_refresh_for_all_writes(
+        datastore_connection, expected_refresh=expected, expected_indexes={"hit", "analytic"}, min_writes=2
+    )
+
+
+def test_hit_post_force_refresh_all_writes(test_client, datastore_connection, hit_list, monkeypatch):
     endpoint = "/hit"
     method = "POST"
 
@@ -333,9 +338,9 @@ def test_hit_post_force_refresh_mixed_by_index(test_client, datastore_connection
     )
 
     assert response.status_code == 201, response.data.decode("utf-8")
-    _assert_refresh_by_index(
+    _assert_refresh_for_all_writes(
         datastore_connection,
-        expected_refresh_by_index={"hit": "true", "analytic": "wait_for"},
+        expected_refresh="true",
         expected_indexes={"hit", "analytic"},
         min_writes=2,
     )
@@ -368,7 +373,29 @@ def test_tool_hits_post_refresh_forwards_all_writes(
     )
 
 
-def test_tool_hits_post_force_refresh_mixed_by_index(
+@pytest.mark.parametrize(("refresh", "expected"), [(None, "wait_for"), ("false", "false")])
+def test_tool_hits_post_defaults_and_explicit_refresh(
+    test_client, datastore_connection, monkeypatch, tool_hit_field_map, tool_hit_raw_hit, refresh, expected
+):
+    tool_module = importlib.import_module("howler.api.v1.tool")
+    monkeypatch.setattr(tool_module, "DEBUG_FORCE_REFRESH", False)
+    _clear_spy_history(datastore_connection)
+
+    response = _build_request(
+        test_client,
+        endpoint="/tools/refresh-test-tool/hits",
+        method="POST",
+        data=json.dumps({"map": tool_hit_field_map, "hits": [tool_hit_raw_hit]}),
+        refresh=refresh,
+    )
+
+    assert response.status_code == 201, response.data.decode("utf-8")
+    _assert_refresh_for_all_writes(
+        datastore_connection, expected_refresh=expected, expected_indexes={"hit", "analytic"}, min_writes=2
+    )
+
+
+def test_tool_hits_post_force_refresh_all_writes(
     test_client, datastore_connection, monkeypatch, tool_hit_field_map, tool_hit_raw_hit
 ):
     endpoint = "/tools/{tool_name}/hits"
@@ -387,9 +414,9 @@ def test_tool_hits_post_force_refresh_mixed_by_index(
     )
 
     assert response.status_code == 201, response.data.decode("utf-8")
-    _assert_refresh_by_index(
+    _assert_refresh_for_all_writes(
         datastore_connection,
-        expected_refresh_by_index={"hit": "true", "analytic": "wait_for"},
+        expected_refresh="true",
         expected_indexes={"hit", "analytic"},
         min_writes=2,
     )

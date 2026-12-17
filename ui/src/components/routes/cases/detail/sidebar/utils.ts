@@ -1,4 +1,3 @@
-import { sortBy } from 'lodash-es';
 import type { Item } from 'models/entities/generated/Item';
 import type { Tree } from './types';
 
@@ -27,6 +26,9 @@ export const buildTree = (items: Item[] = []): Tree => {
   }
 
   // Build folder hierarchy
+  folderItems.sort((a, b) =>
+    (a.name ?? a.value ?? a.id ?? '').localeCompare(b.name ?? b.value ?? b.id ?? '', undefined, { sensitivity: 'base' })
+  );
   for (const folder of folderItems) {
     if (!folder.id) {
       continue;
@@ -46,7 +48,10 @@ export const buildTree = (items: Item[] = []): Tree => {
 
   // Place non-folder items
   const nonFolderItems = items.filter(item => item.type !== 'folder');
-  for (const item of sortBy(nonFolderItems, 'value')) {
+  nonFolderItems.sort((a, b) =>
+    (a.name ?? a.value ?? '').localeCompare(b.name ?? b.value ?? '', undefined, { sensitivity: 'base' })
+  );
+  for (const item of nonFolderItems) {
     if (item.parent && folderNodes[item.parent]) {
       folderNodes[item.parent].leaves!.push(item);
     } else {

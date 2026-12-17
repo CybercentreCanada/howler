@@ -1,17 +1,18 @@
-import { Box, Stack } from '@mui/material';
+import { useAppUser } from '@tui/core';
 import { SocketContext } from 'components/app/providers/SocketProvider';
+import type { HowlerUser } from 'models/entities/HowlerUser';
 import { memo, useContext, useEffect, type FC } from 'react';
-import { Outlet, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import NotFoundPage from '../404';
 import ErrorBoundary from '../ErrorBoundary';
-import CaseDetails from './detail/CaseDetails';
-import CaseSidebar from './detail/CaseSidebar';
+import CasePaneLayout from './CasePaneLayout';
 import useCase from './hooks/useCase';
 
 const CaseViewer: FC = () => {
   const params = useParams();
   const { case: _case, missing, update } = useCase({ caseId: params.id });
   const { emit, open, fetchViewers } = useContext(SocketContext);
+  const { user } = useAppUser<HowlerUser>();
 
   useEffect(() => {
     if (!params.id) {
@@ -43,21 +44,13 @@ const CaseViewer: FC = () => {
 
   return (
     <ErrorBoundary>
-      <Stack direction="row" height="100%">
-        <CaseSidebar case={_case} update={updatedCase => update(updatedCase, false)} />
-        <Box
-          sx={{
-            maxHeight: 'calc(100vh - 64px)',
-            flex: 1,
-            overflow: 'auto'
-          }}
-        >
-          <ErrorBoundary>
-            <Outlet context={_case} />
-          </ErrorBoundary>
-        </Box>
-        <CaseDetails case={_case} />
-      </Stack>
+      <CasePaneLayout
+        key={user?.username}
+        username={user?.username ?? ''}
+        caseId={params.id}
+        case={_case}
+        update={updatedCase => update(updatedCase, false)}
+      />
     </ErrorBoundary>
   );
 };

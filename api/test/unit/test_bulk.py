@@ -233,3 +233,14 @@ def test_add_update_operation_drops_unselected_top_level_fields():
     doc = _get_update_body(plan)
     assert "title" not in doc
     assert "summary" not in doc
+
+
+def test_collection_refresh_all_refreshes_the_alias_not_just_the_active_index():
+    """Historical ILM indexes behind the alias are refreshed too, which ``commit`` would skip."""
+    collection = _collection_with_responses()
+    collection.name = "howler-hit"
+    collection.index_name = "howler-hit_hot"
+
+    assert ESCollection.refresh_all(collection) is True
+
+    collection.datastore.client.indices.refresh.assert_called_once_with(index="howler-hit")

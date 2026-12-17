@@ -755,6 +755,8 @@ def remove_case_items(  # noqa: C901
     refresh: Literal["true", "false", "wait_for"] | None = None,
     version: str | None = None,
     user: User | None = None,
+    defer_metadata: bool = False,
+    remove_backreferences: bool = True,
 ) -> Case:  # noqa: C901
     """Remove items from a case by their IDs.
 
@@ -763,6 +765,12 @@ def remove_case_items(  # noqa: C901
         item_ids: List of item UUIDs to remove.
         force: If True, also remove children of folder items. If False,
             reject removal of non-empty folders.
+        refresh: Elasticsearch refresh policy for the case save.
+        version: Expected case version.
+        user: User performing the removal.
+        defer_metadata: Skip metadata recomputation; the caller rebuilds it with refresh_case_metadata.
+        remove_backreferences: Whether to load backing hits/events and remove their case back-references.
+            Set to False when the backing documents have already been deleted.
 
     Returns:
         The updated Case object.
@@ -801,21 +809,23 @@ def remove_case_items(  # noqa: C901
         ids_to_remove.add(iid)
 
     # Resolve backing objects for back-reference cleanup
-    items_to_remove = [items_by_id[iid] for iid in ids_to_remove if iid in items_by_id]
     backing_objs: list[tuple[Hit | Event, str]] = []
-    for item in items_to_remove:
-        if item.type in [CaseItemTypes.HIT, CaseItemTypes.EVENT]:
-            obj, obj_version = ds[item.type].get(item.value, as_obj=True, version=True)
-            if obj:
-                backing_objs.append((obj, obj_version))
+    if remove_backreferences:
+        items_to_remove = [items_by_id[iid] for iid in ids_to_remove if iid in items_by_id]
+        for item in items_to_remove:
+            if item.type in [CaseItemTypes.HIT, CaseItemTypes.EVENT]:
+                obj, obj_version = ds[item.type].get(item.value, as_obj=True, version=True)
+                if obj:
+                    backing_objs.append((obj, obj_version))
 
     case.items = [item for item in case.items if item.id not in ids_to_remove]
 
     for backing_obj, backing_obj_version in backing_objs:
         remove_backreference(backing_obj, case.case_id, user=user)
-        backing_obj.save(version=backing_obj_version)
+        backing_obj.save(version=backing_obj_version, user=user, cause="link")
 
-    recompute_case_metadata(case)
+    if not defer_metadata:
+        recompute_case_metadata(case)
 
     if not case.save(refresh=refresh, version=version):  # pragma: no cover
         raise DataStoreException("Failed to save case after item removal")
@@ -823,6 +833,21 @@ def remove_case_items(  # noqa: C901
     comms_service.emit("cases", {"case": case.as_primitives()})
 
     return case
+
+
+def refresh_case_metadata(case_id: str) -> None:
+    """Recompute and save a case's metadata, failing on concurrent edits.
+
+    Args:
+        case_id: Unique identifier of the case to refresh.
+    """
+    case, version = get_case(case_id, as_odm=True, version=True)
+    if case is None:
+        return
+    recompute_case_metadata(case)
+    if not case.save(version=version):  # pragma: no cover
+        raise DataStoreException("Failed to save refreshed case metadata")
+    comms_service.emit("cases", {"case": case.as_primitives()})
 
 
 def _collect_descendant_ids(items: list[CaseItem], parent_id: str) -> set[str]:
@@ -872,9 +897,9 @@ def append_hit(
     case.items.append(item)
     add_backreference(hit, case.case_id, user=user)
     if refresh is None:
-        hit.save(version=hit_version)
+        hit.save(version=hit_version, user=user, cause="link")
     else:
-        hit.save(version=hit_version, refresh=refresh)
+        hit.save(version=hit_version, refresh=refresh, user=user, cause="link")
     if recompute_metadata:
         recompute_case_metadata(case)
     return case
@@ -956,7 +981,7 @@ def append_event(
     case.items.append(item)
 
     add_backreference(event, case.case_id, user=user)
-    event.save(version=event_version)
+    event.save(version=event_version, user=user, cause="link")
 
     recompute_case_metadata(case)
 

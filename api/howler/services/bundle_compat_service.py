@@ -18,7 +18,7 @@ from howler.datastore.exceptions import DataStoreException
 from howler.odm.models.case import Case, CaseItemTypes
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
-from howler.services import analytic_service, case_service, comms_service, hit_service
+from howler.services import case_service, comms_service, hit_service, post_write_service
 
 
 class BundleConflictException(HowlerException):
@@ -66,8 +66,31 @@ def create_bundle(
     3. Append the root hit at path ``""`` (root).
     4. Append each child hit under ``hits/``.
 
-    Returns a synthesized legacy bundle response.
+    Post-write processing for the root hit runs once the case exists, or is left to an enclosing
+    ``post_write_service.deferred`` scope.
+
+    Args:
+        bundle_hit_data: Raw hit dictionary used as the template for the root bundle hit.
+        child_hit_ids: IDs of existing hits to attach under ``hits/``.
+        user: Acting user for hit/case creation and post-write processing.
+        refresh: Datastore refresh strategy applied to the root hit write and post-write hooks.
+
+    Returns:
+        A synthesized legacy bundle response.
     """
+    with post_write_service.deferred() as pending:
+        case, odm, warnings = _create_bundle_case(bundle_hit_data, child_hit_ids, user, refresh)
+
+    return synthesize_bundle_response(case, odm, warnings=[*warnings, *pending.warnings], user=user)
+
+
+def _create_bundle_case(
+    bundle_hit_data: dict[str, Any],
+    child_hit_ids: list[str],
+    user: User,
+    refresh: Literal["true", "false", "wait_for"] | None,
+) -> tuple[Case, Hit, list[str]]:
+    """Validate children, create the root hit and backing case, and commit back-references."""
     # Strip bundle-specific fields the ODM no longer recognises
     bundle_hit_data.pop("howler.is_bundle", None)
     bundle_hit_data.pop("howler.hits", None)
@@ -91,8 +114,7 @@ def create_bundle(
             )
 
     odm, warnings = hit_service.convert_hit(bundle_hit_data, unique=True, ignore_extra_values=True)
-    hit_service.create_hit(odm.howler.id, odm, user=user.uname, refresh=refresh)
-    analytic_service.save_from_hits(odm, user, refresh)
+    hit_service.create_hit(odm.howler.id, odm, user=user, refresh=refresh)
 
     analytic = odm.howler.analytic or "Unknown"
     detection = odm.howler.detection or "Alert"
@@ -135,9 +157,9 @@ def create_bundle(
             logger.warning("Could not add child hit %s to case: %s", child_id, exc)
 
     case.save()
+    datastore().hit.commit()
     comms_service.emit("cases", {"case": case.as_primitives()})
-
-    return synthesize_bundle_response(case, odm, warnings=warnings, user=user)
+    return case, odm, warnings
 
 
 def add_to_bundle(

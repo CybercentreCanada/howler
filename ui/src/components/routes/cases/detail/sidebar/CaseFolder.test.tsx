@@ -83,6 +83,26 @@ beforeEach(() => {
 });
 
 describe('CaseFolder', () => {
+  it('renders sorted cases, folders including numeric names, and other items in groups', () => {
+    renderFolder({
+      case: makeCase('root', [
+        hitItem('apple', 'z'),
+        { id: 'folder-2', type: 'folder', name: '2' },
+        caseItem('zulu case', 'a'),
+        { id: 'folder-10', type: 'folder', name: '10' },
+        caseItem('Alpha case', 'z'),
+        hitItem('Zulu hit', 'a')
+      ])
+    });
+
+    const labels = ['Alpha case', 'zulu case', '10', '2', 'apple', 'Zulu hit'];
+    for (let i = 0; i < labels.length - 1; i++) {
+      expect(screen.getByText(labels[i]).compareDocumentPosition(screen.getByText(labels[i + 1]))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    }
+  });
+
   it('builds non-reference leaf URLs from root case id and item path', () => {
     renderFolder({ case: makeCase('case-1', [hitItem('my-hit', 'hit-id', 'item-1')]) });
     const link = screen.getByText('my-hit').closest('a');

@@ -25,7 +25,7 @@ export const useFolderOptions = (selectedCase: Case | null): FolderOption[] => {
       }
     }
 
-    return options;
+    return options.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
   }, [selectedCase]);
 };
 

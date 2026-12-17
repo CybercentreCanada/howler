@@ -340,21 +340,27 @@ class ESCollection(Generic[ModelType]):
         scroll_id = resp.get("_scroll_id")
 
         try:
-            while scroll_id and resp["hits"]["hits"]:
-                yield from resp["hits"]["hits"]
-
+            while True:
                 # Default to 0 if the value isn't included in the response
-                shards_successful = resp["_shards"].get("successful", 0)
-                shards_skipped = resp["_shards"].get("skipped", 0)
-                shards_total = resp["_shards"].get("total", 0)
+                shards = resp.get("_shards", {})
+                shards_successful = shards.get("successful", 0)
+                shards_skipped = shards.get("skipped", 0)
+                shards_failed = shards.get("failed", 0)
+                shards_total = shards.get("total", 0)
 
                 # check if we have any errors
-                if (shards_successful + shards_skipped) < shards_total:
+                if resp.get("timed_out") or shards_failed > 0 or (shards_successful + shards_skipped) < shards_total:
                     shards_message = (
-                        f"{scroll_id}: Scroll request has only succeeded on {shards_successful} "
-                        f"(+{shards_skipped} skipped) shards out of {shards_total}."
+                        f"{scroll_id}: Scroll request timed out or only succeeded on {shards_successful} "
+                        f"(+{shards_skipped} skipped, {shards_failed} failed) shards out of {shards_total}."
                     )
                     raise HowlerScanError(shards_message)
+
+                hits = resp["hits"]["hits"]
+                if not scroll_id or not hits:
+                    break
+
+                yield from hits
                 resp = self.with_retries(self.datastore.client.scroll, scroll_id=scroll_id, scroll=scroll)
                 scroll_id = resp.get("_scroll_id")
 
@@ -711,6 +717,15 @@ class ESCollection(Generic[ModelType]):
         """
         self.with_retries(self.datastore.client.indices.refresh, index=self.index_name)
         self.with_retries(self.datastore.client.indices.clear_cache, index=self.index_name)
+        return True
+
+    @tracer.start_as_current_span(f"{__name__}.refresh_all")
+    def refresh_all(self):
+        """Refresh every physical index behind the collection alias, including historical ILM indexes.
+
+        Unlike ``commit``, which only refreshes the active index, this makes writes to any index searchable.
+        """
+        self.with_retries(self.datastore.client.indices.refresh, index=self.name)
         return True
 
     def fix_replicas(self):

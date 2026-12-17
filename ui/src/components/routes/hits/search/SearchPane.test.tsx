@@ -103,7 +103,9 @@ vi.mock('components/elements/hit/HitLayout', () => ({
 
 vi.mock('components/elements/record/RecordContextMenu', () => ({
   default: ({ children, getSelectedId }: any) => (
-    <div data-selected={getSelectedId({ target: { closest: () => ({ id: 'selected-id' }) } })}>{children}</div>
+    <div data-selected={getSelectedId({ target: { closest: () => ({ dataset: { recordId: 'selected-id' } }) } })}>
+      {children}
+    </div>
   )
 }));
 
@@ -162,6 +164,7 @@ vi.mock('./shared/SearchActionMenu', () => ({
   default: ({ query }: any) => <div>{`search-actions:${query}`}</div>
 }));
 
+import { MemoryRouter } from 'react-router';
 import SearchPane from './SearchPane';
 
 describe('SearchPane', () => {
@@ -178,7 +181,11 @@ describe('SearchPane', () => {
   });
 
   it('shows the empty state and can trigger a search', () => {
-    render(<SearchPane />);
+    render(
+      <MemoryRouter>
+        <SearchPane />
+      </MemoryRouter>
+    );
 
     expect(screen.getByText('empty-list')).toBeInTheDocument();
     expect(screen.getByText('search-actions:status:open')).toBeInTheDocument();
@@ -202,7 +209,11 @@ describe('SearchPane', () => {
       }
     };
 
-    render(<SearchPane />);
+    render(
+      <MemoryRouter>
+        <SearchPane />
+      </MemoryRouter>
+    );
 
     expect(screen.getByText('error-icon')).toBeInTheDocument();
     expect(screen.getByText('loading-bar')).toBeInTheDocument();

@@ -20,14 +20,14 @@ import SocketBadge from 'components/elements/display/icons/SocketBadge';
 import UserList from 'components/elements/UserList';
 import dayjs from 'dayjs';
 import type { Case } from 'models/entities/generated/Case';
-import { useContext, useState, type FC } from 'react';
+import { useContext, useState, type FC, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import useCase from '../hooks/useCase';
 import { CaseEscalationControl, CaseStatusControl } from './CaseDetailControls';
 import ResolveModal from '../modals/ResolveModal';
 import SourceAggregate from './aggregates/SourceAggregate';
 
-const CaseDetails: FC<{ case: Case }> = ({ case: providedCase }) => {
+const CaseDetails: FC<{ case: Case; headerAction?: ReactNode }> = ({ case: providedCase, headerAction }) => {
   const { t } = useTranslation();
   const { case: _case, update: updateCase } = useCase({ case: providedCase });
   const { showModal } = useContext(ModalContext);
@@ -62,13 +62,19 @@ const CaseDetails: FC<{ case: Case }> = ({ case: providedCase }) => {
       <Card
         sx={{
           borderRadius: 0,
-          width: '300px',
+          width: '100%',
+          boxSizing: 'border-box',
           maxHeight: 'calc(100vh - 64px)',
           display: 'flex',
           flexDirection: 'column',
           p: 1
         }}
       >
+        {headerAction && (
+          <Stack direction="row" justifyContent="flex-end" mb={0.5}>
+            {headerAction}
+          </Stack>
+        )}
         <Skeleton variant="rounded" height={50} />
       </Card>
     );
@@ -79,7 +85,10 @@ const CaseDetails: FC<{ case: Case }> = ({ case: providedCase }) => {
       elevation={1}
       sx={{
         borderRadius: 0,
-        width: '300px',
+        width: '100%',
+        boxSizing: 'border-box',
+        height: '100%',
+        overflow: 'auto',
         maxHeight: 'calc(100vh - 64px)',
         display: 'flex',
         flexDirection: 'column',
@@ -95,6 +104,7 @@ const CaseDetails: FC<{ case: Case }> = ({ case: providedCase }) => {
             options={config.lookups?.['howler.status'] ?? []}
             disabled={loading}
             onChange={handleStatus}
+            action={headerAction}
           />
           <CaseEscalationControl
             value={_case.escalation}

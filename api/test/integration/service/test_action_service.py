@@ -227,6 +227,47 @@ def test_process_action_batch_create_trigger(datastore_connection: HowlerDatasto
     datastore_connection.action.delete(action.action_id)
 
 
+def test_process_action_batch_refreshes_unsearchable_hits(datastore_connection: HowlerDatastore):
+    """Legacy unrefreshed queue items must be searchable before actions run."""
+    ds = datastore_connection
+    users = ds.user.search("*:*")["items"]
+    user = next(u for u in users if "automation_basic" in u["type"])
+    hit = generate_useful_hit(loader.get_lookups(), users, False)
+    hit.howler.analytic = "test_batch_refresh"
+    action = Action(
+        {
+            "triggers": ["create"],
+            "name": "Test unrefreshed queued hit",
+            "owner": "admin",
+            "query": f"howler.id:{hit.howler.id}",
+            "operations": [
+                {
+                    "operation_id": "add_label",
+                    "data_json": json.dumps({"category": "generic", "label": "batch_refreshed"}),
+                }
+            ],
+        }
+    )
+    ds.action.save(action.action_id, action, refresh="wait_for")
+    ds.hit.commit()
+    indices = ds.hit.datastore.client.indices
+    index = ds.hit.index_name
+    original_interval = indices.get_settings(index=index)[index]["settings"]["index"].get("refresh_interval")
+    indices.put_settings(index=index, settings={"index.refresh_interval": "-1"})
+    try:
+        ds.hit.save(hit.howler.id, hit, refresh="false")
+        assert ds.hit.search(f"howler.id:{hit.howler.id}")["total"] == 0
+
+        action_service.process_action_batch("create", [{"hit_ids": [hit.howler.id], "uname": user["uname"]}])
+
+        updated = ds.hit.get(hit.howler.id)
+        assert "batch_refreshed" in updated.howler.labels.generic
+    finally:
+        indices.put_settings(index=index, settings={"index.refresh_interval": original_interval})
+        ds.hit.delete(hit.howler.id)
+        ds.action.delete(action.action_id)
+
+
 def test_process_action_batch_no_matching_action(datastore_connection: HowlerDatastore, caplog):
     """Batch with no matching actions should produce no errors."""
     lookups = loader.get_lookups()
