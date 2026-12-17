@@ -60,6 +60,9 @@ def test_range_bounds_are_serialized_canonically():
         ({"ref": "$hit:Ab123:foo:2-1"}, "link.range"),
         ({"ref": "$hit:Ab123:foo:1-"}, "link.range"),
         ({"ref": "$hit:Ab123:foo:-1-3"}, "link.range"),
+        ({"ref": "$hit:Ab123:foo:1-2-3"}, "link.range"),
+        ({"ref": "$hit:Ab123:foo:1-²"}, "link.range"),
+        ({"ref": f"$hit:Ab123:foo:{'0' * 10000}"}, "link.range"),
     ],
 )
 def test_invalid_links_report_the_relevant_field(kwargs, field):

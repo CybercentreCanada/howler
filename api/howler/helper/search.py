@@ -4,9 +4,11 @@ from typing import Any
 from howler.common.loader import datastore
 from howler.datastore.collection import ESCollection
 from howler.odm.models.user import User
+from howler.services.user_service import add_access_control
+from howler.utils.indexes import normalize_indexes
 
 # List of indices where queries are protected with classification access control
-ACCESS_CONTROLLED_INDICES: set[str] = {"hit", "event", "case"}
+ACCESS_CONTROLLED_INDICES: set[str] = {"hit", "event", "case", "annotation"}
 
 ADMIN_INDEX_MAP: dict[str, Callable[[], ESCollection]] = {}
 
@@ -25,6 +27,8 @@ INDEX_MAP: dict[str, Callable[[], ESCollection]] = {
     "view": lambda: datastore().view,
 }
 
+V2_ONLY_INDEX_MAP: dict[str, Callable[[], ESCollection]] = {"annotation": lambda: datastore().annotation}
+
 INDEX_ORDER_MAP: dict[str, str] = {
     "action": "name asc",
     "analytic": "name asc",
@@ -32,6 +36,7 @@ INDEX_ORDER_MAP: dict[str, str] = {
     "hit": "event.created desc",
     "event": "event.created desc",
     "case": "created desc",
+    "annotation": "created desc",
     "overview": "overview_id asc",
     "template": "template_id asc",
     "user": "id asc",
@@ -84,6 +89,52 @@ def has_access_control(index: str | list[str]) -> bool:
             index = [index]
 
     return any(_index in ACCESS_CONTROLLED_INDICES for _index in index)
+
+
+def can_search_indexes(indexes: str, user: User) -> bool:
+    """Allow annotation-only searches for automation while preserving other search roles.
+
+    Args:
+        indexes: Comma-separated logical indexes requested by the caller.
+        user: Authenticated reader.
+    """
+    return {index.strip() for index in indexes.split(",") if index.strip()} == {"annotation"} or bool(
+        {"admin", "user"}.intersection(user.type)
+    )
+
+
+def _annotation_access_control(user: User) -> str | None:
+    """Derive the annotation filter even for users without an OAuth-generated filter."""
+    if "admin" in user.type:
+        return None
+    clearance = {"classification": str(user.classification)}
+    add_access_control(clearance)
+    return clearance["access_control"]
+
+
+def get_search_access_control(indexes: list[str], user: User | None) -> str | None:
+    """Return the access-control query for v2 search, count and facet.
+
+    Args:
+        indexes: Logical indexes requested by the caller.
+        user: Authenticated reader, if any.
+    """
+    if user is None:
+        return None
+    other_indexes = [index for index in indexes if index != "annotation"]
+    other_filter = user.access_control if has_access_control(other_indexes) else None
+    if "annotation" not in indexes:
+        return other_filter
+
+    annotation_filter = _annotation_access_control(user)
+    if not other_indexes or annotation_filter == other_filter:
+        return annotation_filter
+
+    annotation_scope = f'_index:"{normalize_indexes("annotation")}"'
+    return (
+        f"(({annotation_scope}) AND ({annotation_filter or '*:*'})) OR "
+        f"((*:* AND NOT {annotation_scope}) AND ({other_filter or '*:*'}))"
+    )
 
 
 def list_all_fields(is_admin: bool = False) -> dict[str, dict]:

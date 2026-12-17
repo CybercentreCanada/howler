@@ -285,7 +285,7 @@ def add_access_control(user: dict[str, Any]):
     gl2_query = " OR ".join(
         [
             "__access_grp2__:__EMPTY__",
-            *[f'__access_grp2__:"{x}"' for x in user["__access_grp2__"]],
+            *[f'__access_grp2__:"{x}"' for x in sorted(user["__access_grp2__"])],
         ],
     )
     gl2_query = f"({gl2_query}) AND "
@@ -293,12 +293,12 @@ def add_access_control(user: dict[str, Any]):
     gl1_query = " OR ".join(
         [
             "__access_grp1__:__EMPTY__",
-            *[f'__access_grp1__:"{x}"' for x in user["__access_grp1__"]],
+            *[f'__access_grp1__:"{x}"' for x in sorted(user["__access_grp1__"])],
         ],
     )
     gl1_query = f"({gl1_query}) AND "
 
-    req = list(set(CLASSIFICATION.get_access_control_req()).difference(set(user["__access_req__"])))
+    req = sorted(set(CLASSIFICATION.get_access_control_req()).difference(user["__access_req__"]))
     req_query = " OR ".join([f'__access_req__:"{r}"' for r in req])
     if req_query:
         req_query = f"-({req_query}) AND "

@@ -12,6 +12,7 @@ from authlib.jose import JsonWebEncryption
 from howler.common.logging import get_logger
 from howler.config import config
 from howler.datastore.exceptions import InvalidScrollTokenException, SearchException
+from howler.helper.search import get_search_access_control
 from howler.odm.models.user import User
 
 logger = get_logger(__file__)
@@ -57,16 +58,11 @@ def _scroll_token_key() -> bytes:
     return hmac.new(config.auth.hmac_secret_key.encode(), _SCROLL_TOKEN_LABEL, hashlib.sha256).digest()
 
 
-def _access_fingerprint(user: User) -> str:
-    """Hash the user's access-control filter, using an empty string when it is absent.
-
-    Args:
-        user: The user whose access-control filter is fingerprinted.
-
-    Returns:
-        The SHA-256 hex digest of the stringified filter.
-    """
-    return hashlib.sha256(str(user["access_control"] or "").encode()).hexdigest()
+def _access_fingerprint(user: User, indexes: str) -> str:
+    """Hash the access rules used when opening a scroll."""
+    index_list = indexes.split(",")
+    access = get_search_access_control(index_list, user) if "annotation" in index_list else user["access_control"]
+    return hashlib.sha256(str(access or "").encode()).hexdigest()
 
 
 def _query_fingerprint(query: str) -> str:
@@ -96,9 +92,10 @@ def _normalize_indexes(indexes: str) -> str:
 def issue_scroll_token(user: User, indexes: str, scroll_id: str, query: str) -> str:
     """Encrypt a scroll ID with the opener, index set, query, and access-control fingerprint it is bound to."""
     _warn_if_default_secret()
+    indexes = _normalize_indexes(indexes)
     claims = {
-        "a": _access_fingerprint(user),
-        "i": _normalize_indexes(indexes),
+        "a": _access_fingerprint(user, indexes),
+        "i": indexes,
         "q": _query_fingerprint(query),
         "s": scroll_id,
         "u": user["uname"],
@@ -135,11 +132,12 @@ def resolve_deep_paging_id(user: User, indexes: str, deep_paging_id: str | None,
         return deep_paging_id
 
     claims = read_scroll_token(deep_paging_id)
+    indexes = _normalize_indexes(indexes)
     if (
         claims["u"] != user["uname"]
-        or claims["i"] != _normalize_indexes(indexes)
+        or claims["i"] != indexes
         or not hmac.compare_digest(claims["q"].encode(), _query_fingerprint(query).encode())
-        or not hmac.compare_digest(claims["a"].encode(), _access_fingerprint(user).encode())
+        or not hmac.compare_digest(claims["a"].encode(), _access_fingerprint(user, indexes).encode())
     ):
         raise InvalidScrollTokenException(
             "Scroll token is not valid for this user, index set, query, or access control."

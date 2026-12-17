@@ -12,7 +12,9 @@ from howler.api.search_utils import (
     resolve_deep_paging_id,
     validate_scroll_keep_alive,
 )
+from howler.config import CLASSIFICATION
 from howler.datastore.exceptions import SearchException
+from howler.odm.models.user import User
 from howler.services.search_service import clear_owned_scroll
 
 
@@ -81,6 +83,16 @@ def test_token_rejects_changed_access_control():
 
     with pytest.raises(InvalidScrollTokenException):
         resolve_deep_paging_id(_user(access_control="group:other"), "hit", token, "id:*")
+
+
+def test_annotation_token_rejects_downgraded_clearance_without_an_access_control_string():
+    user = User({"uname": "alice", "name": "Alice", "password": "unused", "classification": CLASSIFICATION.RESTRICTED})
+    token = issue_scroll_token(user, "annotation", "raw-es-scroll", "id:*")
+    assert resolve_deep_paging_id(user, "annotation", token, "id:*") == "raw-es-scroll"
+
+    user.classification = CLASSIFICATION.UNRESTRICTED
+    with pytest.raises(InvalidScrollTokenException):
+        resolve_deep_paging_id(user, "annotation", token, "id:*")
 
 
 def test_token_rejects_tampered_ciphertext():
@@ -160,7 +172,7 @@ def test_token_rejects_an_unpinned_key_management_algorithm():
     from howler.api.search_utils import _access_fingerprint, _scroll_token_key
 
     user = _user()
-    claims = {"a": _access_fingerprint(user), "i": "hit", "q": "x", "s": "raw-es-scroll", "u": "alice"}
+    claims = {"a": _access_fingerprint(user, "hit"), "i": "hit", "q": "x", "s": "raw-es-scroll", "u": "alice"}
     payload = json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()
     token = JsonWebEncryption().serialize_compact({"alg": "dir", "enc": "A256GCM"}, payload, _scroll_token_key())
 

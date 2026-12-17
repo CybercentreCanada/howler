@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+from collections.abc import Callable
 from typing import Any
 
 from flask import Blueprint, request
@@ -75,7 +76,9 @@ def get_viewers(entity_id: str, **kwargs):  # pragma: no cover
 @tracer.start_as_current_span(f"{__name__}.connect")
 @socket_api.route("/connect", websocket=True)  # type: ignore
 @websocket_auth(required_priv=["R"])
-def connect(ws: Server, *args: Any, ws_id: str, user: User | None = None, **kwargs):  # noqa: C901
+def connect(  # noqa: C901
+    ws: Server, *args: Any, ws_id: str, current_reader: Callable[[], User | None], user: User | None = None, **kwargs
+):
     """Connect to the server to monitor for updates via websocket
 
     Variables:
@@ -130,6 +133,15 @@ def connect(ws: Server, *args: Any, ws_id: str, user: User | None = None, **kwar
         logger.debug("Sending case update: %s", case_data.get("case_id"))
         ws.send(ws_response("cases", {**data, "case": case_data}))
 
+    def send_annotation(data: dict[str, Any]):
+        """Send an annotation only to authenticated readers cleared for its classification."""
+        classification = data["annotation"].get("classification")
+        if not classification:
+            return
+        reader = current_reader()
+        if reader and is_classification_accessible(reader, classification):
+            ws.send(ws_response("annotations", data))
+
     def send_viewers_update(data: dict[str, Any]):  # pragma: no cover
         """Send a viewer-presence update to the websocket client."""
         logger.debug("Sending viewers update: %s", data.get("id", "unknown"))
@@ -137,7 +149,7 @@ def connect(ws: Server, *args: Any, ws_id: str, user: User | None = None, **kwar
 
     try:
         logger.debug(
-            "%s: Registering comms listeners: hits, broadcast, action, notification, cases, viewers_update",
+            "%s: Registering comms listeners",
             ws_id,
         )
         comms_service.on("hits", send_hit)
@@ -145,6 +157,7 @@ def connect(ws: Server, *args: Any, ws_id: str, user: User | None = None, **kwar
         comms_service.on("action", send_action)
         comms_service.on("notification", send_notification)
         comms_service.on("cases", send_case)
+        comms_service.on("annotations", send_annotation)
         comms_service.on("viewers_update", send_viewers_update)
         while ws.connected:
             data = ws.receive(10)
@@ -188,6 +201,7 @@ def connect(ws: Server, *args: Any, ws_id: str, user: User | None = None, **kwar
         comms_service.off("action", send_action)
         comms_service.off("notification", send_notification)
         comms_service.off("cases", send_case)
+        comms_service.off("annotations", send_annotation)
         comms_service.off("viewers_update", send_viewers_update)
 
         for id, action, broadcast in outstanding_actions:

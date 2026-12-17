@@ -7,6 +7,7 @@ from howler.odm import (
     Classification,
     Compound,
     Date,
+    EmptyableKeyword,
     FlattenedObject,
     Float,
     Integer,
@@ -68,7 +69,7 @@ def build_mapping(field_data, prefix=None, allow_refuse_implicit=True):
                 },
             )
 
-        elif isinstance(field, (Json, Keyword)):
+        elif isinstance(field, (Json, Keyword, EmptyableKeyword)):
             es_data_type = TYPE_MAPPING[field.__class__.__name__]
             data: dict[str, str | int] = {"type": es_data_type}
             if es_data_type == "keyword":
@@ -157,7 +158,7 @@ def build_mapping(field_data, prefix=None, allow_refuse_implicit=True):
 
 
 def build_templates(name, field, nested_template=False, index=True) -> list:
-    if isinstance(field, (Keyword, Boolean, Integer, Float, Text, Json)):
+    if isinstance(field, (Keyword, EmptyableKeyword, Boolean, Integer, Float, Text, Json)):
         if nested_template:
             main_template = {"match": f"{name}", "mapping": {"type": "nested"}}
 

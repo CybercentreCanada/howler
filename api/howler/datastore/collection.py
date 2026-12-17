@@ -1372,14 +1372,7 @@ class ESCollection(Generic[ModelType]):
                     doc = self.with_retries(self.datastore.client.get, index=self.name, id=key)
 
                 if version:
-                    if self.ilm_config:
-                        version_token = f"{doc['_index']}---{doc['_seq_no']}---{doc['_primary_term']}"
-                    else:
-                        version_token = f"{doc['_seq_no']}---{doc['_primary_term']}"
-                    return (
-                        normalize_output(doc["_source"]),
-                        version_token,
-                    )
+                    return normalize_output(doc["_source"]), self._version_token(doc)
                 return normalize_output(doc["_source"])
             except elasticsearch.exceptions.NotFoundError:
                 pass
@@ -1396,6 +1389,11 @@ class ESCollection(Generic[ModelType]):
             return None, CREATE_TOKEN
 
         return None
+
+    def _version_token(self, document: ABCMapping[str, Any]) -> str:
+        """Build a version token from an Elasticsearch read or write response."""
+        version = f"{document['_seq_no']}---{document['_primary_term']}"
+        return f"{document['_index']}---{version}" if self.ilm_config else version
 
     def get_version_write_target(self: Self, version: str) -> tuple[str, str, str]:
         """Return the concrete write target and optimistic-concurrency values from a version token."""
@@ -1526,7 +1524,37 @@ class ESCollection(Generic[ModelType]):
             return self.normalize(data, as_obj=as_obj), version
         return self.normalize(data, as_obj=as_obj)
 
-    def save(self: Self, key, data, version=None, refresh: Literal["true", "false", "wait_for"] | None = None):
+    @overload
+    def save(
+        self: Self,
+        key: Any,
+        data: Any,
+        version: str | None = None,
+        refresh: Literal["true", "false", "wait_for"] | None = None,
+        *,
+        return_version: Literal[False] = False,
+    ) -> bool: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def save(
+        self: Self,
+        key: Any,
+        data: Any,
+        version: str | None = None,
+        refresh: Literal["true", "false", "wait_for"] | None = None,
+        *,
+        return_version: Literal[True],
+    ) -> str: ...  # codeql[py/ineffectual-statement]
+
+    def save(
+        self: Self,
+        key: Any,
+        data: Any,
+        version: str | None = None,
+        refresh: Literal["true", "false", "wait_for"] | None = None,
+        *,
+        return_version: bool = False,
+    ) -> bool | str:
         """Save to document to the datastore using the key as its document id.
 
         The document data will be normalized before being saved in the datastore.
@@ -1537,7 +1565,8 @@ class ESCollection(Generic[ModelType]):
         :param refresh: 'true' | 'false' | 'wait_for' | None
              Whether to refresh the datastore before returning. 'wait_for' will wait for the change to be visible
              in search.
-        :return: True if the document was saved properly
+        :param return_version: Return the version token from the successful write instead of True.
+        :return: The version token if requested, otherwise True.
         """
         if " " in key:
             raise DataStoreException("You are not allowed to use spaces in datastore keys.")
@@ -1572,7 +1601,7 @@ class ESCollection(Generic[ModelType]):
             )
 
         try:
-            self.with_retries(
+            response = self.with_retries(
                 self.datastore.client.index,
                 index=index,
                 id=key,
@@ -1589,7 +1618,7 @@ class ESCollection(Generic[ModelType]):
                 f"Data: {json.dumps(saved_data)}"
             ) from e
 
-        return True
+        return self._version_token(response.body) if return_version else True
 
     def delete(self: Self, key: str, refresh=None, version=None):
         """This function should delete the underlying document referenced by the key.
@@ -2603,6 +2632,8 @@ class ESCollection(Generic[ModelType]):
             filters = []
         elif isinstance(filters, str):
             filters = [filters]
+        if access_control:
+            filters = [*filters, access_control]
 
         query_body: dict[str, Any] = {
             "query": {

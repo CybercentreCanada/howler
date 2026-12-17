@@ -996,7 +996,6 @@ class TestFacet:
 
         get_collection_mock = MagicMock(side_effect=[hit_collection, event_collection])
         monkeypatch.setattr(search_service, "get_collection", get_collection_mock)
-        monkeypatch.setattr(search_service, "has_access_control", lambda _index: False)
 
         search_mock = MagicMock(
             return_value={"aggregations": {"howler.analytic": {"buckets": [{"key": "AnalyticA", "doc_count": 8}]}}}
@@ -1034,7 +1033,6 @@ class TestFacet:
         collection.return_value.index_name = "howler-hit_hot"
         collection.return_value.fields.return_value = {"howler.analytic": {}}
         monkeypatch.setattr(search_service, "get_collection", lambda _index, _user: collection)
-        monkeypatch.setattr(search_service, "has_access_control", lambda _index: False)
 
         search_mock = MagicMock(
             return_value={"aggregations": {"howler.analytic": {"buckets": [{"key": "AnalyticA", "doc_count": 5}]}}}
@@ -1063,7 +1061,6 @@ class TestFacet:
         collection.return_value.index_name = "howler-hit_hot"
         collection.return_value.fields.return_value = {"howler.analytic": {}}
         monkeypatch.setattr(search_service, "get_collection", lambda _index, _user: collection)
-        monkeypatch.setattr(search_service, "has_access_control", lambda _index: True)
 
         search_mock = MagicMock(return_value={"aggregations": {"howler.analytic": {"buckets": []}}})
         monkeypatch.setattr(

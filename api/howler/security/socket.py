@@ -1,16 +1,20 @@
 import functools
 import json
 import uuid
+from collections.abc import Callable
 from typing import Any, cast
 
-from flask import request
+from flask import Flask, current_app, request
 from jwt import InvalidTokenError
 
 import howler.services.auth_service as auth_service
 from howler.api import forbidden, ok, unauthorized
-from howler.common.exceptions import AuthenticationException
+from howler.common.exceptions import AuthenticationException, HowlerException
+from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.helper.ws import ConnectionClosed, Server
+from howler.odm.models.user import User
+from howler.services import jwt_service
 
 logger = get_logger(__file__)
 
@@ -18,6 +22,26 @@ logger = get_logger(__file__)
 def ws_response(type, data={}, error=False, status=200, message=""):
     "Create a formatted websocket response"
     return json.dumps({"error": error, "status": status, "message": message, "type": type, **data})
+
+
+def _reader_lookup(app: Flask, username: str, credential: str) -> Callable[[], User | None]:
+    """Resolve the reader for deliveries that require live authorization."""
+
+    def current_reader() -> User | None:
+        try:
+            if "." in credential:
+                # Recheck the JWT without re-syncing the account from stale claims.
+                with app.app_context():
+                    jwt_service.decode(credential, validate_audience=True)
+            elif "R" not in (auth_service.check_token(username, credential.split(":", 1)[1]) or []):
+                return None
+        except (HowlerException, InvalidTokenError):
+            return None
+
+        reader = datastore().user.get_if_exists(username)
+        return reader if reader and reader.is_active else None
+
+    return current_reader
 
 
 def websocket_auth(required_type: list[str] | None = None, required_priv: list[str] | None = None):  # noqa: C901
@@ -99,7 +123,9 @@ def websocket_auth(required_type: list[str] | None = None, required_priv: list[s
                 )
                 logger.debug("%s: Privileges: %s", ws_id, privs)
 
-                f(ws, *args, ws_id=ws_id, user=user, privs=privs, **kwargs)
+                app = cast(Flask, cast(Any, current_app)._get_current_object())
+                current_reader = _reader_lookup(app, user.uname, auth_header)
+                f(ws, *args, ws_id=ws_id, user=user, privs=privs, current_reader=current_reader, **kwargs)
             except ConnectionClosed:
                 logger.info("%s: Client closed connection", ws_id)
             except (
