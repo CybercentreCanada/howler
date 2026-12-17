@@ -37,6 +37,22 @@ def test_links_without_ranges_round_trip(ref):
     assert normalize_link(structured={key: value for key, value in link.items() if key != "ref"}) == link
 
 
+def test_hyphenated_uuid_links_round_trip():
+    """Hyphenated UUID target IDs round-trip in both string and structured forms."""
+    uuid_id = "550e8400-e29b-41d4-a716-446655440000"
+    expected = {
+        "type": "hit",
+        "id": uuid_id,
+        "field": "message",
+        "start": 0,
+        "end": 4,
+        "ref": f"$hit:{uuid_id}:message:0-4",
+    }
+
+    assert normalize_link(ref=expected["ref"]) == expected
+    assert normalize_link(structured={key: value for key, value in expected.items() if key != "ref"}) == expected
+
+
 def test_range_bounds_are_serialized_canonically():
     """Range bounds are normalized when deriving the reference."""
     assert normalize_link(ref="$hit:X:value:001-003")["ref"] == "$hit:X:value:1-3"
@@ -50,7 +66,10 @@ def test_range_bounds_are_serialized_canonically():
         ({"ref": "$hit:Ab123::0-1"}, "link.field"),
         ({"ref": "hit:Ab123"}, "link"),
         ({"ref": "$HIT:Ab123"}, "link"),
-        ({"ref": "$hit:Ab-123"}, "link.id"),
+        ({"ref": "$hit:Ab_123"}, "link.id"),
+        ({"ref": "$hit:-Ab123"}, "link.id"),
+        ({"ref": "$hit:Ab123-"}, "link.id"),
+        ({"ref": "$hit:Ab--123"}, "link.id"),
         ({"ref": "$hit:Ab123:foo..bar"}, "link.field"),
         ({"structured": {"type": "event", "id": "Ab123", "start": 0, "end": 1}}, "link.field"),
         ({"structured": {"type": "hit", "id": "Ab123", "field": "foo", "start": 0}}, "link.end"),
@@ -185,6 +204,10 @@ def test_mitre_descriptors_use_existing_lookup_shapes():
 
     other = {"framework": "custom", "code": "not-in-mitre", "title": ""}
     assert validate_descriptor(other, lookups=lookups) == other
+
+    with pytest.raises(HowlerValueError) as error:
+        validate_descriptor({"framework": "MITRE ATT&CK", "code": "T1059.001", "code.extra": "bad"}, lookups=lookups)
+    assert error.value.message.startswith("descriptor.code.extra")
 
 
 def test_mitre_descriptors_load_configured_lookups_by_default(tmp_path, monkeypatch):

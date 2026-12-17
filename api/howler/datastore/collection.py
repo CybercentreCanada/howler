@@ -1513,6 +1513,33 @@ class ESCollection(Generic[ModelType]):
 
         return self.normalize(data, as_obj=as_obj)
 
+    def get_realtime_if_exists(
+        self: Self, key: str, as_obj: bool = False, version: bool = False
+    ) -> tuple[dict[str, Any] | ModelType | None, str] | dict[str, Any] | ModelType | None:
+        """Read a document in real time when ILM is enabled by checking physical rollover indexes."""
+        if not self.ilm_config:
+            return cast("Any", self.get_if_exists)(key, as_obj=as_obj, version=version)
+
+        candidate_indexes = list(dict.fromkeys([*reversed(self._get_ilm_index_names()), self.index_name]))
+        for phys_index in candidate_indexes:
+            try:
+                doc = self.with_retries(self.datastore.client.get, index=phys_index, id=key)
+            except elasticsearch.exceptions.NotFoundError:
+                continue
+
+            source = dict(doc["_source"])
+            if "__non_doc_raw__" in source:
+                normalized: Any = source["__non_doc_raw__"]
+            else:
+                source.pop("id", None)
+                normalized = cast("Any", self.normalize)(source, as_obj=as_obj)
+
+            if version:
+                return normalized, self._version_token(cast("ABCMapping[str, Any]", doc))
+            return normalized
+
+        return cast("Any", self.get_if_exists)(key, as_obj=as_obj, version=version)
+
     def require(self: Self, key, as_obj=True, version=False) -> tuple[dict[str, Any] | ModelType | None, str] | (
         dict[str, Any] | ModelType | None
     ):
@@ -1541,7 +1568,8 @@ class ESCollection(Generic[ModelType]):
         refresh: Literal["true", "false", "wait_for"] | None = None,
         *,
         return_version: Literal[False] = False,
-    ) -> bool: ...  # codeql[py/ineffectual-statement]
+    ) -> bool:
+        pass
 
     @overload
     def save(
@@ -1552,7 +1580,8 @@ class ESCollection(Generic[ModelType]):
         refresh: Literal["true", "false", "wait_for"] | None = None,
         *,
         return_version: Literal[True],
-    ) -> str: ...  # codeql[py/ineffectual-statement]
+    ) -> str:
+        pass
 
     def save(
         self: Self,

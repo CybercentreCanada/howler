@@ -1,7 +1,9 @@
 import functools
 import json
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, cast
 
 from flask import Flask, current_app, request
@@ -18,6 +20,18 @@ from howler.services import jwt_service
 
 logger = get_logger(__file__)
 
+_reader_cache: ContextVar[dict[tuple[str, str], User | None] | None] = ContextVar("ws_reader_cache", default=None)
+
+
+@contextmanager
+def reader_lookup_scope() -> Generator[None, None, None]:
+    """Deduplicate live websocket reader lookups within a single dispatched event."""
+    token = _reader_cache.set({})
+    try:
+        yield
+    finally:
+        _reader_cache.reset(token)
+
 
 def ws_response(type, data={}, error=False, status=200, message=""):
     "Create a formatted websocket response"
@@ -28,18 +42,30 @@ def _reader_lookup(app: Flask, username: str, credential: str) -> Callable[[], U
     """Resolve the reader for deliveries that require live authorization."""
 
     def current_reader() -> User | None:
+        cache = _reader_cache.get()
+        cache_key = (username, credential)
+        if cache is not None and cache_key in cache:
+            return cache[cache_key]
+
         try:
             if "." in credential:
                 # Recheck the JWT without re-syncing the account from stale claims.
                 with app.app_context():
                     jwt_service.decode(credential, validate_audience=True)
             elif "R" not in (auth_service.check_token(username, credential.split(":", 1)[1]) or []):
+                if cache is not None:
+                    cache[cache_key] = None
                 return None
         except (HowlerException, InvalidTokenError):
+            if cache is not None:
+                cache[cache_key] = None
             return None
 
         reader = datastore().user.get_if_exists(username)
-        return reader if reader and reader.is_active else None
+        result = reader if reader and reader.is_active else None
+        if cache is not None:
+            cache[cache_key] = result
+        return result
 
     return current_reader
 

@@ -4,7 +4,7 @@ import base64
 import json
 import os
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from flask import Blueprint, request
 from opentelemetry import trace
@@ -144,8 +144,26 @@ def connect(  # noqa: C901
         if not classification:
             return
         reader = current_reader()
-        if reader and is_classification_accessible(reader, classification):
-            ws.send(ws_response("annotations", data))
+        if reader is None:
+            if ws.connected:
+                try:
+                    cast(Any, ws).close(
+                        1008,
+                        ws_response(
+                            "error",
+                            error=True,
+                            status=401,
+                            message="Authentication is no longer valid.",
+                        ),
+                    )
+                except ConnectionClosed:
+                    pass
+            return
+        if is_classification_accessible(reader, classification) and ws.connected:
+            try:
+                ws.send(ws_response("annotations", data))
+            except ConnectionClosed:
+                pass
 
     def send_viewers_update(data: dict[str, Any]):  # pragma: no cover
         """Send a viewer-presence update to the websocket client."""

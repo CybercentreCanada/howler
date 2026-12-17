@@ -13,7 +13,7 @@ from howler.datastore.howler_store import HowlerDatastore
 from howler.odm.models.annotation import Annotation, AnnotationRating, EfficacyOutcome, RatingSign, SourceMethod
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
-from howler.services import comms_service
+from howler.services import comms_service, config_service
 from howler.utils.isotime import now_as_iso
 
 VALID_PATH_REGEX = r"[A-Za-z0-9_@-]+(?:\.[A-Za-z0-9_@-]+)*"
@@ -67,8 +67,8 @@ def _validate_target(result: dict[str, Any]) -> None:
     if result.get("type") not in ("hit", "event"):
         raise _field_error("link.type", "must be hit or event")
     record_id = result.get("id")
-    if not isinstance(record_id, str) or re.fullmatch(r"[A-Za-z0-9]+", record_id) is None:
-        raise _field_error("link.id", "must be a base62 record ID")
+    if not isinstance(record_id, str) or re.fullmatch(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", record_id) is None:
+        raise _field_error("link.id", "must be an alphanumeric or hyphenated record ID")
 
 
 def _validate_path_and_range(result: dict[str, Any]) -> None:
@@ -229,6 +229,7 @@ def validate_descriptor(descriptor: dict[str, Any], *, lookups: dict[str, Any] |
         HowlerValueError: If a MITRE code is missing or unknown.
     """
     result = dict(descriptor)
+    _reject_dotted_keys(result, "descriptor")
     framework = result.get("framework")
     if not isinstance(framework, str) or framework.casefold() != "mitre att&ck".casefold():
         return result
@@ -257,19 +258,21 @@ def _read_link(value: Any) -> dict[str, Any]:
     raise _field_error("link", "must be a reference string or an object")
 
 
-def _classification(value: Any, target: str | None) -> str:
-    """Inherit the target marking by default, and reject less restrictive markings."""
+def _classification(value: Any, target: str | None, user: User) -> str:
+    """Inherit the target marking by default, and reject less restrictive or inaccessible markings."""
     if value is None:
         return target or CLASSIFICATION.UNRESTRICTED
     if not isinstance(value, str) or not value:
         raise _field_error("classification", "must be a classification string")
     try:
         normalized = CLASSIFICATION.normalize_classification(value)
-        if CLASSIFICATION.max_classification(normalized, target) == normalized:
-            return normalized
     except InvalidClassification as exc:
         raise _field_error("classification", str(exc)) from exc
-    raise _field_error("classification", "must be at least as restrictive as the target")
+    if CLASSIFICATION.max_classification(normalized, target) != normalized:
+        raise _field_error("classification", "must be at least as restrictive as the target")
+    if not is_classification_accessible(user, normalized):
+        raise _field_error("classification", "cannot exceed your classification clearance")
+    return normalized
 
 
 def _object(value: Any, field: str) -> dict[str, Any]:
@@ -279,8 +282,18 @@ def _object(value: Any, field: str) -> dict[str, Any]:
     return cast(dict[str, Any], value)
 
 
+def _reject_dotted_keys(data: Mapping[str, Any], field: str, *, opaque_keys: frozenset[str] = frozenset()) -> None:
+    """Reject dotted keys before ODM normalization so client aliases cannot override validated fields."""
+    for key, value in data.items():
+        if "." in key:
+            raise _field_error(f"{field}.{key}", "dotted keys are not allowed")
+        if key not in opaque_keys and isinstance(value, Mapping):
+            _reject_dotted_keys(cast("Mapping[str, Any]", value), f"{field}.{key}")
+
+
 def _opinion(data: dict[str, Any]) -> dict[str, Any]:
     """Validate rating inputs and derive the label and signed weight."""
+    _reject_dotted_keys(data, "opinion")
     scale = _object(data.get("rating"), "opinion.rating").get("scale")
     if type(scale) is not int:
         raise _field_error("opinion.rating.scale", "must be an integer from 1 to 5")
@@ -294,6 +307,7 @@ def _opinion(data: dict[str, Any]) -> dict[str, Any]:
     sign = 1 if rating["sign"] == RatingSign.CONCERN else -1
     return {
         **data,
+        "rating": rating,
         "confidence": confidence,
         "label": f"{data.get('criteria')}:{data.get('sentiment')}.{factor.lower()}",
         "weight": sign * scale**2 * confidence,
@@ -303,8 +317,14 @@ def _opinion(data: dict[str, Any]) -> dict[str, Any]:
 def _insight_fields(data: dict[str, Any]) -> dict[str, Any]:
     """Take only editable insight fields and replace client-derived values."""
     insight = {key: data[key] for key in ("context", "entity", "rationale", "presentation") if key in data}
+    for key in ("entity", "presentation"):
+        if insight.get(key) is not None:
+            _reject_dotted_keys(_object(insight[key], key), key)
     if data.get("descriptor") is not None:
-        insight["descriptor"] = validate_descriptor(_object(data["descriptor"], "descriptor"))
+        insight["descriptor"] = validate_descriptor(
+            _object(data["descriptor"], "descriptor"),
+            lookups=cast("dict[str, Any]", config_service.lookups),
+        )
     if data.get("opinion") is not None:
         insight["opinion"] = _opinion(_object(data["opinion"], "opinion"))
     if data.get("efficacy") is not None:
@@ -319,6 +339,7 @@ def _insight_fields(data: dict[str, Any]) -> dict[str, Any]:
 def _source(data: dict[str, Any], user: User) -> dict[str, Any]:
     """Authenticate the analyst source and encode opaque JSON details for the ODM."""
     source = _object(data.get("source"), "source").copy()
+    _reject_dotted_keys(source, "source", opaque_keys=frozenset({"details"}))
     if source.get("method") == SourceMethod.ANALYST:
         if not {"user", "admin"}.intersection(user.type):
             raise _field_error("source.method", "analyst requires a user or admin account")
@@ -401,12 +422,13 @@ def create_annotation(
     ds = ds if ds is not None else datastore()
     target_collection = ds.hit if link["type"] == "hit" else ds.event
     record, target_version = cast(
-        "tuple[dict[str, Any] | None, str]", target_collection.get_if_exists(link["id"], as_obj=False, version=True)
+        "tuple[dict[str, Any] | None, str]",
+        target_collection.get_realtime_if_exists(link["id"], as_obj=False, version=True),
     )
     if record is None or not is_classification_accessible(user, record.get("classification")):
         raise NotFoundException("link.id: target does not exist")
 
-    classification = _classification(data.get("classification"), record.get("classification"))
+    classification = _classification(data.get("classification"), record.get("classification"), user)
     value, original_state = _capture(link, record)
     field_link = "field" in link
     now = now_as_iso()
@@ -438,7 +460,10 @@ def create_annotation(
         raise _field_error("annotation", str(exc)) from exc
 
     annotation_id = cast(str, annotation["annotation_id"])
-    version = ds.annotation.save(annotation_id, annotation, version=CREATE_TOKEN, refresh=refresh, return_version=True)
+    effective_refresh = "wait_for" if refresh is None and ds.annotation.ilm_config else refresh
+    version = ds.annotation.save(
+        annotation_id, annotation, version=CREATE_TOKEN, refresh=effective_refresh, return_version=True
+    )
     result = serialize_details(annotation.as_primitives())
     comms_service.emit("annotations", {"action": "created", "annotation": result, "version": version})
     return result, version

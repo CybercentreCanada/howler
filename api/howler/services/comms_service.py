@@ -7,6 +7,7 @@ from opentelemetry import trace
 from howler.common.logging import get_logger
 from howler.config import DEBUG, config
 from howler.remote.datatypes.events import EventSender, EventWatcher
+from howler.security.socket import reader_lookup_scope
 
 logger = get_logger(__file__)
 tracer = trace.get_tracer(__name__)
@@ -46,11 +47,12 @@ def _dispatch(data: dict[str, Any]):
     if event_type not in handlers:
         return
 
-    for handler in handlers[event_type]:
-        try:
-            handler(payload)
-        except Exception:
-            logger.exception("Error in event handler for %s", event_type)
+    with reader_lookup_scope():
+        for handler in list(handlers[event_type]):
+            try:
+                handler(payload)
+            except Exception:
+                logger.exception("Error in event handler for %s", event_type)
 
 
 def start_watcher():
@@ -92,8 +94,9 @@ def emit(event: str, data: Any):
         # directly for immediate feedback.
         if event in handlers:
             logger.debug("event:%s - emitting data (in-process)", event)
-            for handler in handlers[event]:
-                handler(data)
+            with reader_lookup_scope():
+                for handler in list(handlers[event]):
+                    handler(data)
 
     # Always publish to Redis so other pods receive the event.
     try:

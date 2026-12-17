@@ -1,20 +1,24 @@
 import json
+import struct
 from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
 import requests
 from flask import Flask
-from websocket import create_connection
+from websocket import ABNF, create_connection
 
 from howler.api.v2.annotation import annotation_api
+from howler.common import loader
 from howler.config import CLASSIFICATION
 from howler.datastore.exceptions import VersionConflictException
+from howler.odm.models.config import ILMIndexConfig
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.odm.random_data import create_annotations
-from howler.services import annotation_service, auth_service, comms_service
+from howler.security.socket import _reader_lookup, reader_lookup_scope
+from howler.services import annotation_service, auth_service, comms_service, config_service
 from howler.services.auth_service import create_token
 from howler.utils.uid import get_random_id
 
@@ -221,6 +225,25 @@ def test_search_count_and_facet_filter_classification(
         ({"link": "$hit:{id}:tags:0-1"}, "link.range"),
         ({"link": "$hit:{id}:message:0-10"}, "link.range"),
         ({"descriptor": {"framework": "mitre att&ck", "code": "NOT_A_TECHNIQUE"}}, "descriptor.code"),
+        (
+            {
+                "opinion": {
+                    "criteria": "behaviour",
+                    "sentiment": "malicious",
+                    "factor": "Deception",
+                    "rating": {"sign": "concern", "scale": 1},
+                    "rating.scale": 5,
+                }
+            },
+            "opinion.rating.scale",
+        ),
+        (
+            {"descriptor": {"framework": "MITRE ATT&CK", "code": "TA0001", "code.extra": "bad"}},
+            "descriptor.code.extra",
+        ),
+        ({"source": {"method": "analyst", "name.extra": "forged"}}, "source.name.extra"),
+        ({"entity": {"persona": "threat", "name": "apt", "name.extra": "bad"}}, "entity.name.extra"),
+        ({"presentation": {"icon": "mdi:alert", "style": [], "icon.extra": "bad"}}, "presentation.icon.extra"),
         ({"rationale": None}, "opinion, descriptor, entity or rationale"),
     ],
 )
@@ -289,6 +312,23 @@ def test_create_does_not_disclose_unreadable_targets(datastore_connection, login
         downgrade = admin.post(url, json={**data, "classification": CLASSIFICATION.UNRESTRICTED})
         assert downgrade.status_code == 400, downgrade.text
         assert "classification" in downgrade.json()["api_error_message"]
+
+        # Non-admins cannot create annotations above their own clearance.
+        unrestricted_hit_id = get_random_id()
+        datastore_connection.hit.save(
+            unrestricted_hit_id,
+            Hit({"howler": {"id": unrestricted_hit_id, "analytic": "Test", "hash": "a"}}),
+            refresh="wait_for",
+        )
+        try:
+            exceed = reader.post(
+                url,
+                json=_whole_hit_note(unrestricted_hit_id, classification=CLASSIFICATION.RESTRICTED),
+            )
+            assert exceed.status_code == 400, exceed.text
+            assert "classification" in exceed.json()["api_error_message"]
+        finally:
+            datastore_connection.hit.delete(unrestricted_hit_id)
 
         response = admin.post(url, json=data)
         assert response.status_code == 201, response.text
@@ -366,6 +406,30 @@ def _next_annotation(ws, target_id):
             return event
 
 
+def _assert_annotation_skipped(admin, reader, annotation_id):
+    marker = get_random_id()
+    admin.send(json.dumps({"id": marker, "action": "test", "broadcast": True}))
+    while True:
+        msg = json.loads(reader.recv())
+        if msg["type"] == "broadcast" and msg["event"]["id"] == marker:
+            return
+        assert msg["type"] != "annotations" or msg["annotation"]["annotation_id"] != annotation_id
+
+
+def _assert_closed_unauthorized(reader, annotation_id):
+    while True:
+        frame = reader.recv_frame()
+        if frame.opcode == ABNF.OPCODE_CLOSE:
+            close_code = struct.unpack("!H", frame.data[:2])[0]
+            close_payload = json.loads(frame.data[2:].decode("utf-8"))
+            assert close_code == 1008
+            assert close_payload["status"] == 401
+            assert close_payload["error"] is True
+            return
+        msg = json.loads(frame.data.decode("utf-8"))
+        assert msg["type"] != "annotations" or msg["annotation"]["annotation_id"] != annotation_id
+
+
 def test_socket_only_delivers_readable_annotations(datastore_connection, login_session, annotation_target):
     session, host = login_session
     reader_user = datastore_connection.user.get("huey")
@@ -382,13 +446,10 @@ def test_socket_only_delivers_readable_annotations(datastore_connection, login_s
             (CLASSIFICATION.RESTRICTED, "allowed"),
             (CLASSIFICATION.RESTRICTED, "restricted"),
             (CLASSIFICATION.UNRESTRICTED, "allowed"),
-            (CLASSIFICATION.UNRESTRICTED, "expired"),
         ):
             if access == "restricted":
                 reader_user.classification = CLASSIFICATION.UNRESTRICTED
                 datastore_connection.user.save("huey", reader_user)
-            if access == "expired":
-                auth_service._get_token_store("huey").remove(reader_token)
             response = session.post(
                 f"{host}/api/v2/annotation",
                 json=_whole_hit_note(annotation_target, classification=classification),
@@ -403,15 +464,19 @@ def test_socket_only_delivers_readable_annotations(datastore_connection, login_s
 
             if access == "allowed":
                 assert _next_annotation(reader, annotation_target)["annotation"]["annotation_id"] == annotation_ids[-1]
+            elif access == "restricted":
+                _assert_annotation_skipped(admin, reader, annotation_ids[-1])
 
-        # The broadcast arrives after the created event would have been delivered.
-        marker = get_random_id()
-        admin.send(json.dumps({"id": marker, "action": "test", "broadcast": True}))
-        while True:
-            event = json.loads(reader.recv())
-            if event["type"] == "broadcast" and event["event"]["id"] == marker:
-                break
-            assert event["type"] != "annotations" or event["annotation"]["annotation_id"] != annotation_ids[-1]
+        # When the connection credential expires or is revoked, the server closes the socket with 1008 / 401.
+        auth_service._get_token_store("huey").remove(reader_token)
+        response = session.post(
+            f"{host}/api/v2/annotation",
+            json=_whole_hit_note(annotation_target, classification=CLASSIFICATION.UNRESTRICTED),
+        )
+        assert response.status_code == 201, response.text
+        annotation_ids.append(response.json()["api_response"]["annotation_id"])
+        assert _next_annotation(admin, annotation_target)["annotation"]["annotation_id"] == annotation_ids[-1]
+        _assert_closed_unauthorized(reader, annotation_ids[-1])
     finally:
         if admin:
             admin.close()
@@ -434,3 +499,131 @@ def test_random_data_can_seed_annotations(datastore_connection, login_session, a
         assert item["link"]["type"] == "hit"
     finally:
         datastore_connection.annotation.delete_by_query(f"link.id:{annotation_target}")
+
+
+def test_create_accepts_hyphenated_uuid_hit_and_dotted_source_details(datastore_connection, login_session):
+    session, host = login_session
+    uuid_hit_id = str(uuid4())
+    datastore_connection.hit.save(
+        uuid_hit_id,
+        Hit({"howler": {"id": uuid_hit_id, "analytic": "Sentinel analytic", "hash": "a"}, "message": "hello"}),
+        refresh="wait_for",
+    )
+    annotation_ids = []
+    try:
+        for link in (f"$hit:{uuid_hit_id}:message", {"type": "hit", "id": uuid_hit_id, "field": "message"}):
+            response = session.post(
+                f"{host}/api/v2/annotation",
+                params={"refresh": "wait_for"},
+                json={
+                    "link": link,
+                    "rationale": "UUID target",
+                    "source": {"method": "analyst", "details": {"nested.key": "preserved"}},
+                },
+            )
+            assert response.status_code == 201, response.text
+            created = response.json()["api_response"]
+            annotation_ids.append(created["annotation_id"])
+            assert created["link"]["id"] == uuid_hit_id
+            assert created["value"] == "hello"
+            assert created["source"]["details"] == {"nested.key": "preserved"}
+    finally:
+        for annotation_id in annotation_ids:
+            datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.hit.delete(uuid_hit_id)
+
+
+def test_create_reuses_loaded_lookups_for_mitre_descriptor(datastore_connection, annotation_target, monkeypatch):
+    app = Flask(__name__)
+    app.secret_key = "test-annotation-lookups"
+    app.register_blueprint(annotation_api)
+    user = datastore_connection.user.get("admin")
+    monkeypatch.setattr(auth_service, "basic_auth", Mock(return_value=(user, ["R", "W"])))
+    monkeypatch.setattr(annotation_service, "datastore", lambda: datastore_connection)
+    monkeypatch.setattr(
+        config_service,
+        "lookups",
+        {"tactics": {"TA0001": {"key": "TA0001", "name": "Initial Access"}}, "techniques": {}},
+    )
+    monkeypatch.setattr(loader, "get_lookups", Mock(side_effect=AssertionError("should reuse config_service.lookups")))
+
+    annotation_id = None
+    try:
+        response = app.test_client().post(
+            "/api/v2/annotation",
+            json={
+                "link": f"$hit:{annotation_target}",
+                "descriptor": {
+                    "framework": "mitre att&ck",
+                    "code": "TA0001",
+                    "scope": "tactic",
+                    "version": "15",
+                    "definition": "Initial access tactic",
+                },
+                "source": {"method": "analyst"},
+            },
+            headers={"Authorization": "Basic mocked"},
+        )
+        assert response.status_code == 201, response.text
+        assert response.json is not None
+        created = response.json["api_response"]
+        annotation_id = created["annotation_id"]
+        assert created["descriptor"]["title"] == "Initial Access"
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+
+
+def test_ilm_annotation_create_uses_realtime_target_get_and_wait_for_refresh(
+    datastore_connection, annotation_target, monkeypatch
+):
+    admin_user = datastore_connection.user.get("admin")
+    hit_col = datastore_connection.hit
+    ann_col = datastore_connection.annotation
+
+    monkeypatch.setattr(hit_col, "ilm_config", ILMIndexConfig(enabled=True))
+    monkeypatch.setattr(hit_col, "_get_ilm_index_names", lambda: [hit_col.index_name])
+    monkeypatch.setattr(
+        hit_col,
+        "get_if_exists",
+        Mock(side_effect=AssertionError("ILM target lookup should read physical rollover index directly")),
+    )
+    monkeypatch.setattr(ann_col, "ilm_config", ILMIndexConfig(enabled=True))
+    save_spy = Mock(wraps=ann_col.save)
+    monkeypatch.setattr(ann_col, "save", save_spy)
+    monkeypatch.setattr(comms_service, "emit", Mock())
+
+    annotation_id = None
+    try:
+        created, _ = annotation_service.create_annotation(
+            _whole_hit_note(annotation_target),
+            user=admin_user,
+            ds=datastore_connection,
+        )
+        annotation_id = created["annotation_id"]
+        assert save_spy.call_args.kwargs["refresh"] == "wait_for"
+        assert created["snapshot"]["original_version"].startswith(f"{hit_col.index_name}---")
+    finally:
+        if annotation_id:
+            ann_col.delete(annotation_id)
+
+
+def test_reader_lookup_scope_deduplicates_identical_credentials_per_event(datastore_connection, monkeypatch):
+    app = Flask(__name__)
+    token = create_token("admin", ["R"])
+    credential = f"admin:{token}"
+    user_get_spy = Mock(wraps=datastore_connection.user.get_if_exists)
+    monkeypatch.setattr(datastore_connection.user, "get_if_exists", user_get_spy)
+    monkeypatch.setattr("howler.security.socket.datastore", lambda: datastore_connection)
+
+    lookup_a = _reader_lookup(app, "admin", credential)
+    lookup_b = _reader_lookup(app, "admin", credential)
+
+    with reader_lookup_scope():
+        assert lookup_a() is not None
+        assert lookup_b() is not None
+    assert user_get_spy.call_count == 1
+
+    with reader_lookup_scope():
+        assert lookup_a() is not None
+    assert user_get_spy.call_count == 2

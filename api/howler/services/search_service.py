@@ -399,7 +399,7 @@ def _resolve_facet_context(index_list: list[str], user: User | None) -> tuple[li
             raise SearchException(f"Not a valid index to search in: {index}")
 
         resolved_collection = collection()
-        normalized_indexes.append(resolved_collection.index_name)
+        normalized_indexes.append(resolved_collection.name)
         index_fields.append(set(resolved_collection.fields().keys()))
 
     return normalized_indexes, index_fields
