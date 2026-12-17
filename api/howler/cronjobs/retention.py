@@ -191,9 +191,9 @@ def _search_page(ds: HowlerDatastore, **search_args: Any) -> list[dict]:
 def _delete_hit_page(ds: HowlerDatastore, page_ids: list[str], predicate: dict, deleted: list[str]) -> None:
     """Delete page hits that still match the predicate, appending confirmed deleted IDs per chunk."""
     for ids in chunk(page_ids, QUERY_CHUNK_SIZE):
-        # Exact IDs plus the original predicate, so hits edited since selection survive.
-        ds.hit.delete_by_search_object({"bool": {"filter": [predicate, {"terms": {"howler.id": ids}}]}}, refresh="true")
-        survivors = {hit["_id"] for hit in _search_page(ds, query={"terms": {"howler.id": ids}}, size=len(ids))}
+        # Exact document IDs plus the original predicate, so hits edited since selection survive.
+        ds.hit.delete_by_search_object({"bool": {"filter": [predicate, {"ids": {"values": ids}}]}}, refresh="true")
+        survivors = {hit["_id"] for hit in _search_page(ds, query={"ids": {"values": ids}}, size=len(ids))}
         deleted.extend(hit_id for hit_id in ids if hit_id not in survivors)
 
 

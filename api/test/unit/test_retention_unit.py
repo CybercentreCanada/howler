@@ -17,8 +17,8 @@ class FakeHitClient:
         self.search_after_calls: list[list[str] | None] = []
 
     def search(self, *, query, size, search_after=None, **kwargs):
-        if "terms" in query:
-            return {"hits": {"hits": [{"_id": key} for key in query["terms"]["howler.id"] if key in self.hit_ids]}}
+        if "ids" in query:
+            return {"hits": {"hits": [{"_id": key} for key in query["ids"]["values"] if key in self.hit_ids]}}
         self.search_after_calls.append(search_after)
         remaining = [hit_id for hit_id in sorted(self.hit_ids) if search_after is None or hit_id > search_after[0]]
         return {"hits": {"hits": [{"_id": hit_id, "sort": [hit_id]} for hit_id in remaining[:size]]}}
@@ -59,7 +59,7 @@ def _make_datastore(hit_ids: list[str], cases: list[MagicMock] = ()):
     ds.hit.with_retries.side_effect = lambda func, **kwargs: func(**kwargs)
 
     def delete(query, **kwargs):
-        ids = query["bool"]["filter"][1]["terms"]["howler.id"]
+        ids = query["bool"]["filter"][1]["ids"]["values"]
         events.append(("delete", list(ids)))
         ds.hit.datastore.client.hit_ids = [hit_id for hit_id in ds.hit.datastore.client.hit_ids if hit_id not in ids]
 
@@ -137,7 +137,7 @@ def test_delete_rechecks_predicate_and_skips_cleanup_for_surviving_hits(remove):
     delete = ds.hit.delete_by_search_object.side_effect
     # "extended" no longer matches the predicate by the time the delete runs.
     ds.hit.delete_by_search_object.side_effect = lambda query, **kw: delete(
-        {"bool": {"filter": [query["bool"]["filter"][0], {"terms": {"howler.id": ["*"]}}]}}
+        {"bool": {"filter": [query["bool"]["filter"][0], {"ids": {"values": ["*"]}}]}}
     )
 
     outcome = _delete_matching_hits(ds, "howler.expiry:{* TO now}")
@@ -145,7 +145,7 @@ def test_delete_rechecks_predicate_and_skips_cleanup_for_surviving_hits(remove):
     assert outcome.deleted == 1 and ds.hit.datastore.client.hit_ids == ["extended"]
     assert ds.hit.delete_by_search_object.call_args.args[0]["bool"]["filter"] == [
         {"query_string": {"query": "howler.expiry:{* TO now}", "default_field": "__text__"}},
-        {"terms": {"howler.id": ["*", "extended"]}},
+        {"ids": {"values": ["*", "extended"]}},
     ]
     remove.assert_not_called()
     assert events[-1] == ("related", 1)
