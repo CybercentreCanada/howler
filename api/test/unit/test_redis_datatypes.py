@@ -89,7 +89,7 @@ def test_named_queue_rejects_invalid_model_payloads(client, operation, payload):
 
 
 @pytest.mark.parametrize("typed", [True, False], ids=["model", "json"])
-def test_named_queue_push_and_unpop_round_trip(client, typed):
+def test_named_queue_push_and_unpop_round_trip(client: MagicMock, typed: bool):
     queue = NamedQueue("test-jobs", ttl=60, model=QueueJob if typed else None)
     jobs = [{"name": "first", "count": 1}, {"name": "second", "count": 2}]
     items = [QueueJob(**job) for job in jobs] if typed else jobs

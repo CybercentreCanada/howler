@@ -557,7 +557,7 @@ def test_action_arguments_migration_restores_lazy_collection_validation():
     collection.scan_with_retry.assert_called_once_with(query={"match_all": {}}, index="howler-actions")
 
 
-def test_case_rule_triggers_migration_updates_cases_and_queued_jobs(monkeypatch):
+def test_case_rule_triggers_migration_updates_cases_and_queued_jobs(monkeypatch: pytest.MonkeyPatch):
     from howler.config import CORRELATION_QUEUE_NAME
     from howler.datastore.migrations.case_rule_triggers import CaseRuleTriggersMigration
     from howler.datastore.migrations.runner import MIGRATIONS
@@ -581,7 +581,11 @@ def test_case_rule_triggers_migration_updates_cases_and_queued_jobs(monkeypatch)
     fake_pipe.pttl.return_value = 60000
     fake_redis = MagicMock()
     fake_redis.pipeline.return_value = fake_pipe
-    monkeypatch.setattr("howler.datastore.migrations.case_rule_triggers.get_client", lambda *a, **kw: fake_redis)
+
+    def _get_client(*_a: object, **_kw: object) -> MagicMock:
+        return fake_redis
+
+    monkeypatch.setattr("howler.datastore.migrations.case_rule_triggers.get_client", _get_client)
 
     affected = CaseRuleTriggersMigration().run(datastore)
 
@@ -607,7 +611,7 @@ def test_case_rule_triggers_migration_updates_cases_and_queued_jobs(monkeypatch)
     fake_pipe.pexpire.assert_called_once_with(CORRELATION_QUEUE_NAME, 60000)
 
 
-def test_case_rule_triggers_migration_tolerates_unreachable_redis(monkeypatch):
+def test_case_rule_triggers_migration_tolerates_unreachable_redis(monkeypatch: pytest.MonkeyPatch):
     import redis
 
     from howler.datastore.migrations.case_rule_triggers import CaseRuleTriggersMigration
@@ -615,12 +619,16 @@ def test_case_rule_triggers_migration_tolerates_unreachable_redis(monkeypatch):
     case_collection = SimpleNamespace(name="howler-case", _update_async=MagicMock(return_value={"updated": 2}))
     fake_redis = MagicMock()
     fake_redis.pipeline.side_effect = redis.ConnectionError("no redis")
-    monkeypatch.setattr("howler.datastore.migrations.case_rule_triggers.get_client", lambda *a, **kw: fake_redis)
+
+    def _get_client(*_a: object, **_kw: object) -> MagicMock:
+        return fake_redis
+
+    monkeypatch.setattr("howler.datastore.migrations.case_rule_triggers.get_client", _get_client)
 
     assert CaseRuleTriggersMigration().run(SimpleNamespace(case=case_collection)) == 2
 
 
-def test_case_rule_triggers_migration_rejects_invalid_update_count(monkeypatch):
+def test_case_rule_triggers_migration_rejects_invalid_update_count(monkeypatch: pytest.MonkeyPatch):
     from howler.datastore.migrations.case_rule_triggers import CaseRuleTriggersMigration
 
     case_collection = SimpleNamespace(
@@ -628,7 +636,11 @@ def test_case_rule_triggers_migration_rejects_invalid_update_count(monkeypatch):
         _update_async=MagicMock(return_value={"updated": None}),
     )
     datastore = SimpleNamespace(case=case_collection)
-    monkeypatch.setattr("howler.datastore.migrations.case_rule_triggers.get_client", lambda *a, **kw: MagicMock())
+
+    def _get_client(*_a: object, **_kw: object) -> MagicMock:
+        return MagicMock()
+
+    monkeypatch.setattr("howler.datastore.migrations.case_rule_triggers.get_client", _get_client)
 
     with pytest.raises(DataStoreException, match="invalid update count"):
         CaseRuleTriggersMigration().run(datastore)

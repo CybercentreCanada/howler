@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -2026,11 +2027,13 @@ class TestAddCaseRule:
     )
     @patch("howler.services.case_service.comms_service")
     @patch("howler.services.case_service.datastore")
-    def test_add_rule_triggers(self, mock_ds_fn, mock_events, triggers, expected):
+    def test_add_rule_triggers(
+        self, mock_ds_fn: MagicMock, mock_events: MagicMock, triggers: list[str] | None, expected: list[str] | None
+    ):
         """add_case_rule stores valid triggers, defaults to ['create'], and rejects invalid ones."""
         mock_case = Case({"case_id": "case-001", "title": "T", "summary": "S", "overview": "O", "escalation": "normal"})
         mock_ds_fn.return_value.case.get.return_value = _versioned(mock_case)
-        rule_data = {"query": "*:*", "destination": "alerts/all"} | (
+        rule_data: dict[str, Any] = {"query": "*:*", "destination": "alerts/all"} | (
             {"triggers": triggers} if triggers is not None else {}
         )
 
@@ -2186,13 +2189,15 @@ class TestUpdateCaseRule:
     )
     @patch("howler.services.case_service.comms_service")
     @patch("howler.services.case_service.datastore")
-    def test_update_rule_triggers(self, mock_ds_fn, mock_events, triggers, expected):
+    def test_update_rule_triggers(
+        self, mock_ds_fn: MagicMock, mock_events: MagicMock, triggers: object, expected: list[str] | None
+    ):
         """update_case_rule deduplicates valid triggers and rejects invalid or empty ones."""
         rule = CaseRule({"query": "*:*", "destination": "alerts/all", "author": "admin"})
         mock_case = Case({"case_id": "case-001", "title": "T", "summary": "S", "overview": "O", "escalation": "normal"})
         mock_case.rules.append(rule)
         mock_ds_fn.return_value.case.get.return_value = _versioned(mock_case)
-        update = {"triggers": triggers}
+        update: dict[str, Any] = {"triggers": triggers}
 
         if expected is None:
             with pytest.raises(InvalidDataException):

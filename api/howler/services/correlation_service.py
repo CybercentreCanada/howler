@@ -11,7 +11,7 @@ path, regardless of how an ID entered the queue.
 
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Literal
+from typing import Any, Literal, cast
 
 import chevron
 from opentelemetry import trace
@@ -121,9 +121,10 @@ def _validate_correlation_job(item: object) -> CorrelationJob | None:
         logger.warning("Skipping invalid correlation queue item: %r", item)
         return None
 
-    record_id = item.get("id")
-    rule_id = item.get("rule_id")
-    trigger = "create" if item.get("trigger") is None else item["trigger"]
+    raw_item = cast("dict[str, Any]", item)
+    record_id = raw_item.get("id")
+    rule_id = raw_item.get("rule_id")
+    trigger = "create" if raw_item.get("trigger") is None else raw_item["trigger"]
 
     if (
         not isinstance(record_id, str)
@@ -136,7 +137,7 @@ def _validate_correlation_job(item: object) -> CorrelationJob | None:
         return None
 
     job: CorrelationJob = {"id": record_id, "rule_id": rule_id, "trigger": trigger}
-    if item.get("search_visible") is True:
+    if raw_item.get("search_visible") is True:
         job["search_visible"] = True
     return job
 
@@ -170,7 +171,7 @@ def _resolve_backing_object(
     return backing_obj, backing_obj_version
 
 
-def _render_destination(rule: CaseRule, record: dict) -> tuple[str | None, str]:
+def _render_destination(rule: CaseRule, record: dict[str, Any]) -> tuple[str | None, str]:
     """Render a rule's Mustache destination template into (folder_path, item_name)."""
     rendered_path = chevron.render(rule.destination, record)
     try:
@@ -181,11 +182,12 @@ def _render_destination(rule: CaseRule, record: dict) -> tuple[str | None, str]:
     return path, name
 
 
-def _record_classification(case: Case, record: dict, backing_obj: Hit | Event) -> str | None:
+def _record_classification(case: Case, record: dict[str, Any], backing_obj: Hit | Event) -> str | None:
     """Return the stricter of the rendered snapshot and backing classifications, or None if above the case."""
     # Names are rendered from the snapshot while the item inherits the backing record, so the
     # item must be hidden from anyone who can't read either view.
-    snapshot, backing = record.get("classification"), backing_obj.classification
+    snapshot: Any = record.get("classification")
+    backing = backing_obj.classification
     classification = CLASSIFICATION.max_classification(
         str(snapshot) if snapshot else None, str(backing) if backing else None
     )
@@ -195,7 +197,7 @@ def _record_classification(case: Case, record: dict, backing_obj: Hit | Event) -
 def _move_record_in_case(
     case: Case,
     existing: CaseItem,
-    record: dict,
+    record: dict[str, Any],
     rule: CaseRule,
     backing_cache: dict[tuple[Literal["hit", "event"], str], tuple[Hit | Event | None, str]],
 ) -> bool:
@@ -208,13 +210,19 @@ def _move_record_in_case(
     # Rendered names and folders can expose record fields, so a record reclassified
     # above its case must not be moved (or renamed) by correlation. Search results can
     # lag a reclassification, so check the current backing record as the add path does.
+    item_type = cast("Literal['hit', 'event']", record.get("__index", "hit"))
     try:
-        backing_obj = _resolve_backing_object(record.get("__index", "hit"), existing.value, backing_cache)[0]
+        backing_obj = _resolve_backing_object(item_type, existing.value, backing_cache)[0]
+        classification = _record_classification(case, record, backing_obj)
     except Exception:
         # Skip just this record so other matches in the batch are still flushed.
-        logger.exception("Could not load record %s backing case %s, skipping move", existing.value, case.case_id)
+        logger.exception(
+            "Could not load record %s or resolve classification for case %s, skipping move",
+            existing.value,
+            case.case_id,
+        )
         return False
-    if not (classification := _record_classification(case, record, backing_obj)):
+    if not classification:
         logger.info("Record %s is above the classification of case %s, skipping move", existing.value, case.case_id)
         return False
 
@@ -245,7 +253,7 @@ def _move_record_in_case(
 
 def _add_record_to_case(
     case: Case,
-    record: dict,
+    record: dict[str, Any],
     rule: CaseRule,
     backing_cache: dict[tuple[Literal["hit", "event"], str], tuple[Hit | Event | None, str]],
 ) -> tuple[Literal["hit", "event"], str] | None:
@@ -260,8 +268,8 @@ def _add_record_to_case(
     """
     # Search results identify their logical index as well as the Howler ID; both are
     # needed to create a case item and retrieve its backing record.
-    record_id = record["howler"]["id"]
-    item_type = record.get("__index", "hit")
+    record_id: str = record["howler"]["id"]
+    item_type = cast("Literal['hit', 'event']", record.get("__index", "hit"))
 
     # Rule destinations are Mustache templates, allowing matched fields to group
     # records into folders. The final path segment becomes the item's display name.

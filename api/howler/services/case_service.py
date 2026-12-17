@@ -1218,7 +1218,7 @@ def rename_case_item(
 
 
 def add_case_rule(
-    case_id: str, rule_data: dict, user: User, refresh: Literal["true", "false", "wait_for"] | None = None
+    case_id: str, rule_data: dict[str, Any], user: User, refresh: Literal["true", "false", "wait_for"] | None = None
 ) -> Case:
     """Add a correlation rule to a case.
 
@@ -1322,7 +1322,7 @@ def remove_case_rule(
 def update_case_rule(
     case_id: str,
     rule_id: str,
-    update_data: dict,
+    update_data: dict[str, Any],
     user: User,
     refresh: Literal["true", "false", "wait_for"] | None = None,
 ) -> Case:

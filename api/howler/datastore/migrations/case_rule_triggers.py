@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 import redis
 
@@ -30,25 +30,29 @@ def _migrate_queued_correlation_jobs() -> int:
 
     for _ in range(MAX_QUEUE_MIGRATION_ATTEMPTS):
         # RedisCluster pipelines are non-transactional (and reject WATCH) unless asked otherwise.
-        with client.pipeline(transaction=True) as pipe:
+        with cast("Any", client).pipeline(transaction=True) as pipe:
             try:
                 pipe.watch(CORRELATION_QUEUE_NAME)
-                raw_items = pipe.lrange(CORRELATION_QUEUE_NAME, 0, -1) or []
+                raw_items: list[str | bytes] = pipe.lrange(CORRELATION_QUEUE_NAME, 0, -1) or []
                 rebuilt: list[str | bytes] = []
                 migrated_count = 0
 
                 for index, raw_item in enumerate(raw_items):
                     try:
-                        parsed = json.loads(raw_item)
+                        parsed: object = json.loads(raw_item)
                     except (TypeError, ValueError):
                         logger.warning("Skipping unparseable correlation queue entry at index %d.", index)
                         parsed = None
 
                     if isinstance(parsed, str) and parsed:
                         parsed = {"id": parsed, "rule_id": None}
-                    if isinstance(parsed, dict) and parsed.get("trigger") is None:
-                        rebuilt.append(json.dumps({**parsed, "trigger": "create"}))
-                        migrated_count += 1
+                    if isinstance(parsed, dict):
+                        parsed_dict = cast("dict[str, Any]", parsed)
+                        if parsed_dict.get("trigger") is None:
+                            rebuilt.append(json.dumps({**parsed_dict, "trigger": "create"}))
+                            migrated_count += 1
+                        else:
+                            rebuilt.append(raw_item)
                     else:
                         rebuilt.append(raw_item)
 
@@ -93,7 +97,7 @@ class CaseRuleTriggersMigration(Migration):
             Number of case documents updated in Elasticsearch.
         """
         collection = datastore.case
-        result = collection._update_async(
+        result = collection._update_async(  # pyright: ignore[reportPrivateUsage, reportUnknownMemberType]
             collection.name,
             script={
                 "lang": "painless",

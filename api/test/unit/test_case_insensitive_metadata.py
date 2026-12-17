@@ -621,7 +621,9 @@ def test_failed_runner_execution_is_unrecorded_retry_succeeds_then_applied_migra
     assert {name: collection.reindex.call_count for name, collection in collections.items()} == calls_after_success
 
 
-def test_registry_and_cli_list_and_select_the_new_migration(monkeypatch, capsys):
+def test_registry_and_cli_list_and_select_the_new_migration(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
     migration_ids = (
         "metadata-case-insensitive-search",
         "action-operation-arguments",

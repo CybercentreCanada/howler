@@ -1,6 +1,8 @@
 """Unit tests for the correlation service."""
 
 import json
+from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
@@ -9,7 +11,7 @@ from uuid import UUID
 
 import pytest
 
-from howler.common.exceptions import HowlerRuntimeError, InvalidDataException
+from howler.common.exceptions import HowlerRuntimeError, InvalidClassification, InvalidDataException
 from howler.config import CLASSIFICATION
 from howler.datastore.bulk import ElasticBulkPlan
 from howler.datastore.collection import ESCollection
@@ -196,7 +198,7 @@ WORKER_RULES = [("case-1", _make_rule(indexes=["hit", "event"]))]
 
 
 @pytest.fixture
-def mock_refresh_ds():
+def mock_refresh_ds() -> Iterator[MagicMock]:
     """Stub rule selection and the visibility refresh so worker tests don't need Elasticsearch."""
     with (
         patch("howler.services.correlation_service.datastore") as mock_ds_fn,
@@ -235,12 +237,14 @@ class TestCorrelationWorker:
     @patch("howler.services.correlation_service._get_ingestion_queue")
     @patch.object(correlation_service, "BATCH_TIMEOUT", 1)
     @patch.object(correlation_service, "BATCH_SIZE", 100)
-    def test_flushes_batch_after_timeout_under_steady_traffic(self, mock_get_queue, mock_process_batch):
+    def test_flushes_batch_after_timeout_under_steady_traffic(
+        self, mock_get_queue: MagicMock, mock_process_batch: MagicMock
+    ):
         """A partial batch is flushed once it has waited BATCH_TIMEOUT, even if the queue never goes idle."""
         clock = SimpleNamespace(now=0.0)
         jobs = iter([{"id": f"hit-{n}", "rule_id": None} for n in range(3)])
 
-        def pop(timeout):
+        def pop(timeout: float) -> dict[str, Any]:
             # Each job arrives 0.6s after the previous one, so the queue never times out.
             clock.now += 0.6
             return next(jobs) if clock.now < 2 else (_ for _ in ()).throw(KeyboardInterrupt)
@@ -325,7 +329,9 @@ class TestCorrelationWorker:
     @patch("howler.services.correlation_service._get_ingestion_queue")
     @patch.object(correlation_service, "BATCH_TIMEOUT", 7)
     @patch.object(correlation_service, "BATCH_SIZE", 1)
-    def test_backs_off_after_failed_batch(self, mock_get_queue, mock_groups, mock_sleep):
+    def test_backs_off_after_failed_batch(
+        self, mock_get_queue: MagicMock, mock_groups: MagicMock, mock_sleep: MagicMock
+    ):
         """A batch that fails (and was requeued) waits BATCH_TIMEOUT instead of spinning."""
         mock_get_queue.return_value.pop.side_effect = [{"id": "hit-1", "rule_id": None}, KeyboardInterrupt]
 
@@ -378,7 +384,7 @@ class TestEnqueueForCorrelation:
         )
 
     @patch("howler.services.correlation_service._get_ingestion_queue")
-    def test_enqueues_with_explicit_trigger(self, mock_get_queue):
+    def test_enqueues_with_explicit_trigger(self, mock_get_queue: MagicMock):
         queue = MagicMock()
         mock_get_queue.return_value = queue
 
@@ -1098,8 +1104,17 @@ class TestCorrelationBulkRouting:
         mock_get_rules.return_value.append((case_old_id, second_rule_for_old_case))
 
         persisted: list[str] = []
-        mock_ds.hit.bulk.side_effect = lambda _plan, refresh=None: (persisted.append("hit"), True)[1]
-        mock_ds.event.bulk.side_effect = lambda _plan, refresh=None: (persisted.append("event"), True)[1]
+
+        def _bulk_hit(_plan: ElasticBulkPlan, refresh: str | None = None) -> bool:
+            persisted.append("hit")
+            return True
+
+        def _bulk_event(_plan: ElasticBulkPlan, refresh: str | None = None) -> bool:
+            persisted.append("event")
+            return True
+
+        mock_ds.hit.bulk.side_effect = _bulk_hit
+        mock_ds.event.bulk.side_effect = _bulk_event
         mock_ds.case.bulk.side_effect = lambda _plan, refresh=None: (persisted.append(f"case:{refresh}"), True)[1]
         mock_comms.emit.side_effect = lambda *_args, **_kwargs: persisted.append("notify")
 
@@ -1302,12 +1317,14 @@ class TestTriggerSelectionAndAddOrMove:
             ({"id": "hit-1", "rule_id": None, "trigger": "invalid"}, None),
         ],
     )
-    def test_validate_correlation_job_trigger(self, item, expected):
-        assert correlation_service._validate_correlation_job(item) == expected
+    def test_validate_correlation_job_trigger(self, item: dict[str, Any], expected: dict[str, Any] | None):
+        assert correlation_service._validate_correlation_job(item) == expected  # pyright: ignore[reportPrivateUsage]
 
     @patch("howler.services.correlation_service.process_batch", return_value=1)
-    def test_process_correlation_groups_separates_by_rule_and_trigger(self, mock_process, mock_refresh_ds):
-        correlation_service._process_correlation_groups(
+    def test_process_correlation_groups_separates_by_rule_and_trigger(
+        self, mock_process: MagicMock, mock_refresh_ds: MagicMock
+    ):
+        correlation_service._process_correlation_groups(  # pyright: ignore[reportPrivateUsage]
             [
                 {"id": "hit-1", "rule_id": None, "trigger": "create", "search_visible": True},
                 {"id": "hit-2", "rule_id": None, "trigger": "promote", "search_visible": True},
@@ -1324,9 +1341,11 @@ class TestTriggerSelectionAndAddOrMove:
         mock_refresh_ds.hit.refresh_all.assert_not_called()
 
     @patch("howler.services.correlation_service.process_batch", return_value=1)
-    def test_process_correlation_groups_preserves_per_record_order(self, mock_process, mock_refresh_ds):
+    def test_process_correlation_groups_preserves_per_record_order(
+        self, mock_process: MagicMock, mock_refresh_ds: MagicMock
+    ):
         """A record's later event is never evaluated before its earlier one."""
-        correlation_service._process_correlation_groups(
+        correlation_service._process_correlation_groups(  # pyright: ignore[reportPrivateUsage]
             [
                 {"id": "hit-1", "rule_id": None, "trigger": "promote"},
                 {"id": "hit-2", "rule_id": None, "trigger": "promote"},
@@ -1346,39 +1365,47 @@ class TestTriggerSelectionAndAddOrMove:
     @patch("howler.services.correlation_service._get_ingestion_queue")
     @patch("howler.services.correlation_service.process_batch")
     def test_process_correlation_groups_requeues_on_refresh_failure(
-        self, mock_process, mock_get_queue, mock_refresh_ds
+        self, mock_process: MagicMock, mock_get_queue: MagicMock, mock_refresh_ds: MagicMock
     ):
-        batch = [{"id": "hit-1", "rule_id": None, "trigger": "add_label"}]
+        batch: list[correlation_service.CorrelationJob] = [{"id": "hit-1", "rule_id": None, "trigger": "add_label"}]
         mock_refresh_ds.hit.refresh_all.side_effect = RuntimeError("es down")
 
         with pytest.raises(RuntimeError):
-            correlation_service._process_correlation_groups(batch)
+            correlation_service._process_correlation_groups(batch)  # pyright: ignore[reportPrivateUsage]
 
         mock_get_queue.return_value.unpop.assert_called_once_with(*batch)
         mock_get_queue.return_value.push.assert_not_called()
         mock_process.assert_not_called()
 
     @patch("howler.services.correlation_service.process_batch")
-    def test_process_correlation_groups_skips_refresh_and_processing_without_rules(self, mock_process, mock_refresh_ds):
+    def test_process_correlation_groups_skips_refresh_and_processing_without_rules(
+        self, mock_process: MagicMock, mock_refresh_ds: MagicMock
+    ):
         """Unrefreshed writes don't force index refreshes when no rule applies to the trigger."""
         with patch("howler.services.correlation_service.get_active_rules", return_value=[]):
-            correlation_service._process_correlation_groups([{"id": "hit-1", "rule_id": None, "trigger": "create"}])
+            correlation_service._process_correlation_groups(  # pyright: ignore[reportPrivateUsage]
+                [{"id": "hit-1", "rule_id": None, "trigger": "create"}]
+            )
 
         mock_refresh_ds.hit.refresh_all.assert_not_called()
         mock_refresh_ds.event.refresh_all.assert_not_called()
         mock_process.assert_not_called()
 
     @patch("howler.services.correlation_service.process_batch")
-    def test_process_correlation_groups_refreshes_only_queried_indexes(self, mock_process, mock_refresh_ds):
+    def test_process_correlation_groups_refreshes_only_queried_indexes(
+        self, mock_process: MagicMock, mock_refresh_ds: MagicMock
+    ):
         hit_rules = [("case-1", _make_rule(indexes=["hit"]))]
         with patch("howler.services.correlation_service.get_active_rules", return_value=hit_rules):
-            correlation_service._process_correlation_groups([{"id": "hit-1", "rule_id": None, "trigger": "create"}])
+            correlation_service._process_correlation_groups(  # pyright: ignore[reportPrivateUsage]
+                [{"id": "hit-1", "rule_id": None, "trigger": "create"}]
+            )
 
         mock_refresh_ds.hit.refresh_all.assert_called_once()
         mock_refresh_ds.event.refresh_all.assert_not_called()
 
     @patch("howler.services.correlation_service.datastore")
-    def test_get_active_rules_filters_by_trigger_and_respects_expiry(self, mock_ds_fn):
+    def test_get_active_rules_filters_by_trigger_and_respects_expiry(self, mock_ds_fn: MagicMock):
         mock_ds = MagicMock()
         mock_ds_fn.return_value = mock_ds
 
@@ -1404,13 +1431,24 @@ REAL_GET_ACTIVE_RULES = correlation_service.get_active_rules
 ASSESS_RULE = {"query": "howler.assessment:*", "destination": "actioned/{{howler.analytic}}"}
 
 
-def _hit_results(*records: dict) -> dict[str, Any]:
+def _hit_results(*records: dict[str, Any]) -> dict[str, Any]:
     """Wrap records in a search response, defaulting each to the hit index."""
     return {"items": [{"__index": "hit", **record} for record in records], "total": len(records)}
 
 
+@dataclass
+class CorrelationEnv:
+    """Patched dependencies used by TestAddOrMove."""
+
+    ds_fn: MagicMock
+    get_rules: MagicMock
+    search: MagicMock
+    comms: MagicMock
+    recompute: MagicMock
+
+
 @pytest.fixture
-def correlation_env():
+def correlation_env() -> Iterator[CorrelationEnv]:
     """Patch the correlation service's datastore, rule selection, search, and comms dependencies."""
     with (
         patch("howler.services.correlation_service.datastore") as ds_fn,
@@ -1419,7 +1457,7 @@ def correlation_env():
         patch("howler.services.correlation_service.comms_service") as comms,
         patch.object(correlation_service.case_service, "recompute_case_metadata") as recompute,
     ):
-        yield SimpleNamespace(
+        yield CorrelationEnv(
             ds_fn=ds_fn, get_rules=get_rules, search=search_svc.search, comms=comms, recompute=recompute
         )
 
@@ -1427,13 +1465,21 @@ def correlation_env():
 class TestAddOrMove:
     """Tests for add-or-move correlation on configurable triggers."""
 
-    def _run(self, env, case, rules, results, hits=None, **kwargs):
+    def _run(
+        self,
+        env: CorrelationEnv,
+        case: MagicMock,
+        rules: list[CaseRule],
+        results: dict[str, Any],
+        hits: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> tuple[MagicMock, int]:
         mock_ds = _setup_ds(env.ds_fn, {"case-1": case}, hits=hits or {"hit-1": _make_backing_obj()})
         env.get_rules.return_value = [("case-1", rule) for rule in rules]
         env.search.return_value = results
         return mock_ds, correlation_service.process_batch(["hit-1"], **kwargs)
 
-    def test_moves_existing_item_in_memory_and_emits_once(self, correlation_env):
+    def test_moves_existing_item_in_memory_and_emits_once(self, correlation_env: CorrelationEnv):
         """An alert already in the case is moved without re-adding it or recomputing metadata."""
         manual_folder = CaseItem({"type": "folder", "name": "triage", "value": "triage"})
         existing_hit = CaseItem({"type": "hit", "value": "hit-1", "name": "Original", "parent": manual_folder.id})
@@ -1456,7 +1502,7 @@ class TestAddOrMove:
         assert changed == 0
         mock_ds.case.bulk.assert_not_called()
 
-    def test_move_with_empty_rendered_name_uses_record_id_and_is_idempotent(self, correlation_env):
+    def test_move_with_empty_rendered_name_uses_record_id_and_is_idempotent(self, correlation_env: CorrelationEnv):
         """A missing final template field falls back to the record ID, so re-evaluation is a no-op."""
         existing_hit = CaseItem({"type": "hit", "value": "hit-1", "name": "Original"})
         case = _make_case("case-1", items=[existing_hit])
@@ -1467,7 +1513,7 @@ class TestAddOrMove:
         assert existing_hit.name == "hit-1"
         assert self._run(correlation_env, case, [rule], results, trigger="demote")[1] == 0
 
-    def test_move_renames_on_name_conflict_and_is_idempotent(self, correlation_env):
+    def test_move_renames_on_name_conflict_and_is_idempotent(self, correlation_env: CorrelationEnv):
         """When destination has a same-named item, moved item becomes 'name (id)' and re-evaluation is a no-op."""
         actioned_folder = CaseItem({"type": "folder", "name": "actioned", "value": "actioned"})
         other_hit = CaseItem({"type": "hit", "value": "hit-0", "name": "Phishing", "parent": actioned_folder.id})
@@ -1482,7 +1528,9 @@ class TestAddOrMove:
 
     @pytest.mark.parametrize("restricted", ["backing", "snapshot"])
     @pytest.mark.parametrize("existing", [True, False], ids=["move", "add"])
-    def test_skips_record_above_case_classification(self, correlation_env, existing, restricted):
+    def test_skips_record_above_case_classification(
+        self, correlation_env: CorrelationEnv, existing: bool, restricted: str
+    ):
         """Neither a restricted backing record nor a restricted rendered snapshot can be moved or added."""
         items = [CaseItem({"type": "hit", "value": "hit-1", "name": "Original"})] if existing else []
         case = _make_case("case-1", items=items)
@@ -1492,7 +1540,9 @@ class TestAddOrMove:
             {"howler": {"id": "hit-1", "analytic": "Secret"}, "classification": snapshot_classification}
         )
         hits = {"hit-1": _make_backing_obj(CLASSIFICATION.RESTRICTED if restricted == "backing" else None)}
-        is_accessible = lambda _case, record: record != CLASSIFICATION.RESTRICTED  # noqa: E731
+
+        def is_accessible(_case: str, record: str | None) -> bool:
+            return record != CLASSIFICATION.RESTRICTED
 
         with patch.object(correlation_service.CLASSIFICATION, "is_accessible", side_effect=is_accessible):
             mock_ds, changed = self._run(correlation_env, case, [rule], results, hits=hits, trigger="add_label")
@@ -1503,7 +1553,9 @@ class TestAddOrMove:
         mock_ds.case.bulk.assert_not_called()
 
     @pytest.mark.parametrize("existing", [True, False], ids=["move", "add"])
-    def test_item_takes_stricter_of_snapshot_and_backing_classification(self, correlation_env, existing):
+    def test_item_takes_stricter_of_snapshot_and_backing_classification(
+        self, correlation_env: CorrelationEnv, existing: bool
+    ):
         """A downgraded record's item keeps the stale snapshot's higher classification its name was rendered from."""
         items = [CaseItem({"type": "hit", "value": "hit-1", "name": "Original"})] if existing else []
         case = _make_case("case-1", items=items)
@@ -1517,16 +1569,20 @@ class TestAddOrMove:
         hit_item = next(ci for ci in case.items if ci.type == "hit")
         assert CLASSIFICATION.normalize_classification(str(hit_item.classification)) == CLASSIFICATION.RESTRICTED
 
-    def test_backing_lookup_failure_skips_only_that_record(self, correlation_env):
+    def test_backing_lookup_failure_skips_only_that_record(self, correlation_env: CorrelationEnv):
         """One record's backing-lookup error doesn't discard other moves from the same batch."""
         items = [CaseItem({"type": "hit", "value": record_id, "name": "Original"}) for record_id in ("hit-1", "hit-2")]
         case = _make_case("case-1", items=items)
         rule = _make_rule(**ASSESS_RULE, triggers=["promote"])
         results = _hit_results(*({"howler": {"id": rid, "analytic": "Phishing"}} for rid in ("hit-1", "hit-2")))
         mock_ds = _setup_ds(correlation_env.ds_fn, {"case-1": case}, hits={"hit-2": _make_backing_obj()})
-        mock_ds.hit.get.side_effect = lambda key, **kwargs: (
-            (_ for _ in ()).throw(RuntimeError("es down")) if key == "hit-1" else (_make_backing_obj(), "v")
-        )
+
+        def _fake_hit_get(key: str, **_kwargs: Any) -> tuple[MagicMock, str]:
+            if key == "hit-1":
+                raise RuntimeError("es down")
+            return _make_backing_obj(), "v"
+
+        mock_ds.hit.get.side_effect = _fake_hit_get
         correlation_env.get_rules.return_value = [("case-1", rule)]
         correlation_env.search.return_value = results
 
@@ -1534,7 +1590,32 @@ class TestAddOrMove:
         assert [ci.name for ci in case.items if ci.type == "hit"] == ["Original", "Phishing"]
         mock_ds.case.bulk.assert_called_once()
 
-    def test_first_matching_rule_in_case_order_wins(self, correlation_env):
+    def test_disjoint_classification_skips_only_that_record(self, correlation_env: CorrelationEnv):
+        """A disjoint snapshot/backing classification error skips only that record and flushes others."""
+        items = [CaseItem({"type": "hit", "value": record_id, "name": "Original"}) for record_id in ("hit-1", "hit-2")]
+        case = _make_case("case-1", items=items)
+        rule = _make_rule(**ASSESS_RULE, triggers=["promote"])
+        results = _hit_results(
+            {"howler": {"id": "hit-1", "analytic": "Phishing"}, "classification": "DISJOINT"},
+            {"howler": {"id": "hit-2", "analytic": "Phishing"}, "classification": CLASSIFICATION.UNRESTRICTED},
+        )
+        hits = {"hit-1": _make_backing_obj(), "hit-2": _make_backing_obj()}
+        mock_ds = _setup_ds(correlation_env.ds_fn, {"case-1": case}, hits=hits)
+        correlation_env.get_rules.return_value = [("case-1", rule)]
+        correlation_env.search.return_value = results
+
+        def _max_classification(first: str | None, second: str | None) -> str:
+            if first == "DISJOINT":
+                raise InvalidClassification("disjoint release groups")
+            return second or first or CLASSIFICATION.UNRESTRICTED
+
+        with patch.object(correlation_service.CLASSIFICATION, "max_classification", side_effect=_max_classification):
+            assert correlation_service.process_batch(["hit-1", "hit-2"], trigger="promote") == 1
+
+        assert [ci.name for ci in case.items if ci.type == "hit"] == ["Original", "Phishing"]
+        mock_ds.case.bulk.assert_called_once()
+
+    def test_first_matching_rule_in_case_order_wins(self, correlation_env: CorrelationEnv):
         """When multiple rules in a case match one item, the first rule wins even if it is a no-op."""
         folder_a = CaseItem({"type": "folder", "name": "first", "value": "first"})
         existing_hit = CaseItem({"type": "hit", "value": "hit-1", "name": "Alert", "parent": folder_a.id})
@@ -1550,7 +1631,7 @@ class TestAddOrMove:
         mock_ds.case.bulk.assert_not_called()
         correlation_env.comms.emit.assert_not_called()
 
-    def test_adds_hit_not_yet_in_case_on_non_create_trigger(self, correlation_env):
+    def test_adds_hit_not_yet_in_case_on_non_create_trigger(self, correlation_env: CorrelationEnv):
         """A hit not yet in the case is added when a rule matches on a configured non-create trigger."""
         case = _make_case("case-1")
         hit = _make_backing_obj()
@@ -1566,7 +1647,7 @@ class TestAddOrMove:
         correlation_env.recompute.assert_called_once_with(case)
         mock_ds.case.bulk.assert_called_once()
 
-    def test_backfill_moves_already_assessed_alert_in_case(self, correlation_env):
+    def test_backfill_moves_already_assessed_alert_in_case(self, correlation_env: CorrelationEnv):
         """Backfill evaluates the selected rule with add-or-move even when its triggers exclude create."""
         existing_hit = CaseItem({"type": "hit", "value": "hit-1", "name": "Phishing", "parent": None})
         rule = _make_rule(**ASSESS_RULE, triggers=["promote", "demote"])

@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Any, Literal, cast
 
 from flask import request
 from werkzeug.exceptions import UnsupportedMediaType
@@ -480,7 +480,7 @@ def add_rule(id: str, user: User, refresh: Literal["true", "false", "wait_for"] 
         return bad_request(err="Request body must be a JSON object with rule data.")
 
     try:
-        updated_case = case_service.add_case_rule(id, body, user, refresh=refresh)
+        updated_case = case_service.add_case_rule(id, cast("dict[str, Any]", body), user, refresh=refresh)
 
         case_service.filter_case_items_by_classification(updated_case, user.classification)
 
@@ -560,7 +560,7 @@ def update_rule(
         return bad_request(err="Request body must be a JSON object with fields to update.")
 
     try:
-        updated_case = case_service.update_case_rule(id, rule_id, body, user, refresh=refresh)
+        updated_case = case_service.update_case_rule(id, rule_id, cast("dict[str, Any]", body), user, refresh=refresh)
 
         case_service.filter_case_items_by_classification(updated_case, user.classification)
 

@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from howler import odm
 from howler.common.exceptions import HowlerValueError
@@ -26,13 +26,14 @@ def validate_rule_triggers(triggers: object) -> list[str]:
     if not isinstance(triggers, list) or not triggers:
         raise HowlerValueError("Rule triggers must be a non-empty list")
 
-    invalid = [t for t in triggers if not isinstance(t, str) or t not in VALID_TRIGGERS]
+    candidate_triggers = cast("list[object]", triggers)
+    invalid = [t for t in candidate_triggers if not isinstance(t, str) or t not in VALID_TRIGGERS]
     if invalid:
         raise HowlerValueError(
             f"Invalid rule trigger(s): {', '.join(map(str, invalid))}. Must be one of: {', '.join(VALID_TRIGGERS)}"
         )
 
-    return list(dict.fromkeys(triggers))
+    return list(dict.fromkeys(cast("list[str]", candidate_triggers)))
 
 
 class RuleIndexTypes(str, HowlerEnum):
@@ -164,7 +165,7 @@ class CaseRule(odm.Model):
         description="Events that trigger evaluation of this rule (create, promote, demote, add_label, remove_label).",
     )
 
-    def __init__(self, data: dict = None, *args, **kwargs):
+    def __init__(self, data: dict[str, Any] | None = None, *args: Any, **kwargs: Any):
         """Initialize a CaseRule and validate timeframe and triggers constraints.
 
         Args:
@@ -181,7 +182,7 @@ class CaseRule(odm.Model):
         if data and "triggers" in data:
             data = {**data, "triggers": validate_rule_triggers(data["triggers"])}
 
-        super().__init__(data, *args, **kwargs)
+        super().__init__(cast("dict[str, Any]", data), *args, **kwargs)
 
 
 @odm.model(index=True, store=True, description="Task associated with a case item path.")
