@@ -3,7 +3,6 @@
 import hashlib
 import random
 import string
-import time
 from typing import Literal
 
 from howler_client.client import Client
@@ -16,7 +15,7 @@ def _random_hash() -> str:
 def _create_hit(
     client: Client,
     analytic: str = "Search Integration Test",
-    refresh: bool | Literal["true", "false", "wait_for"] = False,
+    refresh: bool | Literal["true", "false", "wait_for"] = "wait_for",
 ) -> str:
     """Create a hit and return its howler.id."""
     result: list[str] = client.v2.ingest.create(
@@ -41,7 +40,6 @@ def _create_hit(
 
 def test_search_single_index(client: Client):
     hit_id = _create_hit(client)
-    time.sleep(1)
 
     result = client.v2.search("hit", f"howler.id:{hit_id}")
 
@@ -52,7 +50,6 @@ def test_search_single_index(client: Client):
 
 def test_search_with_fl(client: Client):
     hit_id = _create_hit(client)
-    time.sleep(1)
 
     result = client.v2.search("hit", f"howler.id:{hit_id}", fl="howler.id")
 
@@ -63,7 +60,6 @@ def test_search_with_fl(client: Client):
 
 def test_search_with_sort(client: Client):
     _create_hit(client)
-    time.sleep(1)
 
     result = client.v2.search("hit", "*:*", sort="event.created desc", rows=5)
 
@@ -92,7 +88,6 @@ def test_search_with_offset(client: Client):
 
 def test_count(client: Client):
     _create_hit(client)
-    time.sleep(1)
 
     count = client.v2.search.count("hit", "*:*")
 
@@ -117,7 +112,6 @@ def test_explain_valid_query(client: Client):
 
 def test_facet_single_field(client: Client):
     _create_hit(client, analytic="FacetAnalytic")
-    time.sleep(5)
 
     result = client.v2.search.facet("hit", ["howler.analytic"], "*:*", rows=25)
 
@@ -127,7 +121,6 @@ def test_facet_single_field(client: Client):
 
 def test_facet_multiple_fields(client: Client):
     _create_hit(client)
-    time.sleep(1)
 
     result = client.v2.search.facet("hit", ["howler.analytic", "howler.detection"], "*:*")
 
