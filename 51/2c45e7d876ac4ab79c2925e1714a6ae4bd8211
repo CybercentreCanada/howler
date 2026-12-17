@@ -1,0 +1,21 @@
+api/howler/api/v2/case.py
+  s_1c68612d89c02d::t_5dc306dab5ac81 563
+api/howler/datastore/migrations/case_rule_triggers.py
+  s_1c68612d89c02d::t_cca64a904831d1 33,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "512c45e7d876ac4ab79c2925e1714a6ae4bd8211",
+  "prompts": {},
+  "sessions": {
+    "s_1c68612d89c02d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7aad9363ffex12fSwkBvA3L3q",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
