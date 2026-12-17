@@ -30,6 +30,13 @@ repos:
         language: script
         stages: [pre-commit]
         files: ^api/.*\.(toml|lock)
+      - id: basedpyright-api
+        name: Basedpyright (API)
+        entry: poetry -C api run basedpyright --project pyproject.toml --level warning
+        language: system
+        stages: [pre-commit]
+        files: ^api/(.*\.pyi?|pyproject\.toml|poetry\.lock)$
+        pass_filenames: false
       - id: poetry-check-client
         name: Poetry Check (client)
         entry: hooks/check_poetry.sh
