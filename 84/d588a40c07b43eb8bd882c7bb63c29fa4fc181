@@ -1,0 +1,19 @@
+client/test/integration/test_v2_search.py
+  s_69c016a0359944::t_4ad06a94238797 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "84d588a40c07b43eb8bd882c7bb63c29fa4fc181",
+  "prompts": {},
+  "sessions": {
+    "s_69c016a0359944": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7b0587edffeQlvQwnJNsHO7TZ",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
