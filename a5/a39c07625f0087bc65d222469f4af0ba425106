@@ -1,0 +1,29 @@
+api/howler/datastore/migrations/case_rule_triggers.py
+  s_81a23ef265e081::t_56c7790129b047 125-130
+api/test/unit/test_migrations.py
+  s_81a23ef265e081::t_ca8e05fe6ccfc5 610-622
+api/test/unit/services/test_correlation_service.py
+  s_81a23ef265e081::t_a344e6e2da2179 1519
+  s_81a23ef265e081::t_ca8e05fe6ccfc5 237,239,242,252,254,256-257,1483,1485-1486,1490-1494,1505-1518,1520
+  s_81a23ef265e081::t_695ea8283eb393 238,240-241,243-251
+  s_81a23ef265e081::t_da874e4013fccf 253,255
+  s_81a23ef265e081::t_8de6f1de99899c 234-236,1521
+api/howler/services/correlation_service.py
+  s_81a23ef265e081::t_56c7790129b047 184-193,211-214,216-217,275,747,755-756,762-766
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a5a39c07625f0087bc65d222469f4af0ba425106",
+  "prompts": {},
+  "sessions": {
+    "s_81a23ef265e081": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7b695ddcffe1YcSTtYbW2M3mp",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
