@@ -418,6 +418,12 @@ class Retention(BaseModel):
             "with a retention window. Rules run after the global sweep."
         ),
     )
+    page_size: int = Field(
+        default=2000,
+        ge=1,
+        le=10000,
+        description="Number of matching hits fetched per search_after page during retention sweeps.",
+    )
 
 
 class ViewCleanup(BaseModel):
