@@ -103,7 +103,9 @@ def test_walks_bounded_pages_and_cleans_references_of_deleted_hits(remove, refre
         ["last"],
         2,
     ]
-    assert all(call.kwargs["defer_metadata"] for call in remove.call_args_list)
+    assert all(
+        call.kwargs["defer_metadata"] and not call.kwargs["remove_backreferences"] for call in remove.call_args_list
+    )
     refresh.assert_called_once_with("case")
 
 
@@ -214,3 +216,101 @@ def test_page_size_bounds():
     for bad in (0, 10001):
         with pytest.raises(ValueError, match="page_size"):
             Retention(page_size=bad)
+
+
+@patch.object(retention.case_service, "refresh_case_metadata")
+@patch.object(retention.case_service, "remove_case_items")
+def test_partial_chunk_delete_failure_cleans_confirmed_ids(remove, refresh):
+    hit_ids = [f"hit-{i:04d}" for i in range(502)]
+    case = MagicMock(
+        case_id="case",
+        items=[MagicMock(id="first", type=CaseItemTypes.HIT, value=hit_ids[0])],
+    )
+    ds, events = _make_datastore(hit_ids, [case])
+    real_delete = ds.hit.delete_by_search_object.side_effect
+    calls = 0
+
+    def delete_second_chunk_fails(query, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("chunk 2 failed")
+        return real_delete(query, **kwargs)
+
+    ds.hit.delete_by_search_object.side_effect = delete_second_chunk_fails
+    remove.side_effect = lambda case, item_ids, **kw: events.append(("case", item_ids))
+
+    outcome = _delete_matching_hits(ds, "*:*", page_size=600)
+
+    assert (outcome.status, outcome.deleted, outcome.failed_pages) == ("error", 500, 1)
+    assert ("case", ["first"]) in events
+    assert sum(count for kind, count in events if kind == "related") == 500
+    refresh.assert_called_once_with("case")
+
+
+@patch.object(retention.case_service, "refresh_case_metadata")
+@patch.object(retention.case_service, "remove_case_items")
+def test_metadata_rebuild_skips_after_abort_and_reports_failures(remove, refresh):
+    case = MagicMock(case_id="case", items=[MagicMock(id="item-1", type=CaseItemTypes.HIT, value="hit-1")])
+    ds, _ = _make_datastore(["hit-1", "hit-2"], [case])
+
+    # Lock held for page 1, lost before page 2 -> no metadata rebuild after abort.
+    checks = iter([True, False])
+    outcome = _delete_matching_hits(ds, "*:*", page_size=1, holds_lock=lambda: next(checks))
+    assert outcome.status == "aborted"
+    refresh.assert_not_called()
+
+    # Lock held through pages, but refresh_case_metadata fails -> outcome reports error.
+    ds, _ = _make_datastore(["hit-1"], [case])
+    refresh.side_effect = RuntimeError("save conflict")
+    outcome = _delete_matching_hits(ds, "*:*", page_size=1, holds_lock=lambda: True)
+    assert (outcome.status, outcome.failed_cases) == ("error", 1)
+
+
+def test_execute_aborts_rules_and_analytics_when_lock_renewal_raises(fake_redis, monkeypatch):
+    ds, events = _make_datastore(["hit-1"])
+    monkeypatch.setattr("howler.common.loader.datastore", lambda: ds)
+    rule = MagicMock(name="r1", enabled=True, query="*:*", limit_unit="days", limit_amount=1)
+    monkeypatch.setattr(retention.config.system.retention, "rules", [rule])
+    fake_redis.eval = MagicMock(side_effect=RuntimeError("redis down"))
+
+    execute()
+
+    assert events == []
+    ds.analytic.count.assert_not_called()
+
+
+def test_scan_with_retry_raises_on_failed_shards_with_empty_hits():
+    from howler.datastore.collection import ESCollection
+    from howler.datastore.exceptions import HowlerScanError
+
+    col = ESCollection.__new__(ESCollection)
+    col.datastore = MagicMock()
+    col.max_attempts = 1
+    col.datastore.client.search.return_value = {
+        "_scroll_id": "scroll-1",
+        "_shards": {"total": 2, "successful": 1, "skipped": 0, "failed": 1},
+        "hits": {"hits": []},
+    }
+    col.datastore.client.clear_scroll.return_value = {"succeeded": True}
+
+    with pytest.raises(HowlerScanError):
+        list(col.scan_with_retry(query={"match_all": {}}, index="case"))
+
+
+def test_remove_case_items_skips_backreference_lookup_when_disabled(monkeypatch):
+    from howler.services import case_service
+
+    ds = MagicMock()
+    monkeypatch.setattr(case_service, "datastore", lambda: ds)
+    monkeypatch.setattr(case_service, "comms_service", MagicMock())
+    monkeypatch.setattr(case_service, "is_classification_accessible", lambda user, c: True)
+
+    item = MagicMock(id="item-1", type=CaseItemTypes.HIT, value="hit-1", classification="TLP:CLEAR", parent=None)
+    case = MagicMock(case_id="case-1", items=[item])
+    case.save.return_value = True
+
+    case_service.remove_case_items(case, ["item-1"], version="v1", defer_metadata=True, remove_backreferences=False)
+
+    ds.__getitem__.assert_not_called()
+    assert case.items == []

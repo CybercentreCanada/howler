@@ -340,13 +340,12 @@ class ESCollection(Generic[ModelType]):
         scroll_id = resp.get("_scroll_id")
 
         try:
-            while scroll_id and resp["hits"]["hits"]:
-                yield from resp["hits"]["hits"]
-
+            while True:
                 # Default to 0 if the value isn't included in the response
-                shards_successful = resp["_shards"].get("successful", 0)
-                shards_skipped = resp["_shards"].get("skipped", 0)
-                shards_total = resp["_shards"].get("total", 0)
+                shards = resp.get("_shards", {})
+                shards_successful = shards.get("successful", 0)
+                shards_skipped = shards.get("skipped", 0)
+                shards_total = shards.get("total", 0)
 
                 # check if we have any errors
                 if (shards_successful + shards_skipped) < shards_total:
@@ -355,6 +354,12 @@ class ESCollection(Generic[ModelType]):
                         f"(+{shards_skipped} skipped) shards out of {shards_total}."
                     )
                     raise HowlerScanError(shards_message)
+
+                hits = resp["hits"]["hits"]
+                if not scroll_id or not hits:
+                    break
+
+                yield from hits
                 resp = self.with_retries(self.datastore.client.scroll, scroll_id=scroll_id, scroll=scroll)
                 scroll_id = resp.get("_scroll_id")
 

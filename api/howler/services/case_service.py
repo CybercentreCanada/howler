@@ -756,6 +756,7 @@ def remove_case_items(  # noqa: C901
     version: str | None = None,
     user: User | None = None,
     defer_metadata: bool = False,
+    remove_backreferences: bool = True,
 ) -> Case:  # noqa: C901
     """Remove items from a case by their IDs.
 
@@ -768,6 +769,8 @@ def remove_case_items(  # noqa: C901
         version: Expected case version.
         user: User performing the removal.
         defer_metadata: Skip metadata recomputation; the caller rebuilds it with refresh_case_metadata.
+        remove_backreferences: Whether to load backing hits/events and remove their case back-references.
+            Set to False when the backing documents have already been deleted.
 
     Returns:
         The updated Case object.
@@ -806,13 +809,14 @@ def remove_case_items(  # noqa: C901
         ids_to_remove.add(iid)
 
     # Resolve backing objects for back-reference cleanup
-    items_to_remove = [items_by_id[iid] for iid in ids_to_remove if iid in items_by_id]
     backing_objs: list[tuple[Hit | Event, str]] = []
-    for item in items_to_remove:
-        if item.type in [CaseItemTypes.HIT, CaseItemTypes.EVENT]:
-            obj, obj_version = ds[item.type].get(item.value, as_obj=True, version=True)
-            if obj:
-                backing_objs.append((obj, obj_version))
+    if remove_backreferences:
+        items_to_remove = [items_by_id[iid] for iid in ids_to_remove if iid in items_by_id]
+        for item in items_to_remove:
+            if item.type in [CaseItemTypes.HIT, CaseItemTypes.EVENT]:
+                obj, obj_version = ds[item.type].get(item.value, as_obj=True, version=True)
+                if obj:
+                    backing_objs.append((obj, obj_version))
 
     case.items = [item for item in case.items if item.id not in ids_to_remove]
 

@@ -44,13 +44,14 @@ _RELEASE_LOCK_SCRIPT = (
 class _Outcome:
     deleted: int = 0
     failed_pages: int = 0
+    failed_cases: int = 0
     aborted: bool = False
 
     @property
     def status(self) -> str:
         if self.aborted:
             return "aborted"
-        return "error" if self.failed_pages else "ok"
+        return "error" if (self.failed_pages or self.failed_cases) else "ok"
 
 
 def execute():
@@ -63,8 +64,12 @@ def execute():
         return
 
     def holds_lock() -> bool:
-        if retry_call(redis.eval, _EXTEND_LOCK_SCRIPT, 1, RETENTION_LOCK_KEY, token, RETENTION_LOCK_TTL):
-            return True
+        try:
+            if retry_call(redis.eval, _EXTEND_LOCK_SCRIPT, 1, RETENTION_LOCK_KEY, token, RETENTION_LOCK_TTL):
+                return True
+        except Exception:
+            logger.warning("Failed to extend retention leader lock; stopping", exc_info=True)
+            return False
         logger.warning("Lost retention leader lock; stopping")
         return False
 
@@ -183,15 +188,13 @@ def _search_page(ds: HowlerDatastore, **search_args: Any) -> list[dict]:
     return response["hits"]["hits"]
 
 
-def _delete_hit_page(ds: HowlerDatastore, page_ids: list[str], predicate: dict) -> list[str]:
-    """Delete page hits that still match the predicate and return the IDs that are gone."""
-    deleted: list[str] = []
+def _delete_hit_page(ds: HowlerDatastore, page_ids: list[str], predicate: dict, deleted: list[str]) -> None:
+    """Delete page hits that still match the predicate, appending confirmed deleted IDs per chunk."""
     for ids in chunk(page_ids, QUERY_CHUNK_SIZE):
         # Exact IDs plus the original predicate, so hits edited since selection survive.
         ds.hit.delete_by_search_object({"bool": {"filter": [predicate, {"terms": {"howler.id": ids}}]}}, refresh="true")
         survivors = {hit["_id"] for hit in _search_page(ds, query={"terms": {"howler.id": ids}}, size=len(ids))}
         deleted.extend(hit_id for hit_id in ids if hit_id not in survivors)
-    return deleted
 
 
 def _clean_references(ds: HowlerDatastore, deleted_ids: list[str], affected_cases: set[str]) -> None:
@@ -207,7 +210,9 @@ def _clean_references(ds: HowlerDatastore, deleted_ids: list[str], affected_case
             continue
         item_ids = [item.id for item in case.items if item.type == CaseItemTypes.HIT and item.value in deleted]
         if item_ids:
-            case_service.remove_case_items(case, item_ids, version=version, defer_metadata=True)
+            case_service.remove_case_items(
+                case, item_ids, version=version, defer_metadata=True, remove_backreferences=False
+            )
             affected_cases.add(case_id)
 
     for ids in chunk(deleted_ids, UPDATE_CHUNK_SIZE):
@@ -218,6 +223,69 @@ def _clean_references(ds: HowlerDatastore, deleted_ids: list[str], affected_case
         )
         if updated is False:
             raise RuntimeError("Failed to remove howler.related references for retention page")
+
+
+def _process_hit_page(
+    ds: HowlerDatastore,
+    page_num: int,
+    page_ids: list[str],
+    predicate: dict,
+    query: str,
+    affected_cases: set[str],
+    outcome: _Outcome,
+) -> None:
+    """Delete one page of hits and clean references for all confirmed deletions."""
+    logger.info("Processing retention page %d (%d hit(s))", page_num, len(page_ids))
+    deleted_ids: list[str] = []
+    page_failed = False
+    try:
+        _delete_hit_page(ds, page_ids, predicate, deleted_ids)
+    except Exception:
+        page_failed = True
+        logger.error(
+            "Retention page %d failed (%d hit(s)) — continuing. query=%s",
+            page_num,
+            len(page_ids),
+            query,
+            exc_info=True,
+        )
+
+    if deleted_ids:
+        outcome.deleted += len(deleted_ids)
+        try:
+            _clean_references(ds, deleted_ids, affected_cases)
+        except Exception:
+            page_failed = True
+            logger.error(
+                "Retention reference cleanup failed for page %d (%d hit(s)) — continuing. query=%s",
+                page_num,
+                len(deleted_ids),
+                query,
+                exc_info=True,
+            )
+
+    if page_failed:
+        outcome.failed_pages += 1
+    else:
+        logger.info("Completed retention page %d (%d hit(s))", page_num, len(page_ids))
+
+
+def _refresh_affected_cases(
+    affected_cases: set[str],
+    outcome: _Outcome,
+    holds_lock: Callable[[], bool] | None,
+) -> None:
+    """Rebuild deferred metadata for cases touched by the sweep while still holding the leader lock."""
+    # Rebuilt once per sweep rather than once per page, since each rebuild fetches every remaining hit.
+    for case_id in sorted(affected_cases):
+        if holds_lock and not holds_lock():
+            outcome.aborted = True
+            return
+        try:
+            case_service.refresh_case_metadata(case_id)
+        except Exception:
+            outcome.failed_cases += 1
+            logger.exception("Failed to rebuild retention metadata for case %s", case_id)
 
 
 def _delete_matching_hits(
@@ -254,32 +322,13 @@ def _delete_matching_hits(
         page_num += 1
         page_ids = [hit["_id"] for hit in hits]
         search_after = hits[-1]["sort"]
-
-        logger.info("Processing retention page %d (%d hit(s))", page_num, len(page_ids))
-        try:
-            deleted_ids = _delete_hit_page(ds, page_ids, predicate)
-            outcome.deleted += len(deleted_ids)
-            _clean_references(ds, deleted_ids, affected_cases)
-            logger.info("Completed retention page %d (%d hit(s))", page_num, len(page_ids))
-        except Exception:
-            outcome.failed_pages += 1
-            logger.error(
-                "Retention page %d failed (%d hit(s)) — continuing. query=%s",
-                page_num,
-                len(page_ids),
-                query,
-                exc_info=True,
-            )
+        _process_hit_page(ds, page_num, page_ids, predicate, query, affected_cases, outcome)
 
         if len(hits) < page_size:
             break
 
-    # Rebuilt once per sweep rather than once per page, since each rebuild fetches every remaining hit.
-    for case_id in affected_cases:
-        try:
-            case_service.refresh_case_metadata(case_id)
-        except Exception:
-            logger.exception("Failed to rebuild retention metadata for case %s", case_id)
+    if not outcome.aborted:
+        _refresh_affected_cases(affected_cases, outcome, holds_lock)
 
     return outcome
 
