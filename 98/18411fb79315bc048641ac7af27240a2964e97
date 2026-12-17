@@ -1,0 +1,21 @@
+api/howler/datastore/collection.py
+  s_bbd7cf56291b58::t_26bb94425ed2b8 348,352,354-355
+api/test/unit/test_retention_unit.py
+  s_bbd7cf56291b58::t_23ae773aeca491 283-291,298
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9818411fb79315bc048641ac7af27240a2964e97",
+  "prompts": {},
+  "sessions": {
+    "s_bbd7cf56291b58": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7c104013ffeGQFQ723hwsgZzu",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+api/howler/cronjobs/retention.py
+  s_bbd7cf56291b58::t_1cfa8c54911567 194-196
+api/test/unit/test_retention_unit.py
+  s_bbd7cf56291b58::t_e4c3853b042d6c 20-21,140,148
+  s_bbd7cf56291b58::t_721c98907564b3 62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ae82c5533cb2929ab637aeba0bbeaf09f0fd816a",
+  "prompts": {},
+  "sessions": {
+    "s_bbd7cf56291b58": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7c104013ffeGQFQ723hwsgZzu",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
