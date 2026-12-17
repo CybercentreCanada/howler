@@ -1,0 +1,21 @@
+client/test/unit/test_case.py
+  s_3142e77236e473::t_73879c6c72b041 166-179,203-211
+client/howler_client/module/v2/case.py
+  s_3142e77236e473::t_b7e3c806c6893c 172,178-179,182-184,189-190,212,214,221-222,225-227,232-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4460d7adf76481306dfdd833971473e6faae8067",
+  "prompts": {},
+  "sessions": {
+    "s_3142e77236e473": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7fe977dbffeqO0cAHvd3XRW3G",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
