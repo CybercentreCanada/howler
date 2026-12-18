@@ -32,8 +32,16 @@ class TestCaseCreate:
 
         assert result["case_id"] == "case-new"
         conn.post.assert_called_once()
-        assert "v2" in conn.post.call_args[0][0]
+        assert conn.post.call_args[0][0] == "api/v2/case/?refresh=False"
         assert conn.post.call_args[1]["json"] == {"title": "New", "summary": "S"}
+
+    def test_create_passes_refresh(self):
+        case, conn = _make_case_module()
+        conn.post.return_value = {"case_id": "case-new"}
+
+        case.create({"title": "New", "summary": "S"}, refresh="wait_for")
+
+        assert conn.post.call_args[0][0] == "api/v2/case/?refresh=wait_for"
 
 
 class TestCaseUpdate:
