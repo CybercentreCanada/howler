@@ -22,7 +22,7 @@ def monkey_patched_parse(obj, process_doc, endpoint=None, verb=None):
     return short_desc, long_desc, None
 
 
-utils.parse_docstring = monkey_patched_parse
+cast(Any, utils).parse_docstring = monkey_patched_parse
 
 
 RESPONSES = {
@@ -70,7 +70,8 @@ def generate_swagger_docs(responses: dict[int, str] = {}):  # noqa: C901
         module_name = None
         if module := inspect.getmodule(function):
             module_name = module.__name__
-        func_path = f"{module_name}.{function.__name__}" if module_name else function.__name__
+        func_name = cast(Any, function).__name__
+        func_path = f"{module_name}.{func_name}" if module_name else func_name
 
         path_params = [
             {

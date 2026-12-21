@@ -128,9 +128,9 @@ class UniquePriorityQueue(PriorityQueue):
     def __init__(self, name, host=None, port=None, private=False):
         super().__init__(name, host, port, private)
 
-    def remove(self, data: str):
+    def remove(self, raw_value: str):
         """Remove a value from the priority  queue."""
-        retry_call(self.c.zrem, self.name, json.dumps(data))
+        retry_call(self.c.zrem, self.name, json.dumps(raw_value))
 
     def push(self, priority: int, data, vip=None) -> int:
         """Add or update elements in the priority queue.

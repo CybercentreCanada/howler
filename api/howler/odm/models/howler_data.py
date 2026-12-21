@@ -71,9 +71,6 @@ class AssessmentEscalationMap(str, HowlerEnum):
     SECURITY = Escalation.MISS.value
     TRIVIAL = Escalation.EVIDENCE.value
 
-    def __int__(self) -> int:
-        return self.value
-
 
 @odm.model(index=True, store=True, description="Howler Link definition.")
 class Link(odm.Model):

@@ -287,7 +287,8 @@ def get_hit(id: str, server_version: str, record: Hit | None, user: User, **kwar
 
     hit = record.as_primitives()
     if "metadata" in request.args:
-        metadata = (request.args.get("metadata", type=str) or "").split(",")
+        raw_metadata = request.args.get("metadata", default="", type=str)
+        metadata = raw_metadata.split(",")
 
         if len(metadata) > 0:
             hit_service.augment_metadata(hit, metadata, user)

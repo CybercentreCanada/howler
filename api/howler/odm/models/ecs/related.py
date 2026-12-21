@@ -1,3 +1,5 @@
+from typing import Any
+
 from howler import odm
 
 
@@ -50,7 +52,7 @@ class Related(odm.Model):
         )
     )
 
-    def __init__(self, data: dict = None, *args, **kwargs):
+    def __init__(self, data: dict | None = None, *args: Any, **kwargs: Any):
         if data is not None and data.get("id") is not None:
             # Avoid mutating the caller-provided dict
             data = dict(data)

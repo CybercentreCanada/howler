@@ -20,7 +20,7 @@ Writes not covered:
 - Deletes don't call the hook.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
@@ -156,7 +156,7 @@ def _settle(pending: PendingWrites, outer: PendingWrites | None) -> None:
 @contextmanager
 def deferred(
     refresh: Literal["true", "false", "wait_for"] | None = None, flush_on_error: bool = True
-) -> Iterator[PendingWrites]:
+) -> Generator[PendingWrites, None, None]:
     """Collect post-write processing for every write inside the block and run it once on exit.
 
     A nested scope hands what it collected to the enclosing scope when it exits, so only the outermost scope runs
@@ -203,7 +203,7 @@ def _submit(record_type: RecordType, record_ids: list[str], context: WriteContex
 
 def record_written(record: WrittenRecord, context: WriteContext) -> list[str]:
     """Handle one written record using the batch-level post-write seam."""
-    return _submit(cast(RecordType, record["type"]), [record["id"]], context)
+    return _submit(record["type"], [record["id"]], context)
 
 
 def records_written(record_type: RecordType, record_ids: list[str], context: WriteContext) -> list[str]:
@@ -249,7 +249,7 @@ def records_written(record_type: RecordType, record_ids: list[str], context: Wri
 def record_saved(index: str, record_id: str, context: WriteContext) -> list[str]:
     """Call the batch hook when the saved index is a hit or event."""
     if index in RECORD_TYPES:
-        return record_written({"type": cast(RecordType, index), "id": record_id}, context)
+        return record_written({"type": index, "id": record_id}, context)
     return []
 
 

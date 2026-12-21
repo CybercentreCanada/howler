@@ -364,13 +364,13 @@ def get_matching_dossiers(
             rows=1000,
         )["items"]
 
-    dossier_list = cast(list[dict[str, Any]], dossiers)
-    if not dossier_list:
-        return [] if is_single_hit else cast(list[list[dict[str, Any]]], [[] for _ in hit_list])
+    if not dossiers:
+        empty_results: list[list[dict[str, Any]]] = [[] for _ in hit_list]
+        return [] if is_single_hit else empty_results
 
     hit_ids = [_extract_hit_id(hit) for hit in hit_list]
     queries: dict[str, str] = {}
-    for idx, dossier in enumerate(dossier_list):
+    for idx, dossier in enumerate(dossiers):
         query = dossier.get("query")
         if isinstance(query, str) and query.strip():
             queries[str(idx)] = query
@@ -384,7 +384,7 @@ def get_matching_dossiers(
         results.append(
             [
                 dossier
-                for idx, dossier in enumerate(dossier_list)
+                for idx, dossier in enumerate(dossiers)
                 if dossier.get("query") is None or str(idx) in matched_keys
             ]
         )

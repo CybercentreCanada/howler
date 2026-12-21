@@ -1,4 +1,5 @@
 import functools
+from typing import Any, cast
 
 import requests
 from flask import request
@@ -236,10 +237,11 @@ class api_login:  # noqa: D101, N801
             SUCCESSFUL_ATTEMPTS.inc()
             return func(*args, **kwargs)
 
-        base.protected = True
-        base.required_type = self.required_type
-        base.audit = self.audit
-        base.required_priv = self.required_priv
-        base.required_method = self.required_method
-        base.check_xsrf_token = self.check_xsrf_token
+        wrapped = cast(Any, base)
+        wrapped.protected = True
+        wrapped.required_type = self.required_type
+        wrapped.audit = self.audit
+        wrapped.required_priv = self.required_priv
+        wrapped.required_method = self.required_method
+        wrapped.check_xsrf_token = self.check_xsrf_token
         return base

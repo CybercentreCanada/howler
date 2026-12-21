@@ -148,8 +148,9 @@ def translate_str(s: str | bytes, min_confidence: float = 0.7) -> dict:
     if isinstance(s, str):
         s = s.encode("utf-8")
 
+    r: dict[str, Any]
     try:
-        r: Any = chardet.detect(s)
+        r = dict(chardet.detect(s))
     except Exception:
         r = {"confidence": 0.0, "encoding": None, "language": None}
 

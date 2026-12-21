@@ -423,7 +423,7 @@ class ESCollection(Generic[ModelType]):
                 logger.warning(
                     f"Elasticsearch connection timeout, server(s): "
                     f"{' | '.join(self.datastore.get_hosts(safe=True))}"
-                    f", retrying {func.__name__}..."
+                    f", retrying {getattr(func, '__name__', repr(func))}..."
                 )
                 time.sleep(min(retries, self.MAX_RETRY_BACKOFF))
                 self.datastore.connection_reset()
@@ -438,7 +438,7 @@ class ESCollection(Generic[ModelType]):
                     logger.exception(
                         f"No connection to Elasticsearch server(s): "
                         f"{' | '.join(self.datastore.get_hosts(safe=True))}"
-                        f", because [{str(e)}] retrying {func.__name__}..."  # noqa: TRY401
+                        f", because [{str(e)}] retrying {getattr(func, '__name__', repr(func))}..."  # noqa: TRY401
                     )
 
                 time.sleep(min(retries, self.MAX_RETRY_BACKOFF))
@@ -2556,7 +2556,7 @@ class ESCollection(Generic[ModelType]):
             except ValueError:
                 pass
 
-            if not gaps_count:
+            if gaps_count is None and isinstance(gap, str):
                 try:
                     t_gap = gap.strip("+").strip("-")
 

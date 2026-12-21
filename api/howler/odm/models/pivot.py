@@ -62,7 +62,7 @@ class Pivot(odm.Model):
         description="A list of the mappings to use when activating a pivot.",
     )
 
-    def __init__(self, data: dict = None, *args, **kwargs):
+    def __init__(self, data: dict | None = None, *args: Any, **kwargs: Any):
         super().__init__(data, *args, **kwargs)
 
         validate_group(self.group)

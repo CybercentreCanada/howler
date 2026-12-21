@@ -88,15 +88,16 @@ class CaseLog(odm.Model):
     user = odm.Keyword(description="User ID who created the log event.")
     explanation = odm.Optional(odm.Text(description="A manual description of the changes made."))
 
-    def __init__(self, data: dict = None, *args, **kwargs):
-        if "explanation" not in data:
+    def __init__(self, data: dict | None = None, *args: Any, **kwargs: Any):
+        raw_data: Any = {} if data is None else cast(dict[str, Any], data)
+        if "explanation" not in raw_data:
             required_keys = {"timestamp", "new_value", "user"}
-            if required_keys.intersection(set(data.keys())) != required_keys:
+            if required_keys.intersection(set(raw_data.keys())) != required_keys:
                 raise HowlerValueError(
                     f"If no explanation provided, you must provide the following values: {','.join(required_keys)}"
                 )
 
-        super().__init__(data, *args, **kwargs)
+        super().__init__(raw_data, *args, **kwargs)
 
 
 @odm.model(index=True, store=True, description="An item included in a case.")
@@ -122,7 +123,7 @@ class CaseItem(odm.Model):
         )
     )
 
-    def __init__(self, data: dict = None, *args, **kwargs):
+    def __init__(self, data: dict | None = None, *args: Any, **kwargs: Any):
         # Enforce: case items must be root-level (parent=null).
         if data and data.get("type") == CaseItemTypes.CASE and data.get("parent") is not None:
             raise HowlerValueError("Case items must be root-level (parent must be null)")
