@@ -97,6 +97,9 @@ jobs:
       - name: Run type checking
         run: poetry run type_check
 
+      - name: Run ty
+        run: poetry run ty check --output-format=github
+
       - name: Run mypy (non-blocking)
         continue-on-error: true
         run: poetry run mypy_check

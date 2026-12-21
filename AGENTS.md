@@ -29,7 +29,7 @@ poetry run ty check
 poetry run test <specific_test_file_paths>
 ```
 
-- `type_check` runs basedpyright and is the blocking type gate in CI. `poetry run ty check` is the fast day-to-day checker; it is not run in CI. It reads `[tool.ty]` in `pyproject.toml` and skips the findings recorded in `api/ty-baseline.json`.
+- `type_check` runs basedpyright and `poetry run ty check` runs ty; both are blocking in CI. ty is the fast day-to-day checker and the API pre-commit hook (`ty-api`), which replaced the slower basedpyright hook. It reads `[tool.ty]` in `pyproject.toml` and skips the findings recorded in `api/ty-baseline.json`.
 - `poetry run mypy_check` runs mypy as an advisory check. CI runs it with `continue-on-error` and writes the error count to the job summary; do not add it to required status checks.
 - ty is pinned to a minor version because minor releases can add new type errors, and its baseline format is a preview feature. After fixing baselined findings or upgrading ty, run `poetry run ty check --update-baseline` and commit the result.
 
