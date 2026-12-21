@@ -470,8 +470,8 @@ def random_data_for_field(field: _Field, name: str, minimal: bool = False) -> _A
         return [
             (
                 random_data_for_field(field.child_type, name)
-                if not isinstance(field.child_type, Model)
-                else random_model_obj(field.child_type, as_json=True)
+                if not (isinstance(field.child_type, type) and issubclass(field.child_type, Model))
+                else random_model_obj(field.child_type, as_json=True)  # pyright: ignore[reportArgumentType]
             )
             for _ in range(random.randint(1, 4))
         ]
@@ -591,7 +591,7 @@ def random_data_for_field(field: _Field, name: str, minimal: bool = False) -> _A
 
 
 # noinspection PyProtectedMember
-def random_model_obj(model: odm.Model, as_json: bool = False) -> _Any:
+def random_model_obj(model: type[odm.Model], as_json: bool = False) -> _Any:
     """Create a random valid instance for the given model"""
     data = {}
     for f_name, f_value in model.fields().items():
@@ -600,11 +600,11 @@ def random_model_obj(model: odm.Model, as_json: bool = False) -> _Any:
     if as_json:
         return data
     else:
-        return model(data)  # type: ignore[operator]
+        return model(data)
 
 
 # noinspection PyProtectedMember
-def random_minimal_obj(model: odm.Model, as_json: bool = False) -> _Any:
+def random_minimal_obj(model: type[odm.Model], as_json: bool = False) -> _Any:
     """Create a minimal valid instance for the given model"""
     data = {}
     for f_name, f_value in model.fields().items():
@@ -614,4 +614,4 @@ def random_minimal_obj(model: odm.Model, as_json: bool = False) -> _Any:
     if as_json:
         return data
     else:
-        return model(data)  # type: ignore[operator]
+        return model(data)

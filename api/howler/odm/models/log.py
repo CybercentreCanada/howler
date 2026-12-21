@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 from howler import odm
 from howler.common.exceptions import HowlerValueError
 from howler.odm.howler_enum import HowlerEnum
@@ -20,12 +22,13 @@ class Log(odm.Model):
     previous_value = odm.Optional(odm.Keyword(description="The value the key is changing from."))
     user = odm.Keyword(description="User ID who created the log event.")
 
-    def __init__(self, data: dict = None, *args, **kwargs):
-        if "explanation" not in data:
+    def __init__(self, data: dict | None = None, *args: Any, **kwargs: Any):
+        raw_data: Any = {} if data is None else cast(dict[str, Any], data)
+        if "explanation" not in raw_data:
             required_keys = {"key", "new_value", "previous_value"}
-            if required_keys.intersection(set(data.keys())) != required_keys:
+            if required_keys.intersection(set(raw_data.keys())) != required_keys:
                 raise HowlerValueError(
                     f"If no explanation provided, you must provide the following values: {','.join(required_keys)}"
                 )
 
-        super().__init__(data, *args, **kwargs)
+        super().__init__(raw_data, *args, **kwargs)

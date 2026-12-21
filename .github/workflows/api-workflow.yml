@@ -97,6 +97,13 @@ jobs:
       - name: Run type checking
         run: poetry run type_check
 
+      - name: Run ty
+        run: poetry run ty check --output-format=github
+
+      - name: Run mypy (non-blocking)
+        continue-on-error: true
+        run: poetry run mypy_check
+
       - name: Run hadolint formatting checks
         uses: hadolint/hadolint-action@v3.5.0
         with:

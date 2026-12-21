@@ -1,6 +1,6 @@
 import json
 from collections.abc import Callable, Iterable, Mapping
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import (
     AfterValidator,
@@ -45,13 +45,18 @@ def one_of(name: str, values: Iterable[str] | Callable[[], Iterable[str]]) -> Af
     Returns:
         AfterValidator: A validator to use in an ``Annotated`` argument type.
     """
-    static_allowed = None if callable(values) else dict.fromkeys(values)
+    if callable(values):
+        compute_allowed: Callable[[], Iterable[str]] | None = cast(Callable[[], Iterable[str]], values)  # pyright: ignore[reportUnnecessaryCast]
+        static_allowed: dict[str, None] | None = None
+    else:
+        compute_allowed = None
+        static_allowed = dict.fromkeys(values)
 
     def _check(value: Any) -> Any:
         if value is None:
             return value
 
-        allowed = dict.fromkeys(values()) if callable(values) else static_allowed
+        allowed = dict.fromkeys(compute_allowed()) if compute_allowed is not None else static_allowed
         assert allowed is not None  # noqa: S101
         if value not in allowed:
             hint = f" Must be one of: {', '.join(allowed)}." if len(allowed) <= MAX_LISTED_VALUES else ""

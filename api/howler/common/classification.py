@@ -42,7 +42,7 @@ class Classification:
             "description",
         ]
         self.original_definition = classification_definition
-        self.levels_map: dict[str, int] = {}
+        self.levels_map: dict[str, Any] = {}
         self.levels_map_stl = {}
         self.levels_map_lts = {}
         self.levels_styles_map = {}

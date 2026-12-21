@@ -30,9 +30,9 @@ repos:
         language: script
         stages: [pre-commit]
         files: ^api/.*\.(toml|lock)
-      - id: basedpyright-api
-        name: Basedpyright (API)
-        entry: poetry -C api run basedpyright --project pyproject.toml --level warning
+      - id: ty-api
+        name: ty (API)
+        entry: poetry -C api run ty check --output-format=concise
         language: system
         stages: [pre-commit]
         files: ^api/(.*\.pyi?|pyproject\.toml|poetry\.lock)$

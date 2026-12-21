@@ -113,7 +113,7 @@ class DatastoreMixin(Generic[ModelType]):
             refresh = "wait_for"
 
         index_name = self.__class__.__name__.lower()
-        id_field = self.__class__._Model__id_field  # type: ignore[attr-defined]
+        id_field: str = getattr(self.__class__, "_Model__id_field")
         current_id = attrgetter(id_field)(self)
         collection = self.ds[index_name]
 

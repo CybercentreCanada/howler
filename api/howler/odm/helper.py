@@ -3,17 +3,17 @@ from datetime import datetime, timedelta
 from hashlib import md5
 from math import ceil
 from random import choice, choices, gauss, randint, random, sample
-from typing import Any, cast
+from typing import Any
 
 from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION, config
 from howler.datastore.howler_store import HowlerDatastore
 from howler.helper.discover import get_apps_list
-from howler.odm.base import Model
 from howler.odm.constants import Status
 from howler.odm.models.case import Case, CaseItem, CaseRule, CaseTask
 from howler.odm.models.dossier import Dossier
 from howler.odm.models.event import Event
+from howler.odm.models.header import Header
 from howler.odm.models.hit import Hit
 from howler.odm.models.howler_data import Escalation, Link
 from howler.odm.models.lead import Lead
@@ -49,7 +49,7 @@ def generate_useful_hit(  # noqa: C901
     event_ids: list[str] | None = None,
 ) -> Hit:
     "Create a random, useful/cogent hit for synthetic data"
-    hit: Hit = random_model_obj(cast(Model, Hit))
+    hit: Hit = random_model_obj(Hit)
 
     if CLASSIFICATION.enforce:
         hit.classification = CLASSIFICATION.UNRESTRICTED
@@ -85,19 +85,21 @@ def generate_useful_hit(  # noqa: C901
     hit.threat.tactic.name = lookups.get("tactics", {}).get(tactic_id, {}).get("name", "Unknown")
     hit.threat.technique.id = technique_id
     hit.threat.technique.name = lookups.get("techniques", {}).get(technique_id, {}).get("name", "Unknown")
-    hit.howler.outline.threat = get_random_ip()
-    hit.howler.outline.target = get_random_host()
-    hit.howler.outline.indicators = []
+    outline = hit.howler.outline or Header({})
+    hit.howler.outline = outline
+    outline.threat = get_random_ip()
+    outline.target = get_random_host()
+    outline.indicators = []
     for _ in range(round(rand_seed * 12)):
         ind_type = choice(["ip", "file", "department", "user_agent"])
         if ind_type == "ip":
-            hit.howler.outline.indicators.append(get_random_ip())
+            outline.indicators.append(get_random_ip())
         elif ind_type == "file":
-            hit.howler.outline.indicators.append(get_random_filename())
+            outline.indicators.append(get_random_filename())
         elif ind_type == "department":
-            hit.howler.outline.indicators.append(random_department()[0])
+            outline.indicators.append(random_department()[0])
         elif ind_type == "user_agent":
-            hit.howler.outline.indicators.append(get_random_user_agent())
+            outline.indicators.append(get_random_user_agent())
 
     hit.cloud.service.name = choice(
         [
@@ -187,21 +189,23 @@ def generate_useful_hit(  # noqa: C901
     else:
         hit.howler.expiry = None
 
-    hit.howler.outline.threat = choice(
+    outline_threat = outline.threat or get_random_ip()
+    outline.threat = choice(
         [
-            hit.howler.outline.threat,
-            hit.howler.outline.threat,
-            hit.howler.outline.threat,
-            f"{md5(hit.howler.outline.threat.encode()).hexdigest()}-thing.baduser.org",  # noqa: S324
+            outline_threat,
+            outline_threat,
+            outline_threat,
+            f"{md5(outline_threat.encode()).hexdigest()}-thing.baduser.org",  # noqa: S324
         ]
     )
 
-    hit.howler.outline.target = choice(
+    outline_target = outline.target or get_random_host()
+    outline.target = choice(
         [
-            hit.howler.outline.target,
-            hit.howler.outline.target,
-            hit.howler.outline.target,
-            f"{md5(hit.howler.outline.target.encode()).hexdigest()}.gc.ca",  # noqa: S324
+            outline_target,
+            outline_target,
+            outline_target,
+            f"{md5(outline_target.encode()).hexdigest()}.gc.ca",  # noqa: S324
         ]
     )
 
@@ -322,7 +326,7 @@ def generate_useful_hit(  # noqa: C901
 
             if hit.howler.analytic.lower() != "assemblyline":
                 hit.assemblyline = None
-            else:
+            elif hit.assemblyline is not None:  # pyright: ignore[reportUnknownMemberType]
                 verdict = choice(["info", "malicious", "safe", "suspicious"])
                 for host in hit.assemblyline.antivirus:
                     host.verdict = verdict
@@ -359,7 +363,7 @@ def generate_useful_event(  # noqa: C901
     lookups: dict[str, dict[str, Any]], users: list[str], prune: bool = True
 ) -> Event:
     "Create a random, useful/cogent event for synthetic data"
-    event: Event = random_model_obj(cast(Model, Event))
+    event: Event = random_model_obj(Event)
 
     rand_seed = random()
 

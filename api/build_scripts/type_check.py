@@ -9,12 +9,7 @@ def prep_command(cmd: str) -> list[str]:
 
 
 def main() -> None:
-    "Main type checking script"
-    result = subprocess.check_output(prep_command('find howler -type f -name "*.py"')).decode().strip().split("\n")
-
-    print("\n=== mypy ===", flush=True)
-    subprocess.check_call(prep_command(f"python -m mypy {' '.join(result)}"))
-
+    "Main type checking script. basedpyright is the blocking type gate; see mypy_check.py for the advisory mypy run."
     print("\n=== basedpyright ===", flush=True)
     subprocess.check_call(prep_command("python -m basedpyright --project pyproject.toml --level warning"))
 

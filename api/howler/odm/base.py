@@ -29,7 +29,13 @@ import arrow
 import validators
 
 from howler.common import loader
-from howler.common.exceptions import HowlerKeyError, HowlerNotImplementedError, HowlerTypeError, HowlerValueError
+from howler.common.exceptions import (
+    HowlerAttributeError,
+    HowlerKeyError,
+    HowlerNotImplementedError,
+    HowlerTypeError,
+    HowlerValueError,
+)
 from howler.common.net import is_valid_domain, is_valid_ip
 from howler.odm import constants
 from howler.odm.howler_enum import HowlerEnum
@@ -70,14 +76,14 @@ class KeyMaskException(HowlerKeyError):
 class _Field:
     def __init__(
         self,
-        name=None,
+        name: str | None = None,
         index=None,
         store=None,
         copyto=None,
         default=None,
         description=None,
         deprecated_description=None,
-        reference=None,
+        reference: str | None = None,
         optional=False,
         deprecated=False,
         sync=True,
@@ -110,6 +116,8 @@ class _Field:
         """Read the value of this field from the model instance (obj)."""
         if obj is None:
             return obj
+        if self.name is None:
+            raise HowlerValueError("Field name is not set")
         if self.name in obj._odm_removed:
             raise KeyMaskException(self.name)
         if self.getter_function is not None:
@@ -120,6 +128,8 @@ class _Field:
     # noinspection PyProtectedMember
     def __set__(self, obj, value):
         """Set the value of this field, calling a setter method if available."""
+        if self.name is None:
+            raise HowlerValueError("Field name is not set")
         if self.name in obj._odm_removed:
             raise KeyMaskException(self.name)
         value = self.check(value)
@@ -328,7 +338,7 @@ class Any(Keyword):
         kwargs["store"] = False
         super().__init__(*args, **kwargs)
 
-    def check(self, value, **_):
+    def check(self, value: _Any, context: list[str] = [], **kwargs: _Any):
         return value
 
 
@@ -380,7 +390,7 @@ class IP(Keyword):
         super().__init__(*args, **kwargs)
         self.validation_regex = re.compile(constants.IP_ONLY_REGEX)
 
-    def check(self: Self, value: str, context: list[str] = [], **kwargs):
+    def check(self: Self, value: _Any | None, context: list[str] = [], **kwargs: _Any):
         if not value:
             return None
 
@@ -423,7 +433,7 @@ class Email(Keyword):
         super().__init__(*args, **kwargs)
         self.validation_regex = re.compile(constants.EMAIL_REGEX)
 
-    def check(self: Self, value: str, context: list[str] = [], **kwargs):
+    def check(self: Self, value: _Any | None, context: list[str] = [], **kwargs: _Any):
         if not value:
             return None
 
@@ -447,7 +457,7 @@ class URI(Keyword):
         super().__init__(*args, **kwargs)
         self.validation_regex = re.compile(constants.FULL_URI)
 
-    def check(self: Self, value: str, context: list[str] = [], **kwargs):
+    def check(self: Self, value: _Any | None, context: list[str] = [], **kwargs: _Any):
         if not value:
             return None
 
@@ -563,7 +573,7 @@ class UUID(Keyword):
         super().__init__(*args, **kwargs)
         self.default_set = True
 
-    def check(self, value, **kwargs):
+    def check(self, value: _Any, context: list[str] = [], **kwargs: _Any):
         if value is None:
             value = get_random_id()
 
@@ -746,7 +756,7 @@ class Classification(Keyword):
         self.engine = loader.get_classification(yml_config=yml_config)
         self.is_uc = is_user_classification
 
-    def check(self, value, **kwargs):
+    def check(self, value: _Any, context: list[str] = [], **kwargs: _Any):
         if self.optional and value is None:
             return None
 
@@ -775,7 +785,7 @@ class ClassificationString(Keyword):
                     f"[{'.'.join(context) or self.name}]: Empty classification is not allowed without defaults"
                 )
 
-        if not self.engine.is_valid(value):
+        if value is None or not self.engine.is_valid(value):
             raise HowlerValueError(f"[{'.'.join(context) or self.name}]: Invalid classification: {value}")
 
         return str(value)
@@ -811,7 +821,7 @@ class TypedList(list):
 class List(_Field):
     """A field storing a sequence of typed elements."""
 
-    def __init__(self, child_type, **kwargs):
+    def __init__(self, child_type: _Field, **kwargs: _Any):
         super().__init__(**kwargs)
         self.child_type = child_type
 
@@ -929,7 +939,7 @@ class TypedMapping(dict):
 class Mapping(_Field):
     """A field storing a sequence of typed elements."""
 
-    def __init__(self, child_type, **kwargs):
+    def __init__(self, child_type: _Field, **kwargs: _Any):
         self.child_type = child_type
         super().__init__(**kwargs)
 
@@ -1113,7 +1123,7 @@ class Model:
 
         setattr(cls, namespace, field)
 
-        field._Model__description = description
+        setattr(field, "_Model__description", description)
         for name, field_data in field.fields().items():
             if not constants.FIELD_SANITIZER.match(name) or name in constants.BANNED_FIELDS:
                 raise HowlerValueError(f"Illegal variable name: {name}")
@@ -1223,26 +1233,24 @@ class Model:
 
         # Determine the type of Field we're dealing with
         # if possible return the Model class if wrapped in Compound
-        def get_type(field_class: _Field) -> tuple[str, Model | None]:
-            if field_class.__class__ == Optional:
+        def get_type(field_class: _Field) -> tuple[str, type[Model] | None]:
+            if isinstance(field_class, Optional):
                 return get_type(field_class.child_type)
-            elif field_class.__class__ == Compound:
+            elif isinstance(field_class, Compound):
                 name = field_class.child_type.__name__
 
                 return (
                     f"[{name}]({url_prefix}{name.lower()})",
                     field_class.child_type,
                 )
-            elif field_class.__class__ in [Mapping, List]:
-                child_type, child_class = (
-                    field_class.child_type.__class__.__name__,
-                    field_class.child_type.__class__,
-                )
-                if field_class.child_type.__class__ == Compound:
+            elif isinstance(field_class, (Mapping, List)):
+                child_type: str = field_class.child_type.__class__.__name__
+                child_class: type[Model] | None = None
+                if isinstance(field_class.child_type, Compound):
                     child_type, child_class = get_type(field_class.child_type)
                 return f"{field_class.__class__.__name__} [{child_type}]", child_class
             elif field_class.__class__.__name__ == "type":
-                return field_class.__name__, None
+                return getattr(field_class, "__name__", field_class.__class__.__name__), None
 
             return field_class.__class__.__name__, None
 
@@ -1251,37 +1259,39 @@ class Model:
 
             # Field description
             description = info.description
-            if description is None and info.__class__ == Optional:
+            if description is None and isinstance(info, Optional):
                 description = info.child_type.description
                 if info.child_type.reference:
-                    description += f'<br><a href="{info.child_type.reference}">Reference Link</a><br>'
+                    description = f'{description or ""}<br><a href="{info.child_type.reference}">Reference Link</a><br>'
             elif info.reference:
-                description += f'<br><a href="{info.reference}">Reference Link</a><br>'
+                description = f'{description or ""}<br><a href="{info.reference}">Reference Link</a><br>'
 
             # If field type is Enum, then show the possible values that can be used in the description
             if field_type == "Enum":
-                values = info.child_type.values if info.__class__ != Enum else info.values
-                none_value = False
-                if None in values:
-                    none_value = True
-                    values.remove(None)
+                enum_field = info.child_type if isinstance(info, Optional) else info
+                if isinstance(enum_field, Enum):
+                    values = enum_field.values
+                    none_value = False
+                    if None in values:
+                        none_value = True
+                        values.remove(None)
 
-                values = [f'"{v}"' if v else str(v) for v in sorted(values)]
-                values.append("None") if none_value else None
-                description = f"{description}<br>Values:<br>`{', '.join(values)}`"
+                    values = [f'"{v}"' if v else str(v) for v in sorted(values)]
+                    values.append("None") if none_value else None
+                    description = f"{description}<br>Values:<br>`{', '.join(values)}`"
 
             # Is this a required field?
-            if info.__class__ != Optional and not info.optional:
+            if not isinstance(info, Optional) and not info.optional:
                 required = ":material-checkbox-marked-outline: Yes"
             else:
                 required = ":material-minus-box-outline: Optional"
 
             if info.deprecated:
                 required += " :material-alert-box-outline: Deprecated - "
-                required += info.deprecated_description
-            elif info.__class__ == Optional and info.child_type.deprecated:
+                required += info.deprecated_description or ""
+            elif isinstance(info, Optional) and info.child_type.deprecated:
                 required += " :material-alert-box-outline: Deprecated - "
-                required += info.child_type.deprecated_description
+                required += info.child_type.deprecated_description or ""
 
             # Determine the correct default values to display
             default = f"`{info.default}`"
@@ -1310,42 +1320,40 @@ class Model:
 
     def __init__(
         self,
-        data: dict = None,
-        mask: list = None,
+        data: dict | None = None,
+        mask: list[str] | None = None,
         docid=None,
         ignore_extra_values=True,
         extra_fields={},
-        context=[],
+        context: list[str] = [],
     ):
         if len(context) == 0:
             context = [self.__class__.__name__.lower()]
 
-        if data is None:
-            data = {}
-
-        if not hasattr(data, "items"):
+        data_obj: _Any = typing.cast(_Any, data)
+        if data_obj is not None and not hasattr(data_obj, "items"):
             raise HowlerTypeError(f"'{self.__class__.__name__}' object must be constructed with dict like")
 
         # Do not mutate caller-owned dictionaries (including the internal
         # __index key sometimes added by as_primitives()).
-        data = dict(data)
-        if "__index" in data:
-            data.pop("__index")
+        raw_data: dict[_Any, _Any] = {} if data_obj is None else dict(data_obj)
+        if "__index" in raw_data:
+            raw_data.pop("__index")
 
         self._odm_py_obj = {}
         self._id = docid
         self.context = context
 
         # Parse the field mask for sub models
-        mask_map = {}
+        mask_map: dict[str, list[str] | None] = {}
         if mask is not None:
             for entry in mask:
                 if "." in entry:
                     child, sub_key = entry.split(".", 1)
-                    try:
-                        mask_map[child].append(sub_key)
-                    except KeyError:
+                    if child not in mask_map:
                         mask_map[child] = [sub_key]
+                    elif (existing_mask := mask_map[child]) is not None:
+                        existing_mask.append(sub_key)
                 else:
                     mask_map[entry] = None
 
@@ -1357,11 +1365,11 @@ class Model:
             fields = {k: v for k, v in fields.items() if k in mask_map}
 
         # Trim out keys that actually belong to sub sections
-        data = flat_to_nested(data)
+        raw_data = flat_to_nested(raw_data)
 
         # Check to make sure we can use all the data we are given
-        self.unused_keys = set(data.keys()) - set(fields.keys()) - constants.BANNED_FIELDS
-        extra_keys = set(extra_fields.keys()) - set(data.keys())
+        self.unused_keys = set(raw_data.keys()) - set(fields.keys()) - constants.BANNED_FIELDS
+        extra_keys = set(extra_fields.keys()) - set(raw_data.keys())
         if self.unused_keys and not ignore_extra_values:
             raise HowlerValueError(
                 f"[{'.'.join(context)}]: object was created with invalid parameters: {', '.join(self.unused_keys)}"
@@ -1376,7 +1384,7 @@ class Model:
                 params["extra_fields"] = extra_fields[name]
 
             try:
-                value = data[name]
+                value = raw_data[name]
             except KeyError:
                 if field_type.default_set:
                     value = copy.copy(field_type.default)
@@ -1412,7 +1420,7 @@ class Model:
             if isinstance(field_type, Optional):
                 field_type = field_type.child_type
 
-            if value is not None or (value is None and field_type.default_set):
+            if value is not None or (value is None and isinstance(field_type, _Field) and field_type.default_set):
                 if strip_null and value is None:
                     continue
 
@@ -1475,12 +1483,12 @@ class Model:
             raise HowlerKeyError(f"[{'.'.join(self.context)}]: {name}")
         return self.__setattr__(name, value)
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str):
         # Any attribute that hasn't been explicitly declared is forbidden
         if name.rstrip("_") not in self.fields():
-            raise HowlerKeyError(f"[{'.'.join(self.context)}]: {name}")
+            raise HowlerAttributeError(f"[{'.'.join(self.context)}]: {name}")
 
-        return super().__getattr__(name)
+        return object.__getattribute__(self, name)
 
     def __setattr__(self, name, value):
         # Any attribute that hasn't been explicitly declared is forbidden

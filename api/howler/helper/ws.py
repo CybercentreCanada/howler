@@ -2,6 +2,7 @@
 
 import selectors
 from time import time
+from typing import Any
 
 from wsproto import ConnectionType, WSConnection
 from wsproto.events import (
@@ -39,14 +40,14 @@ class ConnectionClosed(RuntimeError):
 class Base:
     def __init__(
         self,
-        sock=None,
-        connection_type=None,
-        receive_bytes=4096,
-        ping_interval=None,
-        max_message_size=None,
-        thread_class=None,
-        event_class=None,
-        selector_class=None,
+        sock: Any = None,
+        connection_type: ConnectionType | None = None,
+        receive_bytes: int = 4096,
+        ping_interval: float | None = None,
+        max_message_size: int | None = None,
+        thread_class: Any = None,
+        event_class: Any = None,
+        selector_class: Any = None,
     ):
         #: The name of the subprotocol chosen for the WebSocket connection.
         self.subprotocol = None
@@ -56,13 +57,13 @@ class Base:
         self.ping_interval = ping_interval
         self.max_message_size = max_message_size
         self.pong_received = True
-        self.input_buffer = []
-        self.incoming_message = None
+        self.input_buffer: list[str | bytes] = []
+        self.incoming_message: str | bytes | bytearray | None = None
         self.incoming_message_len = 0
         self.connected = False
         self.is_server = connection_type == ConnectionType.SERVER
         self.close_reason = CloseReason.NO_STATUS_RCVD
-        self.close_message = None
+        self.close_message: str | None = None
 
         if thread_class is None:
             import threading
@@ -77,6 +78,8 @@ class Base:
         self.selector_class = selector_class
         self.event = event_class()
 
+        if connection_type is None:
+            raise ValueError("connection_type must be provided")
         self.ws = WSConnection(connection_type)
         self.handshake()
 
@@ -154,7 +157,7 @@ class Base:
 
         while self.connected:
             try:
-                if sel:
+                if sel and self.ping_interval:
                     now = time()
                     if next_ping <= now or not sel.select(next_ping - now):
                         # we reached the timeout, we have to send a ping
@@ -226,17 +229,17 @@ class Base:
                         # concatenated more efficiently
                         self.incoming_message = event.data
                     elif isinstance(event, TextMessage):
-                        if not isinstance(self.incoming_message, bytearray):
+                        if isinstance(self.incoming_message, str):
                             # convert to bytearray and append
                             self.incoming_message = bytearray((self.incoming_message + event.data).encode())
-                        else:
+                        elif isinstance(self.incoming_message, bytearray):
                             # append to bytearray
                             self.incoming_message += event.data.encode()
                     else:
-                        if not isinstance(self.incoming_message, bytearray):
+                        if isinstance(self.incoming_message, bytes):
                             # convert to mutable bytearray and append
                             self.incoming_message = bytearray(self.incoming_message + event.data)
-                        else:
+                        elif isinstance(self.incoming_message, bytearray):
                             # append to bytearray
                             self.incoming_message += event.data
                     if not event.message_finished:  # type: ignore
@@ -302,14 +305,14 @@ class Server(Base):
 
     def __init__(
         self,
-        environ,
-        subprotocols=None,
-        receive_bytes=4096,
-        ping_interval=None,
-        max_message_size=None,
-        thread_class=None,
-        event_class=None,
-        selector_class=None,
+        environ: Any,
+        subprotocols: Any = None,
+        receive_bytes: int = 4096,
+        ping_interval: float | None = None,
+        max_message_size: int | None = None,
+        thread_class: Any = None,
+        event_class: Any = None,
+        selector_class: Any = None,
     ):
         self.environ = environ
         self.subprotocols = subprotocols or []
