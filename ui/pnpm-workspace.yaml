@@ -14,6 +14,10 @@ minimumReleaseAgeExclude:
 
 overrides:
   handlebars-async-helpers>handlebars: '4.*'
+  # @jsonforms/material-renderers 3.9+ requires MUI v9; keep the transitive clue-ui copy on 3.8 too.
+  '@jsonforms/core': '~3.8.0'
+  '@jsonforms/material-renderers': '~3.8.0'
+  '@jsonforms/react': '~3.8.0'
   # Selectors match intersecting declared ranges, not resolved versions.
   # Targets retain compatible updates above each security floor.
   '@xmldom/xmldom@>=0.9.0 <0.9.12': '~0.9.12'

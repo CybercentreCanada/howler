@@ -14,6 +14,9 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # @jsonforms/material-renderers 3.9+ requires MUI v9
+      - dependency-name: "@jsonforms/*"
+        update-types: ["version-update:semver-minor"]
     groups:
       npm:
         patterns:
