@@ -29,7 +29,13 @@ import arrow
 import validators
 
 from howler.common import loader
-from howler.common.exceptions import HowlerKeyError, HowlerNotImplementedError, HowlerTypeError, HowlerValueError
+from howler.common.exceptions import (
+    HowlerAttributeError,
+    HowlerKeyError,
+    HowlerNotImplementedError,
+    HowlerTypeError,
+    HowlerValueError,
+)
 from howler.common.net import is_valid_domain, is_valid_ip
 from howler.odm import constants
 from howler.odm.howler_enum import HowlerEnum
@@ -1319,7 +1325,7 @@ class Model:
         docid=None,
         ignore_extra_values=True,
         extra_fields={},
-        context=[],
+        context: list[str] = [],
     ):
         if len(context) == 0:
             context = [self.__class__.__name__.lower()]
@@ -1480,7 +1486,7 @@ class Model:
     def __getattr__(self, name: str):
         # Any attribute that hasn't been explicitly declared is forbidden
         if name.rstrip("_") not in self.fields():
-            raise HowlerKeyError(f"[{'.'.join(self.context)}]: {name}")
+            raise HowlerAttributeError(f"[{'.'.join(self.context)}]: {name}")
 
         return object.__getattribute__(self, name)
 
