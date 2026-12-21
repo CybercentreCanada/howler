@@ -1,0 +1,39 @@
+api/ty-baseline.json
+  s_a6be20bce2b345::t_1908deed193f5b 1-671
+docs/api/codebase.md
+  s_a6be20bce2b345::t_44eea7d11de65c 14-15
+api/build_scripts/type_check.py
+  s_a6be20bce2b345::t_68f473507f41b5 12
+api/pyproject.toml
+  s_a6be20bce2b345::t_f0adcf44e2f270 180,182
+  s_a6be20bce2b345::t_7dcd178113b050 181,183-203
+  s_a6be20bce2b345::t_0bf8911d0324b7 360
+  s_a6be20bce2b345::t_59c9982793b415 394
+api/build_scripts/mypy_check.py
+  s_a6be20bce2b345::t_399a605fd27139 5,8-9,15,20,29-35
+  s_a6be20bce2b345::t_509a0137ecd595 23-24
+  s_a6be20bce2b345::t_4fa8bde4798cbb 1-4,6-7,10-14,16-19,21-22,25-28,36-40
+.github/workflows/api-workflow.yml
+  s_a6be20bce2b345::t_9c8ec1d0dbcceb 100-103
+AGENTS.md
+  s_a6be20bce2b345::t_33013782b7141f 28,32-34
+  s_a6be20bce2b345::t_877f36c1c65dda 35
+api/poetry.lock
+  s_a6be20bce2b345::t_1cc15b67638a18 3506-3533,3965
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "14f598d0fa501e7ceff189a8611be6a66fb41f26",
+  "prompts": {},
+  "sessions": {
+    "s_a6be20bce2b345": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d66c48fc4ffeX0eSezD2KoQxYM",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
