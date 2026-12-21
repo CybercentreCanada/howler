@@ -1,0 +1,27 @@
+.github/workflows/api-workflow.yml
+  s_85a7da59f30825::t_a2fc9698e79bbe 188
+api/test/integration/api/test_actions.py
+  s_85a7da59f30825::t_a2fc9698e79bbe 21,259-264,338-339,341-349,368-369,371-379
+api/test/integration/actions/test_add_label.py
+  s_85a7da59f30825::t_a2fc9698e79bbe 10,67-72,88-93
+api/test/integration/cronjobs/test_retention.py
+  s_85a7da59f30825::t_a2fc9698e79bbe 276-292
+api/test/utils/seed.py
+  s_85a7da59f30825::t_a2fc9698e79bbe 7,278-287,297,309
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5b0e60b9d006be7451da5960afe3ac765c77e32d",
+  "prompts": {},
+  "sessions": {
+    "s_85a7da59f30825": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d658a661fffeo3h8F6OM2Z6Rhs",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
