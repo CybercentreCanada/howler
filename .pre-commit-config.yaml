@@ -35,7 +35,7 @@ repos:
         entry: poetry -C api run ty check --output-format=concise
         language: system
         stages: [pre-commit]
-        files: ^api/(.*\.pyi?|pyproject\.toml|poetry\.lock|ty-baseline\.json)$
+        files: ^api/(.*\.pyi?|pyproject\.toml|poetry\.lock)$
         pass_filenames: false
       - id: poetry-check-client
         name: Poetry Check (client)

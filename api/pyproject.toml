@@ -180,9 +180,6 @@ root = "test"
 ###############
 # ty settings #
 ###############
-[tool.ty]
-baseline = "ty-baseline.json"
-
 [tool.ty.environment]
 python-version = "3.10"
 
