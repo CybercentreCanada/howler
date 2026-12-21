@@ -1,3 +1,4 @@
+# pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 import base64
 import json
 import re
@@ -15,9 +16,10 @@ from howler.datastore.howler_store import HowlerDatastore
 from howler.odm.helper import generate_useful_hit
 from howler.odm.models.action import Action
 from howler.odm.models.howler_data import Assessment, HitStatusTransition
-from howler.odm.random_data import create_actions, create_hits, wipe_actions, wipe_hits
+from howler.odm.random_data import create_actions, wipe_actions, wipe_hits
 from howler.services import hit_service
 from test.conftest import APIError, get_api_data
+from test.utils.seed import bulk_create_hits
 
 
 @pytest.fixture(scope="module")
@@ -27,13 +29,8 @@ def datastore(datastore_connection):
     try:
         wipe_hits(ds)
         wipe_actions(ds)
-        create_hits(ds, hit_count=10)
+        bulk_create_hits(ds, hit_count=10, with_analytics=False, commit=True)
         create_actions(ds)
-
-        ds.hit.commit()
-        ds.action.commit()
-
-        time.sleep(1)
 
         yield ds
     finally:

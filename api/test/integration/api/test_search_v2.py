@@ -1,3 +1,4 @@
+# pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 import json
 from typing import cast
 from uuid import uuid4
@@ -6,17 +7,8 @@ import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
 from howler.odm.models.hit import Hit
-from howler.odm.random_data import (
-    create_hits,
-    create_overviews,
-    create_templates,
-    create_users,
-    wipe_hits,
-    wipe_overviews,
-    wipe_templates,
-    wipe_users,
-)
 from test.conftest import APIError, get_api_data
+from test.utils.seed import add_cloned_users, delete_docs, ensure_readonly_search_data
 
 TEST_SIZE = 10
 collections = ["user"]
@@ -25,24 +17,24 @@ collections = ["user"]
 @pytest.fixture(scope="module")
 def datastore(datastore_connection):
     ds = datastore_connection
+    created_user_ids: list[str] = []
     try:
-        u = ds.user.get("user")
-        for x in range(TEST_SIZE - 2):
-            u.name = f"TEST_{x}"
-            ds.user.save(u.name, u)
-        ds.user.commit()
-
-        create_hits(datastore_connection, hit_count=15)
-        create_templates(datastore_connection)
-        create_overviews(datastore_connection)
-
+        ensure_readonly_search_data(
+            ds,
+            hit_count=40,
+            event_count=40,
+            with_templates=True,
+            with_overviews=True,
+            ensure_analytic="Password Checker",
+            require_detection=True,
+        )
+        created_user_ids = add_cloned_users(
+            ds,
+            [(f"TEST_{x}", f"TEST_{x}", None) for x in range(TEST_SIZE - 2)],
+        )
         yield ds
     finally:
-        wipe_hits(datastore_connection)
-        wipe_users(ds)
-        wipe_templates(ds)
-        wipe_overviews(ds)
-        create_users(ds)
+        delete_docs(ds.user, created_user_ids)
 
 
 def test_deep_search(datastore, login_session):

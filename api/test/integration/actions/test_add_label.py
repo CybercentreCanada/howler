@@ -1,3 +1,4 @@
+# pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 import json
 import time
 from uuid import uuid4
@@ -5,8 +6,9 @@ from uuid import uuid4
 import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.random_data import create_hits, wipe_hits
+from howler.odm.random_data import wipe_hits
 from test.conftest import get_api_data
+from test.utils.seed import bulk_create_hits
 
 
 def _execute(session, host, query: str, category: str, label: str):
@@ -34,11 +36,7 @@ def datastore(datastore_connection):
 
     try:
         wipe_hits(ds)
-        create_hits(ds, hit_count=5)
-
-        ds.hit.commit()
-
-        time.sleep(1)
+        bulk_create_hits(ds, hit_count=5, with_analytics=False, commit=True)
 
         yield ds
     finally:
