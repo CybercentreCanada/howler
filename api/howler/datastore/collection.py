@@ -19,7 +19,6 @@ from typing import Any, Generic, Literal, TypeVar, cast, overload
 import elasticsearch
 from datemath import dm
 from datemath.helpers import DateMathException
-from elastic_transport import ApiResponseMeta
 from opentelemetry import trace
 
 from howler import odm
@@ -178,6 +177,7 @@ class ESCollection(Generic[ModelType]):
     TASK_POLL_TIMEOUT = 3600.0
     TASK_POLL_INTERVAL = 0.5
     MAX_VERSION_CONFLICT_ATTEMPTS = 3
+    ILM_ALIAS_REFRESH_INTERVAL = 5.0
     UPDATE_SET = "SET"
     UPDATE_INC = "INC"
     UPDATE_DEC = "DEC"
@@ -242,10 +242,12 @@ class ESCollection(Generic[ModelType]):
         )
         self.shards = int(environ.get(f"ELASTIC_{name.upper()}_SHARDS", environ.get("ELASTIC_DEFAULT_SHARDS", 1)))
         self._index_list: list[str] = []
+        self._ilm_alias_indices: list[str] = []
+        self._ilm_alias_refreshed_at: float | None = None
 
         self.datastore = datastore
         self.name = f"{DATASTORE_INDEX_PREFIX}-{name}"
-        self.ilm_config = ilm_config
+        self.ilm_config: Any = ilm_config
         self.index_name = f"{self.name}_hot"
         self.model_class = model_class
         self.validate = validate
@@ -1229,17 +1231,28 @@ class ESCollection(Generic[ModelType]):
             out = []
 
         if key_list:
-            data = self.with_retries(self.datastore.client.mget, ids=key_list, index=self.name)
+            if self.ilm_config:
+                found_docs = self._ilm_mget(list(dict.fromkeys(cast(list[str], key_list))))
+                remaining_keys: list[str] = []
+                for key in cast(list[str], key_list):
+                    row = found_docs.get(key)
+                    if row is None:
+                        remaining_keys.append(key)
+                    else:
+                        add_to_output(dict(row["_source"]), row["_id"])
+                key_list = remaining_keys
+            else:
+                data = self.with_retries(self.datastore.client.mget, ids=key_list, index=self.name)
 
-            for row in data.get("docs", []):
-                if "found" in row and not row["found"]:
-                    continue
+                for row in data.get("docs", []):
+                    if "found" in row and not row["found"]:
+                        continue
 
-                try:
-                    key_list.remove(row["_id"])
-                    add_to_output(row["_source"], row["_id"])
-                except ValueError:
-                    logger.exception("MGet returned multiple documents for id: %s", row["_id"])
+                    try:
+                        cast(list[str], key_list).remove(row["_id"])
+                        add_to_output(row["_source"], row["_id"])
+                    except ValueError:
+                        logger.exception("MGet returned multiple documents for id: %s", row["_id"])
 
         if key_list and error_on_missing:
             raise MultiKeyError(key_list, out)
@@ -1300,8 +1313,11 @@ class ESCollection(Generic[ModelType]):
         :param access_control: optional access control filter to limit the existence check
         :return: true/false depending if the document exists or not
         """
-        if self.ilm_config or access_control:
+        if access_control:
             return self._search_exists(key, access_control=access_control)
+
+        if self.ilm_config:
+            return key in self._ilm_mget([key], source=False)
 
         try:
             return cast(bool, self.with_retries(self.datastore.client.exists, index=self.name, id=key, _source=False))
@@ -1312,16 +1328,147 @@ class ESCollection(Generic[ModelType]):
             )
             return self._search_exists(key, access_control=access_control)
 
-    def _raise_document_not_found(self: Self, key: str, result: Any) -> typing.NoReturn:
-        """Raise the same error shape as an Elasticsearch document lookup for an empty search."""
-        meta = ApiResponseMeta(
-            status=404,
-            http_version="1.1",
-            headers=cast(Any, {}),
-            duration=0.0,
-            node=cast(Any, None),
-        )
-        raise elasticsearch.exceptions.NotFoundError(f"Document with id {key} not found", meta, result)
+    def _order_alias_indices(self: Self, alias_response: ABCMapping[str, Any]) -> list[str]:
+        """Return concrete alias backing indexes ordered newest-first."""
+
+        def sort_key(item: tuple[str, Any]) -> tuple[bool, str]:
+            index_name, metadata = item
+            empty: dict[str, Any] = {}
+            metadata_map: ABCMapping[str, Any] = (
+                cast(ABCMapping[str, Any], metadata) if isinstance(metadata, ABCMapping) else empty
+            )
+            raw_aliases: Any = metadata_map.get("aliases", empty)
+            aliases_map: ABCMapping[str, Any] = (
+                cast(ABCMapping[str, Any], raw_aliases) if isinstance(raw_aliases, ABCMapping) else empty
+            )
+            raw_alias_meta: Any = aliases_map.get(self.name, empty)
+            alias_meta: ABCMapping[str, Any] = (
+                cast(ABCMapping[str, Any], raw_alias_meta) if isinstance(raw_alias_meta, ABCMapping) else empty
+            )
+            is_write_index = bool(alias_meta.get("is_write_index", False))
+            return (is_write_index, index_name)
+
+        return [index_name for index_name, _ in sorted(alias_response.items(), key=sort_key, reverse=True)]
+
+    def _refresh_ilm_alias_indices(self: Self, force: bool = False) -> list[str]:
+        """Refresh the cached concrete backing index list for this collection's alias."""
+        now = time.monotonic()
+        if (
+            not force
+            and self._ilm_alias_refreshed_at is not None
+            and (now - self._ilm_alias_refreshed_at) < self.ILM_ALIAS_REFRESH_INTERVAL
+        ):
+            return self._ilm_alias_indices
+
+        try:
+            alias_response = self.with_retries(self.datastore.client.indices.get_alias, name=self.name)
+        except elasticsearch.exceptions.NotFoundError:
+            self._ilm_alias_indices = []
+        else:
+            raw_body: Any = (
+                alias_response if isinstance(alias_response, ABCMapping) else getattr(alias_response, "body", None)
+            )
+            if not isinstance(raw_body, ABCMapping):
+                raise DataStoreException("Elasticsearch alias lookup returned a malformed response.")
+            self._ilm_alias_indices = self._order_alias_indices(cast(ABCMapping[str, Any], raw_body))
+
+        self._ilm_alias_refreshed_at = now
+        return self._ilm_alias_indices
+
+    def _get_ilm_alias_indices(self: Self) -> list[str]:
+        """Return cached concrete backing indexes for this collection's alias, refreshing if empty."""
+        if not self._ilm_alias_indices:
+            return self._refresh_ilm_alias_indices()
+        return self._ilm_alias_indices
+
+    @staticmethod
+    def _is_index_not_found_error(error: Any) -> bool:
+        """Return whether a per-document multi-get error is an index_not_found_exception."""
+        if isinstance(error, ABCMapping):
+            error_map = cast(ABCMapping[str, Any], error)
+            if error_map.get("type") == "index_not_found_exception":
+                return True
+            root_cause = error_map.get("root_cause")
+            if isinstance(root_cause, list):
+                return any(
+                    isinstance(cause, ABCMapping)
+                    and cast(ABCMapping[str, Any], cause).get("type") == "index_not_found_exception"
+                    for cause in cast(list[Any], root_cause)
+                )
+            return False
+        return "index_not_found_exception" in str(error)
+
+    def _execute_ilm_mget(
+        self: Self,
+        indices: list[str],
+        key_list: list[str],
+        source: bool | None = None,
+    ) -> tuple[dict[str, dict[str, Any]], list[tuple[str | None, str | None, Any]]]:
+        """Run one multi-get across concrete indexes and select the newest copy per document ID."""
+        docs = [{"_index": index, "_id": key} for index in indices for key in key_list]
+        kwargs: dict[str, Any] = {"docs": docs, "realtime": True}
+        if source is not None:
+            kwargs["source"] = source
+
+        response = self.with_retries(self.datastore.client.mget, **kwargs)
+        index_rank = {index: rank for rank, index in enumerate(indices)}
+        found_docs: dict[str, dict[str, Any]] = {}
+        missing_index_errors: list[tuple[str | None, str | None, Any]] = []
+        for row in response.get("docs", []):
+            if "error" in row:
+                error = row["error"]
+                if not self._is_index_not_found_error(error):
+                    raise DataStoreException(
+                        f"Multi-get failed for index {row.get('_index')} document {row.get('_id')}: {error!r}"
+                    )
+                missing_index_errors.append((row.get("_index"), row.get("_id"), error))
+                continue
+
+            if not row.get("found"):
+                continue
+
+            doc_id = row["_id"]
+            if doc_id not in found_docs:
+                found_docs[doc_id] = row
+                continue
+
+            existing_rank = index_rank.get(found_docs[doc_id].get("_index", ""), len(indices))
+            candidate_rank = index_rank.get(row.get("_index", ""), len(indices))
+            if candidate_rank < existing_rank:
+                found_docs[doc_id] = row
+
+        return found_docs, missing_index_errors
+
+    def _ilm_mget(self: Self, key_list: list[str], source: bool | None = None) -> dict[str, dict[str, Any]]:
+        """Execute a real-time multi-get across an ILM collection's concrete backing indexes."""
+        if not key_list:
+            return {}
+
+        indices = self._get_ilm_alias_indices()
+        if not indices:
+            return {}
+
+        found_docs, missing_index_errors = self._execute_ilm_mget(indices, key_list, source=source)
+        missing_ids = [key for key in key_list if key not in found_docs]
+        if not missing_ids and not missing_index_errors:
+            return found_docs
+
+        # Bypass the miss throttle when Elasticsearch reports a missing backing index.
+        refreshed_indices = self._refresh_ilm_alias_indices(force=bool(missing_index_errors))
+        new_indices = [index for index in refreshed_indices if index not in indices]
+        if set(refreshed_indices) != set(indices) and missing_ids and new_indices:
+            retry_found, retry_errors = self._execute_ilm_mget(new_indices, missing_ids, source=source)
+            found_docs.update(retry_found)
+            missing_ids = [key for key in missing_ids if key not in found_docs]
+            missing_index_errors.extend(retry_errors)
+
+        for error_index, error_doc_id, error in missing_index_errors:
+            unresolved_doc = error_doc_id is None or error_doc_id in missing_ids
+            still_in_alias = error_index is None or error_index in refreshed_indices
+            if unresolved_doc and still_in_alias:
+                raise DataStoreException(f"Multi-get failed for index {error_index} document {error_doc_id}: {error!r}")
+
+        return found_docs
 
     @overload
     def _get(
@@ -1356,31 +1503,23 @@ class ESCollection(Generic[ModelType]):
         done = False
         while not done:
             try:
+                doc: Any
                 if self.ilm_config:
-                    result = self.with_retries(
-                        self.datastore.client.search,
-                        index=self.name,
-                        query={"ids": {"values": [key]}},
-                        size=1,
-                        seq_no_primary_term=True,
-                    )
-                    hits = result["hits"]["hits"]
-                    if not hits:
-                        self._raise_document_not_found(key, result)
-                    doc = hits[0]
+                    doc = self._ilm_mget([cast(str, key)]).get(cast(str, key))
                 else:
                     doc = self.with_retries(self.datastore.client.get, index=self.name, id=key)
 
-                if version:
-                    if self.ilm_config:
-                        version_token = f"{doc['_index']}---{doc['_seq_no']}---{doc['_primary_term']}"
-                    else:
-                        version_token = f"{doc['_seq_no']}---{doc['_primary_term']}"
-                    return (
-                        normalize_output(doc["_source"]),
-                        version_token,
-                    )
-                return normalize_output(doc["_source"])
+                if doc is not None:
+                    if version:
+                        if self.ilm_config:
+                            version_token = f"{doc['_index']}---{doc['_seq_no']}---{doc['_primary_term']}"
+                        else:
+                            version_token = f"{doc['_seq_no']}---{doc['_primary_term']}"
+                        return (
+                            normalize_output(doc["_source"]),
+                            version_token,
+                        )
+                    return normalize_output(doc["_source"])
             except elasticsearch.exceptions.NotFoundError:
                 pass
 
