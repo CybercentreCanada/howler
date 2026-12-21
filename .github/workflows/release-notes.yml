@@ -64,6 +64,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      copilot-requests: write
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -75,7 +76,7 @@ jobs:
       BRANCH: ${{ matrix.pr.branch }}
       COMPONENT: ${{ matrix.pr.component }}
       PACKAGE_PATH: ${{ matrix.pr.path }}
-      MODEL: ${{ vars.RELEASE_NOTES_MODEL || 'github-copilot/gpt-6-luna' }}
+      MODEL: ${{ vars.RELEASE_NOTES_MODEL || 'gpt-6-luna' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -126,23 +127,24 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install opencode
+      - name: Install Copilot CLI
         if: steps.prepare.outputs.skip != 'true' && steps.cache.outputs.cache-hit != 'true'
-        run: npm install -g @opencode/cli@2.6.6
+        run: npm install -g --no-audit --no-fund @github/copilot@1.0.129
 
-      - name: Rewrite the notes with opencode
+      - name: Rewrite the notes with Copilot CLI
         if: steps.prepare.outputs.skip != 'true' && steps.cache.outputs.cache-hit != 'true'
         env:
-          # A fine-grained PAT of a user with a Copilot seat and the "Copilot Requests" permission
-          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
-          OPENCODE_CONFIG: ${{ github.workspace }}/.github/release-notes/opencode.jsonc
-          OPENCODE_DISABLE_PROJECT_CONFIG: "1"
-          OPENCODE_DISABLE_AUTOUPDATE: "1"
+          # copilot-requests: write lets the workflow token call Copilot; usage is billed to the organization
+          GITHUB_TOKEN: ${{ github.token }}
+          COPILOT_HOME: ${{ runner.temp }}/copilot-home
         run: |
           for attempt in 1 2; do
             rm -f .release-notes/out/notes.md
-            timeout 8m opencode run --standalone --model "$MODEL" \
-              "$(cat .github/release-notes/prompt.md)" || true
+            timeout 8m copilot -s --no-ask-user --no-auto-update --no-custom-instructions \
+              --disable-builtin-mcps --disallow-temp-dir --model "$MODEL" \
+              --allow-tool='read' --allow-tool='write(.release-notes/out/notes.md)' \
+              --deny-tool='shell' --deny-tool='url' --deny-tool='memory' \
+              -p "$(cat .github/release-notes/prompt.md)" || true
             python3 scripts/release_notes.py validate --out-dir .release-notes && exit 0
             echo "::warning::Attempt $attempt did not produce valid notes"
           done
