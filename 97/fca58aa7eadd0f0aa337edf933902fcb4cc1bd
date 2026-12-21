@@ -1,0 +1,36 @@
+api/test/unit/services/test_ingest_correlation.py
+  s_6b694256e45575::t_f6155d4fde3963 354,356-360
+  s_6b694256e45575::t_84c67227422592 150,152-156
+api/test/unit/services/test_correlation_service.py
+  s_6b694256e45575::t_7fdb27e124f921 612,614-618,1070,1074,1081-1082,1085-1090
+  s_6b694256e45575::t_d1bccca02841e8 846-852,1239
+  s_6b694256e45575::t_4c5cecc80af689 1121,1142-1153,1156,1158-1159,1161-1162,1166,1175,1206
+  s_6b694256e45575::t_74f5270bb54a8a 876,878-882,1083-1084
+  s_6b694256e45575::t_50f0fab4129aa2 519-527
+api/howler/services/correlation_service.py
+  s_6b694256e45575::t_5c270e2b58da27 39-50,427,461-463,469,472,476-478,480,482-486,494
+api/test/unit/services/test_post_write_hook.py
+  s_6b694256e45575::t_9ec75d7aae7429 820
+api/test/unit/test_bulk.py
+  s_6b694256e45575::t_c1ac60d2d77908 215-219,223-225,236
+  s_6b694256e45575::t_afc4dbde0b99e5 211-214,220-222,226-235,237-245
+  s_6b694256e45575::t_6b1b9400bd0d53 3
+api/howler/datastore/bulk.py
+  s_6b694256e45575::t_d5e9a3e2d449f6 202-244,250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "97fca58aa7eadd0f0aa337edf933902fcb4cc1bd",
+  "prompts": {},
+  "sessions": {
+    "s_6b694256e45575": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d668cfb60ffeYMey55P1m2Oz3w",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
