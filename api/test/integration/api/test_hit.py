@@ -1,3 +1,4 @@
+# pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 import base64
 import json
 import uuid
@@ -11,7 +12,7 @@ from howler.datastore.howler_store import HowlerDatastore
 from howler.odm import Model
 from howler.odm.helper import create_users_with_username
 from howler.odm.models.hit import Hit
-from howler.odm.random_data import create_hits, wipe_analytics, wipe_hits
+from howler.odm.random_data import wipe_analytics, wipe_hits
 from howler.odm.randomizer import (
     get_random_filename,
     get_random_hash,
@@ -23,6 +24,7 @@ from howler.services import hit_service
 from howler.utils.dict_utils import flatten
 from test.conftest import APIError, get_api_data
 from test.utils.example_hashes import EXAMPLE_HASHES
+from test.utils.seed import bulk_create_hits, delete_docs
 
 valid_hit_data = [
     {
@@ -200,23 +202,35 @@ usernames = ["donald", "huey", "louie", "dewey"]
 
 @pytest.fixture(scope="module")
 def datastore(datastore_connection: HowlerDatastore):
+    created_users: list[str] = []
+    saved_users: dict[str, dict[str, Any]] = {}
     try:
+        for username in usernames:
+            if datastore_connection.user.exists(username):
+                saved_users[username] = datastore_connection.user.get(username).as_primitives(hidden_fields=True)
+            else:
+                created_users.append(username)
+
         wipe_hits(datastore_connection)
         create_users_with_username(datastore_connection, usernames)
 
-        # Create hits for get_hit test
-        for hit in valid_hit_data:
-            datastore_connection.hit.save(hit["howler"]["id"], hit)
-
-        create_hits(datastore_connection, hit_count=15)
-
-        # Commit changes to DataStore
-        datastore_connection.hit.commit()
+        bulk_create_hits(
+            datastore_connection,
+            hit_count=15,
+            extra_hits=valid_hit_data,
+            with_analytics=True,
+            commit=True,
+        )
 
         yield datastore_connection
     finally:
         wipe_hits(datastore_connection)
         wipe_analytics(datastore_connection)
+        delete_docs(datastore_connection.user, created_users)
+        if saved_users:
+            for username, doc in saved_users.items():
+                datastore_connection.user.save(username, doc)
+            datastore_connection.user.commit()
 
 
 # noinspection PyUnusedLocal

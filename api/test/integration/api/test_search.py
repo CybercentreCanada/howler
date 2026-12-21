@@ -1,3 +1,4 @@
+# pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 import json
 from typing import cast
 from unittest.mock import MagicMock, patch
@@ -9,17 +10,8 @@ from howler.datastore.howler_store import HowlerDatastore
 from howler.datastore.utils import project_stored_fields
 from howler.odm.constants import BANNED_FIELDS
 from howler.odm.models.hit import Hit
-from howler.odm.random_data import (
-    create_hits,
-    create_overviews,
-    create_templates,
-    create_users,
-    wipe_hits,
-    wipe_overviews,
-    wipe_templates,
-    wipe_users,
-)
 from test.conftest import APIError, get_api_data
+from test.utils.seed import add_cloned_users, delete_docs, ensure_readonly_search_data
 
 TEST_SIZE = 10
 collections = ["user"]
@@ -36,24 +28,24 @@ def _make_collection():
 @pytest.fixture(scope="module")
 def datastore(datastore_connection):
     ds = datastore_connection
+    created_user_ids: list[str] = []
     try:
-        u = ds.user.get("user")
-        for x in range(TEST_SIZE - 2):
-            u.name = f"TEST_{x}"
-            ds.user.save(u.name, u)
-        ds.user.commit()
-
-        create_hits(datastore_connection, hit_count=15)
-        create_templates(datastore_connection)
-        create_overviews(datastore_connection)
-
+        ensure_readonly_search_data(
+            ds,
+            hit_count=40,
+            event_count=40,
+            with_templates=True,
+            with_overviews=True,
+            ensure_analytic="Password Checker",
+            require_detection=True,
+        )
+        created_user_ids = add_cloned_users(
+            ds,
+            [(f"TEST_{x}", f"TEST_{x}", None) for x in range(TEST_SIZE - 2)],
+        )
         yield ds
     finally:
-        wipe_hits(datastore_connection)
-        wipe_users(ds)
-        wipe_templates(ds)
-        wipe_overviews(ds)
-        create_users(ds)
+        delete_docs(ds.user, created_user_ids)
 
 
 def test_deep_search(datastore, login_session):
@@ -175,35 +167,56 @@ def test_scroll_hit_default_fields_exclude_unstored_data(datastore, login_sessio
 
     hit = datastore.hit.search("howler.id:*", rows=1, as_obj=False)["items"][0]
     hit_id = hit["howler"]["id"]
-    datastore.hit.datastore.client.update(
-        index=datastore.hit.name,
-        id=hit_id,
-        doc={"howler": {"data": ["scroll projection regression secret"]}},
-        refresh="wait_for",
-    )
+    original_hit = datastore.hit.datastore.client.get(index=datastore.hit.name, id=hit_id)
+    original_howler = original_hit["_source"].get("howler", {})
+    had_data = "data" in original_howler
+    original_data = original_howler.get("data")
 
-    raw_hit = datastore.hit.datastore.client.get(index=datastore.hit.name, id=hit_id)
-    assert raw_hit["_source"]["howler"]["data"] == ["scroll projection regression secret"]
-
-    response = get_api_data(
-        session,
-        f"{host}/api/v1/search/hit/",
-        method="POST",
-        data=json.dumps({"query": f"howler.id:{hit_id}", "rows": 1, "deep_paging_id": "*", "scroll": "1m"}),
-    )
-    scroll_id = response.get("next_deep_paging_id")
-    if scroll_id:
-        get_api_data(
-            session,
-            f"{host}/api/v1/search/scroll",
-            method="DELETE",
-            data=json.dumps({"scroll_id": scroll_id}),
+    try:
+        datastore.hit.datastore.client.update(
+            index=datastore.hit.name,
+            id=hit_id,
+            doc={"howler": {"data": ["scroll projection regression secret"]}},
+            refresh="wait_for",
         )
 
-    assert response["items"]
-    item = response["items"][0]
-    assert item["id"] == hit_id
-    assert "data" not in item.get("howler", {})
+        raw_hit = datastore.hit.datastore.client.get(index=datastore.hit.name, id=hit_id)
+        assert raw_hit["_source"]["howler"]["data"] == ["scroll projection regression secret"]
+
+        response = get_api_data(
+            session,
+            f"{host}/api/v1/search/hit/",
+            method="POST",
+            data=json.dumps({"query": f"howler.id:{hit_id}", "rows": 1, "deep_paging_id": "*", "scroll": "1m"}),
+        )
+        scroll_id = response.get("next_deep_paging_id")
+        if scroll_id:
+            get_api_data(
+                session,
+                f"{host}/api/v1/search/scroll",
+                method="DELETE",
+                data=json.dumps({"scroll_id": scroll_id}),
+            )
+
+        assert response["items"]
+        item = response["items"][0]
+        assert item["id"] == hit_id
+        assert "data" not in item.get("howler", {})
+    finally:
+        if had_data:
+            datastore.hit.datastore.client.update(
+                index=datastore.hit.name,
+                id=hit_id,
+                doc={"howler": {"data": original_data}},
+                refresh=True,
+            )
+        else:
+            datastore.hit.datastore.client.update(
+                index=datastore.hit.name,
+                id=hit_id,
+                script={"source": "if (ctx._source.howler != null) { ctx._source.howler.remove('data'); }"},
+                refresh=True,
+            )
 
 
 @pytest.mark.parametrize("fl,include_id", [("howler.id", False), ("id,howler.id", True)])
@@ -253,54 +266,77 @@ def test_v2_search_and_scroll_project_a_stored_mapping_key(datastore, login_sess
     hit_ids = [hit["howler"]["id"] for hit in hits]
     assert len(hit_ids) == 2
 
-    for hit_id in hit_ids:
-        datastore.hit.datastore.client.update(
-            index=datastore.hit.name,
-            id=hit_id,
-            script={
-                "source": "ctx._source.labels = params.labels",
-                "params": {"labels": {"team": "pr652-cleanup", "other": "must-not-leak"}},
-            },
-            refresh="wait_for",
-        )
+    originals = {
+        hit_id: datastore.hit.datastore.client.get(index=datastore.hit.name, id=hit_id)["_source"] for hit_id in hit_ids
+    }
 
-    query = "labels.team:pr652-cleanup"
-    ordinary = get_api_data(
-        session,
-        f"{host}/api/v2/search/hit",
-        method="POST",
-        data=json.dumps({"query": query, "rows": 5, "fl": fl}),
-    )
-    assert len(ordinary["items"]) == 2
-    assert all(item.get("labels") == expected_labels for item in ordinary["items"])
+    try:
+        for hit_id in hit_ids:
+            datastore.hit.datastore.client.update(
+                index=datastore.hit.name,
+                id=hit_id,
+                script={
+                    "source": "ctx._source.labels = params.labels",
+                    "params": {"labels": {"team": "pr652-cleanup", "other": "must-not-leak"}},
+                },
+                refresh="wait_for",
+            )
 
-    first_page = get_api_data(
-        session,
-        f"{host}/api/v2/search/hit",
-        method="POST",
-        data=json.dumps({"query": query, "rows": 1, "fl": "labels", "deep_paging_id": "*", "scroll": "1m"}),
-    )
-    assert first_page["items"] == [{"labels": {"team": "pr652-cleanup", "other": "must-not-leak"}, "__index": "hit"}]
-    next_scroll_id = first_page.get("next_deep_paging_id")
-    assert next_scroll_id
-
-    second_page = get_api_data(
-        session,
-        f"{host}/api/v2/search/hit",
-        method="POST",
-        data=json.dumps({"query": query, "rows": 1, "fl": fl, "deep_paging_id": next_scroll_id, "scroll": "1m"}),
-    )
-    assert len(second_page["items"]) == 1
-    assert second_page["items"][0].get("labels") == expected_labels
-
-    terminal_scroll_id = second_page.get("next_deep_paging_id")
-    if terminal_scroll_id:
-        get_api_data(
+        query = "labels.team:pr652-cleanup"
+        ordinary = get_api_data(
             session,
-            f"{host}/api/v2/search/scroll",
-            method="DELETE",
-            data=json.dumps({"scroll_id": terminal_scroll_id}),
+            f"{host}/api/v2/search/hit",
+            method="POST",
+            data=json.dumps({"query": query, "rows": 5, "fl": fl}),
         )
+        assert len(ordinary["items"]) == 2
+        assert all(item.get("labels") == expected_labels for item in ordinary["items"])
+
+        first_page = get_api_data(
+            session,
+            f"{host}/api/v2/search/hit",
+            method="POST",
+            data=json.dumps({"query": query, "rows": 1, "fl": "labels", "deep_paging_id": "*", "scroll": "1m"}),
+        )
+        assert first_page["items"] == [
+            {"labels": {"team": "pr652-cleanup", "other": "must-not-leak"}, "__index": "hit"}
+        ]
+        next_scroll_id = first_page.get("next_deep_paging_id")
+        assert next_scroll_id
+
+        second_page = get_api_data(
+            session,
+            f"{host}/api/v2/search/hit",
+            method="POST",
+            data=json.dumps({"query": query, "rows": 1, "fl": fl, "deep_paging_id": next_scroll_id, "scroll": "1m"}),
+        )
+        assert len(second_page["items"]) == 1
+        assert second_page["items"][0].get("labels") == expected_labels
+
+        terminal_scroll_id = second_page.get("next_deep_paging_id")
+        if terminal_scroll_id:
+            get_api_data(
+                session,
+                f"{host}/api/v2/search/scroll",
+                method="DELETE",
+                data=json.dumps({"scroll_id": terminal_scroll_id}),
+            )
+    finally:
+        restore_ops = []
+        for hit_id, source in originals.items():
+            restore_ops.append({"update": {"_index": datastore.hit.name, "_id": hit_id}})
+            if "labels" in source:
+                restore_ops.append(
+                    {
+                        "script": {
+                            "source": "ctx._source.labels = params.labels",
+                            "params": {"labels": source["labels"]},
+                        }
+                    }
+                )
+            else:
+                restore_ops.append({"script": {"source": "ctx._source.remove('labels')"}})
+        datastore.hit.datastore.client.bulk(operations=restore_ops, refresh=True)
 
 
 def test_scroll_item_pruning_removes_top_level_and_nested_banned_fields():
