@@ -1,0 +1,183 @@
+name: Release Notes
+
+on:
+  workflow_run:
+    workflows: ["Release Please"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Release PR number (empty rewrites every open release PR)
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-notes
+  cancel-in-progress: false
+
+jobs:
+  find:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      matrix: ${{ steps.find.outputs.matrix }}
+      count: ${{ steps.find.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .release-please-config.json
+          sparse-checkout-cone-mode: false
+
+      - name: Find open release pull requests
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ONLY_PR: ${{ inputs.pr_number }}
+        run: |
+          prefix='release-please--branches--main--components--'
+          gh pr list --repo "$REPO" --state open --base main --label 'autorelease: pending' \
+            --json number,headRefName,isCrossRepository --limit 50 > prs.json
+          jq -c --arg prefix "$prefix" --arg only "$ONLY_PR" \
+            --slurpfile config .release-please-config.json '
+            [ .[]
+              | select(.isCrossRepository == false and (.headRefName | startswith($prefix)))
+              | select($only == "" or (.number | tostring) == $only)
+              | (.headRefName | ltrimstr($prefix)) as $component
+              | ($config[0].packages | to_entries[] | select(.value.component == $component) | .key) as $path
+              | {number, branch: .headRefName, component: $component, path: $path}
+            ]' prs.json > matrix.json
+          echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
+          echo "count=$(jq length matrix.json)" >> "$GITHUB_OUTPUT"
+
+  rewrite:
+    needs: find
+    if: needs.find.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        pr: ${{ fromJSON(needs.find.outputs.matrix) }}
+    env:
+      REPO: ${{ github.repository }}
+      PR: ${{ matrix.pr.number }}
+      BRANCH: ${{ matrix.pr.branch }}
+      COMPONENT: ${{ matrix.pr.component }}
+      PACKAGE_PATH: ${{ matrix.pr.path }}
+      MODEL: ${{ vars.RELEASE_NOTES_MODEL || 'github-copilot/gpt-6-luna' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read the release pull request
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .release-notes
+          gh pr view "$PR" --repo "$REPO" --json body,headRefOid > .release-notes/pr.json
+          jq -r .body .release-notes/pr.json > .release-notes/body.md
+          echo "head=$(jq -r .headRefOid .release-notes/pr.json)" >> "$GITHUB_OUTPUT"
+
+          changelog="$PACKAGE_PATH/CHANGELOG.md"
+          gh api "repos/$REPO/contents/$changelog?ref=$BRANCH" > .release-notes/changelog.json
+          jq -r .content .release-notes/changelog.json | base64 -d > .release-notes/CHANGELOG.md
+          echo "changelog=$changelog" >> "$GITHUB_OUTPUT"
+          echo "changelog_sha=$(jq -r .sha .release-notes/changelog.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare the model input
+        id: prepare
+        run: |
+          code=0
+          python3 scripts/release_notes.py prepare \
+            --body .release-notes/body.md --out-dir .release-notes \
+            --component "$COMPONENT" --path "$PACKAGE_PATH" > .release-notes/prepare.log || code=$?
+          cat .release-notes/prepare.log
+          if [ "$code" = 3 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "$code" = 0 ] || exit "$code"
+          grep '^hash=' .release-notes/prepare.log >> "$GITHUB_OUTPUT"
+
+      - name: Restore previously generated notes
+        id: cache
+        if: steps.prepare.outputs.skip != 'true'
+        uses: actions/cache@v4
+        with:
+          path: .release-notes/out/notes.md
+          key: release-notes-${{ env.COMPONENT }}-${{ hashFiles('.github/release-notes/**', 'scripts/release_notes.py') }}-${{ env.MODEL }}-${{ steps.prepare.outputs.hash }}
+
+      - uses: actions/setup-node@v4
+        if: steps.prepare.outputs.skip != 'true' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          node-version: "22"
+
+      - name: Install opencode
+        if: steps.prepare.outputs.skip != 'true' && steps.cache.outputs.cache-hit != 'true'
+        run: npm install -g @opencode/cli@2.6.6
+
+      - name: Rewrite the notes with opencode
+        if: steps.prepare.outputs.skip != 'true' && steps.cache.outputs.cache-hit != 'true'
+        env:
+          # A fine-grained PAT of a user with a Copilot seat and the "Copilot Requests" permission
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          OPENCODE_CONFIG: ${{ github.workspace }}/.github/release-notes/opencode.jsonc
+          OPENCODE_DISABLE_PROJECT_CONFIG: "1"
+          OPENCODE_DISABLE_AUTOUPDATE: "1"
+        run: |
+          for attempt in 1 2; do
+            rm -f .release-notes/out/notes.md
+            timeout 8m opencode run --standalone --model "$MODEL" \
+              "$(cat .github/release-notes/prompt.md)" || true
+            python3 scripts/release_notes.py validate --out-dir .release-notes && exit 0
+            echo "::warning::Attempt $attempt did not produce valid notes"
+          done
+          exit 1
+
+      - name: Validate the notes
+        if: steps.prepare.outputs.skip != 'true'
+        run: python3 scripts/release_notes.py validate --out-dir .release-notes
+
+      - name: Render the new body and changelog
+        if: steps.prepare.outputs.skip != 'true'
+        run: |
+          python3 scripts/release_notes.py render \
+            --body .release-notes/body.md --out-dir .release-notes \
+            --changelog .release-notes/CHANGELOG.md
+          cat .release-notes/body.new.md
+
+      - name: Update the release pull request
+        if: steps.prepare.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ steps.read.outputs.head }}
+          CHANGELOG_PATH: ${{ steps.read.outputs.changelog }}
+          CHANGELOG_SHA: ${{ steps.read.outputs.changelog_sha }}
+        run: |
+          gh pr view "$PR" --repo "$REPO" --json body,headRefOid > .release-notes/pr.now.json
+          if [ "$(jq -r .headRefOid .release-notes/pr.now.json)" != "$HEAD_SHA" ] ||
+            [ "$(jq -r .body .release-notes/pr.now.json)" != "$(cat .release-notes/body.md)" ]; then
+            echo "::notice::Release Please updated #$PR while the notes were generated; the next run will rewrite them"
+            exit 0
+          fi
+
+          jq -n --arg message "chore($COMPONENT): rewrite release notes" --arg branch "$BRANCH" \
+            --arg sha "$CHANGELOG_SHA" --rawfile content <(base64 -w0 .release-notes/changelog.new.md) \
+            '{message: $message, branch: $branch, sha: $sha, content: $content}' > .release-notes/commit.json
+          gh api -X PUT "repos/$REPO/contents/$CHANGELOG_PATH" --input .release-notes/commit.json > /dev/null
+          gh api -X PATCH "repos/$REPO/pulls/$PR" -F body=@.release-notes/body.new.md > /dev/null
+          echo "Rewrote the release notes of #$PR"
