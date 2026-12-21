@@ -1,6 +1,8 @@
 import json
 import logging
-import time
+from typing import cast
+
+import pytest
 
 from howler.common import loader
 from howler.datastore.howler_store import HowlerDatastore
@@ -10,6 +12,7 @@ from howler.odm.models.action import VALID_TRIGGERS, Action
 from howler.odm.models.howler_data import Assessment
 from howler.odm.random_data import create_users, wipe_users
 from howler.services import action_service, hit_service
+from test.utils.polling import poll_until
 
 
 def _drain_action_queues():
@@ -22,14 +25,19 @@ def _drain_action_queues():
 
 def _wait_for_hit_label(ds: HowlerDatastore, hit_id: str, label: str, timeout: float = 15) -> bool:
     """Poll until the expected label appears on a hit or timeout elapses."""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        ds.hit.commit()
+
+    def label_was_added() -> bool:
         hit = ds.hit.get(hit_id)
-        if hit and label in (hit.howler.labels.generic or []):
-            return True
-        time.sleep(0.5)
-    return False
+        if hit is None:
+            return False
+        generic_labels = cast(list[str] | None, hit.howler.labels.generic)
+        return label in (generic_labels or [])
+
+    try:
+        poll_until(label_was_added, timeout=timeout, interval=0.1, description=f"label {label!r} on hit {hit_id}")
+    except TimeoutError:
+        return False
+    return True
 
 
 def test_execute_action(datastore_connection: HowlerDatastore):
@@ -102,15 +110,15 @@ def test_execute_action(datastore_connection: HowlerDatastore):
     # Clear any stale items from all trigger queues
     _drain_action_queues()
 
-    hit_service.transition_hit(
+    hit_service.transition_hit(  # pyright: ignore[reportUnknownMemberType]
         test_hit_demote.howler.id, HitStatusTransition.ASSESS, user=user, assessment=Assessment.FALSE_POSITIVE
     )
 
-    hit_service.transition_hit(
+    hit_service.transition_hit(  # pyright: ignore[reportUnknownMemberType]
         test_hit_promote.howler.id, HitStatusTransition.ASSESS, user=user, assessment=Assessment.COMPROMISE
     )
 
-    # Wait for the background worker to process the queued actions
+    # Wait for the background worker to process both queued actions.
     assert _wait_for_hit_label(datastore_connection, test_hit_demote.howler.id, "demoted"), (
         "Label 'demoted' was not applied by the action queue worker within the timeout"
     )
@@ -124,55 +132,6 @@ def test_execute_action(datastore_connection: HowlerDatastore):
 
     datastore_connection.hit.delete(test_hit_promote.howler.id)
     datastore_connection.action.delete(action_promote.action_id)
-
-
-def test_execute_action_no_results(datastore_connection: HowlerDatastore):
-    lookups = loader.get_lookups()
-    users = datastore_connection.user.search("*:*")["items"]
-
-    test_hit = generate_useful_hit(lookups, users, False)
-    test_hit.howler.analytic = "test_triage_assess_promote"
-    datastore_connection.hit.save(test_hit.howler.id, test_hit)
-
-    datastore_connection.action.wipe()
-
-    # Create action
-    test_action = Action(
-        {
-            "triggers": ["promote"],
-            "name": "Test promote on triage",
-            "owner": "admin",
-            "query": "howler.id:jiksdfrhhbjnksdcfhbjnk",
-            "operations": [
-                {
-                    "operation_id": "add_label",
-                    "data_json": json.dumps({"category": "generic", "label": "promoted"}),
-                }
-            ],
-        }
-    )
-
-    datastore_connection.action.save(test_action.action_id, test_action)
-    datastore_connection.action.commit()
-    assert datastore_connection.action.exists(test_action.action_id)
-
-    # Clear stale items and enqueue via transition
-    _drain_action_queues()
-
-    hit_service.transition_hit(
-        test_hit.howler.id, HitStatusTransition.ASSESS, user=users[0], assessment=Assessment.FALSE_POSITIVE
-    )
-
-    # Wait long enough for the worker to process
-    time.sleep(3)
-
-    # The non-matching action should not have added a label
-    datastore_connection.hit.commit()
-    updated_hit = datastore_connection.hit.get(test_hit.howler.id)
-    assert "promoted" not in (updated_hit.howler.labels.generic or [])
-
-    datastore_connection.hit.delete(test_hit.howler.id)
-    datastore_connection.action.delete(test_action.action_id)
 
 
 def test_process_action_batch_create_trigger(datastore_connection: HowlerDatastore, caplog):
@@ -268,8 +227,10 @@ def test_process_action_batch_refreshes_unsearchable_hits(datastore_connection: 
         ds.action.delete(action.action_id)
 
 
-def test_process_action_batch_no_matching_action(datastore_connection: HowlerDatastore, caplog):
-    """Batch with no matching actions should produce no errors."""
+def test_process_action_batch_no_matching_action(
+    datastore_connection: HowlerDatastore, caplog: pytest.LogCaptureFixture
+):
+    """Ignore nonmatching triggers and queries without applying an action."""
     lookups = loader.get_lookups()
     wipe_users(datastore_connection)
     create_users(datastore_connection)
@@ -307,7 +268,14 @@ def test_process_action_batch_no_matching_action(datastore_connection: HowlerDat
     with caplog.at_level(logging.DEBUG):
         action_service.process_action_batch("create", batch)
 
-    # promote trigger action should not fire on a create trigger batch
+    # A promote action should not fire on a create trigger batch.
+    assert f"Running action {action.action_id}" not in caplog.text
+
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        action_service.process_action_batch("promote", batch)
+
+    # A matching trigger still skips an action whose query matches no hits.
     assert f"Running action {action.action_id}" not in caplog.text
 
     datastore_connection.hit.commit()

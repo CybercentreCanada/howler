@@ -15,6 +15,7 @@ from howler.app import app
 from howler.common import loader
 from howler.common.exceptions import HowlerInvalidParameterException
 from howler.datastore.collection import ESCollection
+from howler.datastore.howler_store import HowlerDatastore
 from howler.odm import random_data
 from howler.odm.models.hit import Hit
 
@@ -93,15 +94,18 @@ def seed_random():
 
 
 @pytest.fixture(scope="function")
-def hit_list(datastore_connection):
+def hit_list(datastore_connection: HowlerDatastore):
     random_data.wipe_analytics(datastore_connection)
     random_data.create_analytics(datastore_connection)
-    hits = []
-    lookups = loader.get_lookups()
-    users = datastore_connection.user.search("*:*")["items"]
-    for _ in range(5):
-        hit = random_data.generate_useful_hit(lookups=lookups, users=users, prune_hit=False)
-        hits.append(hit)
+    hits: list[Hit] = []
+    lookups: dict[str, Any] = loader.get_lookups()
+    users: list[str] = [
+        user.uname
+        for user in datastore_connection.user.search("*:*")["items"]  # pyright: ignore[reportUnknownMemberType]
+    ]
+    # One hit still exercises both hit and analytic writes for refresh forwarding.
+    hit = random_data.generate_useful_hit(lookups=lookups, users=users, prune_hit=False)
+    hits.append(hit)
     return hits
 
 
