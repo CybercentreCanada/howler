@@ -177,6 +177,30 @@ reportTypedDictNotRequiredAccess = "none"
 reportUnusedExpression = "none"
 root = "test"
 
+###############
+# ty settings #
+###############
+[tool.ty]
+baseline = "ty-baseline.json"
+
+[tool.ty.environment]
+python-version = "3.10"
+
+[tool.ty.src]
+include = ["howler"]
+
+[tool.ty.rules]
+# mypy and basedpyright still need these comments, so ty must not fail the run over them.
+unused-ignore-comment = "ignore"
+unused-type-ignore-comment = "ignore"
+
+# ODM models declare class attributes as plain values (e.g. `name: str = Keyword()`).
+[[tool.ty.overrides]]
+include = ["howler/odm/models/**"]
+
+[tool.ty.overrides.rules]
+invalid-assignment = "ignore"
+
 [tool.ruff]
 line-length = 120
 indent-width = 4
@@ -333,6 +357,7 @@ pre-commit = "^3.7.0"
 ruff = ">=0.8,<0.18"
 mypy = "^1.6.1"
 basedpyright = "^1.40.2"
+ty = "~1.5.0"
 
 [tool.poetry.group.test.dependencies]
 pytest = "9.2.0"
@@ -366,6 +391,7 @@ server = "howler.app:main"
 howler-migrate = "howler.external.run_migrations:main"
 test = "build_scripts.run_tests:main"
 type_check = "build_scripts.type_check:main"
+mypy_check = "build_scripts.mypy_check:main"
 mitre = "howler.external.generate_mitre:main"
 sigma = "howler.external.generate_sigma_rules:main"
 coverage_report = "build_scripts.coverage_reports:main"

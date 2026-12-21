@@ -11,7 +11,8 @@ This document outlines the overall structure of the Howler API codebase. The fir
   - `generate_classes.py` and `generate_md_docs.py` - used to create generated code and documentation based on the API endpoints and ODMs
   - `docker_health.py` - utility script to poll for keycloak and elasticsearch in a healthy state during build process
   - `run_tests.py` and `run_wrapped.py` - utility scripts to run tests and other scripts, wrapping the result in a markdown output for the build process
-  - `type_check.py` - run static type checking on the codebase
+  - `type_check.py` - run the blocking static type check (basedpyright) on the codebase
+  - `mypy_check.py` - run mypy as a non-blocking check and report its error count in the CI job summary
 - The API package's native version is in `pyproject.toml`; release workflows read it directly, and main image previews leave it unchanged.
 - `dev` - contains development docker images
   - `elasticsearch` - used as the backing database for Howler
