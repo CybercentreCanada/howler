@@ -1,0 +1,21 @@
+api/test/unit/test_ilm_collection.py
+  s_65d43229069535::t_846481d9873812 678-734
+api/howler/datastore/collection.py
+  s_65d43229069535::t_fd6bba6e09716b 1401-1419,1449,1470-1475
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "191791e38864b4459f069f8276c8941db2d103cf",
+  "prompts": {},
+  "sessions": {
+    "s_65d43229069535": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d66b8a38affeTU10PotC7DJtA2",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
