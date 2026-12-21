@@ -1,0 +1,23 @@
+api/howler/api/v2/task.py
+  s_a2336a8c83d1fd::t_f9ca894dcbd723 16
+api/howler/datastore/collection.py
+  s_a2336a8c83d1fd::t_cede2a5e400870 1383
+api/howler/api/v2/notification.py
+  s_a2336a8c83d1fd::t_ba0abdf8ff2969 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b6d206008bcef443b418da29ea503a412b6a5212",
+  "prompts": {},
+  "sessions": {
+    "s_a2336a8c83d1fd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d660d6eaaffe6RmEJ2x7gocOWF",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
