@@ -142,7 +142,9 @@ jobs:
             rm -f .release-notes/out/notes.md
             timeout 8m copilot -s --no-ask-user --no-auto-update --no-custom-instructions \
               --disable-builtin-mcps --disallow-temp-dir --model "$MODEL" \
+              --excluded-tools='rg' \
               --allow-tool='read' --allow-tool='write(.release-notes/out/notes.md)' \
+              --deny-tool='read(.env)' --deny-tool='read(.env.*)' --deny-tool='read(*.env)' \
               --deny-tool='shell' --deny-tool='url' --deny-tool='memory' \
               -p "$(cat .github/release-notes/prompt.md)" || true
             python3 scripts/release_notes.py validate --out-dir .release-notes && exit 0
