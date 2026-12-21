@@ -1,0 +1,19 @@
+api/test/conftest.py
+  s_1c68612d89c02d::t_b6ee4c49282733 80-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "43575b912d9bbdd75640f9dd4ace440ff6b1bbeb",
+  "prompts": {},
+  "sessions": {
+    "s_1c68612d89c02d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7aad9363ffex12fSwkBvA3L3q",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

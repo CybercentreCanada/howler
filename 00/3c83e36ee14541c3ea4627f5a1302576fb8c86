@@ -1,0 +1,19 @@
+api/CHANGELOG.md
+  s_9af4f3b8fdde08::t_1fd9ee469d4f94 5-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "003c83e36ee14541c3ea4627f5a1302576fb8c86",
+  "prompts": {},
+  "sessions": {
+    "s_9af4f3b8fdde08": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d673e7b17ffevTNZNLTCScLE2W",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
