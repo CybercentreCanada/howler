@@ -1,0 +1,20 @@
+api/howler/odm/base.py
+  s_c0b9a74a6a642f::t_54814773cae6b0 1328
+  s_c0b9a74a6a642f::t_55e75ea4060675 32-38,1489
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fc081ba6099b50897be3b42b6d85a6ee2592ac99",
+  "prompts": {},
+  "sessions": {
+    "s_c0b9a74a6a642f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d66b8f522ffeWzzarI9RpE6lQW",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
