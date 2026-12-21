@@ -1,0 +1,25 @@
+.github/dependabot.yml
+  s_79f344a9a2dcb5::t_f804214feae82e 17-19
+ui/package.json
+  s_79f344a9a2dcb5::t_d969797cce6600 24-26
+ui/pnpm-lock.yaml
+  s_79f344a9a2dcb5::t_d36edbe09414d3 9-11,56-57,59-60,62-63,1001-1002,1004-1005,1009-1013,1016-1017,1019,2520,3033-3035,5173-5175,5249,5253,5867,5874,5876,5879-5880,5884,5888,5890,7694-7695
+ui/pnpm-workspace.yaml
+  s_79f344a9a2dcb5::t_d44d9cf0317282 17-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8aaf5e32b398fba767e16983ca92adde28229c64",
+  "prompts": {},
+  "sessions": {
+    "s_79f344a9a2dcb5": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d664eb4f0ffe5C7EiRaHPSINk2",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
