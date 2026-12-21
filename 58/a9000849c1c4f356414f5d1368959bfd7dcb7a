@@ -1,0 +1,53 @@
+api/test/integration/test_datastore_add_namespace.py
+  s_8d2080a7b51c7f::t_657d3b7483f9b8 10-11
+  s_8d2080a7b51c7f::t_0460de14bf678d 30,32
+  s_8d2080a7b51c7f::t_9dce3aee3de147 1
+api/test/integration/actions/test_add_label.py
+  s_8d2080a7b51c7f::t_b3a6531b9d2454 1
+  s_8d2080a7b51c7f::t_3914457966cb06 39
+api/test/integration/api/test_hit.py
+  s_8d2080a7b51c7f::t_834459ddb3efbc 205-206,208-209,211-213,217-223,229-233
+  s_8d2080a7b51c7f::t_63b6bdee995463 1
+  s_8d2080a7b51c7f::t_0a336acc512f87 210
+api/test/integration/api/test_search_v2.py
+  s_8d2080a7b51c7f::t_ed1b517687a11f 1
+  s_8d2080a7b51c7f::t_af6b0e9ee3ddc3 11,20,22-34,37
+api/test/integration/service/test_search_service.py
+  s_8d2080a7b51c7f::t_bf6ff1b55850c0 1
+  s_8d2080a7b51c7f::t_32a76ce3282fc5 14,30,33-37,40
+api/test/integration/api/test_search.py
+  s_8d2080a7b51c7f::t_fd5dd285ef4c39 211,218
+  s_8d2080a7b51c7f::t_c28fc100ed7109 1
+  s_8d2080a7b51c7f::t_df6094df915a42 14
+  s_8d2080a7b51c7f::t_5453855a2860e6 31,33-45,48
+  s_8d2080a7b51c7f::t_caaaf07abdf99f 325,327,329-335,338-339
+  s_8d2080a7b51c7f::t_6532ccc7d8a2b1 170-173,175-181,183-186,188-190,192-210,212-217,219,269-271,273-293,295-305,307,309-311,313-324,326,328,336-337
+api/test/utils/seed.py
+  s_8d2080a7b51c7f::t_c58b26452e5e03 62-103,144-146,148,150-153
+  s_8d2080a7b51c7f::t_47e54f1ab23e0d 2
+  s_8d2080a7b51c7f::t_a33a733594939d 1,3-61,104-143,147,149,154-397
+api/test/integration/api/test_case_rules.py
+  s_8d2080a7b51c7f::t_3e5edb4bb00a5c 37
+api/test/integration/api/test_actions.py
+  s_8d2080a7b51c7f::t_19bb374ef8a035 1
+  s_8d2080a7b51c7f::t_261bfa8b5bbdc8 19,22,32
+api/test/integration/api/test_fuzzy_search.py
+  s_8d2080a7b51c7f::t_b266fc101c5508 7
+  s_8d2080a7b51c7f::t_65c49f209973d6 14,22-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "58a9000849c1c4f356414f5d1368959bfd7dcb7a",
+  "prompts": {},
+  "sessions": {
+    "s_8d2080a7b51c7f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65c1d109ffeUQbFgNgVD43KHG",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
