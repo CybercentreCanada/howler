@@ -163,6 +163,10 @@ class Datastore(BaseModel):
     type: Literal["elasticsearch"] = Field(
         default="elasticsearch", description="Type of application used for the datastore"
     )
+    refresh_interval: str | None = Field(
+        default=None,
+        description="Elasticsearch index refresh interval. Leave unset to use Elasticsearch's default.",
+    )
     ilm: ILMConfig = Field(
         default_factory=ILMConfig,
         description="Index Lifecycle Management configuration",
