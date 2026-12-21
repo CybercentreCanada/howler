@@ -1,0 +1,40 @@
+api/test/unit/test_run_tests.py
+  s_e76af89667694a::t_8cae5253965ec3 135-160
+  s_e76af89667694a::t_762f86da0dd89e 99
+  s_e76af89667694a::t_4e71027655607d 216,219-221
+  s_e76af89667694a::t_5e190129e24841 9,104,111-113,197-215,217-218,222-225
+  s_e76af89667694a::t_1380813458ac03 1-2,4-8,10-90,92-98,100,114-134
+  s_e76af89667694a::t_98cf928859224a 174
+  s_e76af89667694a::t_9c8b943791d873 3,91,101-103,105-110,161-173,175-196
+api/build_scripts/run_tests.py
+  s_e76af89667694a::t_d4cb73a0e15dda 128-131,137-140,142-144
+  s_e76af89667694a::t_762f86da0dd89e 27-53,55-64,106-107,172,190-191
+  s_e76af89667694a::t_a767e4182b2fec 65-69,75,86-97,110-120,174-175,177-179,181-182,184-186
+  s_e76af89667694a::t_98cf928859224a 26,54,135
+  s_e76af89667694a::t_4e71027655607d 98-104,188
+  s_ed5ea8861a531e::t_2eca421497785d 105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "64aa6b245f2d3004fa584921c49b736a7acbcff0",
+  "prompts": {},
+  "sessions": {
+    "s_e76af89667694a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65d2907bffeo41gUjD83nRMZo",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_ed5ea8861a531e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65d259daffe4ExWCy3w9HpQFI",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
