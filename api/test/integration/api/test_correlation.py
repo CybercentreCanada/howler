@@ -321,6 +321,8 @@ class TestCorrelationWorker:
                 description=f"correlated hits in case {case_id}",
             )
         except TimeoutError:
+            # Intentionally continue on timeout so callers can assert on
+            # whatever hit IDs were observed before the polling deadline.
             pass
 
         return seen_hit_ids
