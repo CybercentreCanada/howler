@@ -1,0 +1,20 @@
+.github/workflows/api-workflow.yml
+  s_e02539fe8dc68f::t_f5bfd79751b14f 79,114,117,125-126,132-197,208,221,245,247-251,253-254,266,284,301,312,347,382
+  s_e02539fe8dc68f::t_56e68b18b808d7 246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "028fe54d5f76a512f9721057884f622fad45e084",
+  "prompts": {},
+  "sessions": {
+    "s_e02539fe8dc68f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65c84c63ffeaaDPy1Qh6CPTgd",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
