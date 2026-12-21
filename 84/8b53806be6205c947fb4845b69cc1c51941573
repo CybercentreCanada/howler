@@ -1,0 +1,39 @@
+api/howler/api/v2/ingest.py
+  s_71b9874a2e49d5::t_6ca01a9cc054da 320
+api/howler/api/v1/hit.py
+  s_71b9874a2e49d5::t_43702e3f557020 342
+  s_71b9874a2e49d5::t_f9a0121d354b9f 343-345,350,362-366
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_71b9874a2e49d5::t_9ad3d2d7552d98 962-963,989-1014,1016-1018
+  s_71b9874a2e49d5::t_d594b3739d7ec3 13
+  s_71b9874a2e49d5::t_0e14789baae6df 1015
+  s_7c01ae0982e89c::t_b51637b5db685f 1019
+api/howler/services/ingest_service.py
+  s_71b9874a2e49d5::t_6a3a4379f66d33 4,114-116,118-120
+api/test/integration/service/test_search_service.py
+  s_71b9874a2e49d5::t_e1a2b3137e7236 325,332,336-344,347-348,350-353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "848b53806be6205c947fb4845b69cc1c51941573",
+  "prompts": {},
+  "sessions": {
+    "s_71b9874a2e49d5": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65dd62edffefa7vVLqDnXJD87",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_7c01ae0982e89c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65b69648ffeotv7dk9Ps4I3Zs",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
