@@ -1,0 +1,23 @@
+.pre-commit-config.yaml
+  s_a6be20bce2b345::t_66124900b49b15 33-35,38
+.github/workflows/api-workflow.yml
+  s_a6be20bce2b345::t_7809600a2eef75 100-102
+AGENTS.md
+  s_a6be20bce2b345::t_d77e51a45985d9 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "316491497ab22444af02b3a2e7106b84f025c1bc",
+  "prompts": {},
+  "sessions": {
+    "s_a6be20bce2b345": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d66c48fc4ffeX0eSezD2KoQxYM",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
