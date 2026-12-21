@@ -54,6 +54,34 @@ def _make_collection(mock_datastore: MagicMock, ilm_config: ILMIndexConfig | Non
     return col
 
 
+def _alias(col_name: str, *indices: str) -> dict[str, Any]:
+    return {
+        index: {"aliases": {col_name: {"is_write_index": True} if index == indices[-1] else {}}} for index in indices
+    }
+
+
+def _doc(
+    index: str,
+    doc_id: str,
+    value: str | None = None,
+    *,
+    found: bool = True,
+    seq_no: int | None = None,
+    primary_term: int | None = None,
+    error: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    if error is not None:
+        return {"_index": index, "_id": doc_id, "error": error}
+    row: dict[str, Any] = {"_index": index, "_id": doc_id, "found": found}
+    if value is not None:
+        row["_source"] = {"id": doc_id, "value": value}
+    if seq_no is not None:
+        row["_seq_no"] = seq_no
+    if primary_term is not None:
+        row["_primary_term"] = primary_term
+    return row
+
+
 class TestAsyncTaskOperations:
     """Tests for asynchronous Elasticsearch query task handling."""
 
@@ -213,17 +241,10 @@ class TestExists:
     def test_ilm_exists_uses_mget_with_source_disabled(self, mock_datastore: MagicMock):
         """Unfiltered ILM existence checks use real-time multi-get with _source disabled."""
         col = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
-        older_index = f"{col.name}-000001"
-        newer_index = f"{col.name}-000002"
-        mock_datastore.client.indices.get_alias.return_value = {
-            older_index: {"aliases": {col.name: {}}},
-            newer_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
+        older_index, newer_index = f"{col.name}-000001", f"{col.name}-000002"
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, older_index, newer_index)
         mock_datastore.client.mget.return_value = {
-            "docs": [
-                {"_index": newer_index, "_id": "document-id", "found": True},
-                {"_index": older_index, "_id": "document-id", "found": False},
-            ]
+            "docs": [_doc(newer_index, "document-id"), _doc(older_index, "document-id", found=False)]
         }
 
         assert col.exists("document-id") is True
@@ -231,10 +252,7 @@ class TestExists:
         mock_datastore.client.exists.assert_not_called()
         mock_datastore.client.search.assert_not_called()
         mock_datastore.client.mget.assert_called_once_with(
-            docs=[
-                {"_index": newer_index, "_id": "document-id"},
-                {"_index": older_index, "_id": "document-id"},
-            ],
+            docs=[{"_index": newer_index, "_id": "document-id"}, {"_index": older_index, "_id": "document-id"}],
             realtime=True,
             source=False,
         )
@@ -303,27 +321,12 @@ class TestILMVersionedOperations:
 
     def test_versioned_get_uses_mget_and_returns_concrete_index(self, mock_datastore: MagicMock):
         col = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
-        older_index = f"{col.name}-000001"
-        newer_index = f"{col.name}-000002"
-        mock_datastore.client.indices.get_alias.return_value = {
-            older_index: {"aliases": {col.name: {}}},
-            newer_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
+        older_index, newer_index = f"{col.name}-000001", f"{col.name}-000002"
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, older_index, newer_index)
         mock_datastore.client.mget.return_value = {
             "docs": [
-                {
-                    "_index": newer_index,
-                    "_id": "document-id",
-                    "_seq_no": 5,
-                    "_primary_term": 2,
-                    "found": True,
-                    "_source": {"id": "document-id", "value": "original"},
-                },
-                {
-                    "_index": older_index,
-                    "_id": "document-id",
-                    "found": False,
-                },
+                _doc(newer_index, "document-id", "original", seq_no=5, primary_term=2),
+                _doc(older_index, "document-id", found=False),
             ]
         }
 
@@ -334,30 +337,16 @@ class TestILMVersionedOperations:
         mock_datastore.client.get.assert_not_called()
         mock_datastore.client.search.assert_not_called()
         mock_datastore.client.mget.assert_called_once_with(
-            docs=[
-                {"_index": newer_index, "_id": "document-id"},
-                {"_index": older_index, "_id": "document-id"},
-            ],
+            docs=[{"_index": newer_index, "_id": "document-id"}, {"_index": older_index, "_id": "document-id"}],
             realtime=True,
         )
 
     def test_get_and_require_use_mget_for_ilm_collections(self, mock_datastore: MagicMock):
         col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
         concrete_index = f"{col.name}-000001"
-        mock_datastore.client.indices.get_alias.return_value = {
-            concrete_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
         mock_datastore.client.mget.return_value = {
-            "docs": [
-                {
-                    "_index": concrete_index,
-                    "_id": "document-id",
-                    "_seq_no": 7,
-                    "_primary_term": 3,
-                    "found": True,
-                    "_source": {"id": "document-id", "value": "hello"},
-                }
-            ]
+            "docs": [_doc(concrete_index, "document-id", "hello", seq_no=7, primary_term=3)]
         }
 
         assert col.get("document-id", as_obj=False) == {"value": "hello"}
@@ -373,12 +362,8 @@ class TestILMVersionedOperations:
     def test_versioned_get_returns_create_token_for_missing_ilm_document(self, mock_datastore: MagicMock):
         col = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
         concrete_index = f"{col.name}-000001"
-        mock_datastore.client.indices.get_alias.return_value = {
-            concrete_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
-        mock_datastore.client.mget.return_value = {
-            "docs": [{"_index": concrete_index, "_id": "missing-document", "found": False}]
-        }
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
+        mock_datastore.client.mget.return_value = {"docs": [_doc(concrete_index, "missing-document", found=False)]}
 
         data, version = col.get_if_exists("missing-document", as_obj=False, version=True)
 
@@ -410,20 +395,9 @@ class TestILMVersionedOperations:
     def test_unversioned_save_resolves_the_existing_ilm_document_version(self, mock_datastore: MagicMock):
         col = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
         concrete_index = f"{col.name}-000001"
-        mock_datastore.client.indices.get_alias.return_value = {
-            concrete_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
         mock_datastore.client.mget.return_value = {
-            "docs": [
-                {
-                    "_index": concrete_index,
-                    "_id": "document-id",
-                    "_seq_no": 5,
-                    "_primary_term": 2,
-                    "found": True,
-                    "_source": {"id": "document-id", "value": "original"},
-                }
-            ]
+            "docs": [_doc(concrete_index, "document-id", "original", seq_no=5, primary_term=2)]
         }
 
         col.save("document-id", {"value": "updated"})
@@ -435,12 +409,8 @@ class TestILMVersionedOperations:
     def test_unversioned_save_creates_a_missing_ilm_document(self, mock_datastore: MagicMock):
         col = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
         concrete_index = f"{col.name}-000001"
-        mock_datastore.client.indices.get_alias.return_value = {
-            concrete_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
-        mock_datastore.client.mget.return_value = {
-            "docs": [{"_index": concrete_index, "_id": "document-id", "found": False}]
-        }
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
+        mock_datastore.client.mget.return_value = {"docs": [_doc(concrete_index, "document-id", found=False)]}
 
         col.save("document-id", {"value": "new"})
 
@@ -450,20 +420,9 @@ class TestILMVersionedOperations:
     def test_unversioned_update_resolves_the_existing_ilm_document_version(self, mock_datastore: MagicMock):
         col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
         concrete_index = f"{col.name}-000001"
-        mock_datastore.client.indices.get_alias.return_value = {
-            concrete_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
         mock_datastore.client.mget.return_value = {
-            "docs": [
-                {
-                    "_index": concrete_index,
-                    "_id": "document-id",
-                    "_seq_no": 5,
-                    "_primary_term": 2,
-                    "found": True,
-                    "_source": {"id": "document-id", "value": "original"},
-                }
-            ]
+            "docs": [_doc(concrete_index, "document-id", "original", seq_no=5, primary_term=2)]
         }
         mock_datastore.client.update.return_value = {
             "result": "updated",
@@ -500,45 +459,21 @@ class TestILMMultiGet:
 
     def test_multiget_queries_concrete_indexes_and_picks_newest_duplicate(self, mock_datastore: MagicMock):
         col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
-        older_index = f"{col.name}-000001"
-        newer_index = f"{col.name}-000002"
-        mock_datastore.client.indices.get_alias.return_value = {
-            older_index: {"aliases": {col.name: {}}},
-            newer_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
+        older_index, newer_index = f"{col.name}-000001", f"{col.name}-000002"
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, older_index, newer_index)
         # Deliberately return the older copy before the newer copy to verify deterministic ranking.
         mock_datastore.client.mget.return_value = {
             "docs": [
-                {
-                    "_index": older_index,
-                    "_id": "doc-1",
-                    "_seq_no": 1,
-                    "_primary_term": 1,
-                    "found": True,
-                    "_source": {"id": "doc-1", "value": "stale"},
-                },
-                {
-                    "_index": newer_index,
-                    "_id": "doc-1",
-                    "_seq_no": 4,
-                    "_primary_term": 2,
-                    "found": True,
-                    "_source": {"id": "doc-1", "value": "fresh"},
-                },
-                {
-                    "_index": older_index,
-                    "_id": "doc-2",
-                    "_seq_no": 2,
-                    "_primary_term": 1,
-                    "found": True,
-                    "_source": {"id": "doc-2", "value": "only-old"},
-                },
+                _doc(older_index, "doc-1", "stale", seq_no=1, primary_term=1),
+                _doc(newer_index, "doc-1", "fresh", seq_no=4, primary_term=2),
+                _doc(older_index, "doc-2", "only-old", seq_no=2, primary_term=1),
             ]
         }
 
-        result = col.multiget(["doc-1", "doc-2"], as_dictionary=True, as_obj=False)
-
-        assert result == {"doc-1": {"value": "fresh"}, "doc-2": {"value": "only-old"}}
+        assert col.multiget(["doc-1", "doc-2"], as_dictionary=True, as_obj=False) == {
+            "doc-1": {"value": "fresh"},
+            "doc-2": {"value": "only-old"},
+        }
         mock_datastore.client.mget.assert_called_once_with(
             docs=[
                 {"_index": newer_index, "_id": "doc-1"},
@@ -552,23 +487,9 @@ class TestILMMultiGet:
     def test_multiget_preserves_list_and_error_on_missing_semantics(self, mock_datastore: MagicMock):
         col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
         concrete_index = f"{col.name}-000001"
-        mock_datastore.client.indices.get_alias.return_value = {
-            concrete_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
         mock_datastore.client.mget.return_value = {
-            "docs": [
-                {
-                    "_index": concrete_index,
-                    "_id": "doc-1",
-                    "found": True,
-                    "_source": {"id": "doc-1", "value": "present"},
-                },
-                {
-                    "_index": concrete_index,
-                    "_id": "doc-missing",
-                    "found": False,
-                },
-            ]
+            "docs": [_doc(concrete_index, "doc-1", "present"), _doc(concrete_index, "doc-missing", found=False)]
         }
 
         assert col.multiget(["doc-1", "doc-missing"], as_dictionary=False, as_obj=False, error_on_missing=False) == [
@@ -586,22 +507,11 @@ class TestILMMultiGet:
 
         def fake_mget(**kwargs: Any) -> dict[str, Any]:
             captured_calls.append({"ids": list(kwargs["ids"]), "index": kwargs["index"]})
-            return {
-                "docs": [
-                    {
-                        "_index": f"{col.name}_hot",
-                        "_id": "doc-1",
-                        "found": True,
-                        "_source": {"id": "doc-1", "value": "legacy"},
-                    }
-                ]
-            }
+            return {"docs": [_doc(f"{col.name}_hot", "doc-1", "legacy")]}
 
         mock_datastore.client.mget.side_effect = fake_mget
 
-        result = col.multiget(["doc-1"], as_dictionary=True, as_obj=False)
-
-        assert result == {"doc-1": {"value": "legacy"}}
+        assert col.multiget(["doc-1"], as_dictionary=True, as_obj=False) == {"doc-1": {"value": "legacy"}}
         mock_datastore.client.indices.get_alias.assert_not_called()
         assert captured_calls == [{"ids": ["doc-1"], "index": col.name}]
 
@@ -613,19 +523,8 @@ class TestILMMultiGet:
         col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
         col.model_class = FakeModel
         concrete_index = f"{col.name}-000001"
-        mock_datastore.client.indices.get_alias.return_value = {
-            concrete_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
-        mock_datastore.client.mget.return_value = {
-            "docs": [
-                {
-                    "_index": concrete_index,
-                    "_id": "doc-1",
-                    "found": True,
-                    "_source": {"id": "doc-1", "value": "obj-val"},
-                }
-            ]
-        }
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
+        mock_datastore.client.mget.return_value = {"docs": [_doc(concrete_index, "doc-1", "obj-val")]}
 
         result = col.multiget(["doc-1"], as_dictionary=True, as_obj=True)
 
@@ -636,32 +535,16 @@ class TestILMMultiGet:
         self, mock_datastore: MagicMock, monkeypatch: pytest.MonkeyPatch
     ):
         col = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
-        first_index = f"{col.name}-000001"
-        second_index = f"{col.name}-000002"
+        first_index, second_index = f"{col.name}-000001", f"{col.name}-000002"
         clock = iter([100.0, 100.0 + col.ILM_ALIAS_REFRESH_INTERVAL + 1.0])
         monkeypatch.setattr("howler.datastore.collection.time.monotonic", lambda: next(clock))
-
         mock_datastore.client.indices.get_alias.side_effect = [
-            {first_index: {"aliases": {col.name: {"is_write_index": True}}}},
-            {
-                first_index: {"aliases": {col.name: {}}},
-                second_index: {"aliases": {col.name: {"is_write_index": True}}},
-            },
+            _alias(col.name, first_index),
+            _alias(col.name, first_index, second_index),
         ]
         mock_datastore.client.mget.side_effect = [
-            {"docs": [{"_index": first_index, "_id": "rolled-doc", "found": False}]},
-            {
-                "docs": [
-                    {
-                        "_index": second_index,
-                        "_id": "rolled-doc",
-                        "_seq_no": 12,
-                        "_primary_term": 4,
-                        "found": True,
-                        "_source": {"id": "rolled-doc", "value": "after-rollover"},
-                    }
-                ]
-            },
+            {"docs": [_doc(first_index, "rolled-doc", found=False)]},
+            {"docs": [_doc(second_index, "rolled-doc", "after-rollover", seq_no=12, primary_term=4)]},
         ]
 
         data, version = col.get_if_exists("rolled-doc", as_obj=False, version=True)
@@ -679,56 +562,24 @@ class TestILMMultiGet:
         self, mock_datastore: MagicMock, monkeypatch: pytest.MonkeyPatch
     ):
         col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
-        first_index = f"{col.name}-000001"
-        second_index = f"{col.name}-000002"
+        first_index, second_index = f"{col.name}-000001", f"{col.name}-000002"
         clock = iter([100.0, 100.0 + col.ILM_ALIAS_REFRESH_INTERVAL + 1.0])
         monkeypatch.setattr("howler.datastore.collection.time.monotonic", lambda: next(clock))
-
         mock_datastore.client.indices.get_alias.side_effect = [
-            {first_index: {"aliases": {col.name: {"is_write_index": True}}}},
-            {
-                first_index: {"aliases": {col.name: {}}},
-                second_index: {"aliases": {col.name: {"is_write_index": True}}},
-            },
+            _alias(col.name, first_index),
+            _alias(col.name, first_index, second_index),
         ]
         mock_datastore.client.mget.side_effect = [
-            {
-                "docs": [
-                    {
-                        "_index": first_index,
-                        "_id": "doc-1",
-                        "found": True,
-                        "_source": {"id": "doc-1", "value": "stale"},
-                    },
-                    {"_index": first_index, "_id": "doc-2", "found": False},
-                ]
-            },
-            {
-                "docs": [
-                    {
-                        "_index": second_index,
-                        "_id": "doc-1",
-                        "found": True,
-                        "_source": {"id": "doc-1", "value": "fresh"},
-                    },
-                    {
-                        "_index": second_index,
-                        "_id": "doc-2",
-                        "found": True,
-                        "_source": {"id": "doc-2", "value": "after-rollover"},
-                    },
-                ]
-            },
+            {"docs": [_doc(first_index, "doc-1", "stale"), _doc(first_index, "doc-2", found=False)]},
+            {"docs": [_doc(second_index, "doc-1", "fresh"), _doc(second_index, "doc-2", "after-rollover")]},
         ]
 
-        result = col.multiget(["doc-1", "doc-2"], as_dictionary=True, as_obj=False)
-
-        assert result == {"doc-1": {"value": "fresh"}, "doc-2": {"value": "after-rollover"}}
+        assert col.multiget(["doc-1", "doc-2"], as_dictionary=True, as_obj=False) == {
+            "doc-1": {"value": "fresh"},
+            "doc-2": {"value": "after-rollover"},
+        }
         assert mock_datastore.client.mget.call_args_list[1].kwargs == {
-            "docs": [
-                {"_index": second_index, "_id": "doc-1"},
-                {"_index": second_index, "_id": "doc-2"},
-            ],
+            "docs": [{"_index": second_index, "_id": "doc-1"}, {"_index": second_index, "_id": "doc-2"}],
             "realtime": True,
         }
 
@@ -737,12 +588,8 @@ class TestILMMultiGet:
         concrete_index = f"{col.name}-000001"
         now = 100.0
         monkeypatch.setattr("howler.datastore.collection.time.monotonic", lambda: now)
-        mock_datastore.client.indices.get_alias.return_value = {
-            concrete_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
-        mock_datastore.client.mget.return_value = {
-            "docs": [{"_index": concrete_index, "_id": "missing", "found": False}]
-        }
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
+        mock_datastore.client.mget.return_value = {"docs": [_doc(concrete_index, "missing", found=False)]}
 
         assert col.get_if_exists("missing", as_obj=False) is None
         now = 100.0 + col.ILM_ALIAS_REFRESH_INTERVAL / 2
@@ -759,15 +606,10 @@ class TestILMMultiGet:
         concrete_index = f"{col.name}-000001"
         clock = iter([100.0, 100.0 + col.ILM_ALIAS_REFRESH_INTERVAL + 1.0])
         monkeypatch.setattr("howler.datastore.collection.time.monotonic", lambda: next(clock))
-        mock_datastore.client.indices.get_alias.return_value = {
-            concrete_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
-        mock_datastore.client.mget.return_value = {
-            "docs": [{"_index": concrete_index, "_id": "missing", "found": False}]
-        }
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
+        mock_datastore.client.mget.return_value = {"docs": [_doc(concrete_index, "missing", found=False)]}
 
         assert col.get_if_exists("missing", as_obj=False) is None
-
         assert mock_datastore.client.indices.get_alias.call_count == 2
         assert mock_datastore.client.mget.call_count == 1
 
@@ -792,39 +634,24 @@ class TestILMMultiGet:
         self, mock_datastore: MagicMock, monkeypatch: pytest.MonkeyPatch
     ):
         col = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
-        stale_index = f"{col.name}-000001"
-        fresh_index = f"{col.name}-000002"
+        stale_index, fresh_index = f"{col.name}-000001", f"{col.name}-000002"
         # Stay inside the miss throttle window to prove index_not_found_exception bypasses it.
         monkeypatch.setattr("howler.datastore.collection.time.monotonic", lambda: 100.0)
         mock_datastore.client.indices.get_alias.side_effect = [
-            {stale_index: {"aliases": {col.name: {"is_write_index": True}}}},
-            {fresh_index: {"aliases": {col.name: {"is_write_index": True}}}},
+            _alias(col.name, stale_index),
+            _alias(col.name, fresh_index),
         ]
         mock_datastore.client.mget.side_effect = [
             {
                 "docs": [
-                    {
-                        "_index": stale_index,
-                        "_id": "doc-1",
-                        "error": {
-                            "type": "index_not_found_exception",
-                            "reason": f"no such index [{stale_index}]",
-                        },
-                    }
+                    _doc(
+                        stale_index,
+                        "doc-1",
+                        error={"type": "index_not_found_exception", "reason": f"no such index [{stale_index}]"},
+                    )
                 ]
             },
-            {
-                "docs": [
-                    {
-                        "_index": fresh_index,
-                        "_id": "doc-1",
-                        "_seq_no": 9,
-                        "_primary_term": 1,
-                        "found": True,
-                        "_source": {"id": "doc-1", "value": "recovered"},
-                    }
-                ]
-            },
+            {"docs": [_doc(fresh_index, "doc-1", "recovered", seq_no=9, primary_term=1)]},
         ]
 
         data, version = col.get_if_exists("doc-1", as_obj=False, version=True)
@@ -838,26 +665,16 @@ class TestILMMultiGet:
         self, mock_datastore: MagicMock, monkeypatch: pytest.MonkeyPatch
     ):
         col = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
-        old_index = f"{col.name}-000001"
-        current_index = f"{col.name}-000002"
+        old_index, current_index = f"{col.name}-000001", f"{col.name}-000002"
         monkeypatch.setattr("howler.datastore.collection.time.monotonic", lambda: 100.0)
         mock_datastore.client.indices.get_alias.side_effect = [
-            {
-                old_index: {"aliases": {col.name: {}}},
-                current_index: {"aliases": {col.name: {"is_write_index": True}}},
-            },
-            {
-                current_index: {"aliases": {col.name: {"is_write_index": True}}},
-            },
+            _alias(col.name, old_index, current_index),
+            _alias(col.name, current_index),
         ]
         mock_datastore.client.mget.return_value = {
             "docs": [
-                {"_index": current_index, "_id": "doc-1", "found": False},
-                {
-                    "_index": old_index,
-                    "_id": "doc-1",
-                    "error": {"root_cause": [{"type": "index_not_found_exception"}]},
-                },
+                _doc(current_index, "doc-1", found=False),
+                _doc(old_index, "doc-1", error={"root_cause": [{"type": "index_not_found_exception"}]}),
             ]
         }
 
@@ -871,59 +688,33 @@ class TestILMMultiGet:
         col = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
         stale_index = f"{col.name}-000001"
         monkeypatch.setattr("howler.datastore.collection.time.monotonic", lambda: 100.0)
-        mock_datastore.client.indices.get_alias.return_value = {
-            stale_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, stale_index)
         mock_datastore.client.mget.return_value = {
-            "docs": [
-                {
-                    "_index": stale_index,
-                    "_id": "doc-1",
-                    "error": {"type": "index_not_found_exception", "reason": "still missing"},
-                }
-            ]
+            "docs": [_doc(stale_index, "doc-1", error={"type": "index_not_found_exception", "reason": "still missing"})]
         }
 
         with pytest.raises(DataStoreException, match="index_not_found_exception"):
             col.get_if_exists("doc-1", as_obj=False)
 
-    def test_unexpected_per_document_error_propagates(self, mock_datastore: MagicMock):
-        col = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
-        concrete_index = f"{col.name}-000001"
-        mock_datastore.client.indices.get_alias.return_value = {
-            concrete_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
-        mock_datastore.client.mget.return_value = {
-            "docs": [
-                {
-                    "_index": concrete_index,
-                    "_id": "doc-1",
-                    "error": {"type": "security_exception", "reason": "action denied"},
-                }
-            ]
-        }
-
-        with pytest.raises(DataStoreException, match="security_exception"):
-            col.get_if_exists("doc-1", as_obj=False)
-
-    def test_exists_propagates_unexpected_per_document_error(self, mock_datastore: MagicMock):
+    @pytest.mark.parametrize(
+        ("method", "kwargs", "error_type", "reason"),
+        [
+            ("get_if_exists", {"as_obj": False}, "security_exception", "action denied"),
+            ("exists", {}, "shard_not_available_exception", "shard down"),
+        ],
+    )
+    def test_unexpected_per_document_error_propagates(
+        self, mock_datastore: MagicMock, method: str, kwargs: dict[str, Any], error_type: str, reason: str
+    ):
         col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
         concrete_index = f"{col.name}-000001"
-        mock_datastore.client.indices.get_alias.return_value = {
-            concrete_index: {"aliases": {col.name: {"is_write_index": True}}},
-        }
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
         mock_datastore.client.mget.return_value = {
-            "docs": [
-                {
-                    "_index": concrete_index,
-                    "_id": "doc-1",
-                    "error": {"type": "shard_not_available_exception", "reason": "shard down"},
-                }
-            ]
+            "docs": [_doc(concrete_index, "doc-1", error={"type": error_type, "reason": reason})]
         }
 
-        with pytest.raises(DataStoreException, match="shard_not_available_exception"):
-            col.exists("doc-1")
+        with pytest.raises(DataStoreException, match=error_type):
+            getattr(col, method)("doc-1", **kwargs)
 
 
 class TestCreateILMPolicy:
