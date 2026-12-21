@@ -233,6 +233,22 @@ describe('CaseRules', () => {
     expect(screen.getByText('hit')).toBeInTheDocument();
   });
 
+  it('renders trigger chips for rule triggers and defaults to create', () => {
+    mockCase.current = createMockCase({
+      case_id: 'case-001',
+      rules: [
+        makeRule({ rule_id: 'rule-001', triggers: ['promote', 'demote'] }),
+        makeRule({ rule_id: 'rule-002', triggers: undefined })
+      ]
+    }) as Case;
+
+    render(<CaseRules />);
+
+    expect(screen.getByText('route.actions.trigger.promote')).toBeInTheDocument();
+    expect(screen.getByText('route.actions.trigger.demote')).toBeInTheDocument();
+    expect(screen.getByText('route.actions.trigger.create')).toBeInTheDocument();
+  });
+
   it('opens create rule dialog when create button is clicked', async () => {
     const user = userEvent.setup();
 

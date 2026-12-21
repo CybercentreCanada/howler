@@ -173,19 +173,25 @@ class Case:
         case_id: str,
         rule_data: dict[str, Any],
         refresh: bool | Literal["true", "false", "wait_for"] = False,
+        triggers: list[str] | None = None,
     ) -> dict[str, Any]:
         """Add a correlation rule to a case.
 
         Args:
             case_id: ID of the case.
-            rule_data: Rule definition (must include ``query``, ``destination``, ``author``).
+            rule_data: Rule definition (must include ``query`` and ``destination``; may also include
+                ``triggers``, ``indexes``, ``timeframe``, ``expire_after_resolved``, ``enabled``).
             refresh (bool | Literal["true", "false", "wait_for"], optional): Whether to refresh the index.
                 Defaults to False.
+            triggers (list[str] | None, optional): Optional list of trigger events
+                (``create``, ``promote``, ``demote``, ``add_label``, ``remove_label``). Overrides
+                any ``triggers`` key in ``rule_data`` when provided.
 
         Returns:
             The updated case data.
         """
-        return self._connection.post(api_path_v2("case", case_id, "rules", refresh=refresh), json=rule_data)
+        payload = {**rule_data, "triggers": triggers} if triggers is not None else rule_data
+        return self._connection.post(api_path_v2("case", case_id, "rules", refresh=refresh), json=payload)
 
     def delete_rule(
         self: Self, case_id: str, rule_id: str, refresh: bool | Literal["true", "false", "wait_for"] = False
@@ -207,19 +213,25 @@ class Case:
         self: Self,
         case_id: str,
         rule_id: str,
-        rule_data: dict[str, Any],
+        rule_data: dict[str, Any] | None = None,
         refresh: bool | Literal["true", "false", "wait_for"] = False,
+        triggers: list[str] | None = None,
     ) -> dict[str, Any]:
         """Update a correlation rule on a case.
 
         Args:
             case_id: ID of the case.
             rule_id: ID of the rule to update.
-            rule_data: Updated rule fields.
+            rule_data: Optional dictionary of updated rule fields (e.g. ``enabled``, ``query``,
+                ``destination``, ``timeframe``, ``expire_after_resolved``, ``triggers``).
             refresh (bool | Literal["true", "false", "wait_for"], optional): Whether to refresh the index.
                 Defaults to False.
+            triggers (list[str] | None, optional): Optional list of trigger events
+                (``create``, ``promote``, ``demote``, ``add_label``, ``remove_label``). Overrides
+                any ``triggers`` key in ``rule_data`` when provided.
 
         Returns:
             The updated case data.
         """
-        return self._connection.put(api_path_v2("case", case_id, "rules", rule_id, refresh=refresh), json=rule_data)
+        payload = {**(rule_data or {}), "triggers": triggers} if triggers is not None else (rule_data or {})
+        return self._connection.put(api_path_v2("case", case_id, "rules", rule_id, refresh=refresh), json=payload)

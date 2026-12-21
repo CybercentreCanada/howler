@@ -604,7 +604,7 @@ def test_new_incident_establishes_deterministic_case_before_correlation_and_igno
     monkeypatch.setattr(
         correlation_service,
         "enqueue_for_correlation",
-        lambda ids: (events.append("enqueue-correlation"), orig_corr(ids))[1],
+        lambda ids, **kwargs: (events.append("enqueue-correlation"), orig_corr(ids, **kwargs))[1],
     )
 
     response = _post(client, _incident("deterministic-case-before-correlation"))
@@ -781,11 +781,11 @@ def test_correlation_retry_uses_one_hook_and_does_not_repeat_create_side_effects
     action_spy = Mock()
     analytics_spy = Mock()
 
-    def fail_then_enqueue(record_ids):
+    def fail_then_enqueue(record_ids, **kwargs):
         correlation_attempts.append(list(record_ids))
         if len(correlation_attempts) == 1:
             raise HowlerRuntimeError("simulated correlation queue outage")
-        return original_enqueue(record_ids)
+        return original_enqueue(record_ids, **kwargs)
 
     def record_written(record_type, record_ids, context):
         if context.cause == "create":

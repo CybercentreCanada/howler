@@ -265,6 +265,29 @@ class TestCaseRule:
         assert rule.author is not None
         assert rule.rule_id is not None
 
+    @pytest.mark.parametrize(
+        ("triggers", "expected"),
+        [
+            (None, ["create"]),
+            (
+                ["promote", "demote", "promote", "add_label", "remove_label", "create"],
+                ["promote", "demote", "add_label", "remove_label", "create"],
+            ),
+        ],
+    )
+    def test_case_rule_triggers_default_and_deduplicate(self, triggers: list[str] | None, expected: list[str]):
+        """CaseRule.triggers defaults to ['create'] and deduplicates valid values preserving order."""
+        data: dict[str, object] = {"destination": "/dest", "query": "*:*", "author": "user1"}
+        rule = CaseRule(data if triggers is None else {**data, "triggers": triggers})
+
+        assert rule.triggers == rule.as_primitives()["triggers"] == expected
+
+    @pytest.mark.parametrize("triggers", [[], None, "create", ["invalid"], ["create", "bogus"], [123]])
+    def test_case_rule_triggers_rejects_invalid_values(self, triggers: object):
+        """CaseRule.triggers rejects empty, non-list, or unknown trigger values."""
+        with pytest.raises(HowlerValueError):
+            CaseRule({"destination": "/dest", "query": "*:*", "author": "user1", "triggers": triggers})
+
 
 class TestCaseTask:
     """Tests for the CaseTask ODM model."""

@@ -89,7 +89,7 @@ def test_named_queue_rejects_invalid_model_payloads(client, operation, payload):
 
 
 @pytest.mark.parametrize("typed", [True, False], ids=["model", "json"])
-def test_named_queue_push_and_unpop_round_trip(client, typed):
+def test_named_queue_push_and_unpop_round_trip(client: MagicMock, typed: bool):
     queue = NamedQueue("test-jobs", ttl=60, model=QueueJob if typed else None)
     jobs = [{"name": "first", "count": 1}, {"name": "second", "count": 2}]
     items = [QueueJob(**job) for job in jobs] if typed else jobs
@@ -98,7 +98,8 @@ def test_named_queue_push_and_unpop_round_trip(client, typed):
     queue.unpop(*items)
 
     assert [json.loads(p) for p in client.rpush.call_args.args[1:]] == jobs
-    assert [json.loads(c.args[1]) for c in client.lpush.call_args_list] == jobs
+    client.lpush.assert_called_once()
+    assert [json.loads(p) for p in client.lpush.call_args.args[1:]] == list(reversed(jobs))
     client.lpop.return_value = [p.encode() for p in client.rpush.call_args.args[1:]]
     assert queue.pop_batch(2) == items
 

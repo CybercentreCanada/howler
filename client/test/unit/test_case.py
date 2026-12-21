@@ -171,6 +171,20 @@ class TestCaseAddRule:
         assert "case/case-001/rules" in conn.post.call_args[0][0]
         assert conn.post.call_args[1]["json"] == rule
 
+    def test_add_rule_forwards_explicit_triggers_without_mutating_rule_data(self):
+        case, conn = _make_case_module()
+        conn.post.return_value = {"case_id": "case-001"}
+        rule = {"query": "howler.assessment:*", "destination": "actioned/{{howler.analytic}}"}
+
+        case.add_rule("case-001", rule, triggers=["promote", "demote"])
+
+        assert "triggers" not in rule
+        assert conn.post.call_args[1]["json"] == {
+            "query": "howler.assessment:*",
+            "destination": "actioned/{{howler.analytic}}",
+            "triggers": ["promote", "demote"],
+        }
+
 
 class TestCaseDeleteRule:
     def test_delete_rule_calls_correct_path(self):
@@ -194,3 +208,12 @@ class TestCaseUpdateRule:
         conn.put.assert_called_once()
         assert "case/case-001/rules/rule-abc" in conn.put.call_args[0][0]
         assert conn.put.call_args[1]["json"] == {"enabled": False}
+
+    def test_update_rule_forwards_explicit_triggers(self):
+        case, conn = _make_case_module()
+        conn.put.return_value = {"case_id": "case-001"}
+
+        case.update_rule("case-001", "rule-abc", triggers=["promote", "demote"])
+
+        assert "case/case-001/rules/rule-abc" in conn.put.call_args[0][0]
+        assert conn.put.call_args[1]["json"] == {"triggers": ["promote", "demote"]}

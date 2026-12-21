@@ -185,6 +185,7 @@ const CaseRules: FC<{ case?: Case; caseId?: string }> = ({ case: providedCase, c
                   <TableCell>{t('page.cases.rules.destination')}</TableCell>
                   <TableCell>{t('page.cases.rules.query')}</TableCell>
                   <TableCell>{t('hit.search.index')}</TableCell>
+                  <TableCell>{t('page.cases.rules.triggers')}</TableCell>
                   <TableCell>{t('page.cases.rules.timeframe')}</TableCell>
                   <TableCell>{t('page.cases.rules.author')}</TableCell>
                   <TableCell align="center">{t('enabled')}</TableCell>

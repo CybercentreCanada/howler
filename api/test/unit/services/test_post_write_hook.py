@@ -32,10 +32,10 @@ def side_effects():
     ("record_type", "cause", "trigger", "correlates", "analyzes"),
     [
         ("hit", "create", "create", True, True),
-        ("hit", "add_label", "add_label", False, False),
-        ("hit", "remove_label", "remove_label", False, False),
-        ("hit", "promote", "promote", False, False),
-        ("hit", "demote", "demote", False, False),
+        ("hit", "add_label", "add_label", True, False),
+        ("hit", "remove_label", "remove_label", True, False),
+        ("hit", "promote", "promote", True, False),
+        ("hit", "demote", "demote", True, False),
         ("hit", "update", None, False, False),
         ("hit", "link", None, False, False),
         ("event", "create", None, True, False),
@@ -53,7 +53,7 @@ def test_records_written_side_effect_matrix(side_effects, record_type, cause, tr
         records_written(record_type, ids, WriteContext(cause=cause, user=user, records=[record], refresh="wait_for"))
         == []
     )
-    assert enqueue_correlation.call_args_list == ([call(ids)] if correlates else [])
+    assert enqueue_correlation.call_args_list == ([call(ids, trigger=cause, search_visible=True)] if correlates else [])
     assert enqueue_action.call_args_list == (
         [call(ids, trigger=trigger, user=user, refresh="wait_for")] if trigger else []
     )
@@ -89,7 +89,7 @@ def test_records_written_batches_each_side_effect_once_and_filters_unwritten_rec
 
     records_written("hit", ["hit-1"], WriteContext(cause="create", user=user, records=[written_hit, unwritten_hit]))
 
-    enqueue_correlation.assert_called_once_with(["hit-1"])
+    enqueue_correlation.assert_called_once_with(["hit-1"], trigger="create", search_visible=False)
     enqueue_action.assert_called_once_with(["hit-1"], trigger="create", user=user, refresh=None)
     save_analytics.assert_called_once_with([written_hit], user, refresh=None)
 
@@ -800,7 +800,7 @@ class TestCorrelation:
         from howler.common.exceptions import HowlerRuntimeError
         from howler.services import correlation_service
 
-        case = MagicMock(case_id="case-1", items=[])
+        case = MagicMock(case_id="case-1", items=[], classification=CLASSIFICATION.UNRESTRICTED)
         backing = {}
         for kind in ("hit", "event"):
             backing[kind] = MagicMock(classification=CLASSIFICATION.UNRESTRICTED, related=None)
