@@ -1384,35 +1384,19 @@ class ESCollection(Generic[ModelType]):
             for cause in cast(list[Any], root_cause)
         )
 
-    @staticmethod
-    def _merge_newest_doc(
-        found_docs: dict[str, dict[str, Any]],
-        candidate: dict[str, Any],
-        index_rank: dict[str, int],
-        default_rank: int,
-    ) -> None:
-        """Keep the copy from the highest-ranked (newest) concrete index for each document ID."""
-        doc_id = candidate["_id"]
-        existing = found_docs.get(doc_id)
-        if existing is None or index_rank.get(candidate.get("_index", ""), default_rank) < index_rank.get(
-            existing.get("_index", ""), default_rank
-        ):
-            found_docs[doc_id] = candidate
-
     def _execute_ilm_mget(
         self: Self,
         indices: list[str],
         key_list: list[str],
         source: bool | None = None,
     ) -> tuple[dict[str, dict[str, Any]], list[tuple[str | None, str | None, Any]]]:
-        """Run one multi-get across concrete indexes and select the newest copy per document ID."""
+        """Run one multi-get across concrete indexes assuming unique IDs across the alias (ADR-0013)."""
         docs = [{"_index": index, "_id": key} for index in indices for key in key_list]
         kwargs: dict[str, Any] = {"docs": docs, "realtime": True}
         if source is not None:
             kwargs["source"] = source
 
         response = self.with_retries(self.datastore.client.mget, **kwargs)
-        index_rank = {index: rank for rank, index in enumerate(indices)}
         found_docs: dict[str, dict[str, Any]] = {}
         missing_index_errors: list[tuple[str | None, str | None, Any]] = []
         for row in response.get("docs", []):
@@ -1428,7 +1412,7 @@ class ESCollection(Generic[ModelType]):
             if not row.get("found"):
                 continue
 
-            self._merge_newest_doc(found_docs, row, index_rank, len(indices))
+            found_docs[row["_id"]] = row
 
         return found_docs, missing_index_errors
 
@@ -1442,16 +1426,17 @@ class ESCollection(Generic[ModelType]):
             return {}
 
         found_docs, missing_index_errors = self._execute_ilm_mget(indices, key_list, source=source)
-        if all(key in found_docs for key in key_list) and not missing_index_errors:
+        missing_ids = [key for key in key_list if key not in found_docs]
+        if not missing_ids and not missing_index_errors:
             return found_docs
 
         # Bypass the miss throttle when Elasticsearch reports a missing backing index.
         refreshed_indices = self._refresh_ilm_alias_indices(force=bool(missing_index_errors))
-        if refreshed_indices != indices:
-            if refreshed_indices:
-                found_docs, missing_index_errors = self._execute_ilm_mget(refreshed_indices, key_list, source=source)
-            else:
-                found_docs = {}
+        new_indices = [index for index in refreshed_indices if index not in indices]
+        if missing_ids and new_indices:
+            retry_found, retry_errors = self._execute_ilm_mget(new_indices, missing_ids, source=source)
+            found_docs.update(retry_found)
+            missing_index_errors.extend(retry_errors)
 
         for error_index, error_doc_id, error in missing_index_errors:
             if error_index is None or error_index in refreshed_indices:

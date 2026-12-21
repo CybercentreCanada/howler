@@ -457,21 +457,21 @@ class TestILMVersionedOperations:
 class TestILMMultiGet:
     """Tests for real-time concrete-index multi-get behavior on ILM collections."""
 
-    def test_multiget_queries_concrete_indexes_and_picks_newest_duplicate(self, mock_datastore: MagicMock):
+    def test_multiget_queries_concrete_indexes_across_rollovers(self, mock_datastore: MagicMock):
         col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
         older_index, newer_index = f"{col.name}-000001", f"{col.name}-000002"
         mock_datastore.client.indices.get_alias.return_value = _alias(col.name, older_index, newer_index)
-        # Deliberately return the older copy before the newer copy to verify deterministic ranking.
         mock_datastore.client.mget.return_value = {
             "docs": [
-                _doc(older_index, "doc-1", "stale", seq_no=1, primary_term=1),
-                _doc(newer_index, "doc-1", "fresh", seq_no=4, primary_term=2),
+                _doc(newer_index, "doc-1", "in-new", seq_no=4, primary_term=2),
+                _doc(older_index, "doc-1", found=False),
+                _doc(newer_index, "doc-2", found=False),
                 _doc(older_index, "doc-2", "only-old", seq_no=2, primary_term=1),
             ]
         }
 
         assert col.multiget(["doc-1", "doc-2"], as_dictionary=True, as_obj=False) == {
-            "doc-1": {"value": "fresh"},
+            "doc-1": {"value": "in-new"},
             "doc-2": {"value": "only-old"},
         }
         mock_datastore.client.mget.assert_called_once_with(
@@ -554,14 +554,11 @@ class TestILMMultiGet:
         assert mock_datastore.client.indices.get_alias.call_count == 2
         assert mock_datastore.client.mget.call_count == 2
         assert mock_datastore.client.mget.call_args_list[1].kwargs == {
-            "docs": [
-                {"_index": second_index, "_id": "rolled-doc"},
-                {"_index": first_index, "_id": "rolled-doc"},
-            ],
+            "docs": [{"_index": second_index, "_id": "rolled-doc"}],
             "realtime": True,
         }
 
-    def test_batch_refresh_rechecks_cached_hits_against_new_rollover_index(
+    def test_batch_refresh_retries_only_missing_ids_against_new_rollover_index(
         self, mock_datastore: MagicMock, monkeypatch: pytest.MonkeyPatch
     ):
         col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
@@ -573,103 +570,16 @@ class TestILMMultiGet:
             _alias(col.name, first_index, second_index),
         ]
         mock_datastore.client.mget.side_effect = [
-            {"docs": [_doc(first_index, "doc-1", "stale"), _doc(first_index, "doc-2", found=False)]},
-            {"docs": [_doc(second_index, "doc-1", "fresh"), _doc(second_index, "doc-2", "after-rollover")]},
+            {"docs": [_doc(first_index, "doc-1", "existing"), _doc(first_index, "doc-2", found=False)]},
+            {"docs": [_doc(second_index, "doc-2", "after-rollover")]},
         ]
 
         assert col.multiget(["doc-1", "doc-2"], as_dictionary=True, as_obj=False) == {
-            "doc-1": {"value": "fresh"},
+            "doc-1": {"value": "existing"},
             "doc-2": {"value": "after-rollover"},
         }
         assert mock_datastore.client.mget.call_args_list[1].kwargs == {
-            "docs": [
-                {"_index": second_index, "_id": "doc-1"},
-                {"_index": second_index, "_id": "doc-2"},
-                {"_index": first_index, "_id": "doc-1"},
-                {"_index": first_index, "_id": "doc-2"},
-            ],
-            "realtime": True,
-        }
-
-    def test_batch_refresh_discards_results_from_removed_index(
-        self, mock_datastore: MagicMock, monkeypatch: pytest.MonkeyPatch
-    ):
-        col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
-        removed_index, current_index = f"{col.name}-000001", f"{col.name}-000002"
-        clock = iter([100.0, 100.0 + col.ILM_ALIAS_REFRESH_INTERVAL + 1.0])
-        monkeypatch.setattr("howler.datastore.collection.time.monotonic", lambda: next(clock))
-        mock_datastore.client.indices.get_alias.side_effect = [
-            _alias(col.name, removed_index, current_index),
-            _alias(col.name, current_index),
-        ]
-        mock_datastore.client.mget.side_effect = [
-            {
-                "docs": [
-                    _doc(removed_index, "doc-1", "from-removed"),
-                    _doc(current_index, "doc-2", found=False),
-                ]
-            },
-            {
-                "docs": [
-                    _doc(current_index, "doc-1", found=False),
-                    _doc(current_index, "doc-2", "fresh"),
-                ]
-            },
-        ]
-
-        assert col.multiget(["doc-1", "doc-2"], as_dictionary=True, as_obj=False, error_on_missing=False) == {
-            "doc-2": {"value": "fresh"},
-        }
-        assert mock_datastore.client.mget.call_args_list[1].kwargs == {
-            "docs": [{"_index": current_index, "_id": "doc-1"}, {"_index": current_index, "_id": "doc-2"}],
-            "realtime": True,
-        }
-
-    def test_refresh_reevaluates_when_index_order_changes(
-        self, mock_datastore: MagicMock, monkeypatch: pytest.MonkeyPatch
-    ):
-        col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
-        first_index, second_index = f"{col.name}-000001", f"{col.name}-000002"
-        clock = iter([100.0, 100.0 + col.ILM_ALIAS_REFRESH_INTERVAL + 1.0])
-        monkeypatch.setattr("howler.datastore.collection.time.monotonic", lambda: next(clock))
-        mock_datastore.client.indices.get_alias.side_effect = [
-            {
-                first_index: {"aliases": {col.name: {"is_write_index": True}}},
-                second_index: {"aliases": {col.name: {}}},
-            },
-            {
-                first_index: {"aliases": {col.name: {}}},
-                second_index: {"aliases": {col.name: {"is_write_index": True}}},
-            },
-        ]
-        mock_datastore.client.mget.side_effect = [
-            {
-                "docs": [
-                    _doc(first_index, "doc-1", "from-first"),
-                    _doc(second_index, "doc-1", "from-second"),
-                    _doc(first_index, "doc-2", found=False),
-                ]
-            },
-            {
-                "docs": [
-                    _doc(second_index, "doc-1", "from-second"),
-                    _doc(first_index, "doc-1", "from-first"),
-                    _doc(second_index, "doc-2", "found-second"),
-                ]
-            },
-        ]
-
-        assert col.multiget(["doc-1", "doc-2"], as_dictionary=True, as_obj=False) == {
-            "doc-1": {"value": "from-second"},
-            "doc-2": {"value": "found-second"},
-        }
-        assert mock_datastore.client.mget.call_args_list[1].kwargs == {
-            "docs": [
-                {"_index": second_index, "_id": "doc-1"},
-                {"_index": second_index, "_id": "doc-2"},
-                {"_index": first_index, "_id": "doc-1"},
-                {"_index": first_index, "_id": "doc-2"},
-            ],
+            "docs": [{"_index": second_index, "_id": "doc-2"}],
             "realtime": True,
         }
 
@@ -761,19 +671,16 @@ class TestILMMultiGet:
             _alias(col.name, old_index, current_index),
             _alias(col.name, current_index),
         ]
-        mock_datastore.client.mget.side_effect = [
-            {
-                "docs": [
-                    _doc(current_index, "doc-1", found=False),
-                    _doc(old_index, "doc-1", error={"root_cause": [{"type": "index_not_found_exception"}]}),
-                ]
-            },
-            {"docs": [_doc(current_index, "doc-1", found=False)]},
-        ]
+        mock_datastore.client.mget.return_value = {
+            "docs": [
+                _doc(current_index, "doc-1", found=False),
+                _doc(old_index, "doc-1", error={"root_cause": [{"type": "index_not_found_exception"}]}),
+            ]
+        }
 
         assert col.get_if_exists("doc-1", as_obj=False) is None
         assert mock_datastore.client.indices.get_alias.call_count == 2
-        assert mock_datastore.client.mget.call_count == 2
+        assert mock_datastore.client.mget.call_count == 1
 
     def test_index_not_found_on_present_index_raises_even_when_other_index_has_doc(
         self, mock_datastore: MagicMock, monkeypatch: pytest.MonkeyPatch
