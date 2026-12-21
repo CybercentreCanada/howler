@@ -1,0 +1,25 @@
+.github/workflows/api-workflow.yml
+  s_7cb15f4692aa74::t_827497665fac52 176,204-230
+  s_7cb15f4692aa74::t_bdde1d84f1e6dc 231
+api/build_scripts/run_tests.py
+  s_7cb15f4692aa74::t_0cd1352d26147e 60,65-66
+api/build_scripts/test_metrics.py
+  s_7cb15f4692aa74::t_aa3fa045cd77ad 1-170,176-180,182-191,193,195-198,201,222-286,291-296,298,303-309,314-327,330-352,355-372,375,378-385,388-430
+  s_7cb15f4692aa74::t_c892cd020315f6 171-175,181,192,194,199-200,202-221,287-290,297,299-302,310-313,328-329,353-354,373-374,376-377,386-387
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9af9a7106a0f51fc4924faa04eaf148c932d81fd",
+  "prompts": {},
+  "sessions": {
+    "s_7cb15f4692aa74": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d66277b61ffe7dIghnSDe1hCnV",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
