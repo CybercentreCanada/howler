@@ -1,0 +1,35 @@
+.github/release-notes/prompt.md
+  s_9af4f3b8fdde08::t_21321596ebd59d 22
+  s_9af4f3b8fdde08::t_3c940727339645 1-21,23-24
+scripts/release_notes.py
+  s_9af4f3b8fdde08::t_d13ff3b3a98daf 124-127
+  s_9af4f3b8fdde08::t_28db65c52d056b 132-133,142-145,157,195-197,327
+  s_9af4f3b8fdde08::t_715be33507e4e4 54-56
+  s_9af4f3b8fdde08::t_b4a744b7be1112 61,66-67,191,204-210,217-219,228-232,244-245,247-248,271
+  s_9af4f3b8fdde08::t_fcff4b5ae9f2c3 1-53,57-60,62-65,68-123,128-131,134-141,146-156,158-190,192-194,198-203,211-216,220-227,233-243,246,249-270,272-326,328-350
+scripts/tests/test_release_notes.py
+  s_9af4f3b8fdde08::t_1126554dbefd51 13
+  s_9af4f3b8fdde08::t_fb344a81f4d4db 203
+  s_9af4f3b8fdde08::t_ea8c965b2bab0e 1-12,14-202,204-242
+.github/release-notes/opencode.jsonc
+  s_9af4f3b8fdde08::t_33bb85ca71a095 1-13
+.github/workflows/release-notes.yml
+  s_9af4f3b8fdde08::t_1b7987c1389d62 1-86,89-165,167-183
+  s_9af4f3b8fdde08::t_4483c819d0dd34 87-88,166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "31fd9dca01c80f033966eda12531c0a6530233b3",
+  "prompts": {},
+  "sessions": {
+    "s_9af4f3b8fdde08": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d673e7b17ffevTNZNLTCScLE2W",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
