@@ -9,6 +9,7 @@ to avoid overwriting unrelated stored data.
 import json
 import warnings
 from copy import deepcopy
+from typing import Any
 
 from howler import odm
 from howler.config import config
@@ -158,7 +159,14 @@ class ElasticBulkPlan:
             )
         )
 
-    def add_update_operation(self, doc_id, doc, index=None, fields: list[str] | None = None):
+    def add_update_operation(
+        self,
+        doc_id: str,
+        doc: Any,
+        index: str | None = None,
+        fields: list[str] | None = None,
+        retry_on_conflict: int | None = None,
+    ):
         """Queue a partial-merge Elasticsearch ``update`` operation.
 
         Args:
@@ -175,6 +183,8 @@ class ElasticBulkPlan:
                 subfield of the ``items`` list without touching ``title``, ``summary``,
                 etc.). A path with no wildcard is kept wholesale, including any nested
                 subfields, e.g. ``"items"`` alone also keeps every subfield of ``items``.
+            retry_on_conflict: Number of times Elasticsearch should retry a
+                version conflict. Omitted by default.
         """
         if self.model and isinstance(doc, self.model):
             saved_doc = doc.as_primitives(hidden_fields=True)
@@ -189,21 +199,57 @@ class ElasticBulkPlan:
         if fields is not None:
             saved_doc = prune_to_paths(saved_doc, allowed=expand_field_patterns(self.model, fields))
 
-        if index:
+        self._append_update_operation(
+            doc_id,
+            {"doc": saved_doc},
+            index=index,
+            retry_on_conflict=retry_on_conflict,
+        )
+
+    def add_script_update_operation(
+        self,
+        doc_id: str,
+        script: dict[str, Any],
+        index: str | None = None,
+        retry_on_conflict: int | None = None,
+    ):
+        """Queue a scripted Elasticsearch ``update`` operation.
+
+        Args:
+            doc_id: Identifier of the document to update.
+            script: Elasticsearch script payload (for example ``lang``,
+                ``source``, and ``params``).
+            index: Explicit index to target. When omitted, queues one update
+                operation for each configured index.
+            retry_on_conflict: Number of times Elasticsearch should retry a
+                version conflict. Omitted by default.
+        """
+        self._append_update_operation(
+            doc_id,
+            {"script": script},
+            index=index,
+            retry_on_conflict=retry_on_conflict,
+        )
+
+    def _append_update_operation(
+        self,
+        doc_id: str,
+        body: dict[str, Any],
+        index: str | None = None,
+        retry_on_conflict: int | None = None,
+    ) -> None:
+        """Append one update action/body pair per target index."""
+        target_indexes = [index] if index else self.indexes
+        for cur_index in target_indexes:
+            update_action: dict[str, str | int] = {"_index": cur_index, "_id": doc_id}
+            if retry_on_conflict is not None:
+                update_action["retry_on_conflict"] = retry_on_conflict
             self.operations.append(
                 (
-                    json.dumps({"update": {"_index": index, "_id": doc_id}}),
-                    json.dumps({"doc": saved_doc}),
+                    json.dumps({"update": update_action}),
+                    json.dumps(body),
                 )
             )
-        else:
-            for cur_index in self.indexes:
-                self.operations.append(
-                    (
-                        json.dumps({"update": {"_index": cur_index, "_id": doc_id}}),
-                        json.dumps({"doc": saved_doc}),
-                    )
-                )
 
     def get_plan_data(self):
         """Render all queued operations as an Elasticsearch bulk request.

@@ -38,6 +38,19 @@ tracer = trace.get_tracer(__name__)
 
 BATCH_SIZE: int = config.system.correlation.batch_size
 BATCH_TIMEOUT: int = config.system.correlation.batch_timeout
+CORRELATION_CONFLICT_RETRIES = 3
+APPEND_RELATED_SCRIPT = (
+    "if (ctx._source.howler == null) { ctx._source.howler = new HashMap(); }\n"
+    "if (ctx._source.howler.related == null) { ctx._source.howler.related = new ArrayList(); }\n"
+    "boolean changed = false;\n"
+    "for (def id : params.related_ids) {\n"
+    "  if (!ctx._source.howler.related.contains(id)) {\n"
+    "    ctx._source.howler.related.add(id);\n"
+    "    changed = true;\n"
+    "  }\n"
+    "}\n"
+    "if (!changed) { ctx.op = 'none'; }"
+)
 
 
 def _normalize_utc(ts: datetime) -> datetime:
@@ -544,7 +557,7 @@ def process_batch(  # noqa: C901
     membership_changed_case_ids: set[str] = set()
     matched_in_case: set[tuple[str, str, str]] = set()
     backing_cache: dict[tuple[Literal["hit", "event"], str], tuple[Hit | Event | None, str]] = {}
-    dirty_backing_keys: set[tuple[Literal["hit", "event"], str]] = set()
+    dirty_backing_case_ids: dict[tuple[Literal["hit", "event"], str], list[str]] = {}
 
     for case_id, rule in rules:
         indexes: list[str] = list(rule.indexes) if rule.indexes else [RuleIndexTypes.HIT]
@@ -583,7 +596,9 @@ def process_batch(  # noqa: C901
             if existing is None:
                 original_len = len(case.items)
                 if backing_key := _add_record_to_case(case, record, rule, backing_cache):
-                    dirty_backing_keys.add(backing_key)
+                    related_ids = dirty_backing_case_ids.setdefault(backing_key, [])
+                    if case_id not in related_ids:
+                        related_ids.append(case_id)
                 if len(case.items) == original_len:
                     continue
                 membership_changed_case_ids.add(case_id)
@@ -596,24 +611,32 @@ def process_batch(  # noqa: C901
     # Update reverse links separately from case documents, batching writes per
     # collection so the number of datastore operations doesn't grow per match.
     backing_bulk_plans: dict[Literal["hit", "event"], ElasticBulkPlan] = {
-        item_type: ds[item_type].get_bulk_plan() for item_type, _ in dirty_backing_keys
+        item_type: ds[item_type].get_bulk_plan() for item_type, _ in dirty_backing_case_ids
     }
 
-    for item_type, record_id in dirty_backing_keys:
+    for (item_type, record_id), related_ids in dirty_backing_case_ids.items():
         backing_obj, backing_version = backing_cache[(item_type, record_id)]
         if backing_obj:
             # The read token determines only which concrete index (or legacy
-            # alias) receives this partial update. Keep the existing concurrency
-            # behavior: do not turn correlation writes into seq/primary-term CAS.
+            # alias) receives this scripted update. Appending only missing case
+            # IDs inside Painless ensures conflict retries never drop links
+            # written by concurrent correlation batches.
             target_index = ds[item_type].get_version_write_target(backing_version)[0]
-            backing_bulk_plans[item_type].add_update_operation(
-                record_id, backing_obj, index=target_index, fields=["howler.related"]
+            backing_bulk_plans[item_type].add_script_update_operation(
+                record_id,
+                {
+                    "lang": "painless",
+                    "source": APPEND_RELATED_SCRIPT,
+                    "params": {"related_ids": related_ids},
+                },
+                index=target_index,
+                retry_on_conflict=CORRELATION_CONFLICT_RETRIES,
             )
 
     for item_type, bulk_plan in backing_bulk_plans.items():
         backing_records = [
             backing_obj
-            for dirty_type, record_id in dirty_backing_keys
+            for dirty_type, record_id in dirty_backing_case_ids
             if dirty_type == item_type and (backing_obj := backing_cache[(item_type, record_id)][0])
         ]
         # Wait for visibility: with ILM, the next group's search-based get() must see these

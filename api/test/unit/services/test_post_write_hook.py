@@ -817,7 +817,7 @@ class TestCorrelation:
         _real_bulk(mock_ds.hit, [("hit-1", "updated" if hit_bulk_succeeds else "error")])
         _real_bulk(mock_ds.event, [("event-1", "updated")])
         for kind in ("hit", "event"):
-            getattr(mock_ds, kind).get_bulk_plan.return_value.add_update_operation = MagicMock()
+            getattr(mock_ds, kind).get_bulk_plan.return_value.add_script_update_operation = MagicMock()
 
         rule = CaseRule(
             {

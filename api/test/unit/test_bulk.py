@@ -1,5 +1,6 @@
 import json
 import math
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -189,6 +190,57 @@ def test_add_update_operation_without_fields_keeps_everything():
     assert doc["title"] == "Original Title"
     assert doc["summary"] == "Original Summary"
     assert len(doc["items"]) == 1
+
+
+@pytest.mark.parametrize("retry_on_conflict", [None, 3])
+def test_update_operation_renders_retry_on_conflict_only_when_requested(retry_on_conflict: int | None):
+    """Bulk update metadata includes conflict retries only when explicitly configured."""
+    plan = ElasticBulkPlan(indexes=["case"], model=Case)
+    if retry_on_conflict is None:
+        plan.add_update_operation("case-001", _make_case())
+    else:
+        plan.add_update_operation("case-001", _make_case(), retry_on_conflict=retry_on_conflict)
+
+    update_action = json.loads(plan.operations[0][0])["update"]
+    expected: dict[str, str | int] = {"_index": "case", "_id": "case-001"}
+    if retry_on_conflict is not None:
+        expected["retry_on_conflict"] = retry_on_conflict
+    assert update_action == expected
+
+
+@pytest.mark.parametrize("retry_on_conflict", [None, 3])
+def test_add_script_update_operation_renders_script_and_retry_on_conflict(retry_on_conflict: int | None):
+    """Scripted bulk updates emit the script body and optional conflict retries."""
+    plan = ElasticBulkPlan(indexes=["hit-a", "hit-b"])
+    script: dict[str, Any] = {
+        "lang": "painless",
+        "source": "ctx._source.howler.related.add(params.id)",
+        "params": {"id": "case-1"},
+    }
+    plan.add_script_update_operation("hit-001", script, retry_on_conflict=retry_on_conflict)
+
+    assert len(plan.operations) == 2
+    for expected_index, operation in zip(("hit-a", "hit-b"), plan.operations, strict=True):
+        assert len(operation) == 2
+        action_raw, body_raw = operation
+        expected_action: dict[str, str | int] = {"_index": expected_index, "_id": "hit-001"}
+        if retry_on_conflict is not None:
+            expected_action["retry_on_conflict"] = retry_on_conflict
+        assert json.loads(action_raw) == {"update": expected_action}
+        assert json.loads(body_raw) == {"script": script}
+
+
+def test_add_script_update_operation_targets_explicit_index():
+    """When an explicit index is provided, only that index receives the script update."""
+    plan = ElasticBulkPlan(indexes=["hit-a", "hit-b"])
+    script: dict[str, Any] = {"lang": "painless", "source": "ctx.op = 'none'", "params": {}}
+    plan.add_script_update_operation("hit-001", script, index="hit-a", retry_on_conflict=2)
+
+    assert len(plan.operations) == 1
+    assert json.loads(plan.operations[0][0]) == {
+        "update": {"_index": "hit-a", "_id": "hit-001", "retry_on_conflict": 2}
+    }
+    assert json.loads(plan.operations[0][1]) == {"script": script}
 
 
 def test_add_update_operation_exact_field_keeps_whole_subtree():
