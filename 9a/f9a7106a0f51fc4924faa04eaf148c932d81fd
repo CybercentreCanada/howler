@@ -13,6 +13,14 @@ api/build_scripts/test_metrics.py
   "base_commit_sha": "9af9a7106a0f51fc4924faa04eaf148c932d81fd",
   "prompts": {},
   "sessions": {
+    "s_1298e83d72a84c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d66413ba2ffeaVUGtQC5chnVQq",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
     "s_7cb15f4692aa74": {
       "agent_id": {
         "tool": "opencode",
