@@ -57,10 +57,13 @@ def main():  # noqa: C901
             "--cov=howler",
             "--cov-branch",
             "--cov-config=.coveragerc.pytest",
+            "--cov-context=test",
             "-rFE",
             "-v",
             *pytest_args,
         ]
+        if os.environ.get("HWL_TEST_METRICS_PATH"):
+            pytest_cmd.extend(["-p", "build_scripts.test_metrics"])
         print(">", shlex.join(pytest_cmd))
 
         pytest = subprocess.Popen(

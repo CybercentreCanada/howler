@@ -173,6 +173,7 @@ jobs:
         run: poetry run test
         env:
           WRITE_MARKDOWN: "true"
+          HWL_TEST_METRICS_PATH: test-timings.json
 
       - name: Summarize failed tests
         if: failure() && steps.tests.outcome == 'failure'
@@ -199,6 +200,34 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GIT_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+
+      - name: Test Timing & Redundancy Report
+        if: (success() || failure()) && matrix.python-version == '3.12'
+        run: |
+          if [ -f test-timings.json ]; then
+            coverage_file=".coverage"
+            if [ ! -f "$coverage_file" ] && [ -f ".coverage.pytest" ]; then
+              coverage_file=".coverage.pytest"
+            fi
+            poetry run python -m build_scripts.test_metrics \
+              --timings test-timings.json \
+              --coverage "$coverage_file" \
+              --output test-metrics.md
+            cat test-metrics.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Test timings file was not generated.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Save test metrics artifact
+        if: (success() || failure()) && matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-metrics-api
+          path: |
+            api/test-timings.json
+            api/test-metrics.md
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Save coverage for GitHub Code Quality
         if: matrix.python-version == '3.12' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'push' && github.ref == 'refs/heads/main')
