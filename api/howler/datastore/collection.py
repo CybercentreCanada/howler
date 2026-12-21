@@ -1398,6 +1398,25 @@ class ESCollection(Generic[ModelType]):
             return False
         return "index_not_found_exception" in str(error)
 
+    @staticmethod
+    def _merge_newest_doc(
+        found_docs: dict[str, dict[str, Any]],
+        candidate: dict[str, Any],
+        index_rank: dict[str, int],
+        default_rank: int,
+    ) -> None:
+        """Keep the copy from the highest-ranked (newest) concrete index for each document ID."""
+        doc_id = candidate["_id"]
+        existing = found_docs.get(doc_id)
+        if existing is None:
+            found_docs[doc_id] = candidate
+            return
+
+        existing_rank = index_rank.get(existing.get("_index", ""), default_rank)
+        candidate_rank = index_rank.get(candidate.get("_index", ""), default_rank)
+        if candidate_rank < existing_rank:
+            found_docs[doc_id] = candidate
+
     def _execute_ilm_mget(
         self: Self,
         indices: list[str],
@@ -1427,15 +1446,7 @@ class ESCollection(Generic[ModelType]):
             if not row.get("found"):
                 continue
 
-            doc_id = row["_id"]
-            if doc_id not in found_docs:
-                found_docs[doc_id] = row
-                continue
-
-            existing_rank = index_rank.get(found_docs[doc_id].get("_index", ""), len(indices))
-            candidate_rank = index_rank.get(row.get("_index", ""), len(indices))
-            if candidate_rank < existing_rank:
-                found_docs[doc_id] = row
+            self._merge_newest_doc(found_docs, row, index_rank, len(indices))
 
         return found_docs, missing_index_errors
 
@@ -1456,10 +1467,12 @@ class ESCollection(Generic[ModelType]):
         # Bypass the miss throttle when Elasticsearch reports a missing backing index.
         refreshed_indices = self._refresh_ilm_alias_indices(force=bool(missing_index_errors))
         new_indices = [index for index in refreshed_indices if index not in indices]
-        if set(refreshed_indices) != set(indices) and missing_ids and new_indices:
-            retry_found, retry_errors = self._execute_ilm_mget(new_indices, missing_ids, source=source)
-            found_docs.update(retry_found)
-            missing_ids = [key for key in missing_ids if key not in found_docs]
+        if set(refreshed_indices) != set(indices) and new_indices:
+            retry_found, retry_errors = self._execute_ilm_mget(new_indices, key_list, source=source)
+            index_rank = {index: rank for rank, index in enumerate(refreshed_indices)}
+            for candidate in retry_found.values():
+                self._merge_newest_doc(found_docs, candidate, index_rank, len(refreshed_indices))
+            missing_ids = [key for key in key_list if key not in found_docs]
             missing_index_errors.extend(retry_errors)
 
         for error_index, error_doc_id, error in missing_index_errors:

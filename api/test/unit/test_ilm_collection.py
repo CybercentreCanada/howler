@@ -675,6 +675,63 @@ class TestILMMultiGet:
             "realtime": True,
         }
 
+    def test_batch_refresh_rechecks_cached_hits_against_new_rollover_index(
+        self, mock_datastore: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ):
+        col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
+        first_index = f"{col.name}-000001"
+        second_index = f"{col.name}-000002"
+        clock = iter([100.0, 100.0 + col.ILM_ALIAS_REFRESH_INTERVAL + 1.0])
+        monkeypatch.setattr("howler.datastore.collection.time.monotonic", lambda: next(clock))
+
+        mock_datastore.client.indices.get_alias.side_effect = [
+            {first_index: {"aliases": {col.name: {"is_write_index": True}}}},
+            {
+                first_index: {"aliases": {col.name: {}}},
+                second_index: {"aliases": {col.name: {"is_write_index": True}}},
+            },
+        ]
+        mock_datastore.client.mget.side_effect = [
+            {
+                "docs": [
+                    {
+                        "_index": first_index,
+                        "_id": "doc-1",
+                        "found": True,
+                        "_source": {"id": "doc-1", "value": "stale"},
+                    },
+                    {"_index": first_index, "_id": "doc-2", "found": False},
+                ]
+            },
+            {
+                "docs": [
+                    {
+                        "_index": second_index,
+                        "_id": "doc-1",
+                        "found": True,
+                        "_source": {"id": "doc-1", "value": "fresh"},
+                    },
+                    {
+                        "_index": second_index,
+                        "_id": "doc-2",
+                        "found": True,
+                        "_source": {"id": "doc-2", "value": "after-rollover"},
+                    },
+                ]
+            },
+        ]
+
+        result = col.multiget(["doc-1", "doc-2"], as_dictionary=True, as_obj=False)
+
+        assert result == {"doc-1": {"value": "fresh"}, "doc-2": {"value": "after-rollover"}}
+        assert mock_datastore.client.mget.call_args_list[1].kwargs == {
+            "docs": [
+                {"_index": second_index, "_id": "doc-1"},
+                {"_index": second_index, "_id": "doc-2"},
+            ],
+            "realtime": True,
+        }
+
     def test_repeated_misses_are_throttled(self, mock_datastore: MagicMock, monkeypatch: pytest.MonkeyPatch):
         col = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
         concrete_index = f"{col.name}-000001"
