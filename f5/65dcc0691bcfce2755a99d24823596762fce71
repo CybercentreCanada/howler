@@ -1,0 +1,22 @@
+.github/workflows/release-notes.yml
+  s_9af4f3b8fdde08::t_e6715a3cf3ac08 137-138
+  s_9af4f3b8fdde08::t_2d80f2b205d6bc 67,79,130,132,134,139,143-147
+.github/release-notes/prompt.md
+  s_9af4f3b8fdde08::t_2d80f2b205d6bc 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f565dcc0691bcfce2755a99d24823596762fce71",
+  "prompts": {},
+  "sessions": {
+    "s_9af4f3b8fdde08": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d673e7b17ffevTNZNLTCScLE2W",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
