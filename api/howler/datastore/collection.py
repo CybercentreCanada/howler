@@ -1442,25 +1442,19 @@ class ESCollection(Generic[ModelType]):
             return {}
 
         found_docs, missing_index_errors = self._execute_ilm_mget(indices, key_list, source=source)
-        missing_ids = [key for key in key_list if key not in found_docs]
-        if not missing_ids and not missing_index_errors:
+        if all(key in found_docs for key in key_list) and not missing_index_errors:
             return found_docs
 
         # Bypass the miss throttle when Elasticsearch reports a missing backing index.
         refreshed_indices = self._refresh_ilm_alias_indices(force=bool(missing_index_errors))
-        new_indices = [index for index in refreshed_indices if index not in indices]
-        if new_indices:
-            retry_found, retry_errors = self._execute_ilm_mget(new_indices, key_list, source=source)
-            index_rank = {index: rank for rank, index in enumerate(refreshed_indices)}
-            for candidate in retry_found.values():
-                self._merge_newest_doc(found_docs, candidate, index_rank, len(refreshed_indices))
-            missing_ids = [key for key in key_list if key not in found_docs]
-            missing_index_errors.extend(retry_errors)
+        if refreshed_indices != indices:
+            if refreshed_indices:
+                found_docs, missing_index_errors = self._execute_ilm_mget(refreshed_indices, key_list, source=source)
+            else:
+                found_docs = {}
 
         for error_index, error_doc_id, error in missing_index_errors:
-            unresolved_doc = error_doc_id is None or error_doc_id in missing_ids
-            still_in_alias = error_index is None or error_index in refreshed_indices
-            if unresolved_doc and still_in_alias:
+            if error_index is None or error_index in refreshed_indices:
                 raise DataStoreException(f"Multi-get failed for index {error_index} document {error_doc_id}: {error!r}")
 
         return found_docs
