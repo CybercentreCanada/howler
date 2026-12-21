@@ -157,7 +157,7 @@ packages = [{ include = "sentinel" }]
 
 
 [tool.poetry.group.dev.dependencies]
-ruff = "^0.17.6"
+ruff = "^0.17.8"
 mypy = "^1.20.2"
 pre-commit = "^4.6.2"
 howler-api = { path = "../../api" }
@@ -171,7 +171,7 @@ python-dotenv = "^1.2.4"
 
 [tool.poetry.group.types.dependencies]
 types-mock = "^5.2.0.20261122"
-types-python-dateutil = "^2.9.0.20261122"
+types-python-dateutil = "^2.9.0.20261218"
 
 
 [tool.poetry.dependencies]

@@ -157,7 +157,7 @@ pyspark = "3.5.10"
 
 
 [tool.poetry.group.dev.dependencies]
-ruff = "^0.17.6"
+ruff = "^0.17.8"
 mypy = "^1.20.2"
 pre-commit = "^4.6.2"
 howler-api = { path = "../../api" }
