@@ -1,0 +1,24 @@
+docs/adr/0013-unique-document-ids-across-ilm-indexes.md
+  s_65fd07d44a61cd::t_14d2f16576cf8f 1-13
+api/howler/datastore/collection.py
+  s_65fd07d44a61cd::t_1860ede06effe2 1393,1415,1429-1430,1435-1439
+api/test/unit/test_ilm_collection.py
+  s_65fd07d44a61cd::t_81830a9ae7c9e8 460,466-468,474,557,561,573-574,578,582
+  s_65fd07d44a61cd::t_c255ff1a844d36 674-679,683
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cd10c030aa07321338817eafc74e28ce57b4c12d",
+  "prompts": {},
+  "sessions": {
+    "s_65fd07d44a61cd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65eeb4dcffeN4EzkpLXFHiad2",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
