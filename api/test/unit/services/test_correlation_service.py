@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, call, patch
 from uuid import UUID
 
@@ -598,6 +598,15 @@ def _bulk_updates(plan: ElasticBulkPlan) -> list[tuple[str, str, dict[str, Any]]
     ]
 
 
+def _bulk_script_updates(plan: ElasticBulkPlan) -> list[tuple[str, str, dict[str, Any]]]:
+    """Decode scripted bulk-plan NDJSON into (target index, document ID, script payload)."""
+    lines = [json.loads(line) for line in plan.get_plan_data().splitlines()]
+    return [
+        (lines[offset]["update"]["_index"], lines[offset]["update"]["_id"], lines[offset + 1]["script"])
+        for offset in range(0, len(lines), 2)
+    ]
+
+
 def _setup_ds(
     mock_ds_fn: MagicMock,
     cases: dict[str, Any],
@@ -682,8 +691,15 @@ class TestProcessBatch:
         assert case.items[0].name == "alerts"
 
         assert "case-1" in hit.howler.related
-        mock_ds.hit.get_bulk_plan.return_value.add_update_operation.assert_called_once_with(
-            "hit-1", hit, index="howler-hit", fields=["howler.related"]
+        mock_ds.hit.get_bulk_plan.return_value.add_script_update_operation.assert_called_once_with(
+            "hit-1",
+            {
+                "lang": "painless",
+                "source": correlation_service.APPEND_RELATED_SCRIPT,
+                "params": {"related_ids": ["case-1"]},
+            },
+            index="howler-hit",
+            retry_on_conflict=correlation_service.CORRELATION_CONFLICT_RETRIES,
         )
         mock_ds.hit.bulk.assert_called_once_with(mock_ds.hit.get_bulk_plan.return_value, refresh="wait_for")
 
@@ -909,7 +925,13 @@ class TestProcessBatch:
     @patch("howler.services.correlation_service.search_service")
     @patch("howler.services.correlation_service.get_active_rules")
     @patch("howler.services.correlation_service.datastore")
-    def test_adds_matching_events(self, mock_ds_fn, mock_get_rules, mock_search_svc, mock_comms):
+    def test_adds_matching_events(
+        self,
+        mock_ds_fn: MagicMock,
+        mock_get_rules: MagicMock,
+        mock_search_svc: MagicMock,
+        mock_comms: MagicMock,
+    ):
         """Matching events are added to the case with item type 'event'."""
         case = _make_case("case-1")
         event = _make_backing_obj()
@@ -933,8 +955,15 @@ class TestProcessBatch:
         assert event_items[0].value == "obs-1"
         assert "case-1" in event.howler.related
         mock_ds = mock_ds_fn.return_value
-        mock_ds.event.get_bulk_plan.return_value.add_update_operation.assert_called_once_with(
-            "obs-1", event, index="howler-event", fields=["howler.related"]
+        mock_ds.event.get_bulk_plan.return_value.add_script_update_operation.assert_called_once_with(
+            "obs-1",
+            {
+                "lang": "painless",
+                "source": correlation_service.APPEND_RELATED_SCRIPT,
+                "params": {"related_ids": ["case-1"]},
+            },
+            index="howler-event",
+            retry_on_conflict=correlation_service.CORRELATION_CONFLICT_RETRIES,
         )
         mock_ds.event.bulk.assert_called_once_with(mock_ds.event.get_bulk_plan.return_value, refresh="wait_for")
 
@@ -1129,19 +1158,27 @@ class TestCorrelationBulkRouting:
             case_old_id: "howler-case-000001",
             case_current_id: active_case_index,
         }
-        assert dict((doc_id, index) for index, doc_id, _ in _bulk_updates(hit_plan)) == {
+        assert dict((doc_id, index) for index, doc_id, _ in _bulk_script_updates(hit_plan)) == {
             hit_old_id: "howler-hit-000001",
             hit_current_id: active_hit_index,
         }
-        assert dict((doc_id, index) for index, doc_id, _ in _bulk_updates(event_plan)) == {
+        assert dict((doc_id, index) for index, doc_id, _ in _bulk_script_updates(event_plan)) == {
             event_old_id: "howler-event-000001",
             event_current_id: active_event_index,
         }
 
         case_updates = _bulk_updates(case_plan)
         assert all(set(body) == {"items", "targets", "threats", "indicators"} for _, _, body in case_updates)
-        backing_updates = _bulk_updates(hit_plan) + _bulk_updates(event_plan)
-        assert all(set(body) == {"howler"} and set(body["howler"]) == {"related"} for _, _, body in backing_updates)
+        backing_updates = _bulk_script_updates(hit_plan) + _bulk_script_updates(event_plan)
+        assert all(
+            script
+            == {
+                "lang": "painless",
+                "source": correlation_service.APPEND_RELATED_SCRIPT,
+                "params": {"related_ids": [case_old_id, case_current_id]},
+            }
+            for _, _, script in backing_updates
+        )
         assert all(
             json.loads(operation[0]).get("update")
             for plan in (case_plan, hit_plan, event_plan)
@@ -1164,6 +1201,102 @@ class TestCorrelationBulkRouting:
         assert persisted.count("case:wait_for") == 1
         assert persisted.index("case:wait_for") < persisted.index("notify")
         assert persisted.count("notify") == 2
+
+    @patch("howler.services.correlation_service.comms_service")
+    @patch("howler.services.correlation_service.search_service")
+    @patch("howler.services.correlation_service.get_active_rules")
+    @patch("howler.services.correlation_service.datastore")
+    def test_backing_link_retries_conflict_and_preserves_concurrent_write(
+        self, mock_ds_fn, mock_get_rules, mock_search_svc, mock_comms
+    ):
+        case_id, other_case_id, hit_id = _uuid(701), _uuid(703), _uuid(702)
+        case = _make_real_case(case_id)
+        hit = _make_real_hit(hit_id)
+        mock_ds = _setup_ds(
+            mock_ds_fn,
+            {case_id: case},
+            {hit_id: hit},
+            case_versions={case_id: "howler-case-000001---1---1"},
+            hit_versions={hit_id: "howler-hit-000001---2---1"},
+        )
+        case_plan = ElasticBulkPlan(["howler-case-000002"], Case)
+        hit_plan = ElasticBulkPlan(["howler-hit-000002"], Hit)
+        mock_ds.case.get_bulk_plan.return_value = case_plan
+        mock_ds.hit.get_bulk_plan.return_value = hit_plan
+        mock_ds.case.bulk.return_value = True
+        mock_get_rules.return_value = [(case_id, _make_rule(destination="conflict"))]
+        mock_search_svc.search.return_value = {"items": [{"howler": {"id": hit_id}, "__index": "hit"}]}
+
+        stored_hit = hit.as_primitives(hidden_fields=True)
+        attempts: list[str] = []
+
+        def apply_append_script(doc: dict[str, Any], script: dict[str, Any]) -> bool:
+            assert script["lang"] == "painless"
+            assert script["source"] == correlation_service.APPEND_RELATED_SCRIPT
+            howler = doc.setdefault("howler", {})
+            related = howler.setdefault("related", [])
+            changed = False
+            for related_id in script["params"]["related_ids"]:
+                if related_id not in related:
+                    related.append(related_id)
+                    changed = True
+            return changed
+
+        def simulate_bulk(operations: str, refresh: str | None = None) -> dict[str, Any]:
+            action, body = (json.loads(line) for line in operations.splitlines())
+            assert "script" in body and "doc" not in body
+            attempts.append("conflict")
+            # Simulate a concurrent correlation batch adding another case ID
+            # and modifying an unrelated field after this batch read the hit.
+            stored_hit["message"] = "concurrent write"
+            if other_case_id not in stored_hit["howler"]["related"]:
+                stored_hit["howler"]["related"].append(other_case_id)
+            retries = action["update"].get("retry_on_conflict", 0)
+            if retries:
+                attempts.append("retry")
+                changed = apply_append_script(stored_hit, body["script"])
+                return {
+                    "errors": False,
+                    "items": [
+                        {
+                            "update": {
+                                "_index": action["update"]["_index"],
+                                "_id": hit_id,
+                                "status": 200,
+                                "result": "updated" if changed else "noop",
+                            }
+                        }
+                    ],
+                }
+
+            return {
+                "errors": True,
+                "items": [
+                    {
+                        "update": {
+                            "_index": action["update"]["_index"],
+                            "_id": hit_id,
+                            "status": 409,
+                            "error": {"type": "version_conflict_engine_exception"},
+                        }
+                    }
+                ],
+            }
+
+        fake_collection = cast(Any, object.__new__(ESCollection))
+        fake_collection.max_attempts = 1
+        fake_collection.datastore = SimpleNamespace(client=SimpleNamespace(bulk=MagicMock(side_effect=simulate_bulk)))
+        mock_ds.hit.bulk.side_effect = fake_collection.bulk
+
+        with patch.object(correlation_service.case_service, "datastore", return_value=mock_ds):
+            added = correlation_service.process_batch([hit_id])
+
+        assert added == 1
+        assert attempts == ["conflict", "retry"]
+        assert stored_hit["message"] == "concurrent write"
+        assert stored_hit["howler"]["related"] == [other_case_id, case_id]
+        assert hit_plan.written_ids == [hit_id]
+        mock_ds.case.bulk.assert_called_once_with(case_plan, refresh="wait_for")
 
     @patch("howler.services.correlation_service.comms_service")
     @patch("howler.services.correlation_service.search_service")
@@ -1194,14 +1327,18 @@ class TestCorrelationBulkRouting:
 
         assert added == 1
         assert _bulk_updates(case_plan)[0][0] == "howler-case"
-        assert _bulk_updates(hit_plan)[0][0] == "howler-hit"
+        assert _bulk_script_updates(hit_plan)[0][0] == "howler-hit"
 
     @patch("howler.services.correlation_service.comms_service")
     @patch("howler.services.correlation_service.search_service")
     @patch("howler.services.correlation_service.get_active_rules")
     @patch("howler.services.correlation_service.datastore")
     def test_real_bulk_error_from_backing_collection_prevents_case_success_notification(
-        self, mock_ds_fn, mock_get_rules, mock_search_svc, mock_comms
+        self,
+        mock_ds_fn: MagicMock,
+        mock_get_rules: MagicMock,
+        mock_search_svc: MagicMock,
+        mock_comms: MagicMock,
     ):
         case_id, hit_id = _uuid(601), _uuid(602)
         case = _make_real_case(case_id)
@@ -1243,7 +1380,13 @@ class TestCorrelationBulkRouting:
                 correlation_service.process_batch([hit_id])
 
         request = fake_collection.datastore.client.bulk.call_args.kwargs["operations"]
-        assert json.loads(request.splitlines()[0]) == {"update": {"_index": "howler-hit-000001", "_id": hit_id}}
+        assert json.loads(request.splitlines()[0]) == {
+            "update": {
+                "_index": "howler-hit-000001",
+                "_id": hit_id,
+                "retry_on_conflict": correlation_service.CORRELATION_CONFLICT_RETRIES,
+            }
+        }
         mock_ds.case.bulk.assert_not_called()
         mock_comms.emit.assert_not_called()
 

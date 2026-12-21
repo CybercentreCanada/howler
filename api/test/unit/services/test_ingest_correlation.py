@@ -148,8 +148,15 @@ class TestIngestedAlertsCorrelation:
         mock_ds.case.get.assert_called_once_with("case-1", as_obj=True, version=True)
         mock_ds.hit.get.assert_called_once_with("ingested-hit-1", as_obj=True, version=True)
         assert hit.howler.related == ["case-1"]
-        mock_ds.hit.get_bulk_plan.return_value.add_update_operation.assert_called_once_with(
-            "ingested-hit-1", hit, index="howler-hit-000003", fields=["howler.related"]
+        mock_ds.hit.get_bulk_plan.return_value.add_script_update_operation.assert_called_once_with(
+            "ingested-hit-1",
+            {
+                "lang": "painless",
+                "source": correlation_service.APPEND_RELATED_SCRIPT,
+                "params": {"related_ids": ["case-1"]},
+            },
+            index="howler-hit-000003",
+            retry_on_conflict=correlation_service.CORRELATION_CONFLICT_RETRIES,
         )
         mock_ds.hit.bulk.assert_called_once_with(mock_ds.hit.get_bulk_plan.return_value, refresh="wait_for")
         mock_ds.case.get_bulk_plan.return_value.add_update_operation.assert_called_once_with(
@@ -345,8 +352,15 @@ class TestIngestedEventsCorrelation:
         mock_ds.case.get.assert_called_once_with("case-1", as_obj=True, version=True)
         mock_ds.event.get.assert_called_once_with(key="obs-1", as_obj=True, version=True)
         assert event.howler.related == ["case-1"]
-        mock_ds.event.get_bulk_plan.return_value.add_update_operation.assert_called_once_with(
-            "obs-1", event, index="howler-event-000004", fields=["howler.related"]
+        mock_ds.event.get_bulk_plan.return_value.add_script_update_operation.assert_called_once_with(
+            "obs-1",
+            {
+                "lang": "painless",
+                "source": correlation_service.APPEND_RELATED_SCRIPT,
+                "params": {"related_ids": ["case-1"]},
+            },
+            index="howler-event-000004",
+            retry_on_conflict=correlation_service.CORRELATION_CONFLICT_RETRIES,
         )
         mock_ds.event.bulk.assert_called_once_with(mock_ds.event.get_bulk_plan.return_value, refresh="wait_for")
         mock_ds.case.get_bulk_plan.return_value.add_update_operation.assert_called_once_with(
