@@ -1,0 +1,32 @@
+api/howler/datastore/collection.py
+  s_adc59fd173d293::t_5afbf61d6f834c 1507-1519
+  s_adc59fd173d293::t_04a1a699f6b896 1336,1375-1385
+  s_adc59fd173d293::t_6295930b4eef26 1334-1335,1337-1341,1343
+  s_adc59fd173d293::t_e5e4a5240b51b6 1233-1244,1246-1248,1250-1254
+  s_adc59fd173d293::t_fd7b263a95ab9d 1397-1399
+  s_adc59fd173d293::t_1aca05e7f6454a 1440,1452
+api/test/unit/test_ilm_collection.py
+  s_adc59fd173d293::t_fac18428332956 398,400,412-413,423,425
+  s_adc59fd173d293::t_9f0b494560de54 244-245,247,255
+  s_adc59fd173d293::t_d58b0d39f063bf 324-325,328-329,340,347,349,365-366,462-463,467-469,473-476,490,492,510,514,526-527,538,542-543,546-547,565,569-570,573-574,577-580,582,591-592,609-610,637,641-642,647-651,654,668,671-672,676-677,691,693,699,701,704-706,708,711,713,716
+  s_adc59fd173d293::t_386a1a499b265c 700,702-703,707,717
+  s_adc59fd173d293::t_3a9ad1bef2f334 57-84
+api/.basedpyright/baseline.json
+  s_adc59fd173d293::t_5ef98397a6c0cd 19286-19293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c233ac47e2c9f157ba1f605a0cee6b3052a791e0",
+  "prompts": {},
+  "sessions": {
+    "s_adc59fd173d293": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d668a7912ffeBLf02uvb6N772Y",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
