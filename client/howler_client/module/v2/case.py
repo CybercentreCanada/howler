@@ -31,16 +31,20 @@ class Case:
         """
         return self._connection.get(api_path_v2("case", case_id))
 
-    def create(self: Self, case_data: dict[str, Any]) -> dict[str, Any]:
+    def create(
+        self: Self, case_data: dict[str, Any], refresh: bool | Literal["true", "false", "wait_for"] = False
+    ) -> dict[str, Any]:
         """Create a new case.
 
         Args:
             case_data: Dictionary with at least ``title`` and ``summary``.
+            refresh (bool | Literal["true", "false", "wait_for"], optional): Whether to refresh the index.
+                Defaults to False.
 
         Returns:
             The created case data.
         """
-        return self._connection.post(api_path_v2("case/"), json=case_data)
+        return self._connection.post(api_path_v2("case/", refresh=refresh), json=case_data)
 
     def update(
         self: Self, case_id: str, updates: dict[str, Any], refresh: bool | Literal["true", "false", "wait_for"] = False
