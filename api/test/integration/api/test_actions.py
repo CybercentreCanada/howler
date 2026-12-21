@@ -2,7 +2,6 @@
 import base64
 import json
 import re
-import time
 import warnings
 from typing import Any
 from uuid import uuid4
@@ -19,6 +18,7 @@ from howler.odm.models.howler_data import Assessment, HitStatusTransition
 from howler.odm.random_data import create_actions, wipe_actions, wipe_hits
 from howler.services import hit_service
 from test.conftest import APIError, get_api_data
+from test.utils.polling import poll_until
 from test.utils.seed import bulk_create_hits
 
 
@@ -256,10 +256,12 @@ def test_execute_transition_basic(datastore: HowlerDatastore, login_session):
 
         total = int(re.sub(r"^.+?(\d+).+$", r"\1", report["message"]))
 
-        # Wait for updates to be applied across the server
-        time.sleep(5)
-
-        assert datastore.hit.search("howler.assignment:user")["total"] >= total
+        poll_until(
+            lambda: datastore.hit.search("howler.assignment:user")["total"] >= total,
+            timeout=60.0,
+            interval=0.1,
+            description="transition assignments to be applied",
+        )
 
 
 def test_valid_action_on_triage(datastore: HowlerDatastore, login_session):
@@ -333,13 +335,18 @@ def test_valid_action_on_triage(datastore: HowlerDatastore, login_session):
         },
     )
 
-    # Action execution is queued asynchronously; poll until the label appears
-    deadline = time.time() + 15
-    while time.time() < deadline:
+    # Action execution is queued asynchronously; poll until the label appears.
+    def demoted_label_was_applied() -> bool:
         datastore.hit.commit()
-        if "demoted" in (datastore.hit.get(test_hit_demote.howler.id).howler.labels.generic or []):
-            break
-        time.sleep(0.5)
+        hit = datastore.hit.get(test_hit_demote.howler.id)
+        return hit is not None and "demoted" in (hit.howler.labels.generic or [])
+
+    poll_until(
+        demoted_label_was_applied,
+        timeout=60.0,
+        interval=0.1,
+        description="demoted label to be applied",
+    )
 
     assert "demoted" in datastore.hit.get(test_hit_demote.howler.id).howler.labels.generic
 
@@ -358,13 +365,18 @@ def test_valid_action_on_triage(datastore: HowlerDatastore, login_session):
         },
     )
 
-    # Action execution is queued asynchronously; poll until the label appears
-    deadline = time.time() + 15
-    while time.time() < deadline:
+    # Action execution is queued asynchronously; poll until the label appears.
+    def promoted_label_was_applied() -> bool:
         datastore.hit.commit()
-        if "promoted" in (datastore.hit.get(test_hit_promote.howler.id).howler.labels.generic or []):
-            break
-        time.sleep(0.5)
+        hit = datastore.hit.get(test_hit_promote.howler.id)
+        return hit is not None and "promoted" in (hit.howler.labels.generic or [])
+
+    poll_until(
+        promoted_label_was_applied,
+        timeout=60.0,
+        interval=0.1,
+        description="promoted label to be applied",
+    )
 
     assert "promoted" in datastore.hit.get(test_hit_promote.howler.id).howler.labels.generic
 

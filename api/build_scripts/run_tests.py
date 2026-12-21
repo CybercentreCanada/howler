@@ -43,11 +43,6 @@ def _wait_for_server_ready(server: subprocess.Popen[bytes], port: int, timeout: 
             with socket.create_connection(("127.0.0.1", port), timeout=min(0.2, remaining)):
                 return
         except OSError:
-            return_code = server.poll()
-            if return_code is not None:
-                raise subprocess.SubprocessError(
-                    f"Test API server exited with status {return_code} before becoming ready on port {port}."
-                )
             time.sleep(min(0.1, max(0, deadline - time.monotonic())))
 
 

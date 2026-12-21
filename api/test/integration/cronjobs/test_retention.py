@@ -273,6 +273,23 @@ def test_retention_related_rule_cleans_case_across_pages(datastore_connection_no
         ds.case.delete(case.case_id)
 
 
+def test_execute_rules_deletes_matching_hits(
+    datastore_connection_no_extra_analytics: HowlerDatastore, monkeypatch, retention_rule_factory
+):
+    ds = datastore_connection_no_extra_analytics
+    set_all_hit_created(ds, "1900-01-01T00:00:00Z")
+    rule = retention_rule_factory(query="howler.id:*", limit_amount=36500)
+    monkeypatch.setattr(retention_cronjob.config.system.retention, "rules", [rule])
+    before_count = get_hit_count(ds)
+
+    assert before_count > 0
+
+    _execute_rules(ds)
+
+    after_count = get_hit_count(ds)
+    assert after_count == 0
+
+
 def test_execute_rules_preserves_non_matching_hits(
     datastore_connection_no_extra_analytics: HowlerDatastore, monkeypatch, retention_rule_factory
 ):

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import random
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime, timezone
 from typing import Any
 
@@ -275,6 +275,16 @@ def ensure_events(ds: HowlerDatastore, event_count: int, *, exact: bool = False)
     return True
 
 
+def _ensure_seeded_records(collection: Any, create_records: Callable[[], None]) -> bool:
+    """Create and commit default records only when the collection is empty."""
+    if _total_count(collection, "*:*") > 0:
+        return False
+
+    create_records()
+    collection.commit()
+    return True
+
+
 def ensure_templates(ds: HowlerDatastore) -> bool:
     """Ensure default templates exist in the datastore without redundant reseeding.
 
@@ -284,12 +294,7 @@ def ensure_templates(ds: HowlerDatastore) -> bool:
     Returns:
         True if templates were created, False if already present.
     """
-    if _total_count(ds.template, "*:*") > 0:
-        return False
-
-    create_templates(ds)
-    ds.template.commit()
-    return True
+    return _ensure_seeded_records(ds.template, lambda: create_templates(ds))
 
 
 def ensure_overviews(ds: HowlerDatastore) -> bool:
@@ -301,12 +306,7 @@ def ensure_overviews(ds: HowlerDatastore) -> bool:
     Returns:
         True if overviews were created, False if already present.
     """
-    if _total_count(ds.overview, "*:*") > 0:
-        return False
-
-    create_overviews(ds)
-    ds.overview.commit()
-    return True
+    return _ensure_seeded_records(ds.overview, lambda: create_overviews(ds))
 
 
 def ensure_readonly_search_data(
