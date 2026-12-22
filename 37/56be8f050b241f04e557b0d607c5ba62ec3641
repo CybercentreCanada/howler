@@ -1,0 +1,259 @@
+api/test/unit/test_run_tests.py
+  s_e76af89667694a::t_8cae5253965ec3 135-160
+  s_e76af89667694a::t_762f86da0dd89e 99
+  s_e76af89667694a::t_4e71027655607d 216,219-221
+  s_e76af89667694a::t_5e190129e24841 9,104,111-113,197-215,217-218,222-225
+  s_e76af89667694a::t_1380813458ac03 1-2,4-8,10-90,92-98,100,114-134
+  s_e76af89667694a::t_98cf928859224a 174
+  s_e76af89667694a::t_9c8b943791d873 3,91,101-103,105-110,161-173,175-196
+api/build_scripts/run_tests.py
+  s_e76af89667694a::t_d4cb73a0e15dda 123-126,132-135,137-139
+  s_e76af89667694a::t_762f86da0dd89e 27-45,46-48,50-59,101-102,167,185-186
+  s_e76af89667694a::t_a767e4182b2fec 60-64,70,81-92,105-115,169-170,172-174,176-177,179-181
+  s_e76af89667694a::t_98cf928859224a 26,49,130
+  s_e76af89667694a::t_4e71027655607d 93-99,183
+  s_ed5ea8861a531e::t_2eca421497785d 100
+.github/workflows/api-workflow.yml
+  s_e02539fe8dc68f::t_f5bfd79751b14f 79,114,117,125-126,132-167,197-208,209-215,227,240,266,455,490
+  s_6b13caae50fcf3::t_604cc397ee0416 427-431
+  s_6b13caae50fcf3::t_c63f0268c69edf 168-196,216,264,267,278-375,377,399,417
+api/test/integration/test_ilm.py
+  s_ed5ea8861a531e::t_37b026a5ea33fa 13
+  s_ed5ea8861a531e::t_c97b5f6885d9a4 264-269,273-275,278-286
+  s_ed5ea8861a531e::t_eca6445aa3e53b 263,270-272,277
+  s_ed5ea8861a531e::t_562c134430e1ec 12,276
+api/howler/datastore/store.py
+  s_ed5ea8861a531e::t_7fd43a317bb81b 89
+api/test/unit/test_ilm_collection.py
+  s_ed5ea8861a531e::t_7fd43a317bb81b 36
+api/test/unit/test_refresh_interval.py
+  s_ed5ea8861a531e::t_c97b5f6885d9a4 1,3-8,11-30,34-36,38-43
+  s_ed5ea8861a531e::t_eca6445aa3e53b 2,9-10,31-33,37
+api/howler/odm/models/config.py
+  s_ed5ea8861a531e::t_7fd43a317bb81b 166-169
+api/howler/datastore/collection.py
+  s_ed5ea8861a531e::t_7fd43a317bb81b 3152-3153
+api/test/unit/config.yml
+  s_ed5ea8861a531e::t_c97b5f6885d9a4 33
+api/test/integration/regression/test_bundle_case_compat.py
+  s_7bd79fd9b07c1c::t_4649bad9a4863a 3,10,39,41,45,57,60,64
+  s_7bd79fd9b07c1c::t_cfaeefcf6c87f6 180,211,214-216
+  s_7bd79fd9b07c1c::t_a72e6eacc56b73 235-238,240-241,297-300,302-303
+  s_7bd79fd9b07c1c::t_2a2259169cac10 366-368,388-391,393-394,407-410,412-413,440-443,445-450,469,473,491-492,507,514-515,532-535,537-538,557
+  s_7bd79fd9b07c1c::t_cf9c7503c174c5 589-591,617-618,652,654,662-663,667,675,684,692,700,716-719,721-722
+  s_7bd79fd9b07c1c::t_9d7236e1c5a20e 1,17,27,40,42,47,59,66,72,82,95,103-119,122,124-127,130,132-135,150-156,158-162,164,179,181-208,210,212-213,217-219,221-224,228,233-234,239,242-251,253-261,263,267,269-275,277,281,283,287,289,291-294,301,305,307-309,311-315,318-329,331-333,335-338,340-342,346-347,350-351,353-359,361,365,370-376,378-387,392,395-402,404,411,415-421,423,427,429-435,437,444,452-458,460,464-468,470-472,475-481,483-486,490,493,495-501,503-506,508-509,513,517-523,525-529,536,540-546,548,552-556,558-560,562-568,570,574,576-582,584-586,588,592-604,606-614,616,619-637,641-649,651,653,655-661,664-666,668-674,676-683,685-691,693-699,701-708,710-715,720,723-726
+  s_7bd79fd9b07c1c::t_50e47143a22583 13-16,20-23,123,131,138-139,142-143,146-147,149,220,225,229,232,330,334,709
+  s_7bd79fd9b07c1c::t_21f92bb4af66b5 167-177
+  s_7bd79fd9b07c1c::t_c52ddd72be855a 5-6,19,26,49-56,58,71,102,178,209,226-227,230-231,252,266,280,286,310,339,364,426,463,489,512,551,573,587,605,615,638-640,650
+  s_7bd79fd9b07c1c::t_539875220e3daf 316-317
+api/test/utils/polling.py
+  s_7bd79fd9b07c1c::t_4c527b47153553 1-40
+api/test/unit/utils/test_polling.py
+  s_7bd79fd9b07c1c::t_dd54a1e8cefbce 1-2,10,20,22,25,28,33,47,49,52,55,60,76-77
+  s_7bd79fd9b07c1c::t_238a0e17ed6fcb 3
+  s_7bd79fd9b07c1c::t_238c269fab2d5b 4-6,8-9,11-19,21,23-24,26-27,29-32,34-46,48,50-51,53-54,56-59,61-75
+  s_7bd79fd9b07c1c::t_d95bd62d63a273 7
+api/test/integration/test_datastore_add_namespace.py
+  s_8d2080a7b51c7f::t_657d3b7483f9b8 10-11
+  s_8d2080a7b51c7f::t_0460de14bf678d 30,32
+  s_8d2080a7b51c7f::t_9dce3aee3de147 1
+api/test/integration/actions/test_add_label.py
+  s_8d2080a7b51c7f::t_b3a6531b9d2454 1
+  s_8d2080a7b51c7f::t_3914457966cb06 39
+  s_85a7da59f30825::t_a2fc9698e79bbe 10,67-72,88-93
+api/test/integration/api/test_hit.py
+  s_8d2080a7b51c7f::t_834459ddb3efbc 205-206,208-209,211-213,217-223,229-233
+  s_8d2080a7b51c7f::t_63b6bdee995463 1
+  s_8d2080a7b51c7f::t_0a336acc512f87 210
+api/test/integration/api/test_search_v2.py
+  s_8d2080a7b51c7f::t_ed1b517687a11f 1
+  s_8d2080a7b51c7f::t_af6b0e9ee3ddc3 11,20,22-34,37
+api/test/integration/service/test_search_service.py
+  s_8d2080a7b51c7f::t_bf6ff1b55850c0 1
+  s_8d2080a7b51c7f::t_32a76ce3282fc5 14,30,33-37,40
+api/test/integration/api/test_search.py
+  s_8d2080a7b51c7f::t_fd5dd285ef4c39 211,218
+  s_8d2080a7b51c7f::t_c28fc100ed7109 1
+  s_8d2080a7b51c7f::t_df6094df915a42 14
+  s_8d2080a7b51c7f::t_5453855a2860e6 31,33-45,48
+  s_8d2080a7b51c7f::t_caaaf07abdf99f 325,327,329-335,338-339
+  s_8d2080a7b51c7f::t_6532ccc7d8a2b1 170-173,175-181,183-186,188-190,192-210,212-217,219,269-271,273-293,295-305,307,309-311,313-324,326,328,336-337
+api/test/utils/seed.py
+  s_8d2080a7b51c7f::t_c58b26452e5e03 62-103,144-146,148,150-153
+  s_8d2080a7b51c7f::t_47e54f1ab23e0d 2
+  s_8d2080a7b51c7f::t_a33a733594939d 1,3-6,8-61,104-143,147,149,154-277,292-300,309-319,328-415
+  s_85a7da59f30825::t_a2fc9698e79bbe 7,285-291
+  s_6b13caae50fcf3::t_22de5921fc5f94 278-284,301-308,320-327
+api/test/integration/api/test_actions.py
+  s_8d2080a7b51c7f::t_19bb374ef8a035 1
+  s_8d2080a7b51c7f::t_261bfa8b5bbdc8 18,22,32
+  s_85a7da59f30825::t_a2fc9698e79bbe 21,259-264,338-339,341-349,368-369,371-379
+api/test/integration/api/test_fuzzy_search.py
+  s_8d2080a7b51c7f::t_b266fc101c5508 7
+  s_8d2080a7b51c7f::t_65c49f209973d6 14,22-23
+api/test/integration/api/test_wait_for_refresh.py
+  s_7c01ae0982e89c::t_aeafb067f91f72 102-105
+  s_7c01ae0982e89c::t_ff97149089c389 100-101
+  s_7c01ae0982e89c::t_7f25a177d35227 18,97
+  s_7c01ae0982e89c::t_2f5f8f1483be93 106-108
+api/test/integration/cronjobs/test_retention.py
+  s_7c01ae0982e89c::t_6a0ad53b722b66 150,194
+  s_7c01ae0982e89c::t_48ec77a6367479 83-84,151,196-197,306
+  s_85a7da59f30825::t_a2fc9698e79bbe 276-292
+api/test/integration/actions/test_add_to_case.py
+  s_7c01ae0982e89c::t_09f1fc3c52b553 11,44-45,47-50,52-66,74
+  s_7c01ae0982e89c::t_6e10f98c0bdde8 46
+  s_7c01ae0982e89c::t_08ec7f49931ba5 2,133
+  s_7c01ae0982e89c::t_48903ee7508d08 118,129
+  s_7c01ae0982e89c::t_bcab0a15f2a963 135-136,162,237
+  s_7c01ae0982e89c::t_6a0ad53b722b66 51
+  s_7c01ae0982e89c::t_8c45d4097254bb 130
+api/test/integration/service/test_action_service.py
+  s_7c01ae0982e89c::t_ca155b4144f22f 113,117,121
+  s_7c01ae0982e89c::t_ae1a9e30e901ff 5,230-232
+  s_7c01ae0982e89c::t_ef0cb554b8767d 15,28-29,35-40
+  s_7c01ae0982e89c::t_dc2d81a20a08fe 31-32
+  s_7c01ae0982e89c::t_c011336bf46ac5 233,271-278
+  s_7c01ae0982e89c::t_62d9cc111c8c8e 3,33-34
+  s_7c01ae0982e89c::t_3dabf5f5af71a4 4
+api/test/integration/api/test_correlation.py
+  s_7c01ae0982e89c::t_439cf715a87e58 17,71,305-306,309-323,326
+api/test/unit/endpoints/test_notebook.py
+  s_6b13caae50fcf3::t_e01ed9b82d6664 31-35,42
+api/test/unit/endpoints/test_action_endpoint.py
+  s_6b13caae50fcf3::t_701563bbb2a5ab 142,205
+  s_6b13caae50fcf3::t_04a5ba8916843c 177
+  s_6b13caae50fcf3::t_17ef61847b7d01 3
+  s_6b13caae50fcf3::t_56b4634d36e1dd 213
+  s_6b13caae50fcf3::t_872d43f9afa153 150,185
+api/test/unit/endpoints/test_auth_endpoint.py
+  s_6b13caae50fcf3::t_9d7d1efdd91b98 74
+  s_6b13caae50fcf3::t_8be9ae510f1bd6 110,134,139
+  s_6b13caae50fcf3::t_3eabf0f23977da 179,209
+  s_6b13caae50fcf3::t_5981390c7a5d2e 42
+  s_6b13caae50fcf3::t_75a4a9f3256fb6 146
+  s_6b13caae50fcf3::t_b967a7e913a9b5 26,28,36,39-41,43-46
+  s_6b13caae50fcf3::t_6ed443dec61dcd 47-48
+  s_6b13caae50fcf3::t_0b61d8a55ab2a4 98,103,172
+  s_6b13caae50fcf3::t_82b3e8738e0c9a 99-102
+  s_6b13caae50fcf3::t_382a7909e3dd63 65-68
+  s_6b13caae50fcf3::t_a24a78c234dec3 135-138
+  s_6b13caae50fcf3::t_db1f150aeeb95c 27,29-35,37-38,64,69
+  s_6b13caae50fcf3::t_52e93b3ee04d09 202
+api/test/unit/endpoints/test_config_endpoint.py
+  s_6b13caae50fcf3::t_b1f81060039cfa 1-2,20-23
+  s_6b13caae50fcf3::t_ddf5f1767edad5 19
+api/test/unit/services/test_config_service.py
+  s_6b13caae50fcf3::t_cd88863e7eaf78 24-27,45-48
+api/test/unit/services/test_correlation_service.py
+  s_6b13caae50fcf3::t_3ad10451c9ee6f 665-668,1428
+  s_6b13caae50fcf3::t_5fd01c86762102 1433-1437
+  s_6b13caae50fcf3::t_0bfb406508561e 1432,1438
+api/test/unit/services/test_fuzzy_service.py
+  s_6b13caae50fcf3::t_53e83df27bf55a 361,363-367
+  s_6b13caae50fcf3::t_3b4b98239f24f1 362
+api/test/unit/services/test_ingest_correlation.py
+  s_6b13caae50fcf3::t_4ab6026fef5bdf 12-13,482-484
+  s_6b13caae50fcf3::t_08fa5047935e84 117-120,322-324
+  s_6b13caae50fcf3::t_800c7584cd9156 325
+  s_6b13caae50fcf3::t_cc24196c19f171 485
+api/test/unit/services/test_post_write_hook.py
+  s_6b13caae50fcf3::t_b06fd148a0933a 792
+  s_6b13caae50fcf3::t_b28c308076126c 799,804-806
+  s_6b13caae50fcf3::t_14fb7ff73a0d8d 800-803
+api/test/unit/endpoints/test_classification_access_control.py
+  s_6b13caae50fcf3::t_d1efeb60c353f4 133-141
+  s_6b13caae50fcf3::t_67d714b8007f9a 142
+api/test/unit/services/test_search_service_user_fields.py
+  s_6b13caae50fcf3::t_54383827f7ed80 533-539
+api/test/integration/test_datastore.py
+  s_6b13caae50fcf3::t_a1a787e5485704 833,836
+  s_6b13caae50fcf3::t_0f952e712acd49 728,731
+api/test/unit/endpoints/test_case_endpoint.py
+  s_6b13caae50fcf3::t_bb78dcec0b48be 15-21,23-24
+  s_6b13caae50fcf3::t_1a946be7c01245 22
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_6b13caae50fcf3::t_5de67198bf3f4e 16-24
+api/test/integration/actions/test_add_to_case_action.py
+  s_6b13caae50fcf3::t_a6ebe4f83b2622 1
+api/test/integration/test_migrations.py
+  s_6b13caae50fcf3::t_8a06a9049d3214 71
+api/test/integration/api/test_case_rules.py
+  s_6b13caae50fcf3::t_dff95b584dbf6e 37
+client/test/docker-compose.yml
+  s_6b13caae50fcf3::t_37d46b3b1c2e41 24
+api/test/unit/test_common.py
+  s_6b13caae50fcf3::t_4768ec926ebf5a 172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3756be8f050b241f04e557b0d607c5ba62ec3641",
+  "prompts": {},
+  "sessions": {
+    "s_6b13caae50fcf3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d64bdf656ffeqxwQEKhxLHN10f",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_7bd79fd9b07c1c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65d27542ffe3D3M3c9uy71JlM",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_7c01ae0982e89c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65b69648ffeotv7dk9Ps4I3Zs",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_85a7da59f30825": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d658a661fffeo3h8F6OM2Z6Rhs",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_8d2080a7b51c7f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65c1d109ffeUQbFgNgVD43KHG",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_e02539fe8dc68f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65c84c63ffeaaDPy1Qh6CPTgd",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_e76af89667694a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65d2907bffeo41gUjD83nRMZo",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_ed5ea8861a531e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65d259daffe4ExWCy3w9HpQFI",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

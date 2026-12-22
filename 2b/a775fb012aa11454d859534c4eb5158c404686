@@ -1,0 +1,19 @@
+api/test/unit/test_common.py
+  s_6b13caae50fcf3::t_4768ec926ebf5a 172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2ba775fb012aa11454d859534c4eb5158c404686",
+  "prompts": {},
+  "sessions": {
+    "s_6b13caae50fcf3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d64bdf656ffeqxwQEKhxLHN10f",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
