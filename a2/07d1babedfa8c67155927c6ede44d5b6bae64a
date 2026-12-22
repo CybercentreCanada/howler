@@ -1,0 +1,21 @@
+api/howler/services/bundle_compat_service.py
+  s_c6b6d4b67af4fd::t_be533539ba5d27 195-201
+api/test/unit/services/test_bundle_compat_service.py
+  s_c6b6d4b67af4fd::t_35d19e26cabbb3 193-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a207d1babedfa8c67155927c6ede44d5b6bae64a",
+  "prompts": {},
+  "sessions": {
+    "s_c6b6d4b67af4fd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d6145947fffeYAx9cpil06K8L3",
+        "model": "mai-code-2-flash"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
