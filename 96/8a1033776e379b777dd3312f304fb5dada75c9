@@ -1,0 +1,50 @@
+api/test/unit/test_annotation_service.py
+  s_abe2b40a2cbdbf::t_2d6c75f98fd289 2,6-11,13,224-225,232,236-238,242,245-246,249-251,254-258,261-287,293,300,315,317-320,324,329,331,348,354-356
+  s_abe2b40a2cbdbf::t_96ef677cb4a48b 298,336
+  s_abe2b40a2cbdbf::t_116e41f774811a 21-26,28-30,33
+api/test/unit/test_acl_and_id_immutability.py
+  s_abe2b40a2cbdbf::t_ac5acc6582abb1 3,56-58,60-62,65-80,84-86,88-89,93,161-163,167-168,170-171,175
+api/test/unit/services/test_user_service.py
+  s_abe2b40a2cbdbf::t_0d3b832f394353 280-293,295
+  s_abe2b40a2cbdbf::t_1895b340f3c860 17-18,179-184,186-191,193-194,197-200,203-204,206-211,215-252,256,258-259,261-262
+  s_abe2b40a2cbdbf::t_8d38f59001e2bc 279,294,298,301-302
+  s_abe2b40a2cbdbf::t_00898c58bda7f2 311-318,347,364,375,414-427,429-431
+  s_abe2b40a2cbdbf::t_f975a613ba64ca 178
+api/howler/services/search_service.py
+  s_abe2b40a2cbdbf::t_29c770e4cc676d 33
+api/test/integration/api/test_annotation_api.py
+  s_abe2b40a2cbdbf::t_d6101e97d8bca0 27-33,36,40
+  s_abe2b40a2cbdbf::t_ab46ac7a824756 23,673,684,689,710,720
+  s_abe2b40a2cbdbf::t_31d7cf897032bd 729,731-741,745-758,762,767,770-772,774,781
+  s_abe2b40a2cbdbf::t_d37058c4f11e3d 295,302-306,311,604,614,789-790,792-793,795-797,800-801,803-806,808-810
+api/test/unit/test_ilm_and_cleanup.py
+  s_abe2b40a2cbdbf::t_96ef677cb4a48b 103-104
+  s_abe2b40a2cbdbf::t_a453f0f1079779 87-91,93,98,100-102
+api/howler/security/socket.py
+  s_abe2b40a2cbdbf::t_a314df2813a199 18,33
+  s_abe2b40a2cbdbf::t_e78d24ba490580 182
+api/howler/api/v1/hit.py
+  s_abe2b40a2cbdbf::t_1415cf331e848b 364
+api/test/unit/test_socket.py
+  s_abe2b40a2cbdbf::t_5d3bfd8bd02356 6,40-41,101-109,113,115-116,125,129,272,276-277,284-293,303,311,313
+api/howler/services/ingest_service.py
+  s_abe2b40a2cbdbf::t_5b76f9faefe497 119,122,125
+api/howler/services/user_service.py
+  s_abe2b40a2cbdbf::t_78afca35ce2824 325-334,352-353,382,388-389,395-396
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "968a1033776e379b777dd3312f304fb5dada75c9",
+  "prompts": {},
+  "sessions": {
+    "s_abe2b40a2cbdbf": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d619bbe7affek65cw6iB0CjGbr",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
