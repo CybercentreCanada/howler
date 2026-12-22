@@ -1,12 +1,15 @@
 import chevron
 
 from howler.actions.models import ActionArguments, ActionDescription, ActionSpecification, ActionStep, NonEmptyStr
-from howler.common.exceptions import InvalidDataException, NotFoundException
+from howler.common.exceptions import ForbiddenException, InvalidDataException, NotFoundException
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
+from howler.config import CLASSIFICATION
 from howler.datastore.exceptions import DataStoreException, VersionConflictException
 from howler.odm.models.action import VALID_TRIGGERS
+from howler.odm.models.case import CaseItem, CaseItemTypes
 from howler.odm.models.user import User
+from howler.security.utils import is_classification_accessible
 from howler.services import case_service, comms_service
 
 logger = get_logger(__file__)
@@ -74,11 +77,23 @@ def execute(  # noqa: C901
         ]
 
     report = []
-    skipped = []
-    added = []
+    skipped: list[str] = []
+    added: list[str] = []
     original_item_count = len(case.items)
+    seen_hit_values = {item.value for item in case.items if item.type == CaseItemTypes.HIT}
+    pending_items: list[CaseItem] = []
 
     for hit in hits:
+        hit_id = hit.howler.id
+        if hit_id in seen_hit_values:
+            skipped.append(f"{hit_id}: Item {hit_id} already exists in case {case.case_id}")
+            continue
+        if not is_classification_accessible(user, hit.classification) or not CLASSIFICATION.is_accessible(
+            case.classification, hit.classification
+        ):
+            skipped.append(f"{hit_id}: Cannot add hit at classification {hit.classification} to case")
+            continue
+
         rendered_destination = chevron.render(destination, hit.as_primitives())
         try:
             item_path, name = rendered_destination.rsplit("/", maxsplit=1)
@@ -88,22 +103,36 @@ def execute(  # noqa: C901
 
         try:
             parent = case_service.get_parent_from_path(case, item_path, create_if_missing=True, user=user)
-
-            case_service.append_case_item(
-                case,
-                item_type="hit",
-                item_value=hit.howler.id,
-                item_name=name,
-                item_parent=parent.id if parent else None,
-                user=user,
+            pending_items.append(
+                CaseItem(
+                    {
+                        "type": CaseItemTypes.HIT,
+                        "value": hit_id,
+                        "name": name,
+                        "parent": parent.id if parent else None,
+                    }
+                )
             )
-            added.append(hit.howler.id)
-        except InvalidDataException as e:
-            skipped.append(f"{hit.howler.id}: {e}")
-        except NotFoundException as e:  # pragma: no cover
-            skipped.append(f"{hit.howler.id}: {e}")
+            seen_hit_values.add(hit_id)
+            added.append(hit_id)
+        except (InvalidDataException, NotFoundException, ForbiddenException) as e:  # pragma: no cover
+            skipped.append(f"{hit_id}: {e}")
         except Exception as e:  # pragma: no cover
-            skipped.append(f"{hit.howler.id}: {e}")
+            skipped.append(f"{hit_id}: {e}")
+
+    if pending_items:
+        try:
+            case_service.append_hits(case, pending_items, user=user, refresh=True)
+        except (InvalidDataException, NotFoundException, ForbiddenException, DataStoreException) as e:
+            logger.exception("Exception appending hits to case:")
+            return [
+                {
+                    "query": query,
+                    "outcome": "error",
+                    "title": "Case update failed",
+                    "message": str(e),
+                }
+            ]
 
     if len(case.items) != original_item_count:
         try:

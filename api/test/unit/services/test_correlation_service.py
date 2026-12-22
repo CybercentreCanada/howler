@@ -700,7 +700,11 @@ class TestProcessBatch:
             {
                 "lang": "painless",
                 "source": correlation_service.APPEND_RELATED_SCRIPT,
-                "params": {"related_ids": ["case-1"]},
+                "params": {
+                    "related_ids": ["case-1"],
+                    "log_user": None,
+                    "log_timestamp": None,
+                },
             },
             index="howler-hit",
             retry_on_conflict=correlation_service.CORRELATION_CONFLICT_RETRIES,
@@ -964,7 +968,11 @@ class TestProcessBatch:
             {
                 "lang": "painless",
                 "source": correlation_service.APPEND_RELATED_SCRIPT,
-                "params": {"related_ids": ["case-1"]},
+                "params": {
+                    "related_ids": ["case-1"],
+                    "log_user": None,
+                    "log_timestamp": None,
+                },
             },
             index="howler-event",
             retry_on_conflict=correlation_service.CORRELATION_CONFLICT_RETRIES,
@@ -1179,7 +1187,11 @@ class TestCorrelationBulkRouting:
             == {
                 "lang": "painless",
                 "source": correlation_service.APPEND_RELATED_SCRIPT,
-                "params": {"related_ids": [case_old_id, case_current_id]},
+                "params": {
+                    "related_ids": [case_old_id, case_current_id],
+                    "log_user": None,
+                    "log_timestamp": None,
+                },
             }
             for _, _, script in backing_updates
         )

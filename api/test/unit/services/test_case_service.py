@@ -1026,25 +1026,177 @@ class TestAppendHit:
 class TestAppendHits:
     """Tests for batched case hit attachment."""
 
-    def test_append_hits_recomputes_metadata_and_refreshes_once(self):
+    @pytest.mark.parametrize(("refresh", "expected_refresh"), [(True, "wait_for"), (False, "false")])
+    def test_append_hits_batches_multiget_bulk_backreference_and_metadata(self, refresh: bool, expected_refresh: str):
         mock_case = MagicMock(case_id="case-001", classification=CLASSIFICATION.UNRESTRICTED, items=[])
-        hit = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
-        hit.howler.related = []
-        item = CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"})
+        hit_1 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_1.howler.id = "hit-001"
+        hit_1.howler.related = []
+        hit_2 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_2.howler.id = "hit-002"
+        hit_2.howler.related = ["case-001"]  # already linked; skip script update
+        items = [
+            CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"}),
+            CaseItem({"type": "hit", "value": "hit-002", "name": "Hit 2"}),
+        ]
+        mock_ds = MagicMock()
+        mock_ds.hit.multiget.return_value = {
+            "hit-001": (hit_1, "howler-hit-000001---3---1"),
+            "hit-002": (hit_2, "howler-hit-000002---4---1"),
+        }
+        mock_ds.hit.get_version_write_target.return_value = ("howler-hit-000001", 3, 1)
+        bulk_plan = MagicMock()
+        mock_ds.hit.get_bulk_plan.return_value = bulk_plan
+        bulk_result = MagicMock(success=True)
+
         with (
-            patch("howler.services.case_service.datastore") as mock_ds_fn,
-            patch("howler.services.case_service.hit_service.get_hit", return_value=(hit, "version-1")),
+            patch("howler.services.case_service.datastore", return_value=mock_ds),
+            patch("howler.services.case_service.post_write_service.bulk_write", return_value=bulk_result) as mock_bulk,
             patch("howler.services.case_service.recompute_case_metadata") as mock_sync,
+            patch("howler.services.case_service.now_as_iso", return_value="2026-12-22T00:00:00+00:00"),
         ):
-            mock_ds = MagicMock()
-            mock_ds_fn.return_value = mock_ds
+            case_service.append_hits(mock_case, items, refresh=refresh)
+
+        mock_ds.hit.multiget.assert_called_once_with(["hit-001", "hit-002"], error_on_missing=False, version=True)
+        assert mock_case.items == items
+        mock_ds.hit.get_version_write_target.assert_called_once_with("howler-hit-000001---3---1")
+        bulk_plan.add_script_update_operation.assert_called_once_with(
+            "hit-001",
+            {
+                "lang": "painless",
+                "source": case_service.APPEND_RELATED_SCRIPT,
+                "params": {
+                    "related_ids": ["case-001"],
+                    "log_user": "system",
+                    "log_timestamp": "2026-12-22T00:00:00+00:00",
+                },
+            },
+            index="howler-hit-000001",
+            retry_on_conflict=case_service.BACKREFERENCE_CONFLICT_RETRIES,
+        )
+        mock_bulk.assert_called_once()
+        write_context = mock_bulk.call_args.args[3]
+        assert write_context.cause == "link"
+        assert write_context.user is None
+        assert write_context.records == (hit_1,)
+        assert write_context.refresh == expected_refresh
+        mock_sync.assert_called_once_with(mock_case)
+
+    def test_append_hits_rolls_back_case_items_when_hit_hidden_from_user(self):
+        mock_case = MagicMock(case_id="case-001", classification=CLASSIFICATION.UNRESTRICTED, items=[])
+        hit_1 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_1.howler.id = "hit-001"
+        hit_1.howler.related = []
+        hit_2 = MagicMock(classification=CLASSIFICATION.RESTRICTED)
+        hit_2.howler.id = "hit-002"
+        hit_2.howler.related = []
+        items = [
+            CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"}),
+            CaseItem({"type": "hit", "value": "hit-002", "name": "Hit 2"}),
+        ]
+        user = _make_user("analyst", user_type=["user"])
+        mock_ds = MagicMock()
+        mock_ds.hit.multiget.return_value = {
+            "hit-001": (hit_1, "1---1"),
+            "hit-002": (hit_2, "2---1"),
+        }
+
+        def _accessible(_user: object, cls: object) -> bool:
+            return str(cls) != CLASSIFICATION.RESTRICTED
+
+        with (
+            patch("howler.services.case_service.datastore", return_value=mock_ds),
+            patch("howler.services.case_service.is_classification_accessible", side_effect=_accessible),
+            patch("howler.services.case_service.post_write_service.bulk_write") as mock_bulk,
+            pytest.raises(NotFoundException, match="Hit hit-002 not found"),
+        ):
+            case_service.append_hits(mock_case, items, user=user)
+
+        assert mock_case.items == []
+        mock_bulk.assert_not_called()
+
+    def test_append_hits_reports_written_ids_for_partial_bulk_success(self):
+        mock_case = MagicMock(case_id="case-001", classification=CLASSIFICATION.UNRESTRICTED, items=[])
+        hit_1 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_1.howler.id = "hit-001"
+        hit_1.howler.related = []
+        hit_2 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_2.howler.id = "hit-002"
+        hit_2.howler.related = []
+        items = [
+            CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"}),
+            CaseItem({"type": "hit", "value": "hit-002", "name": "Hit 2"}),
+        ]
+        mock_ds = MagicMock()
+        mock_ds.hit.multiget.return_value = {
+            "hit-001": (hit_1, "1---1"),
+            "hit-002": (hit_2, "2---1"),
+        }
+        mock_ds.hit.get_version_write_target.return_value = ("hit", 1, 1)
+
+        with (
+            patch("howler.services.case_service.datastore", return_value=mock_ds),
+            patch(
+                "howler.services.case_service.post_write_service.bulk_write",
+                side_effect=[
+                    MagicMock(success=False, written_ids=["hit-001"]),
+                    MagicMock(success=True, written_ids=["hit-001"]),
+                ],
+            ) as mock_bulk,
+            pytest.raises(DataStoreException, match="Failed to save hit back-references"),
+        ):
+            case_service.append_hits(mock_case, items)
+
+        assert mock_case.items == []
+        assert mock_bulk.call_count == 2
+        assert mock_bulk.call_args_list[1].args[2] is mock_ds.hit.get_bulk_plan.return_value
+
+    def test_append_hits_rolls_back_items_when_compensation_fails(self):
+        mock_case = MagicMock(case_id="case-001", classification=CLASSIFICATION.UNRESTRICTED, items=[])
+        hit_1 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_1.howler.id = "hit-001"
+        hit_1.howler.related = []
+        item = CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"})
+        mock_ds = MagicMock()
+        mock_ds.hit.multiget.return_value = {"hit-001": (hit_1, "1---1")}
+        mock_ds.hit.get_version_write_target.return_value = ("hit", 1, 1)
+
+        original_error = DataStoreException("Failed to save hit back-references while appending hits to case")
+        original_error.written_ids = ["hit-001"]
+        with (
+            patch("howler.services.case_service.datastore", return_value=mock_ds),
+            patch(
+                "howler.services.case_service.post_write_service.bulk_write",
+                side_effect=[original_error, DataStoreException("compensation failed")],
+            ),
+            pytest.raises(DataStoreException, match="Failed to save hit back-references") as exc_info,
+        ):
             case_service.append_hits(mock_case, [item])
 
-        assert mock_case.items == [item]
-        assert hit.howler.related == ["case-001"]
-        hit.save.assert_called_once_with(version="version-1", refresh="false", user=None, cause="link")
-        mock_ds.hit.commit.assert_called_once_with()
-        mock_sync.assert_called_once_with(mock_case)
+        assert str(exc_info.value) == str(original_error)
+        assert mock_case.items == []
+
+    def test_append_hits_rolls_back_case_items_on_bulk_error(self):
+        mock_case = MagicMock(case_id="case-001", classification=CLASSIFICATION.UNRESTRICTED, items=[])
+        hit_1 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_1.howler.id = "hit-001"
+        hit_1.howler.related = []
+        item = CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"})
+        mock_ds = MagicMock()
+        mock_ds.hit.multiget.return_value = {"hit-001": (hit_1, "1---1")}
+        mock_ds.hit.get_version_write_target.return_value = ("hit", 1, 1)
+
+        with (
+            patch("howler.services.case_service.datastore", return_value=mock_ds),
+            patch(
+                "howler.services.case_service.post_write_service.bulk_write",
+                return_value=MagicMock(success=False, written_ids=[]),
+            ),
+            pytest.raises(DataStoreException, match="Failed to save hit back-references"),
+        ):
+            case_service.append_hits(mock_case, [item])
+
+        assert mock_case.items == []
 
 
 # ---------------------------------------------------------------------------
@@ -1681,11 +1833,16 @@ class TestSyncCaseMetadata:
         mock_hit = MagicMock()
         mock_hit.related = None
         mock_hit.howler.outline = mock_outline
-        mock_ds.hit.get.return_value = mock_hit
+        mock_ds.hit.multiget.return_value = {"hit-001": mock_hit}
 
         case_service.recompute_case_metadata(mock_case)
 
         mock_case.save.assert_not_called()
+        mock_ds.hit.multiget.assert_called_once_with(
+            ["hit-001"], as_dictionary=True, as_obj=True, error_on_missing=False
+        )
+        mock_ds.hit.get.assert_not_called()
+        mock_ds.event.multiget.assert_not_called()
         assert mock_case.threats == ["evil.example.com"]
         assert mock_case.targets == ["workstation-01"]
         assert mock_case.indicators == ["hash-abc"]
@@ -1702,6 +1859,8 @@ class TestSyncCaseMetadata:
         case_service.recompute_case_metadata(mock_case)
 
         mock_case.save.assert_not_called()
+        mock_ds.hit.multiget.assert_not_called()
+        mock_ds.event.multiget.assert_not_called()
         assert mock_case.targets == []
         assert mock_case.threats == []
         assert mock_case.indicators == []
@@ -1725,11 +1884,16 @@ class TestSyncCaseMetadata:
             threat="threat-1",
             indicators=["indicator-1"],
         )
-        mock_ds.event.get.return_value = mock_obs
+        mock_ds.event.multiget.return_value = {"obs-001": mock_obs}
 
         case_service.recompute_case_metadata(mock_case)
 
         mock_case.save.assert_not_called()
+        mock_ds.event.multiget.assert_called_once_with(
+            ["obs-001"], as_dictionary=True, as_obj=True, error_on_missing=False
+        )
+        mock_ds.event.get.assert_not_called()
+        mock_ds.hit.multiget.assert_not_called()
         assert "10.0.0.1" in mock_case.indicators
         assert "host-x" in mock_case.indicators
         assert mock_case.targets == ["target-1"]
@@ -1738,7 +1902,7 @@ class TestSyncCaseMetadata:
 
     @patch("howler.services.case_service.datastore")
     def test_sync_case_metadata_skips_missing_event(self, mock_ds_fn):
-        """recompute_case_metadata skips event items whose backing object is None."""
+        """recompute_case_metadata skips event items absent from multiget results."""
         mock_ds = MagicMock()
         mock_ds_fn.return_value = mock_ds
 
@@ -1747,12 +1911,52 @@ class TestSyncCaseMetadata:
         mock_case = MagicMock()
         mock_case.items = [obs_item]
 
-        mock_ds.event.get.return_value = None
+        mock_ds.event.multiget.return_value = {}
 
         case_service.recompute_case_metadata(mock_case)
 
         mock_case.save.assert_not_called()
+        mock_ds.event.get.assert_not_called()
         assert mock_case.indicators == []
+
+    @patch("howler.services.case_service.datastore")
+    def test_sync_case_metadata_batches_and_deduplicates_hits_and_events(self, mock_ds_fn: MagicMock):
+        """recompute_case_metadata issues at most one multiget per collection."""
+        mock_ds = MagicMock()
+        mock_ds_fn.return_value = mock_ds
+
+        mock_case = MagicMock()
+        mock_case.items = [
+            CaseItem({"type": "hit", "value": "hit-1", "name": "hit-1"}),
+            CaseItem({"type": "hit", "value": "hit-2", "name": "hit-2"}),
+            CaseItem({"type": "hit", "value": "hit-1", "name": "hit-1-dup"}),
+            CaseItem({"type": "hit", "value": "hit-missing", "name": "hit-missing"}),
+            CaseItem({"type": "event", "value": "evt-1", "name": "evt-1"}),
+            CaseItem({"type": "event", "value": "evt-2", "name": "evt-2"}),
+            CaseItem({"type": "event", "value": "evt-1", "name": "evt-1-dup"}),
+        ]
+        hit1 = MagicMock(related=None)
+        hit1.howler.outline = MagicMock(threat="threat-a", target="target-a", indicators=["ind-1"])
+        hit2 = MagicMock(related=None)
+        hit2.howler.outline = MagicMock(threat="threat-b", target=None, indicators=["ind-2"])
+        evt1 = MagicMock(related=Related({"ip": ["1.2.3.4"]}))
+        evt1.howler.outline = None
+        mock_ds.hit.multiget.return_value = {"hit-1": hit1, "hit-2": hit2}
+        mock_ds.event.multiget.return_value = {"evt-1": evt1}
+
+        case_service.recompute_case_metadata(mock_case)
+
+        mock_ds.hit.multiget.assert_called_once_with(
+            ["hit-1", "hit-2", "hit-missing"], as_dictionary=True, as_obj=True, error_on_missing=False
+        )
+        mock_ds.event.multiget.assert_called_once_with(
+            ["evt-1", "evt-2"], as_dictionary=True, as_obj=True, error_on_missing=False
+        )
+        mock_ds.hit.get.assert_not_called()
+        mock_ds.event.get.assert_not_called()
+        assert mock_case.threats == ["threat-a", "threat-b"]
+        assert mock_case.targets == ["target-a"]
+        assert mock_case.indicators == ["1.2.3.4", "ind-1", "ind-2"]
 
 
 # ---------------------------------------------------------------------------
@@ -3382,11 +3586,12 @@ class TestSyncCaseMetadataMissingHit:
         mock_case = MagicMock()
         mock_case.items = [hit_item]
 
-        mock_ds.hit.get.return_value = None
+        mock_ds.hit.multiget.return_value = {}
 
         case_service.recompute_case_metadata(mock_case)
 
         mock_case.save.assert_not_called()
+        mock_ds.hit.get.assert_not_called()
         assert mock_case.targets == []
         assert mock_case.threats == []
         assert mock_case.indicators == []

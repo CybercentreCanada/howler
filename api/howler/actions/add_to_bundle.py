@@ -4,9 +4,11 @@ from howler.actions import check_hit_limit
 from howler.actions.models import ActionArguments, ActionDescription, ActionSpecification, ActionStep, NonEmptyStr
 from howler.common.exceptions import NotFoundException
 from howler.common.loader import datastore
+from howler.config import CLASSIFICATION
 from howler.odm.models.action import VALID_TRIGGERS
-from howler.odm.models.case import CaseItemTypes
+from howler.odm.models.case import CaseItem, CaseItemTypes
 from howler.odm.models.user import User
+from howler.security.utils import is_classification_accessible
 from howler.services import bundle_compat_service, case_service, comms_service
 from howler.utils.str_utils import sanitize_lucene_query
 
@@ -78,22 +80,35 @@ def execute(query: str, bundle_id: str | None = None, user: User | None = None, 
         original_item_count = len(case.items)
         folder = case_service.get_parent_from_path(case, "hits", create_if_missing=True, user=user)
 
-        added = []
-        skipped = []
+        added: list[str] = []
+        skipped: list[str] = []
+        seen_hit_values = {item.value for item in case.items if item.type == CaseItemTypes.HIT}
+        pending_items: list[CaseItem] = []
         for hit in matching_hits:
-            name = f"{hit.howler.analytic} ({hit.howler.id})"
-            try:
-                case_service.append_case_item(
-                    case,
-                    item_type=CaseItemTypes.HIT,
-                    item_name=name,
-                    item_value=hit.howler.id,
-                    item_parent=folder.id if folder else None,
-                    user=user,
+            hit_id = hit.howler.id
+            if (
+                hit_id in seen_hit_values
+                or not is_classification_accessible(user, hit.classification)
+                or not CLASSIFICATION.is_accessible(case.classification, hit.classification)
+            ):
+                skipped.append(hit_id)
+                continue
+
+            seen_hit_values.add(hit_id)
+            pending_items.append(
+                CaseItem(
+                    {
+                        "type": CaseItemTypes.HIT,
+                        "value": hit_id,
+                        "name": f"{hit.howler.analytic} ({hit_id})",
+                        "parent": folder.id if folder else None,
+                    }
                 )
-                added.append(hit.howler.id)
-            except Exception:  # pragma: no cover
-                skipped.append(hit.howler.id)
+            )
+            added.append(hit_id)
+
+        if pending_items:
+            case_service.append_hits(case, pending_items, user=user, refresh=True)
 
         if len(case.items) != original_item_count:
             case.save(refresh="wait_for")

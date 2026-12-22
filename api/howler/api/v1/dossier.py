@@ -131,16 +131,12 @@ def get_dossier(id: str, user: User, **kwargs):
     ]
     """
     try:
-        results = datastore().dossier.search(
-            f"dossier_id:{id}",
-            as_obj=False,
-            rows=1,
-        )["items"]
+        result = datastore().dossier.get(id, as_obj=False)  # pyright: ignore[reportUnknownMemberType]
 
-        if len(results) < 1:
+        if result is None:
             return not_found(err="Dossier not found")
 
-        return ok(results[0])
+        return ok(result)
     except ValueError as e:
         return bad_request(err=str(e))
 
@@ -164,12 +160,10 @@ def get_dossier_for_hit(id: str, user: User, **kwargs):
     """
     storage = datastore()
     try:
-        response = storage.hit.search(f"howler.id:{id}", rows=1, as_obj=False)
+        hit = storage.hit.get(id, as_obj=False)  # pyright: ignore[reportUnknownMemberType]
 
-        if response["total"] < 1:
+        if hit is None:
             return not_found(err="Hit does not exist.")
-
-        hit = response["items"][0]
 
         return ok(dossier_service.get_matching_dossiers(hit, username=user.uname))
     except ValueError as e:

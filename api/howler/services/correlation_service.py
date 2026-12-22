@@ -38,19 +38,8 @@ tracer = trace.get_tracer(__name__)
 
 BATCH_SIZE: int = config.system.correlation.batch_size
 BATCH_TIMEOUT: int = config.system.correlation.batch_timeout
-CORRELATION_CONFLICT_RETRIES = 3
-APPEND_RELATED_SCRIPT = (
-    "if (ctx._source.howler == null) { ctx._source.howler = new HashMap(); }\n"
-    "if (ctx._source.howler.related == null) { ctx._source.howler.related = new ArrayList(); }\n"
-    "boolean changed = false;\n"
-    "for (def id : params.related_ids) {\n"
-    "  if (!ctx._source.howler.related.contains(id)) {\n"
-    "    ctx._source.howler.related.add(id);\n"
-    "    changed = true;\n"
-    "  }\n"
-    "}\n"
-    "if (!changed) { ctx.op = 'none'; }"
-)
+CORRELATION_CONFLICT_RETRIES = case_service.BACKREFERENCE_CONFLICT_RETRIES
+APPEND_RELATED_SCRIPT = case_service.APPEND_RELATED_SCRIPT
 
 
 def _normalize_utc(ts: datetime) -> datetime:
@@ -627,7 +616,11 @@ def process_batch(  # noqa: C901
                 {
                     "lang": "painless",
                     "source": APPEND_RELATED_SCRIPT,
-                    "params": {"related_ids": related_ids},
+                    "params": {
+                        "related_ids": related_ids,
+                        "log_user": None,
+                        "log_timestamp": None,
+                    },
                 },
                 index=target_index,
                 retry_on_conflict=CORRELATION_CONFLICT_RETRIES,
@@ -641,9 +634,10 @@ def process_batch(  # noqa: C901
         ]
         # Wait for visibility: with ILM, the next group's search-based get() must see these
         # backreferences, or its partial howler.related update would drop this case's link.
+        collection = ds.hit if item_type == "hit" else ds.event
         bulk_result = post_write_service.bulk_write(
             item_type,
-            ds[item_type],
+            collection,
             bulk_plan,
             WriteContext(cause="link", records=backing_records, refresh="wait_for"),
         )

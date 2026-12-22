@@ -15,7 +15,7 @@ from howler.common.exceptions import HowlerException, InvalidDataException, NotF
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.datastore.exceptions import DataStoreException
-from howler.odm.models.case import Case, CaseItemTypes
+from howler.odm.models.case import Case, CaseItem, CaseItemTypes
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.services import case_service, comms_service, hit_service, post_write_service
@@ -32,6 +32,37 @@ DEPRECATION_MESSAGE = (
 )
 
 
+def _find_bundle_case(hit_id: str, hit: Hit, cases_by_id: dict[str, Case]) -> Case | None:
+    """Return the backing case when *hit* is at root level (no parent) in one of its related cases."""
+    for related_id in hit.howler.related:
+        case = cases_by_id.get(related_id)
+        if case is not None and any(item.value == hit_id and item.parent is None for item in case.items):
+            return case
+    return None
+
+
+def _load_hits_and_related_cases(
+    hit_ids: list[str],
+) -> tuple[dict[str, Hit], dict[str, Case], dict[str, tuple[Hit, str]]]:
+    """Batch-load hits, versions, and all cases referenced by their ``howler.related`` lists."""
+    unique_hit_ids = list(dict.fromkeys(hit_ids))
+    if not unique_hit_ids:
+        return {}, {}, {}
+
+    ds = datastore()
+    hits_with_versions = ds.hit.multiget(unique_hit_ids, error_on_missing=False, version=True)
+    hits_by_id = {hit_id: pair[0] for hit_id, pair in hits_with_versions.items()}
+    related_case_ids = list(
+        dict.fromkeys(related_id for hit in hits_by_id.values() for related_id in hit.howler.related)
+    )
+    cases_by_id: dict[str, Case] = (
+        ds.case.multiget(related_case_ids, as_dictionary=True, as_obj=True, error_on_missing=False)
+        if related_case_ids
+        else {}
+    )
+    return hits_by_id, cases_by_id, hits_with_versions
+
+
 def find_case_for_bundle(bundle_hit_id: str) -> Case | None:
     """Return the case_id of the case that contains *bundle_hit_id* at its root.
 
@@ -42,15 +73,14 @@ def find_case_for_bundle(bundle_hit_id: str) -> Case | None:
     if hit is None:
         return None
 
-    ds = datastore()
-    for related_id in hit.howler.related:
-        case = ds.case.get(related_id)
-        if case is not None:
-            # Confirm the bundle hit is present and at root level (no parent)
-            if any(item.value == bundle_hit_id and item.parent is None for item in case.items):
-                return case
+    related_ids = list(dict.fromkeys(hit.howler.related))
+    if not related_ids:
+        return None
 
-    return None
+    cases_by_id: dict[str, Case] = datastore().case.multiget(
+        related_ids, as_dictionary=True, as_obj=True, error_on_missing=False
+    )
+    return _find_bundle_case(bundle_hit_id, hit, cases_by_id)
 
 
 def create_bundle(
@@ -103,12 +133,13 @@ def _create_bundle_case(
         bundle_hit_data["howler"].pop("bundles", None)
 
     # Validate children before creating anything
+    child_hits_by_id, related_cases_by_id, child_hits_with_versions = _load_hits_and_related_cases(child_hit_ids)
     for child_id in child_hit_ids:
-        child_hit = hit_service.get_hit(child_id, as_odm=True)
+        child_hit = child_hits_by_id.get(child_id)
         if child_hit is None:
             logger.warning("Child hit %s does not exist, skipping", child_id)
             continue
-        if find_case_for_bundle(child_id) is not None:
+        if _find_bundle_case(child_id, child_hit, related_cases_by_id) is not None:
             raise InvalidDataException(
                 f"You cannot specify a bundle as a child of another bundle - {child_id} is a bundle."
             )
@@ -140,21 +171,36 @@ def _create_bundle_case(
 
     folder = case_service.get_parent_from_path(case, "hits", create_if_missing=True)
 
+    seen_child_ids = {item.value for item in case.items if item.type == CaseItemTypes.HIT}
+    child_items: list[CaseItem] = []
     for child_id in child_hit_ids:
-        child_hit = hit_service.get_hit(child_id, as_odm=True)
-        if child_hit is None:
+        child_hit = child_hits_by_id.get(child_id)
+        if child_hit is None or child_id in seen_child_ids:
             continue
 
+        seen_child_ids.add(child_id)
+        child_items.append(
+            CaseItem(
+                {
+                    "type": CaseItemTypes.HIT,
+                    "value": child_id,
+                    "name": f"{child_hit.howler.analytic} ({child_hit.howler.id})",
+                    "parent": folder.id if folder else None,
+                }
+            )
+        )
+
+    if child_items:
         try:
-            case_service.append_case_item(
+            case_service.append_hits(
                 case,
-                item_type="hit",
-                item_value=child_id,
-                item_name=f"{child_hit.howler.analytic} ({child_hit.howler.id})",
-                item_parent=folder.id if folder else None,
+                child_items,
+                user=user,
+                refresh=False,
+                preloaded_hits=child_hits_with_versions,
             )
         except (InvalidDataException, NotFoundException, DataStoreException) as exc:  # pragma: no cover
-            logger.warning("Could not add child hit %s to case: %s", child_id, exc)
+            logger.warning("Could not add child hits to case %s: %s", case.case_id, exc)
 
     case.save()
     datastore().hit.commit()
@@ -198,18 +244,30 @@ def add_to_bundle(
     for hit_id in hit_ids:
         if hit_id in existing_values:
             raise BundleConflictException(f"The hit {hit_id} is already in the bundle {bundle_id}.")
-        if find_case_for_bundle(hit_id) is not None:
+
+    child_hits_by_id, related_cases_by_id, child_hits_with_versions = _load_hits_and_related_cases(hit_ids)
+    for hit_id in hit_ids:
+        child_hit = child_hits_by_id.get(hit_id)
+        if child_hit is not None and _find_bundle_case(hit_id, child_hit, related_cases_by_id) is not None:
             raise InvalidDataException(
                 f"You cannot specify a bundle as a child of another bundle - {hit_id} is a bundle."
             )
 
+    child_items: list[CaseItem] = []
     for hit_id in hit_ids:
-        child_hit = hit_service.get_hit(hit_id, as_odm=True)
-        if child_hit is None:  # pragma: no cover
+        if hit_id not in child_hits_by_id:  # pragma: no cover
             logger.warning("Hit %s does not exist, skipping", hit_id)
             continue
 
-        case_service.append_case_item(case, item_type="hit", item_value=hit_id)
+        child_items.append(CaseItem({"type": CaseItemTypes.HIT, "value": hit_id}))
+
+    if child_items:
+        case_service.append_hits(
+            case,
+            child_items,
+            refresh=refresh not in (None, "false"),
+            preloaded_hits=child_hits_with_versions,
+        )
 
     case.save(refresh=refresh)
     comms_service.emit("cases", {"case": case.as_primitives()})

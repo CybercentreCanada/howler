@@ -159,7 +159,11 @@ class TestIngestedAlertsCorrelation:
             {
                 "lang": "painless",
                 "source": correlation_service.APPEND_RELATED_SCRIPT,
-                "params": {"related_ids": ["case-1"]},
+                "params": {
+                    "related_ids": ["case-1"],
+                    "log_user": None,
+                    "log_timestamp": None,
+                },
             },
             index="howler-hit-000003",
             retry_on_conflict=correlation_service.CORRELATION_CONFLICT_RETRIES,
@@ -367,7 +371,11 @@ class TestIngestedEventsCorrelation:
             {
                 "lang": "painless",
                 "source": correlation_service.APPEND_RELATED_SCRIPT,
-                "params": {"related_ids": ["case-1"]},
+                "params": {
+                    "related_ids": ["case-1"],
+                    "log_user": None,
+                    "log_timestamp": None,
+                },
             },
             index="howler-event-000004",
             retry_on_conflict=correlation_service.CORRELATION_CONFLICT_RETRIES,

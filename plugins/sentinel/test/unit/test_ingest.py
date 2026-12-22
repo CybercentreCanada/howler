@@ -859,9 +859,7 @@ def test_replay_recovery_preserves_root_mutations_from_synchronous_create_action
         assert "recovered" in root_hit.howler.labels.generic
 
 
-def test_case_descendants_searches_large_membership_in_bounded_shuffled_batches():
-    from howler.utils.str_utils import sanitize_lucene_query
-
+def test_case_descendants_uses_bounded_multiget_and_preserves_case_order():
     from sentinel.services import ingest_service
 
     tenant_id = "tenant-for-batch-test"
@@ -889,21 +887,20 @@ def test_case_descendants_searches_large_membership_in_bounded_shuffled_batches(
         + [SimpleNamespace(type="hit", value=hit_ids[0]), SimpleNamespace(type="folder", value="ignored")]
     )
     expected_chunks = [hit_ids[offset : offset + 250] for offset in range(0, len(hit_ids), 250)]
-    search_calls = []
+    multiget_calls = []
     hit_collection = Mock()
 
-    def shuffled_search(query, *, rows, fl, as_obj):
-        call_index = len(search_calls)
+    def batched_multiget(keys, *, as_dictionary, as_obj, error_on_missing):
+        call_index = len(multiget_calls)
         batch = expected_chunks[call_index]
-        expected_query = f"howler.id:({' OR '.join(sanitize_lucene_query(hit_id) for hit_id in batch)})"
-        assert query == expected_query
-        assert rows == len(batch)
-        assert fl == "*"
+        assert list(keys) == batch
+        assert as_dictionary is True
         assert as_obj is True
-        search_calls.append((query, rows))
-        return {"items": [records[hit_id] for hit_id in reversed(batch) if hit_id in records]}
+        assert error_on_missing is False
+        multiget_calls.append(list(keys))
+        return {hit_id: records[hit_id] for hit_id in reversed(batch) if hit_id in records}
 
-    hit_collection.search.side_effect = shuffled_search
+    hit_collection.multiget.side_effect = batched_multiget
     with patch.object(ingest_service, "datastore", return_value=SimpleNamespace(hit=hit_collection)):
         descendants = ingest_service._case_descendants(case, tenant_id, incident_identity)
         alert_ids, evidence_ids = ingest_service._case_record_ids(descendants)
@@ -919,8 +916,9 @@ def test_case_descendants_searches_large_membership_in_bounded_shuffled_batches(
     assert [hit.howler.id for hit in descendants] == [hit.howler.id for hit in expected_descendants]
     assert alert_ids == [hit.howler.id for hit in expected_descendants if hit.sentinel.record_type == "alert"]
     assert evidence_ids == [hit.howler.id for hit in expected_descendants if hit.sentinel.record_type == "evidence"]
-    assert len(search_calls) == 5
-    assert all(0 < rows <= 250 for _, rows in search_calls)
+    assert len(multiget_calls) == 5
+    assert all(0 < len(batch) <= 250 for batch in multiget_calls)
+    hit_collection.search.assert_not_called()
     hit_collection.get.assert_not_called()
 
 

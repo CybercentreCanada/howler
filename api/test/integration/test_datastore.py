@@ -3,6 +3,7 @@ import string
 import time
 import uuid
 import warnings
+from typing import Any, cast
 
 import pytest
 from datemath import dm
@@ -258,7 +259,7 @@ def _test_multiget(c: ESCollection):
     """
     # TEST Multi-get
     raw = [test_map.get("test1"), test_map.get("int"), test_map.get("test2")]
-    ds_raw = c.multiget(["test1", "int", "test2"], as_dictionary=False)
+    ds_raw = cast(list[Any], c.multiget(["test1", "int", "test2"], as_dictionary=False))
     for item in ds_raw:
         raw.remove(item)
     assert len(raw) == 0

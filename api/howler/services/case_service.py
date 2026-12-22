@@ -22,6 +22,7 @@ from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import DataStoreException
+from howler.datastore.write_context import WriteContext
 from howler.odm.models.case import Case, CaseItem, CaseItemTypes, CaseLog, CaseRule, validate_rule_triggers
 from howler.odm.models.ecs.related import Related
 from howler.odm.models.event import Event
@@ -29,11 +30,53 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.log import Log
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
-from howler.services import comms_service, event_service, hit_service
+from howler.services import comms_service, event_service, hit_service, post_write_service
+from howler.utils.isotime import now_as_iso
 
 logger = get_logger(__file__)
 
 CREATED_CASES = Counter(f"{APP_NAME.replace('-', '_')}_created_cases_total", "The number of created cases")
+BACKREFERENCE_CONFLICT_RETRIES = 3
+REMOVE_RELATED_SCRIPT = (
+    "if (ctx._source.howler == null) { ctx._source.howler = new HashMap(); }\n"
+    "if (ctx._source.howler.related == null) { ctx._source.howler.related = new ArrayList(); }\n"
+    "boolean changed = false;\n"
+    "for (def id : params.related_ids) {\n"
+    "  if (ctx._source.howler.related.contains(id)) {\n"
+    "    ctx._source.howler.related.removeAll(Collections.singleton(id));\n"
+    "    if (params.log_user != null && params.log_timestamp != null) {\n"
+    "      if (ctx._source.howler.log == null) { ctx._source.howler.log = new ArrayList(); }\n"
+    "      def entry = new HashMap();\n"
+    "      entry.timestamp = params.log_timestamp;\n"
+    "      entry.explanation = 'Removed from case ' + id;\n"
+    "      entry.user = params.log_user;\n"
+    "      ctx._source.howler.log.add(entry);\n"
+    "    }\n"
+    "    changed = true;\n"
+    "  }\n"
+    "}\n"
+    "if (!changed) { ctx.op = 'none'; }"
+)
+APPEND_RELATED_SCRIPT = (
+    "if (ctx._source.howler == null) { ctx._source.howler = new HashMap(); }\n"
+    "if (ctx._source.howler.related == null) { ctx._source.howler.related = new ArrayList(); }\n"
+    "boolean changed = false;\n"
+    "for (def id : params.related_ids) {\n"
+    "  if (!ctx._source.howler.related.contains(id)) {\n"
+    "    ctx._source.howler.related.add(id);\n"
+    "    if (params.log_user != null && params.log_timestamp != null) {\n"
+    "      if (ctx._source.howler.log == null) { ctx._source.howler.log = new ArrayList(); }\n"
+    "      def entry = new HashMap();\n"
+    "      entry.timestamp = params.log_timestamp;\n"
+    "      entry.explanation = 'Added to case ' + id;\n"
+    "      entry.user = params.log_user;\n"
+    "      ctx._source.howler.log.add(entry);\n"
+    "    }\n"
+    "    changed = true;\n"
+    "  }\n"
+    "}\n"
+    "if (!changed) { ctx.op = 'none'; }"
+)
 
 
 @overload
@@ -559,6 +602,7 @@ def append_case_item(  # noqa: C901
             is not provided.
         item_parent: Parent folder ID, or None for root placement.
         item_name: Optional display name for the item.
+        user: The acting user.
 
     Raises:
         InvalidDataException: If item is not provided and item_type or item_value
@@ -860,6 +904,122 @@ def _collect_descendant_ids(items: list[CaseItem], parent_id: str) -> set[str]:
     return result
 
 
+def _bulk_add_hit_backreferences(
+    case_id: str,
+    hits: list[tuple[Hit, str]],
+    user: User | None = None,
+    *,
+    refresh: bool = True,
+) -> list[str]:
+    """Persist case back-references on hits in one bulk Painless update."""
+    pending = [(hit, hit_version) for hit, hit_version in hits if case_id not in hit.howler.related]
+    if not pending:
+        return []
+
+    ds = datastore()
+    bulk_plan = ds.hit.get_bulk_plan()
+    log_user = user.uname if user else "system"
+    log_timestamp = now_as_iso()
+    linked_records: list[Hit] = []
+    for hit, hit_version in pending:
+        target_index = ds.hit.get_version_write_target(hit_version)[0]
+        bulk_plan.add_script_update_operation(
+            hit.howler.id,
+            {
+                "lang": "painless",
+                "source": APPEND_RELATED_SCRIPT,
+                "params": {
+                    "related_ids": [case_id],
+                    "log_user": log_user,
+                    "log_timestamp": log_timestamp,
+                },
+            },
+            index=target_index,
+            retry_on_conflict=BACKREFERENCE_CONFLICT_RETRIES,
+        )
+        linked_records.append(hit)
+
+    try:
+        bulk_result = post_write_service.bulk_write(
+            "hit",
+            ds.hit,
+            bulk_plan,
+            WriteContext(
+                cause="link",
+                user=user,
+                records=tuple(linked_records),
+                refresh="wait_for" if refresh else "false",
+            ),
+        )
+    except Exception as exc:
+        failure = DataStoreException("Failed to save hit back-references while appending hits to case")
+        failure.written_ids = list(bulk_plan.written_ids)
+        raise failure from exc
+    if not bulk_result.success:
+        failure = DataStoreException("Failed to save hit back-references while appending hits to case")
+        failure.written_ids = bulk_result.written_ids
+        raise failure
+    return bulk_result.written_ids
+
+
+def _bulk_remove_hit_backreferences(
+    case_id: str,
+    hit_ids: list[str],
+    hits: list[tuple[Hit, str]],
+    user: User | None = None,
+    *,
+    refresh: bool = True,
+) -> None:
+    """Compensate successfully written hit back-references after a partial bulk failure."""
+    if not hit_ids:
+        return
+
+    ds = datastore()
+    bulk_plan = ds.hit.get_bulk_plan()
+    written = set(hit_ids)
+    log_user = user.uname if user else "system"
+    log_timestamp = now_as_iso()
+    linked_records: list[Hit] = []
+
+    for hit, hit_version in hits:
+        if hit.howler.id not in written:
+            continue
+        target_index = ds.hit.get_version_write_target(hit_version)[0]
+        bulk_plan.add_script_update_operation(
+            hit.howler.id,
+            {
+                "lang": "painless",
+                "source": REMOVE_RELATED_SCRIPT,
+                "params": {
+                    "related_ids": [case_id],
+                    "log_user": log_user,
+                    "log_timestamp": log_timestamp,
+                },
+            },
+            index=target_index,
+            retry_on_conflict=BACKREFERENCE_CONFLICT_RETRIES,
+        )
+        linked_records.append(hit)
+
+    if not linked_records:
+        return
+
+    bulk_result = post_write_service.bulk_write(
+        "hit",
+        ds.hit,
+        bulk_plan,
+        WriteContext(
+            cause="link",
+            user=user,
+            records=tuple(linked_records),
+            refresh="wait_for" if refresh else "false",
+        ),
+    )
+    if bulk_result.success:
+        for hit in linked_records:
+            remove_backreference(hit, case_id, user=user)
+
+
 def append_hit(
     case: Case,
     item: CaseItem,
@@ -905,41 +1065,118 @@ def append_hit(
     return case
 
 
+def _validate_and_resolve_hit_item(
+    case: Case,
+    item: CaseItem,
+    loaded_hit: tuple[Hit, str] | None,
+    user: User | None = None,
+) -> tuple[Hit, str]:
+    """Validate a hit case item and return its accessible backing ``(hit, version)`` pair."""
+    if item.type != CaseItemTypes.HIT:
+        raise InvalidDataException("append_hits only accepts hit items")
+
+    if item.name is None:
+        item.name = item.value
+    if not is_classification_accessible(user, item.classification):
+        raise ForbiddenException(f"User cannot add item at classification {item.classification}.")
+    if not CLASSIFICATION.is_accessible(case.classification, item.classification):
+        raise ForbiddenException(
+            f"User cannot add item at classification {item.classification} to "
+            f"case at classification {case.classification}"
+        )
+    if item.parent is not None:
+        _ensure_parent_exists(case, item.parent)
+
+    conflict = check_conflicts(case, item)
+    if conflict:
+        item.name = f"{item.name} ({item.value})" if item.name else item.value
+
+    hit, hit_version = loaded_hit if loaded_hit is not None else (None, "")
+    if hit is not None and user is not None and not is_classification_accessible(user, hit.classification):
+        hit = None
+    if hit is None:
+        raise NotFoundException(f"Hit {item.value} not found, cannot be added to case")
+
+    if not CLASSIFICATION.is_accessible(case.classification, hit.classification):
+        raise ForbiddenException(
+            f"Cannot add hit at classification {hit.classification} to case at classification {case.classification}"
+        )
+
+    return hit, hit_version
+
+
 def append_hits(
     case: Case,
     items: list[CaseItem],
     user: User | None = None,
     *,
     refresh: bool = True,
+    preloaded_hits: dict[str, tuple[Hit, str]] | None = None,
 ) -> Case:
-    """Batch hit attachment; the caller saves the case, while ``refresh=False`` defers index refresh."""
+    """Batch hit attachment using one multiget and one bulk back-reference update.
+
+    The caller is responsible for saving the case. When ``refresh=False``, the bulk
+    back-reference update does not refresh the hit index.
+
+    Args:
+        case: Case to attach the hit items to.
+        items: Hit items to validate and attach.
+        user: Acting user for classification checks and back-reference log entries.
+        refresh: Whether the bulk hit back-reference update should wait for refresh.
+
+    Returns:
+        The updated Case object (unsaved).
+
+    Raises:
+        InvalidDataException: If an item is not a hit, duplicates an existing hit, or
+            references an invalid parent folder.
+        NotFoundException: If a backing hit does not exist or is inaccessible to ``user``.
+        ForbiddenException: If an item or backing hit exceeds ``case`` or ``user`` classification.
+        DataStoreException: If loading hits or writing back-references fails.
+    """
     if not items:
         return case
 
-    for item in items:
-        if item.type != CaseItemTypes.HIT:
-            raise InvalidDataException("append_hits only accepts hit items")
+    hit_ids = list(dict.fromkeys(item.value for item in items if item.value))
+    loaded_hits = (
+        preloaded_hits
+        if preloaded_hits is not None
+        else datastore().hit.multiget(hit_ids, error_on_missing=False, version=True)
+    )
 
-        if item.name is None:
-            item.name = item.value
-        if not is_classification_accessible(user, item.classification):
-            raise ForbiddenException(f"User cannot add item at classification {item.classification}.")
-        if not CLASSIFICATION.is_accessible(case.classification, item.classification):
-            raise ForbiddenException(
-                f"User cannot add item at classification {item.classification} to "
-                f"case at classification {case.classification}"
+    original_len = len(case.items)
+    linked_hits: list[tuple[Hit, str]] = []
+    success = False
+    try:
+        for item in items:
+            hit, hit_version = _validate_and_resolve_hit_item(case, item, loaded_hits.get(item.value), user=user)
+            item.classification = hit.classification
+            case.items.append(item)
+            linked_hits.append((hit, hit_version))
+
+        _bulk_add_hit_backreferences(case.case_id, linked_hits, user=user, refresh=refresh)
+        success = True
+    except Exception as exc:
+        written_ids = getattr(exc, "written_ids", []) if isinstance(exc, DataStoreException) else []
+        try:
+            _bulk_remove_hit_backreferences(
+                case.case_id,
+                written_ids,
+                linked_hits,
+                user=user,
+                refresh=refresh,
             )
-        if item.parent is not None:
-            _ensure_parent_exists(case, item.parent)
+        except Exception as compensation_exc:
+            logger.warning(
+                "Could not compensate hit back-references for case %s after append failure: %s",
+                case.case_id,
+                compensation_exc,
+            )
+        raise
+    finally:
+        if not success:
+            del case.items[original_len:]
 
-        conflict = check_conflicts(case, item)
-        if conflict:
-            item.name = f"{item.name} ({item.value})" if item.name else item.value
-
-        append_hit(case, item, user, refresh="false", recompute_metadata=False)
-
-    if refresh:
-        datastore().hit.commit()
     recompute_case_metadata(case)
     return case
 
@@ -1044,13 +1281,16 @@ def _collect_indicators_from_related(related: Related | None) -> set[str]:
     return indicators
 
 
-def recompute_case_metadata(case: Case) -> None:  # noqa: C901
+def recompute_case_metadata(case: Case) -> None:
     """Re-compute (in memory only) threat/target/indicator lists from all case items.
 
-    Iterates over hit and event items in the case and re-derives the
-    ``targets``, ``threats``, and ``indicators`` lists from the backing
+    Batches hit and event lookups into at most one ``multiget`` per collection and
+    re-derives the ``targets``, ``threats``, and ``indicators`` lists from the backing
     objects' ECS ``related.*`` fields and outline fields. Does
     not persist the case; callers are responsible for saving it.
+
+    Args:
+        case: The case whose metadata lists should be recomputed from its items.
     """
     ds = datastore()
 
@@ -1058,17 +1298,20 @@ def recompute_case_metadata(case: Case) -> None:  # noqa: C901
     threats: set[str] = set()
     indicators: set[str] = set()
 
-    for item in case.items:
-        record: Event | Hit | None = None
-        if item.type == CaseItemTypes.HIT and item.value:
-            record = ds.hit.get(item.value)
+    hit_ids = list(dict.fromkeys(item.value for item in case.items if item.type == CaseItemTypes.HIT and item.value))
+    event_ids = list(
+        dict.fromkeys(item.value for item in case.items if item.type == CaseItemTypes.EVENT and item.value)
+    )
 
-        elif item.type == CaseItemTypes.EVENT and item.value:
-            record = ds.event.get(item.value)
+    hits_by_id: dict[str, Hit] = (
+        ds.hit.multiget(hit_ids, as_dictionary=True, as_obj=True, error_on_missing=False) if hit_ids else {}
+    )
+    events_by_id: dict[str, Event] = (
+        ds.event.multiget(event_ids, as_dictionary=True, as_obj=True, error_on_missing=False) if event_ids else {}
+    )
 
-        if record is None:
-            continue
-
+    records: list[Event | Hit] = [*hits_by_id.values(), *events_by_id.values()]
+    for record in records:
         indicators.update(_collect_indicators_from_related(record.related))
 
         if record.howler.outline:

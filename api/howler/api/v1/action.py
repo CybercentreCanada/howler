@@ -238,12 +238,10 @@ def delete_action(id: str, user: User, **kwargs) -> Response:
 
     ds = datastore()
 
-    result = ds.action.search(f"action_id:{id}", rows=1)
+    action: Action | None = ds.action.get(id)  # pyright: ignore[reportUnknownMemberType]
 
-    if not result["total"]:
+    if action is None:
         return not_found(err="Action does not exist")
-
-    action: Action = result["items"][0]
 
     if action.owner != user.uname and "admin" not in user.type:
         return forbidden(err="You do not have the permissions necessary to delete this action.")

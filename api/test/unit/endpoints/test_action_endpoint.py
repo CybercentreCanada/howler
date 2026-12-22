@@ -293,3 +293,71 @@ def test_execute_operations_and_saved_action_report_invalid_data_json_and_contin
     first_audit = mock_audit.call_args_list[0].args[1]
     assert first_audit == {"user": user, "query": "howler.id:*", "operation_id": "add_label"}
     assert mock_audit.call_args_list[0].args[4] is audit_fn
+
+
+@patch("howler.security.login.audit")
+@patch("howler.api.QUOTA_TRACKER")
+@patch("howler.security.login.QUOTA_TRACKER")
+@patch("howler.security.login.auth_service")
+@patch("howler.api.v1.action.datastore")
+def test_delete_action_uses_get_and_preserves_responses(
+    mock_datastore: MagicMock,
+    mock_auth_service: MagicMock,
+    mock_quota_tracker: MagicMock,
+    _mock_api_quota_tracker: MagicMock,
+    mock_audit: MagicMock,
+    request_context: Flask,
+):
+    from collections.abc import Callable
+    from typing import Any, cast
+
+    from howler.api.v1.action import delete_action  # pyright: ignore[reportUnknownVariableType]
+    from howler.odm import Model
+    from howler.odm.models.user import User
+    from howler.odm.randomizer import random_model_obj
+
+    call_delete_action = cast(Callable[..., Response], delete_action)
+
+    def make_user(uname: str, user_type: list[str]) -> User:
+        user_data: User = random_model_obj(cast(Model, User))
+        user_data.uname = uname
+        user_data.type = user_type
+        user_data.api_quota = 1000
+        return user_data
+
+    action_col = mock_datastore.return_value.action
+    action = _build_action()
+    mock_auth_service.bearer_auth.return_value = (make_user("test", ["admin"]), ["R", "E"])
+    mock_quota_tracker.begin.return_value = True
+
+    action_col.get.return_value = None
+    with request_context.test_request_context(
+        "/api/v1/action/missing", method="DELETE", headers={"Authorization": "Bearer ."}
+    ):
+        missing = call_delete_action(id="missing")
+
+    assert missing.status_code == 404
+    assert cast(dict[str, Any], missing.get_json())["api_error_message"] == "Action does not exist"
+    action_col.get.assert_called_once_with("missing")
+    action_col.search.assert_not_called()
+    action_col.delete.assert_not_called()
+
+    mock_auth_service.bearer_auth.return_value = (make_user("other", ["automation_basic"]), ["R", "E"])
+    action_col.get.return_value = action
+    with request_context.test_request_context(
+        f"/api/v1/action/{action.action_id}", method="DELETE", headers={"Authorization": "Bearer ."}
+    ):
+        denied = call_delete_action(id=action.action_id)
+
+    assert denied.status_code == 403
+    action_col.delete.assert_not_called()
+
+    mock_auth_service.bearer_auth.return_value = (make_user("test", ["admin"]), ["R", "E"])
+    with request_context.test_request_context(
+        f"/api/v1/action/{action.action_id}?refresh=true", method="DELETE", headers={"Authorization": "Bearer ."}
+    ):
+        deleted = call_delete_action(id=action.action_id)
+
+    assert deleted.status_code == 204
+    action_col.delete.assert_called_once_with(action.action_id, refresh="true")
+    action_col.search.assert_not_called()

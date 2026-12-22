@@ -1,10 +1,12 @@
 import logging
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from howler.cronjobs import retention
 from howler.cronjobs.retention import _delete_matching_hits, execute, setup_job
+from howler.datastore.exceptions import DataStoreException
 from howler.odm.models.case import CaseItemTypes
 from howler.odm.models.config import Retention
 
@@ -15,9 +17,11 @@ class FakeHitClient:
     def __init__(self, hit_ids: list[str]):
         self.hit_ids = list(hit_ids)
         self.search_after_calls: list[list[str] | None] = []
+        self.id_search_calls: list[dict[str, Any]] = []
 
-    def search(self, *, query, size, search_after=None, **kwargs):
+    def search(self, *, query: dict[str, Any], size: int, search_after: list[str] | None = None, **kwargs: Any):
         if "ids" in query:
+            self.id_search_calls.append(query)
             return {"hits": {"hits": [{"_id": key} for key in query["ids"]["values"] if key in self.hit_ids]}}
         self.search_after_calls.append(search_after)
         remaining = [hit_id for hit_id in sorted(self.hit_ids) if search_after is None or hit_id > search_after[0]]
@@ -52,7 +56,7 @@ def fake_redis(monkeypatch):
 
 
 def _make_datastore(hit_ids: list[str], cases: list[MagicMock] = ()):
-    events: list[tuple] = []
+    events: list[Any] = []
     ds = MagicMock()
     ds.hit.DEFAULT_SEARCH_FIELD = "__text__"
     ds.hit.datastore.client = FakeHitClient(hit_ids)
@@ -63,7 +67,11 @@ def _make_datastore(hit_ids: list[str], cases: list[MagicMock] = ()):
         events.append(("delete", list(ids)))
         ds.hit.datastore.client.hit_ids = [hit_id for hit_id in ds.hit.datastore.client.hit_ids if hit_id not in ids]
 
+    def _existing_ids(ids: list[str]) -> set[str]:
+        return {key for key in ids if key in ds.hit.datastore.client.hit_ids}
+
     ds.hit.delete_by_search_object.side_effect = delete
+    ds.hit.existing_ids.side_effect = _existing_ids
     ds.case.stream_search.side_effect = lambda query, **kw: iter(
         case for case in cases if any(f'"{item.value}"' in query.replace("\\", "") for item in case.items)
     )
@@ -143,12 +151,28 @@ def test_delete_rechecks_predicate_and_skips_cleanup_for_surviving_hits(remove):
     outcome = _delete_matching_hits(ds, "howler.expiry:{* TO now}")
 
     assert outcome.deleted == 1 and ds.hit.datastore.client.hit_ids == ["extended"]
+    assert ds.hit.datastore.client.id_search_calls == []
+    ds.hit.existing_ids.assert_called_once_with(["*", "extended"])
     assert ds.hit.delete_by_search_object.call_args.args[0]["bool"]["filter"] == [
         {"query_string": {"query": "howler.expiry:{* TO now}", "default_field": "__text__"}},
         {"ids": {"values": ["*", "extended"]}},
     ]
     remove.assert_not_called()
     assert events[-1] == ("related", 1)
+
+
+@pytest.mark.parametrize("error_msg", ["Multi-get failed for index hit-000001", "Incomplete Elasticsearch multi-get"])
+def test_survivor_check_failure_marks_page_failed_and_skips_cleanup(error_msg: str, caplog: pytest.LogCaptureFixture):
+    ds, events = _make_datastore(["hit-1", "hit-2"])
+    ds.hit.existing_ids.side_effect = DataStoreException(error_msg)
+
+    with caplog.at_level(logging.ERROR, logger=retention.logger.name):
+        outcome = _delete_matching_hits(ds, "*:*", page_size=2)
+
+    assert (outcome.status, outcome.deleted, outcome.failed_pages) == ("error", 0, 1)
+    assert events == [("delete", ["hit-1", "hit-2"])]
+    assert ds.hit.datastore.client.id_search_calls == []
+    assert any(error_msg in rec.getMessage() or rec.exc_info for rec in caplog.records)
 
 
 def test_execute_skips_when_lock_held_and_releases_on_completion(fake_redis, monkeypatch):

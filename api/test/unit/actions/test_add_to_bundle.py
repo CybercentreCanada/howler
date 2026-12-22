@@ -108,6 +108,7 @@ def test_execute_adds_hits_successfully(mock_compat, mock_ds_fn, mock_case_svc):
     """Returns a success report when all matching hits are added."""
     mock_case = MagicMock()
     mock_case.items = []
+    mock_case.classification = "UNRESTRICTED"
     mock_compat.find_case_for_bundle.return_value = mock_case
 
     mock_ds = MagicMock()
@@ -116,6 +117,7 @@ def test_execute_adds_hits_successfully(mock_compat, mock_ds_fn, mock_case_svc):
     hit1 = MagicMock()
     hit1.howler.id = "hit-001"
     hit1.howler.analytic = "TestAnalytic"
+    hit1.classification = "UNRESTRICTED"
 
     mock_ds.hit.search.return_value = {"items": [hit1]}
 
@@ -123,10 +125,10 @@ def test_execute_adds_hits_successfully(mock_compat, mock_ds_fn, mock_case_svc):
     folder.id = "folder-uuid"
     mock_case_svc.get_parent_from_path.return_value = folder
 
-    def append_item(case, **kwargs):
-        case.items.append(MagicMock())
+    def append_hits(case, items, **kwargs):
+        case.items.extend(items)
 
-    mock_case_svc.append_case_item.side_effect = append_item
+    mock_case_svc.append_hits.side_effect = append_hits
 
     result = execute("howler.analytic:TestAnalytic", bundle_id="bundle-001")
 
@@ -137,7 +139,15 @@ def test_execute_adds_hits_successfully(mock_compat, mock_ds_fn, mock_case_svc):
         create_if_missing=True,
         user=None,
     )
-    mock_case_svc.append_case_item.assert_called_once()
+    mock_case_svc.append_hits.assert_called_once()
+    append_case, append_items = mock_case_svc.append_hits.call_args.args
+    assert append_case is mock_case
+    assert len(append_items) == 1
+    assert append_items[0].type == "hit"
+    assert append_items[0].value == "hit-001"
+    assert append_items[0].name == "TestAnalytic (hit-001)"
+    assert append_items[0].parent == "folder-uuid"
+    assert mock_case_svc.append_hits.call_args.kwargs == {"user": None, "refresh": True}
     mock_case.save.assert_called_once_with(refresh="wait_for")
 
 
