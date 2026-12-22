@@ -126,7 +126,7 @@ api/howler/api/socket.py
   s_50423fc50a2c50::t_2f0e0e3e946505 145
   s_412c896ce1d56e::t_691aad90c71f07 80-85
   s_4bcd61bfa42afa::t_8938c20d1689c2 7,150
-  s_4bcd61bfa42afa::t_44cb19f4aa401e 147-149,151-159,162,168-170
+  s_4bcd61bfa42afa::t_44cb19f4aa401e 147-149,151-159,162-170
   s_fdb500552cebe9::t_28672d9eb5b4d1 160-161,171-172
 api/howler/datastore/collection.py
   s_50423fc50a2c50::t_c09546d9732a2c 1804
