@@ -37,6 +37,26 @@ logger = get_logger(__file__)
 
 CREATED_CASES = Counter(f"{APP_NAME.replace('-', '_')}_created_cases_total", "The number of created cases")
 BACKREFERENCE_CONFLICT_RETRIES = 3
+REMOVE_RELATED_SCRIPT = (
+    "if (ctx._source.howler == null) { ctx._source.howler = new HashMap(); }\n"
+    "if (ctx._source.howler.related == null) { ctx._source.howler.related = new ArrayList(); }\n"
+    "boolean changed = false;\n"
+    "for (def id : params.related_ids) {\n"
+    "  if (ctx._source.howler.related.contains(id)) {\n"
+    "    ctx._source.howler.related.removeAll(Collections.singleton(id));\n"
+    "    if (params.log_user != null && params.log_timestamp != null) {\n"
+    "      if (ctx._source.howler.log == null) { ctx._source.howler.log = new ArrayList(); }\n"
+    "      def entry = new HashMap();\n"
+    "      entry.timestamp = params.log_timestamp;\n"
+    "      entry.explanation = 'Removed from case ' + id;\n"
+    "      entry.user = params.log_user;\n"
+    "      ctx._source.howler.log.add(entry);\n"
+    "    }\n"
+    "    changed = true;\n"
+    "  }\n"
+    "}\n"
+    "if (!changed) { ctx.op = 'none'; }"
+)
 APPEND_RELATED_SCRIPT = (
     "if (ctx._source.howler == null) { ctx._source.howler = new HashMap(); }\n"
     "if (ctx._source.howler.related == null) { ctx._source.howler.related = new ArrayList(); }\n"
@@ -890,11 +910,11 @@ def _bulk_add_hit_backreferences(
     user: User | None = None,
     *,
     refresh: bool = True,
-) -> None:
+) -> list[str]:
     """Persist case back-references on hits in one bulk Painless update."""
     pending = [(hit, hit_version) for hit, hit_version in hits if case_id not in hit.howler.related]
     if not pending:
-        return
+        return []
 
     ds = datastore()
     bulk_plan = ds.hit.get_bulk_plan()
@@ -919,6 +939,71 @@ def _bulk_add_hit_backreferences(
         )
         linked_records.append(hit)
 
+    try:
+        bulk_result = post_write_service.bulk_write(
+            "hit",
+            ds.hit,
+            bulk_plan,
+            WriteContext(
+                cause="link",
+                user=user,
+                records=tuple(linked_records),
+                refresh="wait_for" if refresh else "false",
+            ),
+        )
+    except Exception as exc:
+        failure = DataStoreException("Failed to save hit back-references while appending hits to case")
+        failure.written_ids = list(bulk_plan.written_ids)
+        raise failure from exc
+    if not bulk_result.success:
+        failure = DataStoreException("Failed to save hit back-references while appending hits to case")
+        failure.written_ids = bulk_result.written_ids
+        raise failure
+    return bulk_result.written_ids
+
+
+def _bulk_remove_hit_backreferences(
+    case_id: str,
+    hit_ids: list[str],
+    hits: list[tuple[Hit, str]],
+    user: User | None = None,
+    *,
+    refresh: bool = True,
+) -> None:
+    """Compensate successfully written hit back-references after a partial bulk failure."""
+    if not hit_ids:
+        return
+
+    ds = datastore()
+    bulk_plan = ds.hit.get_bulk_plan()
+    written = set(hit_ids)
+    log_user = user.uname if user else "system"
+    log_timestamp = now_as_iso()
+    linked_records: list[Hit] = []
+
+    for hit, hit_version in hits:
+        if hit.howler.id not in written:
+            continue
+        target_index = ds.hit.get_version_write_target(hit_version)[0]
+        bulk_plan.add_script_update_operation(
+            hit.howler.id,
+            {
+                "lang": "painless",
+                "source": REMOVE_RELATED_SCRIPT,
+                "params": {
+                    "related_ids": [case_id],
+                    "log_user": log_user,
+                    "log_timestamp": log_timestamp,
+                },
+            },
+            index=target_index,
+            retry_on_conflict=BACKREFERENCE_CONFLICT_RETRIES,
+        )
+        linked_records.append(hit)
+
+    if not linked_records:
+        return
+
     bulk_result = post_write_service.bulk_write(
         "hit",
         ds.hit,
@@ -930,8 +1015,9 @@ def _bulk_add_hit_backreferences(
             refresh="wait_for" if refresh else "false",
         ),
     )
-    if not bulk_result.success:
-        raise DataStoreException("Failed to save hit back-references while appending hits to case")
+    if bulk_result.success:
+        for hit in linked_records:
+            remove_backreference(hit, case_id, user=user)
 
 
 def append_hit(
@@ -1025,6 +1111,7 @@ def append_hits(
     user: User | None = None,
     *,
     refresh: bool = True,
+    preloaded_hits: dict[str, tuple[Hit, str]] | None = None,
 ) -> Case:
     """Batch hit attachment using one multiget and one bulk back-reference update.
 
@@ -1051,7 +1138,7 @@ def append_hits(
         return case
 
     hit_ids = list(dict.fromkeys(item.value for item in items if item.value))
-    loaded_hits = datastore().hit.multiget_with_versions(hit_ids)
+    loaded_hits = preloaded_hits if preloaded_hits is not None else datastore().hit.multiget_with_versions(hit_ids)
 
     original_len = len(case.items)
     linked_hits: list[tuple[Hit, str]] = []
@@ -1063,7 +1150,15 @@ def append_hits(
             linked_hits.append((hit, hit_version))
 
         _bulk_add_hit_backreferences(case.case_id, linked_hits, user=user, refresh=refresh)
-    except Exception:
+    except Exception as exc:
+        written_ids = getattr(exc, "written_ids", []) if isinstance(exc, DataStoreException) else []
+        _bulk_remove_hit_backreferences(
+            case.case_id,
+            written_ids,
+            linked_hits,
+            user=user,
+            refresh=refresh,
+        )
         del case.items[original_len:]
         raise
 

@@ -10,7 +10,7 @@ class SearchRetryException(HowlerException):
 
 
 class DataStoreException(HowlerException):
-    pass
+    written_ids: list[str] = []
 
 
 class SearchException(HowlerException):

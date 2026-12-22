@@ -1115,6 +1115,42 @@ class TestAppendHits:
         assert mock_case.items == []
         mock_bulk.assert_not_called()
 
+    def test_append_hits_reports_written_ids_for_partial_bulk_success(self):
+        mock_case = MagicMock(case_id="case-001", classification=CLASSIFICATION.UNRESTRICTED, items=[])
+        hit_1 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_1.howler.id = "hit-001"
+        hit_1.howler.related = []
+        hit_2 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_2.howler.id = "hit-002"
+        hit_2.howler.related = []
+        items = [
+            CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"}),
+            CaseItem({"type": "hit", "value": "hit-002", "name": "Hit 2"}),
+        ]
+        mock_ds = MagicMock()
+        mock_ds.hit.multiget_with_versions.return_value = {
+            "hit-001": (hit_1, "1---1"),
+            "hit-002": (hit_2, "2---1"),
+        }
+        mock_ds.hit.get_version_write_target.return_value = ("hit", 1, 1)
+
+        with (
+            patch("howler.services.case_service.datastore", return_value=mock_ds),
+            patch(
+                "howler.services.case_service.post_write_service.bulk_write",
+                side_effect=[
+                    MagicMock(success=False, written_ids=["hit-001"]),
+                    MagicMock(success=True, written_ids=["hit-001"]),
+                ],
+            ) as mock_bulk,
+            pytest.raises(DataStoreException, match="Failed to save hit back-references"),
+        ):
+            case_service.append_hits(mock_case, items)
+
+        assert mock_case.items == []
+        assert mock_bulk.call_count == 2
+        assert mock_bulk.call_args_list[1].args[2] is mock_ds.hit.get_bulk_plan.return_value
+
     def test_append_hits_rolls_back_case_items_on_bulk_error(self):
         mock_case = MagicMock(case_id="case-001", classification=CLASSIFICATION.UNRESTRICTED, items=[])
         hit_1 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
@@ -1129,7 +1165,7 @@ class TestAppendHits:
             patch("howler.services.case_service.datastore", return_value=mock_ds),
             patch(
                 "howler.services.case_service.post_write_service.bulk_write",
-                return_value=MagicMock(success=False),
+                return_value=MagicMock(success=False, written_ids=[]),
             ),
             pytest.raises(DataStoreException, match="Failed to save hit back-references"),
         ):
