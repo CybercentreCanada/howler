@@ -1,0 +1,19 @@
+api/pyproject.toml
+  s_050daaf8c7bb07::t_2cd5fd747b831b 179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f3d4f7189e825c170ca1279c65cbee6ee19ab615",
+  "prompts": {},
+  "sessions": {
+    "s_050daaf8c7bb07": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d613300b4ffeNRsZNXRr2ELFfY",
+        "model": "unknown"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
