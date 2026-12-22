@@ -1,0 +1,26 @@
+api/test/integration/api/test_annotation_api.py
+  s_132d25ecc94767::t_5480c663c5748e 20,836-839,841,851-854,856
+  s_132d25ecc94767::t_45bd8675d52d24 23
+api/howler/services/search_service.py
+  s_132d25ecc94767::t_45bd8675d52d24 5
+  s_132d25ecc94767::t_5480c663c5748e 279,293,306
+api/test/unit/test_ilm_and_cleanup.py
+  s_132d25ecc94767::t_45bd8675d52d24 2,10
+  s_132d25ecc94767::t_5480c663c5748e 78-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8912f4cd916dce002a4eecd296699054b534168d",
+  "prompts": {},
+  "sessions": {
+    "s_132d25ecc94767": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61a91be9ffeVP12K7jonHMt7T",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
