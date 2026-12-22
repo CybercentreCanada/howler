@@ -1207,6 +1207,7 @@ class ESCollection(Generic[ModelType]):
         as_dictionary: Literal[True] = True,
         as_obj: Literal[True] = True,
         error_on_missing: bool = True,
+        version: Literal[False] = False,
     ) -> dict[str, ModelType]: ...  # codeql[py/ineffectual-statement]
 
     @overload
@@ -1217,6 +1218,7 @@ class ESCollection(Generic[ModelType]):
         *,
         as_obj: Literal[False],
         error_on_missing: bool = True,
+        version: Literal[False] = False,
     ) -> dict[str, dict[str, Any]]: ...  # codeql[py/ineffectual-statement]
 
     @overload
@@ -1226,6 +1228,7 @@ class ESCollection(Generic[ModelType]):
         as_dictionary: Literal[True],
         as_obj: Literal[False],
         error_on_missing: bool = True,
+        version: Literal[False] = False,
     ) -> dict[str, dict[str, Any]]: ...  # codeql[py/ineffectual-statement]
 
     @overload
@@ -1235,6 +1238,7 @@ class ESCollection(Generic[ModelType]):
         as_dictionary: Literal[False],
         as_obj: Literal[True] = True,
         error_on_missing: bool = True,
+        version: Literal[False] = False,
     ) -> list[ModelType]: ...  # codeql[py/ineffectual-statement]
 
     @overload
@@ -1244,7 +1248,103 @@ class ESCollection(Generic[ModelType]):
         as_dictionary: Literal[False],
         as_obj: Literal[False],
         error_on_missing: bool = True,
+        version: Literal[False] = False,
     ) -> list[dict[str, Any]]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[True] = True,
+        as_obj: Literal[True] = True,
+        error_on_missing: bool = True,
+        *,
+        version: Literal[True],
+    ) -> dict[str, tuple[ModelType, str]]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[True],
+        as_obj: Literal[True],
+        error_on_missing: bool,
+        version: Literal[True],
+    ) -> dict[str, tuple[ModelType, str]]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[True] = True,
+        *,
+        as_obj: Literal[False],
+        error_on_missing: bool = True,
+        version: Literal[True],
+    ) -> dict[str, tuple[dict[str, Any], str]]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[True],
+        as_obj: Literal[False],
+        error_on_missing: bool = True,
+        *,
+        version: Literal[True],
+    ) -> dict[str, tuple[dict[str, Any], str]]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[True],
+        as_obj: Literal[False],
+        error_on_missing: bool,
+        version: Literal[True],
+    ) -> dict[str, tuple[dict[str, Any], str]]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[False],
+        as_obj: Literal[True] = True,
+        error_on_missing: bool = True,
+        *,
+        version: Literal[True],
+    ) -> list[tuple[ModelType, str]]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[False],
+        as_obj: Literal[True],
+        error_on_missing: bool,
+        version: Literal[True],
+    ) -> list[tuple[ModelType, str]]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[False],
+        as_obj: Literal[False],
+        error_on_missing: bool = True,
+        *,
+        version: Literal[True],
+    ) -> list[tuple[dict[str, Any], str]]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[False],
+        as_obj: Literal[False],
+        error_on_missing: bool,
+        version: Literal[True],
+    ) -> list[tuple[dict[str, Any], str]]: ...  # codeql[py/ineffectual-statement]
 
     def multiget(
         self: Self,
@@ -1252,109 +1352,99 @@ class ESCollection(Generic[ModelType]):
         as_dictionary: bool = True,
         as_obj: bool = True,
         error_on_missing: bool = True,
+        version: bool = False,
     ) -> dict[str, Any] | list[Any]:
-        """Get a list of documents from the datastore and make sure they are normalized using
-        the model class
+        """Get a list of documents from the datastore, normalized using the model class.
 
-        :param error_on_missing: Should it raise a key error when keys are missing
-        :param as_dictionary: Return a disctionary of items or a list
-        :param as_obj: Return objects or not
-        :param key_list: list of keys of documents to get
-        :return: list of instances of the model class
+        Duplicate keys in ``key_list`` are deduplicated (preserving first-seen order) and are
+        not preserved in the output, even when ``as_dictionary=False``.
+
+        Both ILM and non-ILM collections execute real-time multi-gets and raise
+        :class:`DataStoreException` when Elasticsearch reports a timeout, failed shards, or a
+        per-document error.
+
+        Args:
+            key_list: Sequence of document keys to get. Duplicate keys are deduplicated.
+            as_dictionary: Return a dictionary keyed by document ID or a list.
+            as_obj: Return normalized model objects or raw dicts.
+            error_on_missing: Raise :class:`MultiKeyError` when any requested key is missing.
+            version: Return ``(document, version_token)`` tuples matching ``get(version=True)``
+                for optimistic-concurrency saves.
+
+        Returns:
+            Dictionary or list of documents, or ``(document, version_token)`` tuples when
+            ``version=True``.
+
+        Raises:
+            MultiKeyError: If ``error_on_missing`` is True and any requested key is missing.
+            DataStoreException: If Elasticsearch reports a partial response, timeout, or document error.
         """
-        keys = list(key_list)
+        keys = list(dict.fromkeys(key_list))
 
-        def add_to_output(data_output, data_id):
+        def format_version_token(row: dict[str, Any]) -> str:
+            token = f"{row['_seq_no']}---{row['_primary_term']}"
+            if self.ilm_config:
+                return f"{row['_index']}---{token}"
+            return token
+
+        def add_to_output(row: dict[str, Any]) -> None:
+            data_id = row["_id"]
+            data_output: dict[str, Any] = dict(row["_source"])
             if "__non_doc_raw__" in data_output:
-                if as_dictionary:
-                    out[data_id] = data_output["__non_doc_raw__"]
-                else:
-                    out.append(data_output["__non_doc_raw__"])  # type: ignore
+                value: Any = data_output["__non_doc_raw__"]
             else:
                 data_output.pop("id", None)
-                if as_dictionary:
-                    out[data_id] = self.normalize(data_output, as_obj=as_obj)
-                else:
-                    out.append(self.normalize(data_output, as_obj=as_obj))  # type: ignore
+                value = self.normalize(data_output, as_obj=as_obj)  # pyright: ignore[reportUnknownMemberType]
 
-        out: dict[str, Any] | list[Any]
-        if as_dictionary:
-            out = {}
-        else:
-            out = []
+            if version:
+                value = (value, format_version_token(row))
+
+            if isinstance(out, dict):
+                out[data_id] = value
+            else:
+                out.append(value)
+
+        out: dict[str, Any] | list[Any] = {} if as_dictionary else []
+        missing_keys: list[str] = []
 
         if keys and self.ilm_config:
-            found_docs = self._ilm_mget(list(dict.fromkeys(keys)))
-            remaining_keys: list[str] = []
+            found_docs = self._ilm_mget(keys)
             for key in keys:
                 row = found_docs.get(key)
                 if row is None:
-                    remaining_keys.append(key)
+                    missing_keys.append(key)
                 else:
-                    add_to_output(dict(row["_source"]), row["_id"])
-            keys = remaining_keys
+                    add_to_output(row)
         elif keys:
-            data = self.with_retries(self.datastore.client.mget, ids=keys, index=self.name)
-
-            for row in data.get("docs", []):
-                if "found" in row and not row["found"]:
-                    continue
-
-                try:
-                    keys.remove(row["_id"])
-                    add_to_output(row["_source"], row["_id"])
-                except ValueError:
-                    logger.exception("MGet returned multiple documents for id: %s", row["_id"])
-
-        if keys and error_on_missing:
-            raise MultiKeyError(keys, out)
-
-        return out
-
-    def multiget_with_versions(self: Self, key_list: Sequence[str]) -> dict[str, tuple[ModelType, str]]:
-        """Get documents with the version tokens required for optimistic-concurrency saves, in one multi-get.
-
-        Missing documents are omitted from the result.
-
-        Args:
-            key_list: Document IDs to get.
-
-        Returns:
-            Mapping of document ID to a ``(model instance, version token)`` tuple, matching ``get(version=True)``.
-
-        Raises:
-            DataStoreException: If Elasticsearch reports a partial response, timeout, or document error.
-        """
-        unique_keys = list(dict.fromkeys(key_list))
-        if not unique_keys:
-            return {}
-
-        rows: list[dict[str, Any]]
-        if self.ilm_config:
-            rows = list(self._ilm_mget(unique_keys).values())
-        else:
-            response = self.with_retries(self.datastore.client.mget, ids=unique_keys, index=self.name, realtime=True)
+            response = self.with_retries(self.datastore.client.mget, ids=keys, index=self.name, realtime=True)
             self._ensure_mget_complete(response)
-            rows = []
+
+            found_rows: dict[str, dict[str, Any]] = {}
             for row in response.get("docs", []):
                 if "error" in row:
                     raise DataStoreException(
                         f"Multi-get failed for index {row.get('_index')} document {row.get('_id')}: {row['error']!r}"
                     )
-                if row.get("found"):
-                    rows.append(row)
+                if not row.get("found"):
+                    continue
 
-        found: dict[str, tuple[ModelType, str]] = {}
-        for row in rows:
-            data: dict[str, Any] = dict(row["_source"])
-            data.pop("id", None)
-            version_token = f"{row['_seq_no']}---{row['_primary_term']}"
-            if self.ilm_config:
-                version_token = f"{row['_index']}---{version_token}"
-            model = cast(ModelType, self.normalize(data, as_obj=True))  # pyright: ignore[reportUnknownMemberType]
-            found[row["_id"]] = (model, version_token)
+                doc_id = row["_id"]
+                if doc_id in found_rows:
+                    logger.exception("MGet returned multiple documents for id: %s", doc_id)
+                    continue
+                found_rows[doc_id] = row
 
-        return found
+            for key in keys:
+                row = found_rows.get(key)
+                if row is None:
+                    missing_keys.append(key)
+                else:
+                    add_to_output(row)
+
+        if missing_keys and error_on_missing:
+            raise MultiKeyError(missing_keys, out)
+
+        return out
 
     @overload
     def normalize(self: Self, data) -> ModelType | None: ...  # codeql[py/ineffectual-statement]

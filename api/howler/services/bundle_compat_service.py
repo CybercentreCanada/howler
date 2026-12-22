@@ -50,7 +50,7 @@ def _load_hits_and_related_cases(
         return {}, {}, {}
 
     ds = datastore()
-    hits_with_versions = ds.hit.multiget_with_versions(unique_hit_ids)
+    hits_with_versions = ds.hit.multiget(unique_hit_ids, error_on_missing=False, version=True)
     hits_by_id = {hit_id: pair[0] for hit_id, pair in hits_with_versions.items()}
     related_case_ids = list(
         dict.fromkeys(related_id for hit in hits_by_id.values() for related_id in hit.howler.related)

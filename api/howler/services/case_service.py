@@ -1138,7 +1138,11 @@ def append_hits(
         return case
 
     hit_ids = list(dict.fromkeys(item.value for item in items if item.value))
-    loaded_hits = preloaded_hits if preloaded_hits is not None else datastore().hit.multiget_with_versions(hit_ids)
+    loaded_hits = (
+        preloaded_hits
+        if preloaded_hits is not None
+        else datastore().hit.multiget(hit_ids, error_on_missing=False, version=True)
+    )
 
     original_len = len(case.items)
     linked_hits: list[tuple[Hit, str]] = []

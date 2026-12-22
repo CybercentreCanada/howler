@@ -1040,7 +1040,7 @@ class TestAppendHits:
             CaseItem({"type": "hit", "value": "hit-002", "name": "Hit 2"}),
         ]
         mock_ds = MagicMock()
-        mock_ds.hit.multiget_with_versions.return_value = {
+        mock_ds.hit.multiget.return_value = {
             "hit-001": (hit_1, "howler-hit-000001---3---1"),
             "hit-002": (hit_2, "howler-hit-000002---4---1"),
         }
@@ -1057,7 +1057,7 @@ class TestAppendHits:
         ):
             case_service.append_hits(mock_case, items, refresh=refresh)
 
-        mock_ds.hit.multiget_with_versions.assert_called_once_with(["hit-001", "hit-002"])
+        mock_ds.hit.multiget.assert_called_once_with(["hit-001", "hit-002"], error_on_missing=False, version=True)
         assert mock_case.items == items
         mock_ds.hit.get_version_write_target.assert_called_once_with("howler-hit-000001---3---1")
         bulk_plan.add_script_update_operation.assert_called_once_with(
@@ -1096,7 +1096,7 @@ class TestAppendHits:
         ]
         user = _make_user("analyst", user_type=["user"])
         mock_ds = MagicMock()
-        mock_ds.hit.multiget_with_versions.return_value = {
+        mock_ds.hit.multiget.return_value = {
             "hit-001": (hit_1, "1---1"),
             "hit-002": (hit_2, "2---1"),
         }
@@ -1128,7 +1128,7 @@ class TestAppendHits:
             CaseItem({"type": "hit", "value": "hit-002", "name": "Hit 2"}),
         ]
         mock_ds = MagicMock()
-        mock_ds.hit.multiget_with_versions.return_value = {
+        mock_ds.hit.multiget.return_value = {
             "hit-001": (hit_1, "1---1"),
             "hit-002": (hit_2, "2---1"),
         }
@@ -1158,7 +1158,7 @@ class TestAppendHits:
         hit_1.howler.related = []
         item = CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"})
         mock_ds = MagicMock()
-        mock_ds.hit.multiget_with_versions.return_value = {"hit-001": (hit_1, "1---1")}
+        mock_ds.hit.multiget.return_value = {"hit-001": (hit_1, "1---1")}
         mock_ds.hit.get_version_write_target.return_value = ("hit", 1, 1)
 
         original_error = DataStoreException("Failed to save hit back-references while appending hits to case")
@@ -1183,7 +1183,7 @@ class TestAppendHits:
         hit_1.howler.related = []
         item = CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"})
         mock_ds = MagicMock()
-        mock_ds.hit.multiget_with_versions.return_value = {"hit-001": (hit_1, "1---1")}
+        mock_ds.hit.multiget.return_value = {"hit-001": (hit_1, "1---1")}
         mock_ds.hit.get_version_write_target.return_value = ("hit", 1, 1)
 
         with (

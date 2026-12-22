@@ -763,7 +763,7 @@ class TestILMMultiGet:
             source=False,
         )
 
-    def test_multiget_with_versions_returns_ilm_version_tokens(self, mock_datastore: MagicMock):
+    def test_multiget_version_true_returns_ilm_version_tokens(self, mock_datastore: MagicMock):
         col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
         older_index, newer_index = f"{col.name}-000001", f"{col.name}-000002"
         mock_datastore.client.indices.get_alias.return_value = _alias(col.name, older_index, newer_index)
@@ -777,7 +777,7 @@ class TestILMMultiGet:
         }
 
         with patch.object(col, "normalize", side_effect=_identity_normalize):
-            result = col.multiget_with_versions(["doc-1", "doc-2", "doc-1", "doc-missing"])
+            result = col.multiget(["doc-1", "doc-2", "doc-1", "doc-missing"], error_on_missing=False, version=True)
 
         assert result == {
             "doc-1": ({"value": "in-new"}, f"{newer_index}---4---2"),
@@ -785,30 +785,49 @@ class TestILMMultiGet:
         }
         assert mock_datastore.client.mget.call_count == 1
 
-    def test_multiget_with_versions_non_ilm_uses_one_realtime_mget(self, mock_datastore: MagicMock):
+    def test_multiget_version_true_non_ilm_uses_one_realtime_mget(self, mock_datastore: MagicMock):
         col: Any = _make_collection(mock_datastore, ilm_config=None)
         mock_datastore.client.mget.return_value = {
             "docs": [_doc(col.name, "doc-1", "legacy", seq_no=7, primary_term=3), _doc(col.name, "doc-2", found=False)]
         }
 
         with patch.object(col, "normalize", side_effect=_identity_normalize):
-            result = col.multiget_with_versions(["doc-1", "doc-2", "doc-1"])
+            result = col.multiget(["doc-1", "doc-2", "doc-1"], error_on_missing=False, version=True)
 
         assert result == {"doc-1": ({"value": "legacy"}, "7---3")}
         mock_datastore.client.mget.assert_called_once_with(index=col.name, ids=["doc-1", "doc-2"], realtime=True)
 
-    def test_multiget_with_versions_empty_skips_datastore(self, mock_datastore: MagicMock):
+    def test_multiget_deduplicates_duplicate_keys_when_returning_list(self, mock_datastore: MagicMock):
+        col: Any = _make_collection(mock_datastore, ilm_config=None)
+        mock_datastore.client.mget.return_value = {
+            "docs": [_doc(col.name, "doc-1", "first"), _doc(col.name, "doc-2", "second")]
+        }
+
+        result = col.multiget(["doc-1", "doc-2", "doc-1"], as_dictionary=False, as_obj=False)
+
+        assert result == [{"value": "first"}, {"value": "second"}]
+        mock_datastore.client.mget.assert_called_once_with(index=col.name, ids=["doc-1", "doc-2"], realtime=True)
+
+    def test_multiget_empty_skips_datastore(self, mock_datastore: MagicMock):
         col: Any = _make_collection(mock_datastore, ilm_config=None)
 
-        assert col.multiget_with_versions([]) == {}
+        assert col.multiget([], error_on_missing=False, version=True) == {}
         mock_datastore.client.mget.assert_not_called()
 
-    def test_multiget_with_versions_non_ilm_raises_on_per_document_error(self, mock_datastore: MagicMock):
+    def test_multiget_non_ilm_raises_on_per_document_error(self, mock_datastore: MagicMock):
         col: Any = _make_collection(mock_datastore, ilm_config=None)
         mock_datastore.client.mget.return_value = {"docs": [_doc(col.name, "doc-1", error={"type": "boom"})]}
 
         with pytest.raises(DataStoreException, match="boom"):
-            col.multiget_with_versions(["doc-1"])
+            col.multiget(["doc-1"], error_on_missing=False)
+
+    @pytest.mark.parametrize("partial", [{"timed_out": True}, {"_shards": {"failed": 1}}])
+    def test_multiget_non_ilm_raises_on_incomplete_response(self, mock_datastore: MagicMock, partial: dict[str, Any]):
+        col: Any = _make_collection(mock_datastore, ilm_config=None)
+        mock_datastore.client.mget.return_value = {"docs": [_doc(col.name, "doc-1", "val")], **partial}
+
+        with pytest.raises(DataStoreException, match="Incomplete Elasticsearch multi-get response"):
+            col.multiget(["doc-1"], error_on_missing=False)
 
     def test_existing_ids_uses_source_free_realtime_mget_for_non_ilm(self, mock_datastore: MagicMock):
         col: Any = _make_collection(mock_datastore, ilm_config=None)

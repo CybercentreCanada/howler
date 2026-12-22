@@ -101,7 +101,7 @@ def test_create_bundle_flushes_written_records_on_failure(is_child_bundle, expec
     root_odm = _mock_hit("root-hit")
     child_odm = _mock_hit("child-hit", related=["case-existing"] if is_child_bundle else [])
     mock_ds = MagicMock()
-    mock_ds.hit.multiget_with_versions.return_value = {"child-hit": (child_odm, "child-version")}
+    mock_ds.hit.multiget.return_value = {"child-hit": (child_odm, "child-version")}
     existing_bundle = MagicMock(
         case_id="case-existing",
         items=[SimpleNamespace(value="child-hit", parent=None)],
@@ -156,7 +156,7 @@ def test_create_bundle_batches_child_hits_without_duplicate_fetches():
     created_case = MagicMock(case_id="case-new", items=[])
     folder = MagicMock(id="hits-folder")
     mock_ds = MagicMock()
-    mock_ds.hit.multiget_with_versions.return_value = {
+    mock_ds.hit.multiget.return_value = {
         "child-1": (child_1, "child-1-version"),
         "child-2": (child_2, "child-2-version"),
     }
@@ -175,8 +175,9 @@ def test_create_bundle_batches_child_hits_without_duplicate_fetches():
     ):
         bundle_compat_service.create_bundle({}, ["child-1", "child-missing", "child-2"], user)
 
-    mock_ds.hit.multiget_with_versions.assert_called_once_with(["child-1", "child-missing", "child-2"])
-    mock_ds.hit.multiget.assert_not_called()
+    mock_ds.hit.multiget.assert_called_once_with(
+        ["child-1", "child-missing", "child-2"], error_on_missing=False, version=True
+    )
     mock_ds.case.multiget.assert_called_once_with(
         ["case-a", "case-b"], as_dictionary=True, as_obj=True, error_on_missing=False
     )
@@ -205,7 +206,7 @@ def test_add_to_bundle_batches_child_hits_and_cases():
     root_case = MagicMock(case_id="case-root", items=[SimpleNamespace(value="root-hit", parent=None)])
     other_case = MagicMock(case_id="case-other", items=[SimpleNamespace(value="child-1", parent="folder-1")])
     mock_ds = MagicMock()
-    mock_ds.hit.multiget_with_versions.return_value = {
+    mock_ds.hit.multiget.return_value = {
         "child-1": (child_1, "child-1-version"),
         "child-2": (child_2, "child-2-version"),
     }
@@ -223,8 +224,9 @@ def test_add_to_bundle_batches_child_hits_and_cases():
         bundle_compat_service.add_to_bundle("root-hit", ["child-1", "child-missing", "child-2"], user=user)
 
     mock_get_hit.assert_called_once_with("root-hit", as_odm=True)
-    mock_ds.hit.multiget_with_versions.assert_called_once_with(["child-1", "child-missing", "child-2"])
-    mock_ds.hit.multiget.assert_not_called()
+    mock_ds.hit.multiget.assert_called_once_with(
+        ["child-1", "child-missing", "child-2"], error_on_missing=False, version=True
+    )
     mock_ds.case.multiget.assert_called_once_with(
         ["case-other"], as_dictionary=True, as_obj=True, error_on_missing=False
     )
