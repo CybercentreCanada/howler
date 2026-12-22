@@ -1681,11 +1681,16 @@ class TestSyncCaseMetadata:
         mock_hit = MagicMock()
         mock_hit.related = None
         mock_hit.howler.outline = mock_outline
-        mock_ds.hit.get.return_value = mock_hit
+        mock_ds.hit.multiget.return_value = {"hit-001": mock_hit}
 
         case_service.recompute_case_metadata(mock_case)
 
         mock_case.save.assert_not_called()
+        mock_ds.hit.multiget.assert_called_once_with(
+            ["hit-001"], as_dictionary=True, as_obj=True, error_on_missing=False
+        )
+        mock_ds.hit.get.assert_not_called()
+        mock_ds.event.multiget.assert_not_called()
         assert mock_case.threats == ["evil.example.com"]
         assert mock_case.targets == ["workstation-01"]
         assert mock_case.indicators == ["hash-abc"]
@@ -1702,6 +1707,8 @@ class TestSyncCaseMetadata:
         case_service.recompute_case_metadata(mock_case)
 
         mock_case.save.assert_not_called()
+        mock_ds.hit.multiget.assert_not_called()
+        mock_ds.event.multiget.assert_not_called()
         assert mock_case.targets == []
         assert mock_case.threats == []
         assert mock_case.indicators == []
@@ -1725,11 +1732,16 @@ class TestSyncCaseMetadata:
             threat="threat-1",
             indicators=["indicator-1"],
         )
-        mock_ds.event.get.return_value = mock_obs
+        mock_ds.event.multiget.return_value = {"obs-001": mock_obs}
 
         case_service.recompute_case_metadata(mock_case)
 
         mock_case.save.assert_not_called()
+        mock_ds.event.multiget.assert_called_once_with(
+            ["obs-001"], as_dictionary=True, as_obj=True, error_on_missing=False
+        )
+        mock_ds.event.get.assert_not_called()
+        mock_ds.hit.multiget.assert_not_called()
         assert "10.0.0.1" in mock_case.indicators
         assert "host-x" in mock_case.indicators
         assert mock_case.targets == ["target-1"]
@@ -1738,7 +1750,7 @@ class TestSyncCaseMetadata:
 
     @patch("howler.services.case_service.datastore")
     def test_sync_case_metadata_skips_missing_event(self, mock_ds_fn):
-        """recompute_case_metadata skips event items whose backing object is None."""
+        """recompute_case_metadata skips event items absent from multiget results."""
         mock_ds = MagicMock()
         mock_ds_fn.return_value = mock_ds
 
@@ -1747,12 +1759,52 @@ class TestSyncCaseMetadata:
         mock_case = MagicMock()
         mock_case.items = [obs_item]
 
-        mock_ds.event.get.return_value = None
+        mock_ds.event.multiget.return_value = {}
 
         case_service.recompute_case_metadata(mock_case)
 
         mock_case.save.assert_not_called()
+        mock_ds.event.get.assert_not_called()
         assert mock_case.indicators == []
+
+    @patch("howler.services.case_service.datastore")
+    def test_sync_case_metadata_batches_and_deduplicates_hits_and_events(self, mock_ds_fn: MagicMock):
+        """recompute_case_metadata issues at most one multiget per collection."""
+        mock_ds = MagicMock()
+        mock_ds_fn.return_value = mock_ds
+
+        mock_case = MagicMock()
+        mock_case.items = [
+            CaseItem({"type": "hit", "value": "hit-1", "name": "hit-1"}),
+            CaseItem({"type": "hit", "value": "hit-2", "name": "hit-2"}),
+            CaseItem({"type": "hit", "value": "hit-1", "name": "hit-1-dup"}),
+            CaseItem({"type": "hit", "value": "hit-missing", "name": "hit-missing"}),
+            CaseItem({"type": "event", "value": "evt-1", "name": "evt-1"}),
+            CaseItem({"type": "event", "value": "evt-2", "name": "evt-2"}),
+            CaseItem({"type": "event", "value": "evt-1", "name": "evt-1-dup"}),
+        ]
+        hit1 = MagicMock(related=None)
+        hit1.howler.outline = MagicMock(threat="threat-a", target="target-a", indicators=["ind-1"])
+        hit2 = MagicMock(related=None)
+        hit2.howler.outline = MagicMock(threat="threat-b", target=None, indicators=["ind-2"])
+        evt1 = MagicMock(related=Related({"ip": ["1.2.3.4"]}))
+        evt1.howler.outline = None
+        mock_ds.hit.multiget.return_value = {"hit-1": hit1, "hit-2": hit2}
+        mock_ds.event.multiget.return_value = {"evt-1": evt1}
+
+        case_service.recompute_case_metadata(mock_case)
+
+        mock_ds.hit.multiget.assert_called_once_with(
+            ["hit-1", "hit-2", "hit-missing"], as_dictionary=True, as_obj=True, error_on_missing=False
+        )
+        mock_ds.event.multiget.assert_called_once_with(
+            ["evt-1", "evt-2"], as_dictionary=True, as_obj=True, error_on_missing=False
+        )
+        mock_ds.hit.get.assert_not_called()
+        mock_ds.event.get.assert_not_called()
+        assert mock_case.threats == ["threat-a", "threat-b"]
+        assert mock_case.targets == ["target-a"]
+        assert mock_case.indicators == ["1.2.3.4", "ind-1", "ind-2"]
 
 
 # ---------------------------------------------------------------------------
@@ -3382,11 +3434,12 @@ class TestSyncCaseMetadataMissingHit:
         mock_case = MagicMock()
         mock_case.items = [hit_item]
 
-        mock_ds.hit.get.return_value = None
+        mock_ds.hit.multiget.return_value = {}
 
         case_service.recompute_case_metadata(mock_case)
 
         mock_case.save.assert_not_called()
+        mock_ds.hit.get.assert_not_called()
         assert mock_case.targets == []
         assert mock_case.threats == []
         assert mock_case.indicators == []

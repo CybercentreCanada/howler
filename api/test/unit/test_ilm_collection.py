@@ -734,6 +734,67 @@ class TestILMMultiGet:
         with pytest.raises(DataStoreException, match=error_type):
             getattr(col, method)("doc-1", **kwargs)
 
+    def test_existing_ids_uses_source_free_realtime_mget_for_ilm(self, mock_datastore: MagicMock):
+        col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
+        older_index, newer_index = f"{col.name}-000001", f"{col.name}-000002"
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, older_index, newer_index)
+        mock_datastore.client.mget.return_value = {
+            "docs": [
+                _doc(newer_index, "doc-1", found=True),
+                _doc(older_index, "doc-1", found=False),
+                _doc(newer_index, "doc-2", found=False),
+                _doc(older_index, "doc-2", found=False),
+            ]
+        }
+
+        assert col.existing_ids(["doc-1", "doc-2", "doc-1"]) == {"doc-1"}
+        mock_datastore.client.mget.assert_called_once_with(
+            docs=[
+                {"_index": newer_index, "_id": "doc-1"},
+                {"_index": newer_index, "_id": "doc-2"},
+                {"_index": older_index, "_id": "doc-1"},
+                {"_index": older_index, "_id": "doc-2"},
+            ],
+            realtime=True,
+            source=False,
+        )
+
+    def test_existing_ids_uses_source_free_realtime_mget_for_non_ilm(self, mock_datastore: MagicMock):
+        col: Any = _make_collection(mock_datastore, ilm_config=None)
+        mock_datastore.client.mget.return_value = {
+            "docs": [_doc(col.name, "doc-1", found=True), _doc(col.name, "doc-2", found=False)]
+        }
+
+        assert col.existing_ids(["doc-1", "doc-2", "doc-1"]) == {"doc-1"}
+        mock_datastore.client.mget.assert_called_once_with(
+            index=col.name,
+            ids=["doc-1", "doc-2"],
+            realtime=True,
+            source=False,
+        )
+
+    @pytest.mark.parametrize("ilm_config", [ILMIndexConfig(warm="30d"), None])
+    @pytest.mark.parametrize("partial", [{"timed_out": True}, {"_shards": {"failed": 1}}])
+    def test_existing_ids_raises_on_incomplete_response(
+        self, mock_datastore: MagicMock, ilm_config: ILMIndexConfig | None, partial: dict[str, Any]
+    ):
+        col: Any = _make_collection(mock_datastore, ilm_config=ilm_config)
+        concrete_index = f"{col.name}-000001"
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
+        mock_datastore.client.mget.return_value = {"docs": [_doc(concrete_index, "doc-1", found=True)], **partial}
+
+        with pytest.raises(DataStoreException, match="Incomplete"):
+            col.existing_ids(["doc-1"])
+
+    def test_existing_ids_non_ilm_raises_on_per_document_error(self, mock_datastore: MagicMock):
+        col: Any = _make_collection(mock_datastore, ilm_config=None)
+        mock_datastore.client.mget.return_value = {
+            "docs": [_doc(col.name, "doc-1", error={"type": "shard_not_available_exception", "reason": "shard down"})]
+        }
+
+        with pytest.raises(DataStoreException, match="shard_not_available_exception"):
+            col.existing_ids(["doc-1"])
+
 
 class TestCreateILMPolicy:
     """Tests for _create_ilm_policy."""

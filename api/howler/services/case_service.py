@@ -1044,13 +1044,16 @@ def _collect_indicators_from_related(related: Related | None) -> set[str]:
     return indicators
 
 
-def recompute_case_metadata(case: Case) -> None:  # noqa: C901
+def recompute_case_metadata(case: Case) -> None:
     """Re-compute (in memory only) threat/target/indicator lists from all case items.
 
-    Iterates over hit and event items in the case and re-derives the
-    ``targets``, ``threats``, and ``indicators`` lists from the backing
+    Batches hit and event lookups into at most one ``multiget`` per collection and
+    re-derives the ``targets``, ``threats``, and ``indicators`` lists from the backing
     objects' ECS ``related.*`` fields and outline fields. Does
     not persist the case; callers are responsible for saving it.
+
+    Args:
+        case: The case whose metadata lists should be recomputed from its items.
     """
     ds = datastore()
 
@@ -1058,17 +1061,20 @@ def recompute_case_metadata(case: Case) -> None:  # noqa: C901
     threats: set[str] = set()
     indicators: set[str] = set()
 
-    for item in case.items:
-        record: Event | Hit | None = None
-        if item.type == CaseItemTypes.HIT and item.value:
-            record = ds.hit.get(item.value)
+    hit_ids = list(dict.fromkeys(item.value for item in case.items if item.type == CaseItemTypes.HIT and item.value))
+    event_ids = list(
+        dict.fromkeys(item.value for item in case.items if item.type == CaseItemTypes.EVENT and item.value)
+    )
 
-        elif item.type == CaseItemTypes.EVENT and item.value:
-            record = ds.event.get(item.value)
+    hits_by_id: dict[str, Hit] = (
+        ds.hit.multiget(hit_ids, as_dictionary=True, as_obj=True, error_on_missing=False) if hit_ids else {}
+    )
+    events_by_id: dict[str, Event] = (
+        ds.event.multiget(event_ids, as_dictionary=True, as_obj=True, error_on_missing=False) if event_ids else {}
+    )
 
-        if record is None:
-            continue
-
+    records: list[Event | Hit] = [*hits_by_id.values(), *events_by_id.values()]
+    for record in records:
         indicators.update(_collect_indicators_from_related(record.related))
 
         if record.howler.outline:

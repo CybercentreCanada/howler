@@ -8,7 +8,7 @@ import sys
 import time
 import typing
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from collections.abc import Mapping as ABCMapping
 from copy import deepcopy
 from datetime import datetime
@@ -1200,7 +1200,59 @@ class ESCollection(Generic[ModelType]):
 
         return True
 
-    def multiget(self: Self, key_list, as_dictionary=True, as_obj=True, error_on_missing=True):
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[True] = True,
+        as_obj: Literal[True] = True,
+        error_on_missing: bool = True,
+    ) -> dict[str, ModelType]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[True] = True,
+        *,
+        as_obj: Literal[False],
+        error_on_missing: bool = True,
+    ) -> dict[str, dict[str, Any]]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[True],
+        as_obj: Literal[False],
+        error_on_missing: bool = True,
+    ) -> dict[str, dict[str, Any]]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[False],
+        as_obj: Literal[True] = True,
+        error_on_missing: bool = True,
+    ) -> list[ModelType]: ...  # codeql[py/ineffectual-statement]
+
+    @overload
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: Literal[False],
+        as_obj: Literal[False],
+        error_on_missing: bool = True,
+    ) -> list[dict[str, Any]]: ...  # codeql[py/ineffectual-statement]
+
+    def multiget(
+        self: Self,
+        key_list: Sequence[str],
+        as_dictionary: bool = True,
+        as_obj: bool = True,
+        error_on_missing: bool = True,
+    ) -> dict[str, Any] | list[Any]:
         """Get a list of documents from the datastore and make sure they are normalized using
         the model class
 
@@ -1210,6 +1262,7 @@ class ESCollection(Generic[ModelType]):
         :param key_list: list of keys of documents to get
         :return: list of instances of the model class
         """
+        keys = list(key_list)
 
         def add_to_output(data_output, data_id):
             if "__non_doc_raw__" in data_output:
@@ -1230,31 +1283,31 @@ class ESCollection(Generic[ModelType]):
         else:
             out = []
 
-        if key_list and self.ilm_config:
-            found_docs = self._ilm_mget(list(dict.fromkeys(cast(list[str], key_list))))
+        if keys and self.ilm_config:
+            found_docs = self._ilm_mget(list(dict.fromkeys(keys)))
             remaining_keys: list[str] = []
-            for key in cast(list[str], key_list):
+            for key in keys:
                 row = found_docs.get(key)
                 if row is None:
                     remaining_keys.append(key)
                 else:
                     add_to_output(dict(row["_source"]), row["_id"])
-            key_list = remaining_keys
-        elif key_list:
-            data = self.with_retries(self.datastore.client.mget, ids=key_list, index=self.name)
+            keys = remaining_keys
+        elif keys:
+            data = self.with_retries(self.datastore.client.mget, ids=keys, index=self.name)
 
             for row in data.get("docs", []):
                 if "found" in row and not row["found"]:
                     continue
 
                 try:
-                    key_list.remove(row["_id"])
+                    keys.remove(row["_id"])
                     add_to_output(row["_source"], row["_id"])
                 except ValueError:
                     logger.exception("MGet returned multiple documents for id: %s", row["_id"])
 
-        if key_list and error_on_missing:
-            raise MultiKeyError(key_list, out)
+        if keys and error_on_missing:
+            raise MultiKeyError(keys, out)
 
         return out
 
@@ -1327,6 +1380,50 @@ class ESCollection(Generic[ModelType]):
             )
             return self._search_exists(key, access_control=access_control)
 
+    @staticmethod
+    def _ensure_mget_complete(response: Any) -> None:
+        """Raise when Elasticsearch reports a timed-out or partially failed multi-get response."""
+        if response.get("timed_out") or response.get("_shards", {}).get("failed"):
+            raise DataStoreException("Incomplete Elasticsearch multi-get response.")
+
+    def existing_ids(self: Self, key_list: Sequence[str]) -> set[str]:
+        """Return the subset of document IDs that currently exist using source-free real-time multi-get.
+
+        Args:
+            key_list: Document IDs to verify.
+
+        Returns:
+            Set of document IDs confirmed to exist in the collection.
+
+        Raises:
+            DataStoreException: If Elasticsearch reports a partial response, timeout, or document error.
+        """
+        unique_keys = list(dict.fromkeys(key_list))
+        if not unique_keys:
+            return set()
+
+        if self.ilm_config:
+            return set(self._ilm_mget(unique_keys, source=False))
+
+        response = self.with_retries(
+            self.datastore.client.mget,
+            index=self.name,
+            ids=unique_keys,
+            realtime=True,
+            source=False,
+        )
+        self._ensure_mget_complete(response)
+
+        found_ids: set[str] = set()
+        for row in response.get("docs", []):
+            if "error" in row:
+                raise DataStoreException(
+                    f"Multi-get failed for index {row.get('_index')} document {row.get('_id')}: {row['error']!r}"
+                )
+            if row.get("found"):
+                found_ids.add(row["_id"])
+        return found_ids
+
     def _order_alias_indices(self: Self, alias_response: ABCMapping[str, Any]) -> list[str]:
         """Return concrete alias backing indexes ordered newest-first."""
 
@@ -1397,6 +1494,7 @@ class ESCollection(Generic[ModelType]):
             kwargs["source"] = source
 
         response = self.with_retries(self.datastore.client.mget, **kwargs)
+        self._ensure_mget_complete(response)
         found_docs: dict[str, dict[str, Any]] = {}
         missing_index_errors: list[tuple[str | None, str | None, Any]] = []
         for row in response.get("docs", []):

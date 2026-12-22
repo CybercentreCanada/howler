@@ -13,7 +13,6 @@ from howler.remote.datatypes.lock import Lock as RedisLock
 from howler.remote.datatypes.set import Set as RedisSet
 from howler.security.system_user import SYSTEM_USER
 from howler.services import case_service, comms_service, correlation_service, hit_service, post_write_service
-from howler.utils.str_utils import sanitize_lucene_query
 
 from sentinel.mapping.sentinel_incident import SentinelIncident
 from sentinel.mapping.xdr_alert import XDRAlert
@@ -530,7 +529,7 @@ def _record_matches_incident(hit: Any, tenant_id: str, incident_identity: str) -
 
 
 def _case_descendants(case: Case, tenant_id: str, incident_identity: str) -> list[Any]:
-    """Load managed case hits through bounded, alias-safe searches in case order."""
+    """Load managed case hits through bounded real-time multi-get lookups in case order."""
     hit_ids = list(dict.fromkeys(item.value for item in case.items if item.type == "hit"))
     if not hit_ids:
         return []
@@ -539,16 +538,10 @@ def _case_descendants(case: Case, tenant_id: str, incident_identity: str) -> lis
     hits_by_id: dict[str, Any] = {}
     for offset in range(0, len(hit_ids), _CASE_HIT_SEARCH_BATCH_SIZE):
         batch_ids = hit_ids[offset : offset + _CASE_HIT_SEARCH_BATCH_SIZE]
-        id_query = " OR ".join(sanitize_lucene_query(hit_id) for hit_id in batch_ids)
-        result = hit_collection.search(f"howler.id:({id_query})", rows=len(batch_ids), fl="*", as_obj=True)
-        requested_ids = set(batch_ids)
-        for hit in result["items"]:
-            hit_id = hit.howler.id
-            if (
-                hit_id in requested_ids
-                and hit_id not in hits_by_id
-                and _record_matches_incident(hit, tenant_id, incident_identity)
-            ):
+        batch_hits = hit_collection.multiget(batch_ids, as_dictionary=True, as_obj=True, error_on_missing=False)
+        for hit_id in batch_ids:
+            hit = batch_hits.get(hit_id)
+            if hit is not None and _record_matches_incident(hit, tenant_id, incident_identity):
                 hits_by_id[hit_id] = hit
 
     return [hits_by_id[hit_id] for hit_id in hit_ids if hit_id in hits_by_id]

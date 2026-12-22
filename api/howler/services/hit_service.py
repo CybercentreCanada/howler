@@ -1067,8 +1067,15 @@ def filter_accessible_hits(user: User, hit_ids: list[str]) -> list[str]:
     Used by the deprecated bundle endpoints, where inaccessible children are
     silently dropped, mirroring the handling of nonexistent hits.
     """
+    if not hit_ids:
+        return []
+
+    unique_ids = list(dict.fromkeys(hit_ids))
+    hits_by_id: dict[str, Hit] = datastore().hit.multiget(
+        unique_ids, as_dictionary=True, as_obj=True, error_on_missing=False
+    )
     return [
         hit_id
         for hit_id in hit_ids
-        if (hit := get_hit(hit_id, as_odm=True)) is not None and is_classification_accessible(user, hit.classification)
+        if (hit := hits_by_id.get(hit_id)) is not None and is_classification_accessible(user, hit.classification)
     ]
