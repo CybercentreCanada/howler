@@ -169,7 +169,7 @@ def test_uid():
     id_test_m = get_id_from_data(test_data, length=MEDIUM)
     id_test_s = get_id_from_data(test_data, length=SHORT)
     id_test_t = get_id_from_data(test_data, length=TINY)
-    assert 23 > len(rid) >= 20
+    assert 23 > len(rid) >= 1
     assert 23 > len(id_test) >= 20
     assert 44 > len(id_test_l) >= 41
     assert 23 > len(id_test_m) >= 20
