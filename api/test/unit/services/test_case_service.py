@@ -132,43 +132,6 @@ class TestAccessValidation:
         assert case.items == []
         mock_get_hit.assert_called_once_with("hit-001", as_odm=True, version=True, user=user)
 
-    @patch("howler.services.case_service.recompute_case_metadata")
-    @patch("howler.services.case_service.hit_service.get_hit")
-    def test_append_hit_uses_preloaded_hit_without_refetching(
-        self, mock_get_hit: MagicMock, _mock_recompute: MagicMock
-    ):
-        """A preloaded (hit, version) pair is saved with its version and the hit is not read again."""
-        mock_hit = MagicMock(classification="UNRESTRICTED")
-        mock_hit.howler.related = []
-        case = _make_case(classification="UNRESTRICTED")
-        item = CaseItem({"type": "hit", "value": "hit-001"})
-
-        case_service.append_hit(case, item, preloaded_hit=(mock_hit, "3---1"))
-
-        mock_get_hit.assert_not_called()
-        assert [existing.value for existing in case.items] == ["hit-001"]
-        mock_hit.save.assert_called_once()
-        assert mock_hit.save.call_args.kwargs["version"] == "3---1"
-
-    @patch("howler.services.case_service.is_classification_accessible", return_value=False)
-    @patch("howler.services.case_service.hit_service.get_hit")
-    def test_append_hit_preloaded_hit_hidden_from_user_is_missing(
-        self, mock_get_hit: MagicMock, _mock_accessible: MagicMock
-    ):
-        """A preloaded hit above the user's clearance is treated as missing, like the single-get path."""
-        mock_hit = MagicMock(classification="RESTRICTED")
-        case = _make_case()
-        item = CaseItem({"type": "hit", "value": "hit-001"})
-
-        with pytest.raises(NotFoundException, match="Hit hit-001 not found"):
-            case_service.append_hit(
-                case, item, user=_make_user("analyst", user_type=["user"]), preloaded_hit=(mock_hit, "1---1")
-            )
-
-        mock_get_hit.assert_not_called()
-        mock_hit.save.assert_not_called()
-        assert case.items == []
-
     @patch.object(CLASSIFICATION, "is_accessible", return_value=False)
     @patch("howler.services.case_service.hit_service.get_hit")
     def test_append_hit_rejects_backing_record_above_case_classification(self, mock_get_hit, _mock_classification):
@@ -1063,25 +1026,116 @@ class TestAppendHit:
 class TestAppendHits:
     """Tests for batched case hit attachment."""
 
-    def test_append_hits_recomputes_metadata_and_refreshes_once(self):
+    @pytest.mark.parametrize(("refresh", "expected_refresh"), [(True, "wait_for"), (False, "false")])
+    def test_append_hits_batches_multiget_bulk_backreference_and_metadata(self, refresh: bool, expected_refresh: str):
         mock_case = MagicMock(case_id="case-001", classification=CLASSIFICATION.UNRESTRICTED, items=[])
-        hit = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
-        hit.howler.related = []
-        item = CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"})
+        hit_1 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_1.howler.id = "hit-001"
+        hit_1.howler.related = []
+        hit_2 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_2.howler.id = "hit-002"
+        hit_2.howler.related = ["case-001"]  # already linked; skip script update
+        items = [
+            CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"}),
+            CaseItem({"type": "hit", "value": "hit-002", "name": "Hit 2"}),
+        ]
+        mock_ds = MagicMock()
+        mock_ds.hit.multiget_with_versions.return_value = {
+            "hit-001": (hit_1, "howler-hit-000001---3---1"),
+            "hit-002": (hit_2, "howler-hit-000002---4---1"),
+        }
+        mock_ds.hit.get_version_write_target.return_value = ("howler-hit-000001", 3, 1)
+        bulk_plan = MagicMock()
+        mock_ds.hit.get_bulk_plan.return_value = bulk_plan
+        bulk_result = MagicMock(success=True)
+
         with (
-            patch("howler.services.case_service.datastore") as mock_ds_fn,
-            patch("howler.services.case_service.hit_service.get_hit", return_value=(hit, "version-1")),
+            patch("howler.services.case_service.datastore", return_value=mock_ds),
+            patch("howler.services.case_service.post_write_service.bulk_write", return_value=bulk_result) as mock_bulk,
             patch("howler.services.case_service.recompute_case_metadata") as mock_sync,
+            patch("howler.services.case_service.now_as_iso", return_value="2026-12-22T00:00:00+00:00"),
         ):
-            mock_ds = MagicMock()
-            mock_ds_fn.return_value = mock_ds
+            case_service.append_hits(mock_case, items, refresh=refresh)
+
+        mock_ds.hit.multiget_with_versions.assert_called_once_with(["hit-001", "hit-002"])
+        assert mock_case.items == items
+        mock_ds.hit.get_version_write_target.assert_called_once_with("howler-hit-000001---3---1")
+        bulk_plan.add_script_update_operation.assert_called_once_with(
+            "hit-001",
+            {
+                "lang": "painless",
+                "source": case_service.APPEND_RELATED_SCRIPT,
+                "params": {
+                    "related_ids": ["case-001"],
+                    "log_user": "system",
+                    "log_timestamp": "2026-12-22T00:00:00+00:00",
+                },
+            },
+            index="howler-hit-000001",
+            retry_on_conflict=case_service.BACKREFERENCE_CONFLICT_RETRIES,
+        )
+        mock_bulk.assert_called_once()
+        write_context = mock_bulk.call_args.args[3]
+        assert write_context.cause == "link"
+        assert write_context.user is None
+        assert write_context.records == (hit_1,)
+        assert write_context.refresh == expected_refresh
+        mock_sync.assert_called_once_with(mock_case)
+
+    def test_append_hits_rolls_back_case_items_when_hit_hidden_from_user(self):
+        mock_case = MagicMock(case_id="case-001", classification=CLASSIFICATION.UNRESTRICTED, items=[])
+        hit_1 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_1.howler.id = "hit-001"
+        hit_1.howler.related = []
+        hit_2 = MagicMock(classification=CLASSIFICATION.RESTRICTED)
+        hit_2.howler.id = "hit-002"
+        hit_2.howler.related = []
+        items = [
+            CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"}),
+            CaseItem({"type": "hit", "value": "hit-002", "name": "Hit 2"}),
+        ]
+        user = _make_user("analyst", user_type=["user"])
+        mock_ds = MagicMock()
+        mock_ds.hit.multiget_with_versions.return_value = {
+            "hit-001": (hit_1, "1---1"),
+            "hit-002": (hit_2, "2---1"),
+        }
+
+        def _accessible(_user: object, cls: object) -> bool:
+            return str(cls) != CLASSIFICATION.RESTRICTED
+
+        with (
+            patch("howler.services.case_service.datastore", return_value=mock_ds),
+            patch("howler.services.case_service.is_classification_accessible", side_effect=_accessible),
+            patch("howler.services.case_service.post_write_service.bulk_write") as mock_bulk,
+            pytest.raises(NotFoundException, match="Hit hit-002 not found"),
+        ):
+            case_service.append_hits(mock_case, items, user=user)
+
+        assert mock_case.items == []
+        mock_bulk.assert_not_called()
+
+    def test_append_hits_rolls_back_case_items_on_bulk_error(self):
+        mock_case = MagicMock(case_id="case-001", classification=CLASSIFICATION.UNRESTRICTED, items=[])
+        hit_1 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_1.howler.id = "hit-001"
+        hit_1.howler.related = []
+        item = CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"})
+        mock_ds = MagicMock()
+        mock_ds.hit.multiget_with_versions.return_value = {"hit-001": (hit_1, "1---1")}
+        mock_ds.hit.get_version_write_target.return_value = ("hit", 1, 1)
+
+        with (
+            patch("howler.services.case_service.datastore", return_value=mock_ds),
+            patch(
+                "howler.services.case_service.post_write_service.bulk_write",
+                return_value=MagicMock(success=False),
+            ),
+            pytest.raises(DataStoreException, match="Failed to save hit back-references"),
+        ):
             case_service.append_hits(mock_case, [item])
 
-        assert mock_case.items == [item]
-        assert hit.howler.related == ["case-001"]
-        hit.save.assert_called_once_with(version="version-1", refresh="false", user=None, cause="link")
-        mock_ds.hit.commit.assert_called_once_with()
-        mock_sync.assert_called_once_with(mock_case)
+        assert mock_case.items == []
 
 
 # ---------------------------------------------------------------------------

@@ -24,7 +24,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Literal, TypedDict, cast
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
 
 from howler.common.exceptions import HowlerRuntimeError
 from howler.common.logging import get_logger
@@ -255,7 +255,7 @@ def record_saved(index: str, record_id: str, context: WriteContext) -> list[str]
 
 def bulk_write(
     record_type: RecordType,
-    collection: "ESCollection",
+    collection: "ESCollection[Any]",
     plan: "ElasticBulkPlan",
     context: WriteContext,
 ) -> BulkWriteResult:

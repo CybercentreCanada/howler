@@ -22,6 +22,7 @@ from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import DataStoreException
+from howler.datastore.write_context import WriteContext
 from howler.odm.models.case import Case, CaseItem, CaseItemTypes, CaseLog, CaseRule, validate_rule_triggers
 from howler.odm.models.ecs.related import Related
 from howler.odm.models.event import Event
@@ -29,11 +30,33 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.log import Log
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
-from howler.services import comms_service, event_service, hit_service
+from howler.services import comms_service, event_service, hit_service, post_write_service
+from howler.utils.isotime import now_as_iso
 
 logger = get_logger(__file__)
 
 CREATED_CASES = Counter(f"{APP_NAME.replace('-', '_')}_created_cases_total", "The number of created cases")
+BACKREFERENCE_CONFLICT_RETRIES = 3
+APPEND_RELATED_SCRIPT = (
+    "if (ctx._source.howler == null) { ctx._source.howler = new HashMap(); }\n"
+    "if (ctx._source.howler.related == null) { ctx._source.howler.related = new ArrayList(); }\n"
+    "boolean changed = false;\n"
+    "for (def id : params.related_ids) {\n"
+    "  if (!ctx._source.howler.related.contains(id)) {\n"
+    "    ctx._source.howler.related.add(id);\n"
+    "    if (params.log_user != null && params.log_timestamp != null) {\n"
+    "      if (ctx._source.howler.log == null) { ctx._source.howler.log = new ArrayList(); }\n"
+    "      def entry = new HashMap();\n"
+    "      entry.timestamp = params.log_timestamp;\n"
+    "      entry.explanation = 'Added to case ' + id;\n"
+    "      entry.user = params.log_user;\n"
+    "      ctx._source.howler.log.add(entry);\n"
+    "    }\n"
+    "    changed = true;\n"
+    "  }\n"
+    "}\n"
+    "if (!changed) { ctx.op = 'none'; }"
+)
 
 
 @overload
@@ -521,7 +544,6 @@ def append_case_item(
     item_name: str | None = None,
     *,
     user: User | None = None,
-    preloaded_hit: tuple[Hit, str] | None = None,
 ) -> Case: ...  # codeql[py/ineffectual-statement]
 
 
@@ -535,7 +557,6 @@ def append_case_item(
     item_name: str | None = ...,
     *,
     user: User | None = None,
-    preloaded_hit: tuple[Hit, str] | None = None,
 ) -> Case: ...  # codeql[py/ineffectual-statement]
 
 
@@ -547,7 +568,6 @@ def append_case_item(  # noqa: C901
     item_parent: str | None = None,
     item_name: str | None = None,
     user: User | None = None,
-    preloaded_hit: tuple[Hit, str] | None = None,
 ) -> Case:
     """Append an item to a case, dispatching to the appropriate handler based on item type.
 
@@ -563,7 +583,6 @@ def append_case_item(  # noqa: C901
         item_parent: Parent folder ID, or None for root placement.
         item_name: Optional display name for the item.
         user: The acting user.
-        preloaded_hit: A ``(hit, version)`` pair already fetched for a hit item, which avoids re-reading it.
 
     Raises:
         InvalidDataException: If item is not provided and item_type or item_value
@@ -609,7 +628,7 @@ def append_case_item(  # noqa: C901
             if conflict:
                 item.name = f"{item.name} ({item.value})" if item.name else item.value
 
-            return append_hit(case, item, user=user, preloaded_hit=preloaded_hit)
+            return append_hit(case, item, user=user)
         case CaseItemTypes.EVENT:
             if conflict:
                 item.name = f"{item.name} ({item.value})" if item.name else item.value
@@ -865,6 +884,56 @@ def _collect_descendant_ids(items: list[CaseItem], parent_id: str) -> set[str]:
     return result
 
 
+def _bulk_add_hit_backreferences(
+    case_id: str,
+    hits: list[tuple[Hit, str]],
+    user: User | None = None,
+    *,
+    refresh: bool = True,
+) -> None:
+    """Persist case back-references on hits in one bulk Painless update."""
+    pending = [(hit, hit_version) for hit, hit_version in hits if case_id not in hit.howler.related]
+    if not pending:
+        return
+
+    ds = datastore()
+    bulk_plan = ds.hit.get_bulk_plan()
+    log_user = user.uname if user else "system"
+    log_timestamp = now_as_iso()
+    linked_records: list[Hit] = []
+    for hit, hit_version in pending:
+        target_index = ds.hit.get_version_write_target(hit_version)[0]
+        bulk_plan.add_script_update_operation(
+            hit.howler.id,
+            {
+                "lang": "painless",
+                "source": APPEND_RELATED_SCRIPT,
+                "params": {
+                    "related_ids": [case_id],
+                    "log_user": log_user,
+                    "log_timestamp": log_timestamp,
+                },
+            },
+            index=target_index,
+            retry_on_conflict=BACKREFERENCE_CONFLICT_RETRIES,
+        )
+        linked_records.append(hit)
+
+    bulk_result = post_write_service.bulk_write(
+        "hit",
+        ds.hit,
+        bulk_plan,
+        WriteContext(
+            cause="link",
+            user=user,
+            records=tuple(linked_records),
+            refresh="wait_for" if refresh else "false",
+        ),
+    )
+    if not bulk_result.success:
+        raise DataStoreException("Failed to save hit back-references while appending hits to case")
+
+
 def append_hit(
     case: Case,
     item: CaseItem,
@@ -872,7 +941,6 @@ def append_hit(
     *,
     refresh: Literal["true", "false", "wait_for"] | None = None,
     recompute_metadata: bool = True,
-    preloaded_hit: tuple[Hit, str] | None = None,
 ) -> Case:
     """Append a hit item to a case and create a back-reference on the hit.
 
@@ -884,19 +952,13 @@ def append_hit(
     Args:
         case_id: Unique identifier of the case to append the hit to.
         item: A CaseItem whose ``value`` is the ID of an existing hit.
-        preloaded_hit: A ``(hit, version)`` pair already fetched for ``item.value``, used instead of reading the hit.
 
     Raises:
         NotFoundException: If the case or hit does not exist.
         InvalidDataException: If the hit is already present in the case.
         DataStoreException: If saving the updated case fails.
     """
-    if preloaded_hit is None:
-        hit, hit_version = hit_service.get_hit(item.value, as_odm=True, version=True, user=user)
-    else:
-        hit, hit_version = preloaded_hit
-        if user is not None and not is_classification_accessible(user, hit.classification):
-            hit = None
+    hit, hit_version = hit_service.get_hit(item.value, as_odm=True, version=True, user=user)
     if hit is None:
         raise NotFoundException(f"Hit {item.value} not found, cannot be added to case")
 
@@ -917,6 +979,46 @@ def append_hit(
     return case
 
 
+def _validate_and_resolve_hit_item(
+    case: Case,
+    item: CaseItem,
+    loaded_hit: tuple[Hit, str] | None,
+    user: User | None = None,
+) -> tuple[Hit, str]:
+    """Validate a hit case item and return its accessible backing ``(hit, version)`` pair."""
+    if item.type != CaseItemTypes.HIT:
+        raise InvalidDataException("append_hits only accepts hit items")
+
+    if item.name is None:
+        item.name = item.value
+    if not is_classification_accessible(user, item.classification):
+        raise ForbiddenException(f"User cannot add item at classification {item.classification}.")
+    if not CLASSIFICATION.is_accessible(case.classification, item.classification):
+        raise ForbiddenException(
+            f"User cannot add item at classification {item.classification} to "
+            f"case at classification {case.classification}"
+        )
+    if item.parent is not None:
+        _ensure_parent_exists(case, item.parent)
+
+    conflict = check_conflicts(case, item)
+    if conflict:
+        item.name = f"{item.name} ({item.value})" if item.name else item.value
+
+    hit, hit_version = loaded_hit if loaded_hit is not None else (None, "")
+    if hit is not None and user is not None and not is_classification_accessible(user, hit.classification):
+        hit = None
+    if hit is None:
+        raise NotFoundException(f"Hit {item.value} not found, cannot be added to case")
+
+    if not CLASSIFICATION.is_accessible(case.classification, hit.classification):
+        raise ForbiddenException(
+            f"Cannot add hit at classification {hit.classification} to case at classification {case.classification}"
+        )
+
+    return hit, hit_version
+
+
 def append_hits(
     case: Case,
     items: list[CaseItem],
@@ -924,34 +1026,47 @@ def append_hits(
     *,
     refresh: bool = True,
 ) -> Case:
-    """Batch hit attachment; the caller saves the case, while ``refresh=False`` defers index refresh."""
+    """Batch hit attachment using one multiget and one bulk back-reference update.
+
+    The caller is responsible for saving the case. When ``refresh=False``, the bulk
+    back-reference update does not refresh the hit index.
+
+    Args:
+        case: Case to attach the hit items to.
+        items: Hit items to validate and attach.
+        user: Acting user for classification checks and back-reference log entries.
+        refresh: Whether the bulk hit back-reference update should wait for refresh.
+
+    Returns:
+        The updated Case object (unsaved).
+
+    Raises:
+        InvalidDataException: If an item is not a hit, duplicates an existing hit, or
+            references an invalid parent folder.
+        NotFoundException: If a backing hit does not exist or is inaccessible to ``user``.
+        ForbiddenException: If an item or backing hit exceeds ``case`` or ``user`` classification.
+        DataStoreException: If loading hits or writing back-references fails.
+    """
     if not items:
         return case
 
-    for item in items:
-        if item.type != CaseItemTypes.HIT:
-            raise InvalidDataException("append_hits only accepts hit items")
+    hit_ids = list(dict.fromkeys(item.value for item in items if item.value))
+    loaded_hits = datastore().hit.multiget_with_versions(hit_ids)
 
-        if item.name is None:
-            item.name = item.value
-        if not is_classification_accessible(user, item.classification):
-            raise ForbiddenException(f"User cannot add item at classification {item.classification}.")
-        if not CLASSIFICATION.is_accessible(case.classification, item.classification):
-            raise ForbiddenException(
-                f"User cannot add item at classification {item.classification} to "
-                f"case at classification {case.classification}"
-            )
-        if item.parent is not None:
-            _ensure_parent_exists(case, item.parent)
+    original_len = len(case.items)
+    linked_hits: list[tuple[Hit, str]] = []
+    try:
+        for item in items:
+            hit, hit_version = _validate_and_resolve_hit_item(case, item, loaded_hits.get(item.value), user=user)
+            item.classification = hit.classification
+            case.items.append(item)
+            linked_hits.append((hit, hit_version))
 
-        conflict = check_conflicts(case, item)
-        if conflict:
-            item.name = f"{item.name} ({item.value})" if item.name else item.value
+        _bulk_add_hit_backreferences(case.case_id, linked_hits, user=user, refresh=refresh)
+    except Exception:
+        del case.items[original_len:]
+        raise
 
-        append_hit(case, item, user, refresh="false", recompute_metadata=False)
-
-    if refresh:
-        datastore().hit.commit()
     recompute_case_metadata(case)
     return case
 
