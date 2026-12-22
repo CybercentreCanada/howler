@@ -1,0 +1,21 @@
+api/howler/security/utils.py
+  s_abe2b40a2cbdbf::t_70fa1f27545f12 97-98,104,107-109
+api/test/unit/test_acl_and_id_immutability.py
+  s_abe2b40a2cbdbf::t_16df7ace4fa561 147-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1f526279981c3906a019c0429418572a4aeabc90",
+  "prompts": {},
+  "sessions": {
+    "s_abe2b40a2cbdbf": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d619bbe7affek65cw6iB0CjGbr",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

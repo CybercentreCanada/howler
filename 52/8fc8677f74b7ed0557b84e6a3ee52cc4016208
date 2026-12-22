@@ -1,0 +1,19 @@
+api/test/integration/api/test_annotation_api.py
+  s_abe2b40a2cbdbf::t_068c1eff6c9be4 771-774,805-806
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "528fc8677f74b7ed0557b84e6a3ee52cc4016208",
+  "prompts": {},
+  "sessions": {
+    "s_abe2b40a2cbdbf": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d619bbe7affek65cw6iB0CjGbr",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
