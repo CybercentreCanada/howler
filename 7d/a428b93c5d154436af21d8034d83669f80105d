@@ -1,0 +1,28 @@
+api/howler/services/case_service.py
+  s_45a8cfbe9ffc3e::t_63d478de8bdd2c 33
+  s_45a8cfbe9ffc3e::t_20b935aa93b741 25,34,40-80,606,908-1023,1069-1108,1115,1117-1137,1141-1146,1148-1179,1285,1288-1289,1292-1294,1302-1305,1307-1312,1314-1315
+api/test/unit/endpoints/test_action_endpoint.py
+  s_45a8cfbe9ffc3e::t_1551cf1c253442 336
+  s_45a8cfbe9ffc3e::t_80670f8a99cd3f 306-335,337-374
+api/test/unit/services/test_case_service.py
+  s_45a8cfbe9ffc3e::t_1551cf1c253442 3309,3331
+  s_45a8cfbe9ffc3e::t_8cbbb487029127 1029-1030,1032-1051,1053-1054,1056,1058,1060-1082,1085-1200,1836,1841-1845,1862-1863,1887,1892-1896,1905,1914,1919,1922-1960,3589,3594
+api/pyproject.toml
+  s_45a8cfbe9ffc3e::t_3f01a04c542bbb 337-338,342,385
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7da428b93c5d154436af21d8034d83669f80105d",
+  "prompts": {},
+  "sessions": {
+    "s_45a8cfbe9ffc3e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d60a9f8ccffetNq3rX7UmHNS5s",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
