@@ -1,0 +1,63 @@
+.github/workflows/api-workflow.yml
+  s_6b13caae50fcf3::t_4eb6a23566f189 168
+api/test/unit/endpoints/test_notebook.py
+  s_6b13caae50fcf3::t_e01ed9b82d6664 31-35,42
+api/test/unit/endpoints/test_action_endpoint.py
+  s_6b13caae50fcf3::t_701563bbb2a5ab 142,150,205,213
+  s_6b13caae50fcf3::t_04a5ba8916843c 177,185
+api/test/unit/endpoints/test_auth_endpoint.py
+  s_6b13caae50fcf3::t_9d7d1efdd91b98 57,62
+  s_6b13caae50fcf3::t_8be9ae510f1bd6 86,93,117-119
+  s_6b13caae50fcf3::t_3eabf0f23977da 159,182,189
+  s_6b13caae50fcf3::t_5981390c7a5d2e 35
+  s_6b13caae50fcf3::t_75a4a9f3256fb6 126
+  s_6b13caae50fcf3::t_b967a7e913a9b5 26-34,36-39
+  s_6b13caae50fcf3::t_6ed443dec61dcd 40-41
+  s_6b13caae50fcf3::t_5944a51306bd52 152
+api/test/unit/endpoints/test_config_endpoint.py
+  s_6b13caae50fcf3::t_b1f81060039cfa 1-2,20-23
+api/test/unit/services/test_config_service.py
+  s_6b13caae50fcf3::t_cd88863e7eaf78 24-27,45-48
+api/test/unit/services/test_correlation_service.py
+  s_6b13caae50fcf3::t_3ad10451c9ee6f 665-668,1428,1432
+api/test/unit/services/test_fuzzy_service.py
+  s_6b13caae50fcf3::t_53e83df27bf55a 361-367
+api/test/unit/services/test_ingest_correlation.py
+  s_6b13caae50fcf3::t_4ab6026fef5bdf 12-13,482-484
+  s_6b13caae50fcf3::t_08fa5047935e84 117-120,322-324
+  s_6b13caae50fcf3::t_800c7584cd9156 325
+  s_6b13caae50fcf3::t_cc24196c19f171 485
+api/test/unit/services/test_post_write_hook.py
+  s_6b13caae50fcf3::t_b06fd148a0933a 792,799
+api/test/unit/endpoints/test_classification_access_control.py
+  s_6b13caae50fcf3::t_d1efeb60c353f4 133-141
+  s_6b13caae50fcf3::t_67d714b8007f9a 142
+api/test/unit/services/test_search_service_user_fields.py
+  s_6b13caae50fcf3::t_54383827f7ed80 533-539
+api/test/integration/test_datastore.py
+  s_6b13caae50fcf3::t_a1a787e5485704 833,836
+  s_6b13caae50fcf3::t_0f952e712acd49 728,731
+api/test/unit/endpoints/test_case_endpoint.py
+  s_6b13caae50fcf3::t_bb78dcec0b48be 15-21,23-24
+  s_6b13caae50fcf3::t_1a946be7c01245 22
+api/test/integration/test_migrations.py
+  s_6b13caae50fcf3::t_5e13b0a04aef00 71
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_6b13caae50fcf3::t_5de67198bf3f4e 16-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a2221b314cbc4989e8abb1cddba26036d21fc194",
+  "prompts": {},
+  "sessions": {
+    "s_6b13caae50fcf3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d64bdf656ffeqxwQEKhxLHN10f",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
