@@ -1,0 +1,64 @@
+api/howler/services/comms_service.py
+  s_4bcd61bfa42afa::t_669d0f29e87174 10
+  s_4bcd61bfa42afa::t_5890989b5e8488 50-55
+  s_1c68612d89c02d::t_2661e631f8ffa1 97-99
+api/howler/services/search_service.py
+  s_4bcd61bfa42afa::t_dc977de5ae240a 402
+api/test/integration/service/test_search_service.py
+  s_4bcd61bfa42afa::t_7fa9dff1432ebd 990,995,1022,1035,1064
+api/test/unit/test_annotation_api.py
+  s_4bcd61bfa42afa::t_f2b20223da4906 409-432,468,479
+  s_4bcd61bfa42afa::t_fef654ac3c1e3a 568-569
+  s_4bcd61bfa42afa::t_0b114e1c692e9a 320
+  s_4bcd61bfa42afa::t_123c91b4a1d94a 316-319,321-332,523
+  s_4bcd61bfa42afa::t_c6235896e964b4 522,556-562
+  s_4bcd61bfa42afa::t_0fec4548f08b11 2,9,12,15,20-21
+  s_4bcd61bfa42afa::t_cc663629436a7a 228-246,564
+  s_4bcd61bfa42afa::t_9da63a88cb14bd 467,470-478,566-567,602
+  s_1c68612d89c02d::t_0ab75585adf4d5 502-521,524-555,563,565,570-601,603-629
+api/howler/services/annotation_service.py
+  s_4bcd61bfa42afa::t_1df63c0821d8fe 70-71
+  s_4bcd61bfa42afa::t_6b7d33fbabbcd9 325-326
+  s_4bcd61bfa42afa::t_830d891eb8467f 425-426
+  s_4bcd61bfa42afa::t_8ee65d0311550e 232
+  s_4bcd61bfa42afa::t_cd43233ec2af44 16
+  s_4bcd61bfa42afa::t_60bc4e77be511c 431,463-466
+  s_1c68612d89c02d::t_8600913e293188 261-262,271-275,285-293,296,310,320-322,324,327,342
+api/howler/datastore/collection.py
+  s_4bcd61bfa42afa::t_666ce2e0a911f2 1629-1633,1635-1647,1649-1653,1655
+  s_4bcd61bfa42afa::t_c21e83d1aca507 1634,1648,1654
+  s_4bcd61bfa42afa::t_f4d10a7e5bbe7d 1684-1685,1696-1697
+api/howler/api/socket.py
+  s_4bcd61bfa42afa::t_8938c20d1689c2 7,150
+  s_4bcd61bfa42afa::t_44cb19f4aa401e 147-149,151-166
+api/test/unit/test_annotation_service.py
+  s_4bcd61bfa42afa::t_57b3fb9553bc5e 40-55,69-72,208-210
+  s_4bcd61bfa42afa::t_ec609775ee5323 211
+api/howler/security/socket.py
+  s_4bcd61bfa42afa::t_35a96a5fc4f1da 4,27
+  s_4bcd61bfa42afa::t_c69aa7f56b9df1 5-6,23-26,28-34,45-49,56-57,60-61,65-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f481aac64af7e0c127a0819a0bba05418c6e5de4",
+  "prompts": {},
+  "sessions": {
+    "s_1c68612d89c02d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7aad9363ffex12fSwkBvA3L3q",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_4bcd61bfa42afa": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7aa2bb91ffeYIk84wKtPwwDaR",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

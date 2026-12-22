@@ -1,0 +1,49 @@
+api/howler/api/v2/search.py
+  s_a2336a8c83d1fd::t_40cfbc8a793396 15
+  s_a2336a8c83d1fd::t_1ef3f6a2e9bb03 287
+  s_a2336a8c83d1fd::t_b7653e3438396f 271
+api/test/unit/test_annotation_api.py
+  s_a2336a8c83d1fd::t_466ce9be079b42 190,196-201,204,210
+api/test/unit/test_access_control.py
+  s_a2336a8c83d1fd::t_8ca6efbfe5154f 234-264
+api/howler/helper/search.py
+  s_a2336a8c83d1fd::t_e366be0d971309 129
+  s_a2336a8c83d1fd::t_e42d42ca1249b1 1,19,104-105,108-111,115-126
+api/howler/services/user_service.py
+  s_a2336a8c83d1fd::t_338bf6b2d8144b 361
+api/howler/services/search_service.py
+  s_a2336a8c83d1fd::t_aa0c4d2c5ae55b 213,395,492
+  s_a2336a8c83d1fd::t_adb745d83a3248 37-38
+  s_a2336a8c83d1fd::t_af46a7d08f0b09 66
+api/test/unit/test_search_api_utils.py
+  s_a2336a8c83d1fd::t_952d097089004e 175
+api/test/unit/services/test_user_service.py
+  s_a2336a8c83d1fd::t_6af0925aa8eb66 174-206
+api/howler/api/search_utils.py
+  s_a2336a8c83d1fd::t_8deef4886a44e3 95,138
+  s_a2336a8c83d1fd::t_81e31b40da41b8 61,63
+  s_a2336a8c83d1fd::t_8207f05122fc31 15
+api/howler/api/v1/user.py
+  s_a2336a8c83d1fd::t_7da7653b0b3440 3
+  s_a2336a8c83d1fd::t_40d4ba3478a1ce 81
+  s_a2336a8c83d1fd::t_71daaa3162eca0 146-148
+api/howler/api/v1/search.py
+  s_a2336a8c83d1fd::t_0a8b626b46fd76 154,278,349,432,528,589,660,737,794
+  s_a2336a8c83d1fd::t_9971ea89aee1a6 15-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7b3d36b03f19899bb7d1ecd5dea2f088b234ddb9",
+  "prompts": {},
+  "sessions": {
+    "s_a2336a8c83d1fd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d660d6eaaffe6RmEJ2x7gocOWF",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
