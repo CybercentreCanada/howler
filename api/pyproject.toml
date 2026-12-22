@@ -178,6 +178,8 @@ reportUnusedExpression = "none"
 reportUnknownParameterType = "none"
 reportUnknownMemberType = "none"
 reportUnknownArgumentType = "none"
+reportUnknownVariableType = "none"
+reportMissingParameterType = "none"
 root = "test"
 
 ###############
