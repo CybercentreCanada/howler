@@ -1,0 +1,42 @@
+api/howler/security/socket.py
+  s_68799d832e2f48::t_3e67c7f625394b 4
+  s_68799d832e2f48::t_d291ea2351781b 36
+  s_68799d832e2f48::t_81602c9665081f 41-93,207
+api/test/unit/test_socket.py
+  s_68799d832e2f48::t_1649fd73197396 108,112-113,135,141-142,154-156
+  s_68799d832e2f48::t_30aa21fd512268 8
+  s_68799d832e2f48::t_004063ccc0d2b2 16-17,43,46,60,103-107,109-111,114-134,136-140,146-153,157,161-182,184-200,202-220
+  s_68799d832e2f48::t_09ca5e3cd15c7c 47,201
+  s_68799d832e2f48::t_9fbdea97741c44 183
+  s_68799d832e2f48::t_cdd702015d37fc 143-145,158-160
+  s_68799d832e2f48::t_3595dad0502de4 2
+  s_68799d832e2f48::t_c66da0fe07b5ae 1
+  s_68799d832e2f48::t_0d79d0acf542c0 3
+  s_68799d832e2f48::t_82105a7e22ce3f 5-7
+  s_68799d832e2f48::t_bb145acbc73ab7 15
+  s_68799d832e2f48::t_60a371a9ab9694 18-20,40-42
+  s_68799d832e2f48::t_8d4276553eddff 44-45
+  s_68799d832e2f48::t_edb7de1b62ef88 48-50,57-59
+  s_68799d832e2f48::t_6d252c2cdca24e 61-62
+api/howler/api/socket.py
+  s_68799d832e2f48::t_b24f5dcec95f7a 99,103-107,110,114-116,118,122-124,126,130-131,134-135,139-141,143-145,148,151,155-158,162-164,168-170,172
+  s_68799d832e2f48::t_bc1abeb4812d70 189-192,209,215,242
+  s_68799d832e2f48::t_f25b9eceff9c1f 19
+  s_68799d832e2f48::t_1da5e0580b0278 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1ddd0215d6279cdde368cea81598cbd746baa342",
+  "prompts": {},
+  "sessions": {
+    "s_68799d832e2f48": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d62418d78ffezjVrPXIZhljTyb",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
