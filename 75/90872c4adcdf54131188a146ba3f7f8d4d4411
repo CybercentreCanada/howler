@@ -1,0 +1,36 @@
+api/test/unit/endpoints/test_search_endpoint.py
+  s_9ce83253624134::t_32456ff1729598 41
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_9ce83253624134::t_92d01925a12a28 53
+api/test/unit/endpoints/test_auth_endpoint.py
+  s_9ce83253624134::t_554f8096e201f4 58
+api/test/unit/endpoints/test_notebook.py
+  s_9ce83253624134::t_3be703b9fecb37 10,39-48
+api/test/unit/endpoints/test_dossier_endpoint.py
+  s_9ce83253624134::t_5ed28b16e9f03d 25
+api/test/unit/endpoints/test_classification_access_control.py
+  s_9ce83253624134::t_be8ab580ea69c6 125
+  s_9ce83253624134::t_01e1b7c36a0d01 751,754-755,770-771
+api/test/unit/endpoints/test_action_endpoint.py
+  s_9ce83253624134::t_592616a2b9bb27 10,35-44
+api/test/unit/endpoints/test_case_endpoint.py
+  s_9ce83253624134::t_6fa0f14c2790b7 41
+api/test/unit/services/test_fuzzy_service.py
+  s_9ce83253624134::t_5c090d5e2a05c8 377-389,416-428
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7590872c4adcdf54131188a146ba3f7f8d4d4411",
+  "prompts": {},
+  "sessions": {
+    "s_9ce83253624134": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61e576a7ffeb1PdBVPyhHB7r0",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
