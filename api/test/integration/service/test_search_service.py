@@ -1,3 +1,4 @@
+# pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
@@ -8,16 +9,9 @@ from howler.common.loader import DATASTORE_INDEX_PREFIX
 from howler.datastore.exceptions import SearchException, SearchRetryException
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
-from howler.odm.random_data import (
-    create_events,
-    create_hits,
-    create_users,
-    wipe_events,
-    wipe_hits,
-    wipe_users,
-)
 from howler.odm.randomizer import random_model_obj
 from howler.services import search_service
+from test.utils.seed import add_cloned_users, delete_docs, ensure_readonly_search_data
 
 TEST_SIZE = 12
 
@@ -33,32 +27,17 @@ def _stored_hit_collection() -> SimpleNamespace:
 @pytest.fixture(scope="module")
 def datastore(datastore_connection):
     ds = datastore_connection
+    created_user_ids: list[str] = []
 
     try:
-        wipe_users(ds)
-        create_users(ds)
-        if ds.hit.search("howler.id:*")["total"] != 40:
-            wipe_hits(ds)
-            create_hits(ds, hit_count=40)
-
-        if ds.event.search("howler.id:*")["total"] != 40:
-            wipe_events(ds)
-            create_events(ds, event_count=40)
-
-        for index in range(TEST_SIZE - 5):
-            user = ds.user.get("user")
-            user.uname = f"svc_test_{index}"
-            user.name = f"SVC_TEST_{index}"
-            ds.user.save(user.uname, user)
-
-        ds.user.commit()
-        ds.hit.commit()
-        ds.event.commit()
-
+        ensure_readonly_search_data(ds, hit_count=40, event_count=40)
+        created_user_ids = add_cloned_users(
+            ds,
+            [(f"svc_test_{index}", f"SVC_TEST_{index}", f"svc_test_{index}") for index in range(TEST_SIZE - 5)],
+        )
         yield ds
     finally:
-        wipe_users(ds)
-        create_users(ds)
+        delete_docs(ds.user, created_user_ids)
 
 
 def test_format_items():

@@ -4,13 +4,14 @@ Seeds the datastore with random hits, then exercises the fuzzy endpoint
 to confirm results are returned and match expected records.
 """
 
+# pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 import json
 
 import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.random_data import create_hits, wipe_hits
 from test.conftest import APIError, get_api_data
+from test.utils.seed import ensure_hits
 
 HIT_COUNT = 15
 
@@ -18,11 +19,8 @@ HIT_COUNT = 15
 @pytest.fixture(scope="module")
 def datastore(datastore_connection):
     ds: HowlerDatastore = datastore_connection
-    try:
-        create_hits(ds, hit_count=HIT_COUNT)
-        yield ds
-    finally:
-        wipe_hits(ds)
+    ensure_hits(ds, hit_count=HIT_COUNT, exact=False, with_analytics=True)
+    yield ds
 
 
 def _fuzzy_post(session, host, body: dict) -> dict:

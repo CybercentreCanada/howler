@@ -23,11 +23,51 @@ def get_available_port() -> int:
         return sock.getsockname()[1]
 
 
+def _wait_for_server_ready(server: subprocess.Popen[bytes], port: int, timeout: float) -> None:
+    """Wait for the test API server to accept a TCP connection."""
+    deadline = time.monotonic() + timeout
+    while True:
+        return_code = server.poll()
+        if return_code is not None:
+            raise subprocess.SubprocessError(
+                f"Test API server exited with status {return_code} before becoming ready on port {port}."
+            )
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.SubprocessError(
+                f"Test API server did not become ready on port {port} within {timeout:g} seconds."
+            )
+
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=min(0.2, remaining)):
+                return
+        except OSError:
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+
+
+def _stop_server(server: subprocess.Popen[bytes] | None) -> None:
+    """Stop and reap the background API server if it is still running."""
+    if server is None:
+        return
+
+    if server.poll() is None:
+        print("Shutting down background server")
+        server.send_signal(2)
+    server.wait()
+
+
+def _coverage_enabled() -> bool:
+    """Return whether the test runner should instrument the API and pytest."""
+    return os.environ.get("HWL_TEST_COVERAGE", "true").strip().lower() not in {"", "0", "false", "no", "off"}
+
+
 def main():  # noqa: C901
     background_server = None
     try:
         run_id = uuid.uuid4().hex
         api_port = get_available_port()
+        coverage_enabled = _coverage_enabled()
         test_env = {
             **os.environ,
             "FLASK_RUN_PORT": str(api_port),
@@ -38,30 +78,41 @@ def main():  # noqa: C901
             "HWL_CORRELATION_QUEUE_NAME": f"howler.ingestion_queue.test.{run_id}",
         }
 
-        print("Removing existing coverage files")
-        subprocess.check_call(
-            prep_command("coverage erase --data-file=.coverage"),
-        )
+        if coverage_enabled:
+            print("Removing existing coverage files")
+            subprocess.check_call(
+                prep_command("coverage erase --data-file=.coverage"),
+            )
 
-        print("Running howler server (with coverage)")
-        background_server = subprocess.Popen(
-            prep_command("coverage run -m flask --app howler.app run --no-reload"),
-            env={**test_env, "HWL_START_BACKGROUND_SERVICES": "true"},
-        )
+        server_command = "coverage run -m flask --app howler.app run --no-reload"
+        if coverage_enabled:
+            print("Running howler server (with coverage)")
+        else:
+            print("Running howler server (without coverage)")
+            server_command = "flask --app howler.app run --no-reload"
+        try:
+            background_server = subprocess.Popen(
+                prep_command(server_command),
+                env={**test_env, "HWL_START_BACKGROUND_SERVICES": "true"},
+            )
+        except OSError as e:
+            raise subprocess.SubprocessError(f"Could not start the test API server: {e}") from e
 
-        time.sleep(5)
+        startup_timeout = float(os.environ.get("HWL_TEST_API_STARTUP_TIMEOUT", "60"))
+        _wait_for_server_ready(background_server, api_port, startup_timeout)
         print("Running pytest")
         pytest_args = sys.argv[1:] if len(sys.argv) > 1 else ["test"]
-        pytest_cmd = [
-            "pytest",
-            "--cov=howler",
-            "--cov-branch",
-            "--cov-config=.coveragerc.pytest",
-            "--cov-context=test",
-            "-rFE",
-            "-v",
-            *pytest_args,
-        ]
+        pytest_cmd = ["pytest"]
+        if coverage_enabled:
+            pytest_cmd.extend(
+                [
+                    "--cov=howler",
+                    "--cov-branch",
+                    "--cov-config=.coveragerc.pytest",
+                    "--cov-context=test",
+                ]
+            )
+        pytest_cmd.extend(["-rFE", "-v", *pytest_args])
         if os.environ.get("HWL_TEST_METRICS_PATH"):
             pytest_cmd.extend(["-p", "build_scripts.test_metrics"])
         print(">", shlex.join(pytest_cmd))
@@ -69,25 +120,23 @@ def main():  # noqa: C901
         pytest = subprocess.Popen(
             pytest_cmd,
             stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
             env=test_env,
         )
 
-        output = ""
-        while pytest.poll() is None:
-            if pytest.stdout:
-                out = pytest.stdout.read(1).decode(errors="ignore")
-                output += out
-                sys.stdout.write(out)
+        output_lines: list[str] = []
+        if pytest.stdout:
+            for line in pytest.stdout:
+                output_lines.append(line)
+                sys.stdout.write(line)
                 sys.stdout.flush()
 
-        if pytest.stdout:
-            out = pytest.stdout.read().decode(errors="ignore")
-            output += out
-            sys.stdout.write(out)
-            sys.stdout.flush()
-
-        return_code = pytest.poll()
-        if return_code is not None and return_code > 0:
+        output = "".join(output_lines)
+        return_code = pytest.wait()
+        if return_code > 0:
             if output and os.environ.get("WRITE_MARKDOWN", ""):
                 markdown_output = textwrap.dedent(
                     f"""
@@ -115,30 +164,26 @@ def main():  # noqa: C901
 
             raise subprocess.CalledProcessError(return_code, pytest.args, output=output, stderr=None)
 
-        print("Shutting down background server")
-        background_server.send_signal(2)
-        background_server.wait()
+        _stop_server(background_server)
 
-        print("Coverage server is down, combining coverage files")
+        if coverage_enabled:
+            print("Coverage server is down, combining coverage files")
 
-        workdir = Path(__file__).parent.parent
-        if not (workdir / ".coverage.server").exists():
-            print("WARN: .coverage.server file missing!")
+            workdir = Path(__file__).parent.parent
+            if not (workdir / ".coverage.server").exists():
+                print("WARN: .coverage.server file missing!")
 
-        if not (workdir / ".coverage.pytest").exists():
-            print("WARN: .coverage.pytest file missing!")
+            if not (workdir / ".coverage.pytest").exists():
+                print("WARN: .coverage.pytest file missing!")
 
-        subprocess.check_call(
-            prep_command("coverage combine --data-file=.coverage .coverage.server .coverage.pytest"),
-        )
+            subprocess.check_call(
+                prep_command("coverage combine --data-file=.coverage .coverage.server .coverage.pytest"),
+            )
 
-    except subprocess.CalledProcessError as e:
+    except (subprocess.SubprocessError, OSError) as e:
         print("Error occurred while running script:", e)
-        print("Shutting down background server")
-        if background_server:
-            background_server.send_signal(2)
-            background_server.wait()
-        sys.exit(e.returncode)
+        _stop_server(background_server)
+        sys.exit(e.returncode if isinstance(e, subprocess.CalledProcessError) else 1)
 
 
 if __name__ == "__main__":

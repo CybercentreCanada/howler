@@ -1,12 +1,14 @@
+# pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 import json
-import time
 from uuid import uuid4
 
 import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.random_data import create_hits, wipe_hits
+from howler.odm.random_data import wipe_hits
 from test.conftest import get_api_data
+from test.utils.polling import poll_until
+from test.utils.seed import bulk_create_hits
 
 
 def _execute(session, host, query: str, category: str, label: str):
@@ -34,11 +36,7 @@ def datastore(datastore_connection):
 
     try:
         wipe_hits(ds)
-        create_hits(ds, hit_count=5)
-
-        ds.hit.commit()
-
-        time.sleep(1)
+        bulk_create_hits(ds, hit_count=5, with_analytics=False, commit=True)
 
         yield ds
     finally:
@@ -66,10 +64,12 @@ def test_add_label_happy_path(datastore: HowlerDatastore, login_session):
             assert "message" in entry
 
     datastore.hit.commit()
-    time.sleep(1)
-
-    labelled = datastore.hit.search("howler.labels.generic:test-add-label")["total"]
-    assert labelled > 0
+    poll_until(
+        lambda: datastore.hit.search("howler.labels.generic:test-add-label")["total"] > 0,
+        timeout=60.0,
+        interval=0.1,
+        description="test-add-label to be applied",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -85,7 +85,12 @@ def test_add_label_already_labelled_skipped(datastore: HowlerDatastore, login_se
     _execute(session, host, query="howler.id:*", category="generic", label="test-skip-label")
 
     datastore.hit.commit()
-    time.sleep(1)
+    poll_until(
+        lambda: datastore.hit.search("howler.labels.generic:test-skip-label")["total"] > 0,
+        timeout=60.0,
+        interval=0.1,
+        description="test-skip-label to be applied",
+    )
 
     # Second call — all hits already have the label
     resp = _execute(session, host, query="howler.id:*", category="generic", label="test-skip-label")

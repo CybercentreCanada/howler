@@ -1,4 +1,3 @@
-import os
 import random
 import string
 import time
@@ -726,10 +725,10 @@ def test_atomic_save(es_connection: ESCollection):
 @pytest.mark.parametrize(
     "shards", [pytest.param(1, id="shrink"), pytest.param(2, id="match"), pytest.param(4, id="grow")]
 )
-def test_fix_shards(es_connection: ESCollection, shards: int):
+def test_fix_shards(es_connection: ESCollection, shards: int, monkeypatch: pytest.MonkeyPatch):
     """Test the fix_shards function by creating an index with incorrect shard count and fixing it."""
     # Create a unique test collection name to avoid conflicts
-    os.environ["ELASTIC_DEFAULT_SHARDS"] = str(shards)
+    monkeypatch.setenv("ELASTIC_DEFAULT_SHARDS", str(shards))
     test_collection_name = f"test_fix_shards_{uuid.uuid4().hex[:8]}"
 
     try:
@@ -831,10 +830,10 @@ def test_fix_shards(es_connection: ESCollection, shards: int):
 
 
 @pytest.mark.parametrize("replicas", [pytest.param(0, id="under"), pytest.param(2, id="over")])
-def test_fix_replicas(es_connection: ESCollection, replicas: int):
+def test_fix_replicas(es_connection: ESCollection, replicas: int, monkeypatch: pytest.MonkeyPatch):
     """Test the fix_replicas function by creating an index with incorrect replica count and fixing it."""
     # Create a unique test collection name to avoid conflicts
-    os.environ["ELASTIC_DEFAULT_REPLICAS"] = str(replicas)
+    monkeypatch.setenv("ELASTIC_DEFAULT_REPLICAS", str(replicas))
     test_collection_name = f"test_fix_replicas_{uuid.uuid4().hex[:8]}"
 
     try:

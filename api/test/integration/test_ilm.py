@@ -9,6 +9,8 @@ import logging
 import random
 import string
 import time
+from collections.abc import Callable
+from typing import Any, cast
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -257,6 +259,30 @@ class TestNonILMCollection:
     def test_no_ilm_policy_created(self, non_ilm_collection: ESCollection):
         """Non-ILM collections should not have an ILM policy."""
         assert not non_ilm_collection._ilm_policy_exists()
+
+    def test_test_refresh_interval_is_applied(self, non_ilm_collection: ESCollection[Any], es_store: ESStore):
+        """Indexes created from the API test config use its short refresh interval."""
+        settings = es_store.client.indices.get_settings(index=non_ilm_collection.index_name)
+        index_settings = settings[non_ilm_collection.index_name]["settings"]["index"]
+
+        assert index_settings["refresh_interval"] == "100ms"
+
+    def test_refresh_interval_can_be_overridden(
+        self, es_store: ESStore, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+    ):
+        """A test can restore the Elasticsearch default interval for an index."""
+        monkeypatch.setattr(es_store, "refresh_interval", "1s")
+        name = _random_name()
+        cast(Callable[[str], None], es_store.register)(name)
+        collection: ESCollection[Any] = getattr(es_store, name)
+        request.addfinalizer(
+            lambda: es_store.client.indices.delete(index=collection.index_name, ignore_unavailable=True)
+        )
+
+        settings = es_store.client.indices.get_settings(index=collection.index_name)
+        index_settings = settings[collection.index_name]["settings"]["index"]
+
+        assert index_settings["refresh_interval"] == "1s"
 
     def test_alias_exists(self, non_ilm_collection: ESCollection, es_store: ESStore):
         """Non-ILM collections should still have their alias."""

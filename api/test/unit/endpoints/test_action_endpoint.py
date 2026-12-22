@@ -1,6 +1,6 @@
 import json
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from flask import Flask, Response
@@ -139,6 +139,7 @@ def test_validate_execute_request(payload, expected_error, request_context: Flas
 
 
 @patch("howler.security.login.audit")
+@patch("howler.api.QUOTA_TRACKER")
 @patch("howler.security.login.QUOTA_TRACKER")
 @patch("howler.security.login.auth_service")
 @patch("howler.services.action_service.datastore")
@@ -146,6 +147,7 @@ def test_get_action_success(
     mock_datastore,
     mock_auth_service,
     mock_quota_tracker,
+    _mock_api_quota_tracker: MagicMock,
     mock_audit,
     request_context: Flask,
 ):
@@ -172,6 +174,7 @@ def test_get_action_success(
 
 
 @patch("howler.security.login.audit")
+@patch("howler.api.QUOTA_TRACKER")
 @patch("howler.security.login.QUOTA_TRACKER")
 @patch("howler.security.login.auth_service")
 @patch("howler.services.action_service.datastore")
@@ -179,6 +182,7 @@ def test_get_action_not_found(
     mock_datastore,
     mock_auth_service,
     mock_quota_tracker,
+    _mock_api_quota_tracker: MagicMock,
     mock_audit,
     request_context: Flask,
 ):
@@ -198,6 +202,7 @@ def test_get_action_not_found(
 
 
 @patch("howler.security.login.audit")
+@patch("howler.api.QUOTA_TRACKER")
 @patch("howler.security.login.QUOTA_TRACKER")
 @patch("howler.security.login.auth_service")
 @patch("howler.api.v1.action.datastore")
@@ -205,6 +210,7 @@ def test_get_actions_caps_results(
     mock_datastore,
     mock_auth_service,
     mock_quota_tracker,
+    _mock_api_quota_tracker: MagicMock,
     mock_audit,
     request_context: Flask,
 ):

@@ -1,13 +1,14 @@
+# pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 import logging
 import os
-import time
 
 import pytest
 
 from howler import odm
 from howler.datastore.collection import logger
 from howler.odm.helper import HowlerDatastore
-from howler.odm.random_data import create_hits, wipe_hits
+from howler.odm.random_data import wipe_hits
+from test.utils.seed import bulk_create_hits
 
 logger.setLevel(logging.INFO)
 yml_config = os.path.join(os.path.dirname(os.path.dirname(__file__)), "classification.yml")
@@ -26,13 +27,9 @@ def datastore(datastore_connection: HowlerDatastore):
     ds = datastore_connection
 
     try:
-        create_hits(ds, hit_count=10)
+        bulk_create_hits(ds, hit_count=10, with_analytics=False, commit=False)
         ds.hit.model_class.add_namespace("example", odm.Compound(ExtensionModel))
-        create_hits(ds, hit_count=10)
-
-        ds.hit.commit()
-
-        time.sleep(1)
+        bulk_create_hits(ds, hit_count=10, with_analytics=False, commit=True)
 
         yield ds
     finally:

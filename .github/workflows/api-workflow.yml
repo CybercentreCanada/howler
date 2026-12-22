@@ -76,7 +76,7 @@ jobs:
         name: Define a cache for the virtual environment based on the dependencies lock file
         with:
           path: ./api/.venv
-          key: venv-${{ hashFiles('api/poetry.lock') }}
+          key: venv-py3.12-${{ hashFiles('api/poetry.lock') }}
 
       - name: Check for poetry config integrity
         run: |
@@ -111,12 +111,10 @@ jobs:
           failure-threshold: warning
           ignore: DL3018
 
-  test:
+  unit_test:
     runs-on: ubuntu-latest
 
-    name: Run Howler API Unit Tests
-
-    needs: formatting
+    name: Run Howler API Unit Tests (Python ${{ matrix.python-version }})
 
     defaults:
       run:
@@ -124,13 +122,98 @@ jobs:
     strategy:
       matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13"]
+    env:
+      HWL_TEST_COVERAGE: "false"
     steps:
       - name: Checkout current ref
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          # Coverage diffs require the common ancestor, even when the base branch has advanced.
-          fetch-depth: 0
+          fetch-depth: 1
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install poetry
+        shell: bash
+        run: python3 -m pip install poetry
+
+      - uses: actions/cache@v4
+        name: Define a cache for the virtual environment based on the dependencies lock file
+        with:
+          path: ./api/.venv
+          key: venv-py${{ matrix.python-version }}-${{ hashFiles('api/poetry.lock') }}
+
+      - name: Setup Environment
+        run: |
+          sudo mkdir -p /etc/howler/conf/
+          sudo mkdir -p /etc/howler/lookups/
+          sudo mkdir -p /var/log/howler
+          sudo chmod a+rw /etc/howler/conf/
+          sudo chmod a+rw /etc/howler/lookups/
+          sudo chmod a+rw /var/log/howler
+          cp build_scripts/classification.yml /etc/howler/conf/classification.yml
+          cp build_scripts/mappings.yml /etc/howler/conf/mappings.yml
+          cp test/unit/config.yml /etc/howler/conf/config.yml
+
+      - name: Install Dependencies
+        run: |
+          poetry install --verbose --with test,dev
+          poetry run mitre /etc/howler/lookups
+          poetry run sigma
+
+      - name: Run unit tests
+        run: |
+          if [ "${{ matrix.python-version }}" = "3.13" ]; then
+            poetry run pytest \
+              --cov=howler \
+              --cov-branch \
+              --cov-config=.coveragerc.pytest \
+              --cov-context=test \
+              -p build_scripts.test_metrics \
+              -rFE -v test/unit
+            if [ -f .coverage.pytest ]; then
+              mv .coverage.pytest .coverage.unit
+            fi
+          else
+            poetry run pytest -rFE -v test/unit
+          fi
+        env:
+          HWL_TEST_METRICS_PATH: ${{ matrix.python-version == '3.13' && 'test-timings.unit.json' || '' }}
+
+      - name: Save unit coverage and metrics artifact
+        if: (success() || failure()) && matrix.python-version == '3.13'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-coverage-api
+          include-hidden-files: true
+          path: |
+            api/.coverage.unit
+            api/test-timings.unit.json
+          if-no-files-found: warn
+          retention-days: 1
+
+  test:
+    runs-on: ubuntu-latest
+
+    name: Run Howler API Integration Tests (Python ${{ matrix.python-version }})
+
+    defaults:
+      run:
+        working-directory: api
+    strategy:
+      matrix:
+        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.10", "3.13"]' || '["3.10", "3.11", "3.12", "3.13"]') }}
+    env:
+      HWL_TEST_COVERAGE: ${{ matrix.python-version == '3.13' && 'true' || 'false' }}
+    steps:
+      - name: Checkout current ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
@@ -141,6 +224,7 @@ jobs:
         uses: ./.github/actions/compose
         with:
           compose-file: api/dev/docker-compose.yml
+          services: "elasticsearch redis keycloak"
           build: "true"
         env:
           JOB_STATUS: ${{ job.status }}
@@ -153,7 +237,7 @@ jobs:
         name: Define a cache for the virtual environment based on the dependencies lock file
         with:
           path: ./api/.venv
-          key: venv-${{ hashFiles('api/poetry.lock') }}
+          key: venv-py${{ matrix.python-version }}-${{ hashFiles('api/poetry.lock') }}
 
       - name: Setup Environment
         run: |
@@ -177,10 +261,10 @@ jobs:
 
       - name: Run tests
         id: tests
-        run: poetry run test
+        run: poetry run test test/integration
         env:
-          WRITE_MARKDOWN: "true"
-          HWL_TEST_METRICS_PATH: test-timings.json
+          WRITE_MARKDOWN: ${{ matrix.python-version == '3.13' && 'true' || '' }}
+          HWL_TEST_METRICS_PATH: ${{ matrix.python-version == '3.13' && 'test-timings.integration.json' || '' }}
 
       - name: Summarize failed tests
         if: failure() && steps.tests.outcome == 'failure'
@@ -191,7 +275,106 @@ jobs:
             echo 'Tests failed before a report was generated. See the test logs.' >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Save integration coverage and metrics artifact
+        if: (success() || failure()) && matrix.python-version == '3.13'
+        run: |
+          if [ -f .coverage ]; then
+            mv .coverage .coverage.integration
+          elif [ -f .coverage.pytest ]; then
+            mv .coverage.pytest .coverage.integration
+          fi
+
+      - name: Upload integration coverage and metrics artifact
+        if: (success() || failure()) && matrix.python-version == '3.13'
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-coverage-api
+          include-hidden-files: true
+          path: |
+            api/.coverage.integration
+            api/test-timings.integration.json
+          if-no-files-found: warn
+          retention-days: 1
+
+  report_coverage:
+    name: Report API Coverage & Test Metrics
+    needs:
+      - unit_test
+      - test
+    if: always() && (needs.unit_test.result == 'success' || needs.unit_test.result == 'failure') && (needs.test.result == 'success' || needs.test.result == 'failure')
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - name: Checkout current ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Coverage diffs require the common ancestor, even when the base branch has advanced.
+          fetch-depth: 0
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install poetry
+        shell: bash
+        run: python3 -m pip install poetry
+
+      - uses: actions/cache@v4
+        name: Define a cache for the virtual environment based on the dependencies lock file
+        with:
+          path: ./api/.venv
+          key: venv-py3.13-${{ hashFiles('api/poetry.lock') }}
+
+      - name: Install Dependencies
+        run: poetry install --with test,dev
+
+      - name: Download unit coverage and metrics
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: unit-coverage-api
+          path: api
+
+      - name: Download integration coverage and metrics
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: integration-coverage-api
+          path: api
+
+      - name: Combine coverage and timings
+        run: |
+          inputs=()
+          for file in .coverage.unit .coverage.integration; do
+            if [ -f "$file" ]; then
+              inputs+=("$file")
+            fi
+          done
+          if [ "${#inputs[@]}" -gt 0 ]; then
+            poetry run coverage combine --data-file=.coverage "${inputs[@]}"
+          fi
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          tests = []
+          for name in ("test-timings.unit.json", "test-timings.integration.json"):
+              path = Path(name)
+              if path.is_file():
+                  tests.extend(json.loads(path.read_text(encoding="utf-8")).get("tests", []))
+          if tests:
+              tests.sort(key=lambda item: item.get("total", 0.0), reverse=True)
+              payload = {"generated_at": datetime.now(timezone.utc).isoformat(), "tests": tests}
+              Path("test-timings.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+          PY
+
       - name: Coverage Results
+        if: needs.unit_test.result == 'success' && needs.test.result == 'success'
         run: |
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             git fetch origin "$BASE_SHA"
@@ -209,16 +392,11 @@ jobs:
           GIT_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
 
       - name: Test Timing & Redundancy Report
-        if: (success() || failure()) && matrix.python-version == '3.12'
         run: |
           if [ -f test-timings.json ]; then
-            coverage_file=".coverage"
-            if [ ! -f "$coverage_file" ] && [ -f ".coverage.pytest" ]; then
-              coverage_file=".coverage.pytest"
-            fi
             poetry run python -m build_scripts.test_metrics \
               --timings test-timings.json \
-              --coverage "$coverage_file" \
+              --coverage .coverage \
               --output test-metrics.md
             cat test-metrics.md >> "$GITHUB_STEP_SUMMARY"
           else
@@ -226,7 +404,6 @@ jobs:
           fi
 
       - name: Save test metrics artifact
-        if: (success() || failure()) && matrix.python-version == '3.12'
         uses: actions/upload-artifact@v4
         with:
           name: test-metrics-api
@@ -237,7 +414,7 @@ jobs:
           retention-days: 14
 
       - name: Save coverage for GitHub Code Quality
-        if: matrix.python-version == '3.12' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: needs.unit_test.result == 'success' && needs.test.result == 'success' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@v4
         with:
           name: code-coverage-api
@@ -247,8 +424,11 @@ jobs:
 
   upload_coverage:
     name: Upload API coverage to GitHub Code Quality
-    needs: test
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      - unit_test
+      - test
+      - report_coverage
+    if: needs.unit_test.result == 'success' && needs.test.result == 'success' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -272,6 +452,7 @@ jobs:
     needs:
       - release_validation
       - formatting
+      - unit_test
       - test
     defaults:
       run:
@@ -306,6 +487,7 @@ jobs:
     needs:
       - release_validation
       - formatting
+      - unit_test
       - test
     defaults:
       run:

@@ -80,8 +80,8 @@ def datastore_connection_no_extra_analytics(datastore_connection, expected_analy
         ds.analytic.refresh_all()
         yield ds
     finally:
-        ds.hit.delete_by_query("*:*", refresh="true")
-        ds.analytic.delete_by_query("*:*", refresh="true")
+        ds.hit.delete_by_query("*:*", refresh=False)
+        ds.analytic.delete_by_query("*:*", refresh=False)
 
 
 @pytest.fixture(scope="function")
@@ -147,16 +147,11 @@ def set_all_hit_created(ds: HowlerDatastore, created_at: str) -> None:
     ds.hit.commit()
 
 
-def test_find_analytics_with_hits(datastore_connection_with_hits, expected_analytics):
-    """Test that the search returns all the analytic names with matching hits"""
+def test_remove_analytics_without_hits(datastore_connection_with_hits: HowlerDatastore, expected_analytics: list[str]):
+    """Find hit-backed analytics and remove only those without hits."""
 
     matched_analytics = _find_analytics_with_hits(datastore_connection_with_hits)
-
     assert lists_equivalent(matched_analytics, expected_analytics)
-
-
-def test_remove_analytics_without_hits(datastore_connection_with_hits: HowlerDatastore, expected_analytics):
-    """Test that only and all analytics with hits remain after running removal"""
 
     analytic_names = get_analytic_names(datastore_connection_with_hits)
     assert len(analytic_names) > len(expected_analytics), "Test setup failure: not enough analytics without hits"
@@ -185,14 +180,6 @@ def test_remove_analytics_without_hits_does_not_remove_rule_analytics(
     assert lists_equivalent(analytic_names, expected_analytics_with_rule)
 
 
-def test_no_hits_find_analytics_with_hits(datastore_connection_no_hits):
-    """Test that if there are no hits the search returns an empty list"""
-
-    matched_analytics = _find_analytics_with_hits(datastore_connection_no_hits)
-
-    assert matched_analytics == []
-
-
 def test_only_valid_remove_analytics_without_hits(datastore_connection_no_extra_analytics):
     """Test that no analytics removed if all analytics are valid"""
 
@@ -204,8 +191,10 @@ def test_only_valid_remove_analytics_without_hits(datastore_connection_no_extra_
     assert lists_equivalent(after_delete, before_delete)
 
 
-def test_no_hits_remove_analytics_without_hits(datastore_connection_no_hits, rule_analytic_name):
+def test_no_hits_remove_analytics_without_hits(datastore_connection_no_hits: HowlerDatastore, rule_analytic_name: str):
     """Test that empty hits index clears all analytics except rule analytics"""
+    assert _find_analytics_with_hits(datastore_connection_no_hits) == []
+
     before_delete = get_analytic_names(datastore_connection_no_hits)
     assert len(before_delete) != 0, "Test setup failure: there should be analytics to delete"
 
@@ -314,11 +303,7 @@ def test_execute_rules_preserves_non_matching_hits(
     after_count = get_hit_count(ds)
     assert after_count == before_count
 
-
-def test_execute_rules_preserves_recent_hits(
-    datastore_connection_no_extra_analytics: HowlerDatastore, monkeypatch, retention_rule_factory
-):
-    ds = datastore_connection_no_extra_analytics
+    # A matching query must also preserve records whose timestamps are recent.
     future = (datetime.now(tz=timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     set_all_hit_created(ds, future)
     rule = retention_rule_factory(query="howler.id:*", limit_amount=0)

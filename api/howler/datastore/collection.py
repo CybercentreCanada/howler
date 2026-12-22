@@ -3149,6 +3149,8 @@ class ESCollection(Generic[ModelType]):
             settings["index"] = {}
         settings["index"]["number_of_shards"] = self.shards
         settings["index"]["number_of_replicas"] = self.replicas
+        if self.datastore.refresh_interval is not None:
+            settings["index"]["refresh_interval"] = self.datastore.refresh_interval
 
         if "mapping" not in settings["index"]:
             settings["index"]["mapping"] = {}

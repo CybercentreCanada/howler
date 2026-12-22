@@ -86,6 +86,7 @@ class ESStore:
         if not config:
             config = _config
 
+        self.refresh_interval: str | None = config.datastore.refresh_interval
         self._apikey: tuple[str, str] | None = None
         self._username: str | None = None
         self._password: str | None = None

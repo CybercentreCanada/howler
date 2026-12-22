@@ -9,6 +9,8 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from howler.config import CLASSIFICATION
 from howler.datastore.collection import ESCollection
 from howler.odm.models.case import CaseItem, CaseRule
@@ -111,6 +113,10 @@ def _setup_ds(
 
 class TestIngestedAlertsCorrelation:
     """Verify that alerts (hits) ingested via the API reach the correlation service."""
+
+    @pytest.fixture(autouse=True)
+    def mock_recompute_case_metadata(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(correlation_service.case_service, "recompute_case_metadata", MagicMock())
 
     @patch("howler.services.correlation_service.comms_service")
     @patch("howler.services.correlation_service.search_service")
@@ -313,6 +319,10 @@ class TestIngestedAlertsCorrelation:
 class TestIngestedEventsCorrelation:
     """Verify that events ingested via the API reach the correlation service."""
 
+    @pytest.fixture(autouse=True)
+    def mock_recompute_case_metadata(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(correlation_service.case_service, "recompute_case_metadata", MagicMock())
+
     @patch("howler.services.correlation_service.comms_service")
     @patch("howler.services.correlation_service.search_service")
     @patch("howler.services.correlation_service.get_active_rules")
@@ -468,6 +478,10 @@ class TestIngestedEventsCorrelation:
 
 class TestIngestToCorrelationContract:
     """Verify the queue contract between the ingest endpoint and the correlation worker."""
+
+    @pytest.fixture(autouse=True)
+    def mock_recompute_case_metadata(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(correlation_service.case_service, "recompute_case_metadata", MagicMock())
 
     @patch("howler.services.correlation_service.comms_service")
     @patch("howler.services.correlation_service.search_service")

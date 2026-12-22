@@ -358,6 +358,13 @@ class TestFuzzySearch:
 
 
 class TestFuzzyEndpointAudit:
+    @pytest.fixture(autouse=True)
+    def mock_quota_tracker(self, monkeypatch: pytest.MonkeyPatch):
+        quota = MagicMock()
+        quota.begin.return_value = True
+        monkeypatch.setattr("howler.security.login.QUOTA_TRACKER", quota)
+        monkeypatch.setattr("howler.api.QUOTA_TRACKER", MagicMock())
+
     @pytest.fixture(scope="module")
     def request_context(self):
         app = Flask("test_app")

@@ -50,7 +50,6 @@ services:
     build:
       context: ./keycloak
       dockerfile: Dockerfile
-      no_cache: true
     environment:
       KC_HEALTH_ENABLED: true
     ports:

@@ -1,5 +1,4 @@
 import json
-import time
 
 import pytest
 
@@ -21,7 +20,6 @@ def datastore(datastore_connection):
     try:
         wipe_cases(ds)
         ds.case.commit()
-        time.sleep(1)
         yield ds
     finally:
         wipe_cases(ds)
@@ -36,10 +34,10 @@ def test_case(datastore: HowlerDatastore, login_session):
         session,
         f"{host}/api/v2/case",
         method="POST",
+        params={"refresh": "true"},
         data=json.dumps(_make_case()),
     )
     case_id = resp["case_id"]
-    datastore.case.commit()
 
     yield case_id, session, host
 

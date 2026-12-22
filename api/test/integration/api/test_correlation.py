@@ -6,7 +6,6 @@ background worker.
 """
 
 import json
-import time
 import uuid
 
 import pytest
@@ -15,6 +14,7 @@ from howler.datastore.howler_store import HowlerDatastore
 from howler.odm.random_data import wipe_cases, wipe_hits
 from howler.services import correlation_service
 from test.conftest import get_api_data
+from test.utils.polling import poll_until
 
 
 def _make_case(title: str = "Correlation Integration Test") -> dict:
@@ -46,7 +46,6 @@ def datastore(datastore_connection):
         wipe_hits(ds)
         ds.case.commit()
         ds.hit.commit()
-        time.sleep(1)
         yield ds
     finally:
         wipe_cases(ds)
@@ -69,7 +68,7 @@ def test_case(datastore: HowlerDatastore, login_session):
 
     yield case_id, session, host
 
-    datastore.case.delete(case_id, refresh="wait_for")
+    datastore.case.delete(case_id)
 
 
 class TestCorrelationPipeline:
@@ -197,7 +196,6 @@ class TestCorrelationPipeline:
         )
         hit_id = ingest_resp[0]
         datastore.hit.commit()
-        time.sleep(1)
 
         added = correlation_service.process_batch([hit_id])
 
@@ -245,7 +243,6 @@ class TestCorrelationPipeline:
         )
         hit_id = ingest_resp[0]
         datastore.hit.commit()
-        time.sleep(1)
 
         added = correlation_service.process_batch([hit_id])
 
@@ -302,19 +299,31 @@ class TestCorrelationWorker:
 
     def _wait_for_case_items(self, datastore: HowlerDatastore, case_id: str, hit_ids: list[str]) -> list[str]:
         """Wait for expected hits and return those that were added to the case."""
-        deadline = time.monotonic() + self.MAX_WAIT
         expected_hit_ids = set(hit_ids)
         seen_hit_ids: list[str] = []
 
-        while time.monotonic() < deadline:
+        def all_hits_added() -> bool:
+            nonlocal seen_hit_ids
             datastore.case.commit()
             case = datastore.case.get(case_id)
-            if case is not None:
-                actual_hit_ids = {item.value for item in case.items if item.type == "hit"}
-                seen_hit_ids = [hit_id for hit_id in hit_ids if hit_id in actual_hit_ids]
-                if expected_hit_ids <= actual_hit_ids:
-                    return seen_hit_ids
-            time.sleep(self.POLL_INTERVAL)
+            if case is None:
+                return False
+
+            actual_hit_ids = {item.value for item in case.items if item.type == "hit"}
+            seen_hit_ids = [hit_id for hit_id in hit_ids if hit_id in actual_hit_ids]
+            return expected_hit_ids <= actual_hit_ids
+
+        try:
+            poll_until(
+                all_hits_added,
+                timeout=self.MAX_WAIT,
+                interval=self.POLL_INTERVAL,
+                description=f"correlated hits in case {case_id}",
+            )
+        except TimeoutError:
+            # Intentionally continue on timeout so callers can assert on
+            # whatever hit IDs were observed before the polling deadline.
+            pass
 
         return seen_hit_ids
 

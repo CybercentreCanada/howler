@@ -1,5 +1,5 @@
 import json
-import time
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -8,6 +8,7 @@ from howler.datastore.howler_store import HowlerDatastore
 from howler.odm.models.case import Case
 from howler.odm.random_data import create_hits, wipe_cases, wipe_hits
 from test.conftest import get_api_data
+from test.utils.polling import poll_until
 
 
 def _make_case(title: str) -> dict:
@@ -40,6 +41,29 @@ def _execute(session, host, query: str, case_id: str, destination: str | None = 
     )
 
 
+def _wait_for_case_items(datastore: HowlerDatastore, case_id: str, hit_ids: list[str]) -> Case:
+    """Poll until every expected hit is visible on the case."""
+    datastore.case.commit()
+    case: Case | None = None
+
+    def all_hits_added() -> bool:
+        nonlocal case
+        case = datastore.case.get(case_id)  # pyright: ignore[reportUnknownMemberType]
+        if case is None:
+            return False
+        actual_hit_ids = {item.value for item in case.items if item.type == "hit"}
+        return set(hit_ids) <= actual_hit_ids
+
+    poll_until(
+        all_hits_added,
+        timeout=5.0,
+        interval=0.1,
+        description=f"case {case_id} to contain hits {hit_ids}",
+    )
+    assert case is not None
+    return case
+
+
 @pytest.fixture(scope="module")
 def datastore(datastore_connection):
     ds = datastore_connection
@@ -47,12 +71,10 @@ def datastore(datastore_connection):
     try:
         wipe_hits(ds)
         wipe_cases(ds)
-        create_hits(ds, hit_count=5)
+        create_hits(ds, hit_count=2)
 
         ds.hit.commit()
         ds.case.commit()
-
-        time.sleep(1)
 
         yield ds
     finally:
@@ -78,7 +100,6 @@ def test_case(datastore: HowlerDatastore, login_session) -> Case:
     yield datastore.case.get(case_id)
 
     datastore.case.delete(case_id)
-    datastore.case.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -94,7 +115,7 @@ def test_add_to_case_happy_path(datastore: HowlerDatastore, login_session, test_
 
     reports = list(resp.values())
     assert len(reports) == 1
-    report = reports[0]
+    report: list[dict[str, Any]] = reports[0]
 
     # At least one success report
     outcomes = {entry["outcome"] for entry in report}
@@ -105,23 +126,14 @@ def test_add_to_case_happy_path(datastore: HowlerDatastore, login_session, test_
         assert "title" in entry
         assert "message" in entry
 
-    # Case is updated with the expected items
-    datastore.case.commit()
-    time.sleep(1)
-
-    updated = datastore.case.get(test_case.case_id)
-    assert len(updated.items) > 0
-    item_values = [item.value for item in updated.items]
-
-    successful_ids = [
-        hit_id
+    successful_ids: list[str] = [
+        hit.howler.id
         for entry in report
         if entry["outcome"] == "success"
-        for hit_id in datastore.hit.search(entry["query"], rows=100)["items"]
+        for hit in datastore.hit.search(cast(str, entry["query"]), rows=100)["items"]  # pyright: ignore[reportUnknownMemberType]
     ]
-    for hit in successful_ids:
-        hit_id = hit.howler.id if hasattr(hit, "howler") else hit["howler"]["id"]
-        assert hit_id in item_values
+    updated = _wait_for_case_items(datastore, test_case.case_id, successful_ids)
+    assert len(updated.items) > 0
 
 
 def test_add_to_case_custom_path_and_template(datastore: HowlerDatastore, login_session, test_case: Case):
@@ -147,10 +159,7 @@ def test_add_to_case_custom_path_and_template(datastore: HowlerDatastore, login_
     success_entries = [e for e in report if e["outcome"] == "success"]
     assert len(success_entries) == 1
 
-    datastore.case.commit()
-    time.sleep(1)
-
-    updated = datastore.case.get(test_case.case_id)
+    updated = _wait_for_case_items(datastore, test_case.case_id, [first_hit.howler.id])
     matching = [item for item in updated.items if item.value == first_hit.howler.id]
     assert len(matching) == 1
 
@@ -225,8 +234,7 @@ def test_add_to_case_duplicate_hit(datastore: HowlerDatastore, login_session, te
         outcomes = {e["outcome"] for e in report}
         assert "success" in outcomes
 
-    datastore.case.commit()
-    time.sleep(1)
+    _wait_for_case_items(datastore, test_case.case_id, [first_hit.howler.id])
 
     # Second add — same hit should be skipped
     resp2 = _execute(session, host, query=query, case_id=test_case.case_id)

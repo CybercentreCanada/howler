@@ -33,6 +33,7 @@ def mock_datastore():
     ds.client.ilm = MagicMock()
     ds.client.indices = MagicMock()
     ds.DEFAULT_SORT = "id asc"
+    ds.refresh_interval = None
     return ds
 
 

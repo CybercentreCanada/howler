@@ -67,8 +67,8 @@ def test_action_owner_migration_moves_and_cleans_raw_owners(migration_datastore)
         index=datastore.action.name,
         id="mixed-fields",
         document={"owner": canonical_owner, "owner_id": legacy_owner_id},
-        refresh=True,
     )
+    datastore.action.datastore.client.indices.refresh(index=datastore.action.name)  # pyright: ignore[reportUnknownMemberType]
 
     migration = ActionOwnerMigration()
     run_migrations(datastore, [migration])
