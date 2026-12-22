@@ -1,10 +1,12 @@
 import time
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 import pytest
 
 from howler.cronjobs import retention as retention_cronjob
 from howler.cronjobs.retention import _execute_rules, _find_analytics_with_hits, _remove_analytics_without_hits
+from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import DataStoreException
 from howler.datastore.howler_store import HowlerDatastore
 from howler.odm import random_data
@@ -62,7 +64,9 @@ def datastore_connection_with_hits(datastore_connection_no_extra_analytics, orph
     return ds
 
 
-def _wipe_collection(collection, refresh: str | bool, attempts: int = 10, delay: float = 1.0) -> None:
+def _wipe_collection(
+    collection: ESCollection[Any], refresh: str | bool, attempts: int = 10, delay: float = 1.0
+) -> None:
     """Delete every document, retrying while background action queue workers keep updating hits."""
     for attempt in range(attempts):
         try:
@@ -75,7 +79,7 @@ def _wipe_collection(collection, refresh: str | bool, attempts: int = 10, delay:
 
 
 @pytest.fixture(scope="function")
-def datastore_connection_no_extra_analytics(datastore_connection, expected_analytics):
+def datastore_connection_no_extra_analytics(datastore_connection: HowlerDatastore, expected_analytics: list[str]):
     ds = datastore_connection
     try:
         _wipe_collection(ds.hit, "true")
