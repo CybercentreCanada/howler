@@ -1,0 +1,52 @@
+api/howler/api/v2/ingest.py
+  s_abe2b40a2cbdbf::t_b67cb543567974 24,188-190
+api/howler/api/socket.py
+  s_abe2b40a2cbdbf::t_6b427cc6737f22 114-116,180-184
+api/test/unit/test_socket.py
+  s_abe2b40a2cbdbf::t_bdbfe89237e4a3 166-171,177-180,207,211,222
+api/howler/datastore/collection.py
+  s_abe2b40a2cbdbf::t_fd093cbf7b5dcf 1295-1300,1310-1319
+  s_abe2b40a2cbdbf::t_9481f55e433650 1331,1336,1340
+  s_abe2b40a2cbdbf::t_ff8df7a88536f8 1320
+api/test/unit/test_ilm_and_cleanup.py
+  s_abe2b40a2cbdbf::t_c05f0d1bca882c 159-160,182,185,189-194
+  s_abe2b40a2cbdbf::t_f3415a9e6930bc 8,110-129,217
+  s_abe2b40a2cbdbf::t_b67cb543567974 201
+  s_abe2b40a2cbdbf::t_3eba6cd6be90fc 183-184,186-188,219
+api/howler/services/annotation_service.py
+  s_abe2b40a2cbdbf::t_6b427cc6737f22 451,537
+  s_abe2b40a2cbdbf::t_5975b1fab30893 5-6,553-575,581
+  s_abe2b40a2cbdbf::t_3eba6cd6be90fc 576-580,582-583
+  s_abe2b40a2cbdbf::t_f148ec94ba93fa 584-585
+api/test/unit/services/test_user_service.py
+  s_abe2b40a2cbdbf::t_bdbfe89237e4a3 358-377,386,405
+api/test/unit/test_annotation_service.py
+  s_abe2b40a2cbdbf::t_bdbfe89237e4a3 338,359
+api/test/unit/test_ilm_collection.py
+  s_abe2b40a2cbdbf::t_4161e4a2b380ed 282-284,296
+  s_abe2b40a2cbdbf::t_a0cffd06f11520 285-295
+api/howler/services/hit_service.py
+  s_abe2b40a2cbdbf::t_cf8913c98c6729 855-856,861-866,868
+  s_abe2b40a2cbdbf::t_01f89cf5041763 860
+api/howler/services/user_service.py
+  s_abe2b40a2cbdbf::t_6b427cc6737f22 361,373-377,382,396,402-404
+api/howler/services/ingest_service.py
+  s_abe2b40a2cbdbf::t_b67cb543567974 1,7,13,93-116
+  s_abe2b40a2cbdbf::t_bfa1bcf7c7748f 117-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "77007cf372869cdacce53ef38d48435768c6fae3",
+  "prompts": {},
+  "sessions": {
+    "s_abe2b40a2cbdbf": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d619bbe7affek65cw6iB0CjGbr",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
