@@ -1,0 +1,48 @@
+api/test/unit/test_rest_active_auth.py
+  s_68799d832e2f48::t_d3ef33c91bef5b 1-166
+api/howler/api/v2/annotation.py
+  s_68799d832e2f48::t_5072879ef5784a 24
+api/howler/api/socket.py
+  s_68799d832e2f48::t_c37a24299333eb 84,101,105,116,124,132,141,145,157,170,191
+api/test/unit/test_annotation_api.py
+  s_68799d832e2f48::t_5072879ef5784a 323-325,376,398,401-408,449-450
+api/test/unit/test_socket.py
+  s_68799d832e2f48::t_c37a24299333eb 9,12,135-163,227-250,255,274-345
+api/howler/security/login.py
+  s_68799d832e2f48::t_d3ef33c91bef5b 131-132,175-176
+api/howler/services/annotation_service.py
+  s_68799d832e2f48::t_5072879ef5784a 428-431,499-506
+  s_68799d832e2f48::t_21e7e51266ca8d 507
+api/howler/utils/dispatch_context.py
+  s_68799d832e2f48::t_c37a24299333eb 1-38
+api/howler/security/socket.py
+  s_68799d832e2f48::t_c37a24299333eb 4,18-22,32-33,42-43,46,51-53,59,68-78,94,104-106,114,117,122,133,138,194-205,221-229
+api/howler/services/comms_service.py
+  s_68799d832e2f48::t_c37a24299333eb 10,50,97,99-102
+api/howler/services/auth_service.py
+  s_68799d832e2f48::t_d3ef33c91bef5b 259-266,306,313,318-321,378,382,411
+api/howler/odm/models/annotation.py
+  s_68799d832e2f48::t_a4ea828fab2837 3-4,126,131,201
+api/test/unit/test_annotation_service.py
+  s_68799d832e2f48::t_5072879ef5784a 307-408
+api/test/unit/services/test_comms_service.py
+  s_68799d832e2f48::t_c37a24299333eb 123-146
+api/pyproject.toml
+  s_68799d832e2f48::t_a4ea828fab2837 103-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "81492f72d4c88e04ddf72de759c563b7dca3f051",
+  "prompts": {},
+  "sessions": {
+    "s_68799d832e2f48": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d62418d78ffezjVrPXIZhljTyb",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
