@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 from flask import Flask
 from flask import Response as FlaskResponse
@@ -15,7 +17,10 @@ def request_context():
 
 
 def test_configs(request_context):
-    with request_context.test_request_context():
+    with (
+        patch("howler.services.config_service.list_all_fields", return_value={}),
+        request_context.test_request_context(),
+    ):
         response: FlaskResponse = configs()
 
         assert response.status_code == 200

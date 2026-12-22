@@ -165,7 +165,7 @@ jobs:
           poetry run sigma
 
       - name: Run unit tests
-        run: poetry run test test/unit
+        run: poetry run pytest -rFE -v test/unit
 
   test:
     runs-on: ubuntu-latest

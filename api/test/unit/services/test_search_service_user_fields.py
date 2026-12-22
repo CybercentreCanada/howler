@@ -530,7 +530,13 @@ def test_physical_alias_and_wildcard_indexes_are_refused_before_querying(indexes
 
 def test_leading_space_index_still_applies_the_access_control_filter():
     """An index segment with stray whitespace must not disable the access-control filter."""
-    with patch("howler.services.search_service.datastore") as mock_datastore:
+    with (
+        patch("howler.services.search_service.datastore") as mock_datastore,
+        patch(
+            "howler.services.search_service.get_collection",
+            return_value=lambda: _collection(Hit),
+        ),
+    ):
         client = mock_datastore.return_value.ds.client
         client.search.return_value = {"hits": {"total": {"value": 0}, "hits": []}}
 

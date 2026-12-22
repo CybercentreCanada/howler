@@ -26,7 +26,6 @@ import pytest
 from flask import Flask, Response
 
 from howler.common.exceptions import HowlerValueError, InvalidDataException, NotFoundException
-from howler.common.loader import datastore
 from howler.odm import Model
 from howler.odm.models.case import Case
 from howler.odm.models.hit import Hit
@@ -131,7 +130,16 @@ def _mock_auth(mock_auth_service, user: User, priv=None):
     if priv is None:
         priv = ["R", "W", "E"]
     mock_auth_service.bearer_auth = MagicMock(return_value=(user, priv))
-    datastore().user.save(user.uname, user)
+
+
+@pytest.fixture(autouse=True)
+def mock_quota_tracker(monkeypatch: pytest.MonkeyPatch):
+    quota_tracker = MagicMock()
+    quota_tracker.begin.return_value = True
+    monkeypatch.setattr("howler.security.login.QUOTA_TRACKER", quota_tracker)
+    monkeypatch.setattr("howler.api.QUOTA_TRACKER", MagicMock())
+    monkeypatch.setattr("howler.security.login.audit", MagicMock())
+    monkeypatch.setattr("howler.api.v2.case.comms_service", MagicMock())
 
 
 def _build_case(case_id: str = "case-001", classification: str = "UNRESTRICTED") -> Case:

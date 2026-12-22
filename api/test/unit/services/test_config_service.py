@@ -21,7 +21,10 @@ def test_config_service_config_on_oauth():
 
     request.headers = {"Authorization": "Bearer ."}
 
-    with mock.patch("howler.services.config_service.request", request):
+    with (
+        mock.patch("howler.services.config_service.request", request),
+        mock.patch("howler.services.config_service.list_all_fields", return_value={}),
+    ):
         from howler.services import config_service
 
         result = config_service.get_configuration(user=cast(User, None), discovery_url=None)
@@ -39,7 +42,10 @@ def test_config_service_apps_empty_when_eureka_disabled():
     request = MagicMock()
     request.headers = {"Authorization": "Bearer ."}
 
-    with mock.patch("howler.services.config_service.request", request):
+    with (
+        mock.patch("howler.services.config_service.request", request),
+        mock.patch("howler.services.config_service.list_all_fields", return_value={}),
+    ):
         from howler.services import config_service
 
         result = config_service.get_configuration(

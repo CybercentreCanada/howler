@@ -28,13 +28,18 @@ def request_context():
 
 @pytest.fixture(autouse=True)
 def mock_auth_service():
-    with patch("howler.security.login.auth_service") as auth_service:
+    with (
+        patch("howler.security.login.auth_service") as auth_service,
+        patch("howler.security.login.QUOTA_TRACKER") as login_quota_tracker,
+        patch("howler.api.QUOTA_TRACKER"),
+    ):
         auth_service.bearer_auth = MagicMock(
             return_value=(
                 {"uname": "test", "type": ["user"], "api_quota": 1000},
                 ["R"],
             )
         )
+        login_quota_tracker.begin.return_value = True
         yield auth_service
 
 
