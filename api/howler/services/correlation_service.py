@@ -616,7 +616,11 @@ def process_batch(  # noqa: C901
                 {
                     "lang": "painless",
                     "source": APPEND_RELATED_SCRIPT,
-                    "params": {"related_ids": related_ids},
+                    "params": {
+                        "related_ids": related_ids,
+                        "log_user": None,
+                        "log_timestamp": None,
+                    },
                 },
                 index=target_index,
                 retry_on_conflict=CORRELATION_CONFLICT_RETRIES,
