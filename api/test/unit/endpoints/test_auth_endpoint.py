@@ -24,11 +24,18 @@ def request_context():
 
 
 @pytest.fixture(autouse=True)
-def mock_auth_dependencies(monkeypatch: pytest.MonkeyPatch):
+def mock_auth_dependencies(monkeypatch: pytest.MonkeyPatch) -> dict[str, User]:
     users: dict[str, User] = {}
+
+    def save_user(uname: str, user: User) -> None:
+        users[uname] = user
+
+    def get_user(uname: str) -> User | None:
+        return users.get(uname)
+
     storage = MagicMock()
-    storage.user.save.side_effect = lambda uname, user: users.__setitem__(uname, user)
-    storage.user.get_if_exists.side_effect = lambda uname: users.get(uname)
+    storage.user.save.side_effect = save_user
+    storage.user.get_if_exists.side_effect = get_user
     quota_tracker = MagicMock()
     quota_tracker.begin.return_value = True
     monkeypatch.setattr("howler.api.v1.auth.datastore", lambda: storage)
@@ -54,7 +61,12 @@ def _build_user() -> User:
 
 @patch("howler.api.v1.auth.jwt_service")
 @patch("howler.security.login.auth_service")
-def test_add_apikey(mock_auth_service, mock_jwt_service, request_context: Flask, mock_auth_dependencies):
+def test_add_apikey(
+    mock_auth_service: MagicMock,
+    mock_jwt_service: MagicMock,
+    request_context: Flask,
+    mock_auth_dependencies: dict[str, User],
+):
     mock_auth_service.bearer_auth = MagicMock()
     mock_jwt_service.decode = MagicMock(return_value={"exp": (datetime.now() + timedelta(minutes=5)).timestamp()})
 
@@ -83,7 +95,12 @@ def test_add_apikey(mock_auth_service, mock_jwt_service, request_context: Flask,
 
 @patch("howler.api.v1.auth.jwt_service")
 @patch("howler.security.login.auth_service")
-def test_add_apikey_no_extended(mock_auth_service, mock_jwt_service, request_context: Flask, mock_auth_dependencies):
+def test_add_apikey_no_extended(
+    mock_auth_service: MagicMock,
+    mock_jwt_service: MagicMock,
+    request_context: Flask,
+    mock_auth_dependencies: dict[str, User],
+):
     config.auth.allow_extended_apikeys = False
 
     mock_auth_service.bearer_auth = MagicMock()
@@ -115,7 +132,10 @@ def test_add_apikey_no_extended(mock_auth_service, mock_jwt_service, request_con
 @patch("howler.api.v1.auth.jwt_service")
 @patch("howler.security.login.auth_service")
 def test_add_apikey_bad_date_format(
-    mock_auth_service, mock_jwt_service, request_context: Flask, mock_auth_dependencies
+    mock_auth_service: MagicMock,
+    mock_jwt_service: MagicMock,
+    request_context: Flask,
+    mock_auth_dependencies: dict[str, User],
 ):
     config.auth.allow_extended_apikeys = False
 
@@ -149,7 +169,7 @@ def test_add_apikey_bad_date_format(
 
 
 @patch("howler.security.login.auth_service")
-def test_add_apikey_bad_config(mock_auth_service, request_context: Flask, mock_auth_dependencies):
+def test_add_apikey_bad_config(mock_auth_service, request_context: Flask, mock_auth_dependencies: dict[str, User]):
     config.auth.max_apikey_duration_amount = 10
     config.auth.max_apikey_duration_unit = "days"
 
@@ -179,7 +199,7 @@ def test_add_apikey_bad_config(mock_auth_service, request_context: Flask, mock_a
 
 
 @patch("howler.security.login.auth_service")
-def test_add_apikey_no_exp(mock_auth_service, request_context: Flask, mock_auth_dependencies):
+def test_add_apikey_no_exp(mock_auth_service, request_context: Flask, mock_auth_dependencies: dict[str, User]):
     config.auth.max_apikey_duration_amount = 10
     config.auth.max_apikey_duration_unit = "days"
 

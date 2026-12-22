@@ -796,7 +796,14 @@ class TestCorrelation:
     @patch("howler.services.correlation_service.datastore")
     @pytest.mark.parametrize("hit_bulk_succeeds", [True, False])
     def test_process_batch_backreferences(
-        self, mock_ds_fn, mock_get_rules, mock_search_svc, mock_comms, _mock_recompute, hook, hit_bulk_succeeds
+        self,
+        mock_ds_fn: MagicMock,
+        mock_get_rules: MagicMock,
+        mock_search_svc: MagicMock,
+        mock_comms: MagicMock,
+        _mock_recompute: MagicMock,
+        hook: MagicMock,
+        hit_bulk_succeeds: bool,
     ):
         from howler.common.exceptions import HowlerRuntimeError
         from howler.services import correlation_service

@@ -34,7 +34,7 @@ def test_case(datastore: HowlerDatastore, login_session):
         session,
         f"{host}/api/v2/case",
         method="POST",
-        params={"refresh": "false"},
+        params={"refresh": "true"},
         data=json.dumps(_make_case()),
     )
     case_id = resp["case_id"]

@@ -1,6 +1,6 @@
 import json
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from flask import Flask, Response
@@ -147,7 +147,7 @@ def test_get_action_success(
     mock_datastore,
     mock_auth_service,
     mock_quota_tracker,
-    _mock_api_quota_tracker,
+    _mock_api_quota_tracker: MagicMock,
     mock_audit,
     request_context: Flask,
 ):
@@ -182,7 +182,7 @@ def test_get_action_not_found(
     mock_datastore,
     mock_auth_service,
     mock_quota_tracker,
-    _mock_api_quota_tracker,
+    _mock_api_quota_tracker: MagicMock,
     mock_audit,
     request_context: Flask,
 ):
@@ -210,7 +210,7 @@ def test_get_actions_caps_results(
     mock_datastore,
     mock_auth_service,
     mock_quota_tracker,
-    _mock_api_quota_tracker,
+    _mock_api_quota_tracker: MagicMock,
     mock_audit,
     request_context: Flask,
 ):

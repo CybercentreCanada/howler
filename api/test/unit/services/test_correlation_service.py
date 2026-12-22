@@ -1429,7 +1429,13 @@ class TestCorrelationUnreachableBranches:
     @patch("howler.services.correlation_service.search_service")
     @patch("howler.services.correlation_service.get_active_rules")
     @patch("howler.services.correlation_service.datastore")
-    def test_bulk_failure_raises_runtime_error(self, mock_ds_fn, mock_get_rules, mock_search_svc, _mock_recompute):
+    def test_bulk_failure_raises_runtime_error(
+        self,
+        mock_ds_fn: MagicMock,
+        mock_get_rules: MagicMock,
+        mock_search_svc: MagicMock,
+        _mock_recompute: MagicMock,
+    ):
         """A failed bulk case update is surfaced to the caller."""
         case = _make_case("case-1")
         datastore = _setup_ds(mock_ds_fn, {"case-1": case}, hits={"hit-1": _make_backing_obj()})

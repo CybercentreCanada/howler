@@ -275,9 +275,13 @@ def ensure_events(ds: HowlerDatastore, event_count: int, *, exact: bool = False)
     return True
 
 
-def _ensure_seeded_records(collection: Any, create_records: Callable[[], None]) -> bool:
-    """Create and commit default records only when the collection is empty."""
-    if _total_count(collection, "*:*") > 0:
+def _ensure_seeded_records(
+    collection: Any,
+    create_records: Callable[[], None],
+    required_queries: Sequence[str] = ("*:*",),
+) -> bool:
+    """Create and commit default records when any required record query has no matches."""
+    if all(_total_count(collection, query) > 0 for query in required_queries):
         return False
 
     create_records()
@@ -294,7 +298,14 @@ def ensure_templates(ds: HowlerDatastore) -> bool:
     Returns:
         True if templates were created, False if already present.
     """
-    return _ensure_seeded_records(ds.template, lambda: create_templates(ds))
+    return _ensure_seeded_records(
+        ds.template,
+        lambda: create_templates(ds),
+        required_queries=(
+            'analytic:"Password Checker" AND type:global AND NOT _exists_:detection',
+            'analytic:"Bad Guy Finder" AND type:global AND NOT _exists_:detection',
+        ),
+    )
 
 
 def ensure_overviews(ds: HowlerDatastore) -> bool:
@@ -306,7 +317,14 @@ def ensure_overviews(ds: HowlerDatastore) -> bool:
     Returns:
         True if overviews were created, False if already present.
     """
-    return _ensure_seeded_records(ds.overview, lambda: create_overviews(ds))
+    return _ensure_seeded_records(
+        ds.overview,
+        lambda: create_overviews(ds),
+        required_queries=(
+            'analytic:"Password Checker" AND NOT _exists_:detection',
+            'analytic:"Bad Guy Finder" AND NOT _exists_:detection',
+        ),
+    )
 
 
 def ensure_readonly_search_data(
