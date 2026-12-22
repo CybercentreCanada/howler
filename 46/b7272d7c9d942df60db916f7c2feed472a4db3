@@ -1,0 +1,28 @@
+api/howler/services/auth_service.py
+  s_c4a85aa3982d3b::t_3990a3b98faa54 259-266,306,378,382,411
+  s_c4a85aa3982d3b::t_ecf15c8c4ec754 313
+  s_c4a85aa3982d3b::t_f2f988eb9074a7 318-321
+api/test/unit/test_rest_active_auth.py
+  s_c4a85aa3982d3b::t_3990a3b98faa54 1-64,67-71,75-126,128-149,151-166
+  s_c4a85aa3982d3b::t_c7f103e8028690 127,150
+  s_c4a85aa3982d3b::t_0b94c0cd909069 65-66,72-74
+api/howler/security/login.py
+  s_c4a85aa3982d3b::t_3990a3b98faa54 132,176
+  s_c4a85aa3982d3b::t_587d2f72561537 131,175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "46b7272d7c9d942df60db916f7c2feed472a4db3",
+  "prompts": {},
+  "sessions": {
+    "s_c4a85aa3982d3b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d6218612dffeXjpuDSW5zIUiX1",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
