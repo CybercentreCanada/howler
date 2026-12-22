@@ -1,0 +1,30 @@
+api/test/unit/services/test_comms_service.py
+  s_691f3015165182::t_2acb0b3fc5ec05 123-146
+api/howler/utils/dispatch_context.py
+  s_691f3015165182::t_73ea6279fdfbc9 1-38
+api/howler/services/comms_service.py
+  s_691f3015165182::t_73ea6279fdfbc9 10,50,97,99-102
+api/howler/api/socket.py
+  s_691f3015165182::t_0faafeaa5272ae 84,101,105,116,124,132,141,145,157,170,191
+api/test/unit/test_socket.py
+  s_691f3015165182::t_34c0e6ba6a4a09 9,12,135-163,227-250,255,274-345
+api/howler/security/socket.py
+  s_691f3015165182::t_73ea6279fdfbc9 4,18-21,32-33,42-43,46,51-53,59,68-78,94,104-106,114,117,122,133,138,194-205,221-229
+  s_691f3015165182::t_1ec583bd5c2e46 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "76e6505a8574d6e80dd3d76aa9f95b9653fa8337",
+  "prompts": {},
+  "sessions": {
+    "s_691f3015165182": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d62187d48ffezK1aUR9tzC7ofG",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

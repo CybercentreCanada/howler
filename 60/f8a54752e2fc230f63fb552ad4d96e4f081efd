@@ -1,0 +1,24 @@
+api/test/unit/test_ilm_and_cleanup.py
+  s_68799d832e2f48::t_bc4a343fedec54 161-184,186-210
+  s_68799d832e2f48::t_a518ede053f599 3,185
+api/howler/api/v2/ingest.py
+  s_68799d832e2f48::t_019cedfe1e3e1c 163-165
+  s_68799d832e2f48::t_b56eddcc793985 191-195
+  s_68799d832e2f48::t_253e00a0049c81 188-190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "60f8a54752e2fc230f63fb552ad4d96e4f081efd",
+  "prompts": {},
+  "sessions": {
+    "s_68799d832e2f48": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d62418d78ffezjVrPXIZhljTyb",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
