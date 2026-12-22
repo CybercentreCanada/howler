@@ -1,9 +1,11 @@
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from howler.cronjobs import retention as retention_cronjob
 from howler.cronjobs.retention import _execute_rules, _find_analytics_with_hits, _remove_analytics_without_hits
+from howler.datastore.exceptions import DataStoreException
 from howler.datastore.howler_store import HowlerDatastore
 from howler.odm import random_data
 from howler.odm.helper import EXAMPLE_ANALYTICS
@@ -60,12 +62,24 @@ def datastore_connection_with_hits(datastore_connection_no_extra_analytics, orph
     return ds
 
 
+def _wipe_collection(collection, refresh: str | bool, attempts: int = 10, delay: float = 1.0) -> None:
+    """Delete every document, retrying while background action queue workers keep updating hits."""
+    for attempt in range(attempts):
+        try:
+            collection.delete_by_query("*:*", refresh=refresh)
+            return
+        except DataStoreException:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay)
+
+
 @pytest.fixture(scope="function")
 def datastore_connection_no_extra_analytics(datastore_connection, expected_analytics):
     ds = datastore_connection
     try:
-        ds.hit.delete_by_query("*:*", refresh="true")
-        ds.analytic.delete_by_query("*:*", refresh="true")
+        _wipe_collection(ds.hit, "true")
+        _wipe_collection(ds.analytic, "true")
         for index, name in enumerate(expected_analytics):
             analytic = Analytic({"name": name})
             hit = Hit(
@@ -80,8 +94,8 @@ def datastore_connection_no_extra_analytics(datastore_connection, expected_analy
         ds.analytic.refresh_all()
         yield ds
     finally:
-        ds.hit.delete_by_query("*:*", refresh=False)
-        ds.analytic.delete_by_query("*:*", refresh=False)
+        _wipe_collection(ds.hit, False)
+        _wipe_collection(ds.analytic, False)
 
 
 @pytest.fixture(scope="function")
