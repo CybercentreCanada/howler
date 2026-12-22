@@ -1,0 +1,43 @@
+api/howler/api/v1/hit.py
+  s_050daaf8c7bb07::t_44068b9c6fd013 515
+  s_050daaf8c7bb07::t_c3a3e9442178b5 558
+  s_050daaf8c7bb07::t_fe758190e8ca0c 45-46
+api/howler/services/ai_service.py
+  s_050daaf8c7bb07::t_eb11f4f19ebce1 23
+  s_050daaf8c7bb07::t_d70e98ce706baa 110
+api/howler/api/v2/ingest.py
+  s_050daaf8c7bb07::t_07e896ff5e5017 429
+  s_050daaf8c7bb07::t_c59c1de13aa396 28
+  s_050daaf8c7bb07::t_aa9c99fedb01ea 164
+api/howler/api/socket.py
+  s_050daaf8c7bb07::t_d0815297dd5699 156-160
+api/howler/services/annotation_service.py
+  s_050daaf8c7bb07::t_3199fd683fa4ea 486
+api/howler/services/task_service.py
+  s_050daaf8c7bb07::t_2c68666a3d1b5b 12
+  s_050daaf8c7bb07::t_59a6c02281afb9 39
+api/howler/odm/mixins.py
+  s_050daaf8c7bb07::t_dae1c028ca9408 124-130
+  s_050daaf8c7bb07::t_e2d8b7f2008178 104-105
+api/howler/services/case_service.py
+  s_050daaf8c7bb07::t_8a86fd2b23660c 189,253
+  s_050daaf8c7bb07::t_c4788a5ca171c4 35
+  s_050daaf8c7bb07::t_94ca2189f67df5 171,173
+  s_050daaf8c7bb07::t_ee0b6cbad85333 447
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2b00587911e12b40142f6f2fef6ead1354fd9fd8",
+  "prompts": {},
+  "sessions": {
+    "s_050daaf8c7bb07": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d613300b4ffeNRsZNXRr2ELFfY",
+        "model": "mai-code-2-flash"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
