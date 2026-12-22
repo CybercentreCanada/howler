@@ -190,6 +190,11 @@ def test_create_bundle_batches_child_hits_without_duplicate_fetches():
     assert [item.value for item in batched_items] == ["child-1", "child-2"]
     assert all(item.parent == "hits-folder" for item in batched_items)
     assert mock_append_hits.call_args.kwargs["refresh"] is False
+    assert mock_append_hits.call_args.kwargs["user"] is user
+    assert mock_append_hits.call_args.kwargs["preloaded_hits"] == {
+        "child-1": (child_1, "child-1-version"),
+        "child-2": (child_2, "child-2-version"),
+    }
 
 
 def test_add_to_bundle_batches_child_hits_and_cases():

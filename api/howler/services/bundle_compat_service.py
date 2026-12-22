@@ -192,7 +192,13 @@ def _create_bundle_case(
 
     if child_items:
         try:
-            case_service.append_hits(case, child_items, refresh=False, preloaded_hits=child_hits_with_versions)
+            case_service.append_hits(
+                case,
+                child_items,
+                user=user,
+                refresh=False,
+                preloaded_hits=child_hits_with_versions,
+            )
         except (InvalidDataException, NotFoundException, DataStoreException) as exc:  # pragma: no cover
             logger.warning("Could not add child hits to case %s: %s", case.case_id, exc)
 
