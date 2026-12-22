@@ -1,0 +1,19 @@
+api/test/integration/cronjobs/test_retention.py
+  s_b39c0eb63dc2bc::t_e741dce2e5721e 1,8,65-76,81-82,97-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9ee684684dd6699b5176e91323b0ec6323c0750a",
+  "prompts": {},
+  "sessions": {
+    "s_b39c0eb63dc2bc": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61b6f75affeQxVYMNPzfdllPF",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
