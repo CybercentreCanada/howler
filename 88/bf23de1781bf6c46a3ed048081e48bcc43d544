@@ -1,0 +1,100 @@
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_6d13216f86b433::t_30e96ab0061f18 532,541-544
+api/howler/datastore/collection.py
+  s_6d13216f86b433::t_d4482bc75d5900 1497
+  s_6d13216f86b433::t_1dd9e7dca308a9 11,1389-1414,1416-1425
+  s_6d13216f86b433::t_4b06a27b25d519 1384
+  s_6d13216f86b433::t_e888186249865a 1203-1255,1265,1286-1287,1289,1295-1297,1304,1309-1310
+  s_9ce83253624134::t_51c045537eca50 1383,1385-1388,1415,1426
+api/howler/api/v1/action.py
+  s_6d13216f86b433::t_c1f500efae0ca9 243
+  s_6d13216f86b433::t_5991284aa5ed32 241
+api/test/unit/services/test_case_service.py
+  s_6d13216f86b433::t_1ac0733c82f26a 1684,1689-1693,1710-1711,1735,1740-1744,1753,1762,1767,1770,1772-1808,3437,3442
+  s_6d13216f86b433::t_b08bd5b876f04b 1771
+api/test/unit/endpoints/test_action_endpoint.py
+  s_6d13216f86b433::t_d1a3abc3de349f 311-312
+  s_6d13216f86b433::t_c8c714801f2df8 296-303,307,309-310,327-329,332-336,338-339,341-344,346-349,351-354,356-358,360-363
+  s_6d13216f86b433::t_e60e545a9528fd 304-306,308
+  s_6d13216f86b433::t_ba44e251772159 319-320,337,340,350,359
+  s_6d13216f86b433::t_6709c68991d63c 313,315-318,321-326,330,345,355
+  s_6d13216f86b433::t_2f2d069fe27ce4 331
+  s_6d13216f86b433::t_3b900d09bbf1e7 314
+api/howler/services/bundle_compat_service.py
+  s_6d13216f86b433::t_e1be7782e4ef57 35-64,75-77,79-82
+  s_6d13216f86b433::t_d8949f69d1d384 231-233
+  s_6d13216f86b433::t_9efb06da6d0163 234-235,241
+  s_9ce83253624134::t_ad2e0f91bc8e6e 135,137,141,174
+api/howler/services/case_service.py
+  s_6d13216f86b433::t_64404013a3159a 1047,1050-1051,1064-1067,1069-1074,1076-1077
+  s_6d13216f86b433::t_2092eb161214e0 1054-1056
+api/howler/cronjobs/retention.py
+  s_6d13216f86b433::t_b1cc2101157592 196
+api/test/unit/services/test_bundle_compat_service.py
+  s_6d13216f86b433::t_669ccb33348a50 219-238
+  s_6d13216f86b433::t_6b35f98d73e7bd 154-155
+  s_6d13216f86b433::t_475a692182730f 107
+  s_6d13216f86b433::t_f954d5ad420594 35,37,93,95-96,99-106,108-110,112,127-130,133-153,156-191,194-218
+  s_6d13216f86b433::t_31bf9f699d773c 1,131-132
+  s_6d13216f86b433::t_b34bfd2707ca69 192-193
+plugins/sentinel/test/unit/test_ingest.py
+  s_6d13216f86b433::t_1752978ca11861 862,890,893-894,896-897,899-901,903,919-921
+api/howler/api/v1/dossier.py
+  s_6d13216f86b433::t_505cfdae55d060 134,163
+  s_6d13216f86b433::t_187941d3831b78 136,139,165
+api/howler/services/hit_service.py
+  s_6d13216f86b433::t_0e57475413d80b 1070-1076,1080
+api/test/integration/test_datastore.py
+  s_6d13216f86b433::t_0b339c51bd0ab3 6,262
+api/test/unit/test_retention_unit.py
+  s_6d13216f86b433::t_54a3faf655906c 2
+  s_6d13216f86b433::t_014b1d6313f24d 70-72,74
+  s_6d13216f86b433::t_c6e3d836a2d7c0 165
+  s_6d13216f86b433::t_c3aceec898d5fc 22
+  s_6d13216f86b433::t_8976b7abe1d698 59
+  s_6d13216f86b433::t_6c24ea917cf678 24,154-155,164,166,168-175
+  s_6d13216f86b433::t_320c75302babdb 9
+  s_9ce83253624134::t_f917140fd2facf 20,167,176-177
+api/test/unit/test_ilm_collection.py
+  s_6d13216f86b433::t_618b88a466b395 737-797
+api/test/unit/endpoints/test_dossier_endpoint.py
+  s_6d13216f86b433::t_1ed27457d537bb 122,132,135,142,145,150,153
+  s_6d13216f86b433::t_91f96337714ef5 68-72,113-117
+  s_6d13216f86b433::t_1fcd93fbdc8771 2-3
+  s_6d13216f86b433::t_d06d22c0f32bf9 61-67,73,75,77-83,85-86,88-92,94-95,97-100,102-103,105-112,118-119,121,123-131,133-134,136-141,143-144,146-149,151-152
+  s_6d13216f86b433::t_5ae41a338dbd6f 74
+  s_6d13216f86b433::t_2bd1d097364e6d 120
+  s_6d13216f86b433::t_6a793848511747 76
+  s_6d13216f86b433::t_af4f34ae53315e 84
+  s_6d13216f86b433::t_6eb2df80851a70 87
+  s_6d13216f86b433::t_cb909c2c39591d 93
+  s_6d13216f86b433::t_394f5e800169e3 96
+  s_6d13216f86b433::t_7e18399bbb3441 101
+  s_6d13216f86b433::t_934ce31aa2e005 104
+api/test/unit/services/test_hit_service_unit.py
+  s_6d13216f86b433::t_fea16d7ce2aebc 1-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "88bf23de1781bf6c46a3ed048081e48bcc43d544",
+  "prompts": {},
+  "sessions": {
+    "s_6d13216f86b433": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61f0f577ffeMDbaWRHo231WTG",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_9ce83253624134": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61e576a7ffeb1PdBVPyhHB7r0",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
