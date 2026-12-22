@@ -1,0 +1,21 @@
+api/test/unit/test_acl_and_id_immutability.py
+  s_132d25ecc94767::t_70e0e1cfa6ddee 244-245
+api/howler/services/ingest_service.py
+  s_132d25ecc94767::t_992ecd392ef89f 123-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b27067872acef687c9b422083a36d105869199d6",
+  "prompts": {},
+  "sessions": {
+    "s_132d25ecc94767": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61a91be9ffeVP12K7jonHMt7T",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
