@@ -176,6 +176,7 @@ reportReturnType = "none"
 reportTypedDictNotRequiredAccess = "none"
 reportUnusedExpression = "none"
 reportUnknownParameterType = "none"
+reportUnknownMemberType = "none"
 root = "test"
 
 ###############
