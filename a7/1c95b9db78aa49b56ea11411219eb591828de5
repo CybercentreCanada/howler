@@ -1,0 +1,19 @@
+api/test/integration/api/test_annotation_api.py
+  s_9ce83253624134::t_04248aabb20644 500,502,517,552
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a71c95b9db78aa49b56ea11411219eb591828de5",
+  "prompts": {},
+  "sessions": {
+    "s_9ce83253624134": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61e576a7ffeb1PdBVPyhHB7r0",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
