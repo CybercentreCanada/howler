@@ -1,0 +1,58 @@
+api/test/unit/services/test_bundle_compat_service.py
+  s_c6b6d4b67af4fd::t_1e83166890196e 104
+  s_c6b6d4b67af4fd::t_e3e3dbc8a12312 203-206
+  s_c6b6d4b67af4fd::t_cf00e9d1ab8af9 159-162
+  s_c6b6d4b67af4fd::t_75c287b63112ef 221-222
+  s_c6b6d4b67af4fd::t_76c046464722a4 178-179
+api/howler/services/case_service.py
+  s_c6b6d4b67af4fd::t_0506ded31ead1c 917
+  s_c6b6d4b67af4fd::t_ec03c6e4f03f7e 40-59
+  s_c6b6d4b67af4fd::t_02d377763fa8f0 959-961
+  s_c6b6d4b67af4fd::t_53a1c1453b62a1 1141
+  s_c6b6d4b67af4fd::t_1831f49436a1c7 1153,1155-1161
+  s_c6b6d4b67af4fd::t_05d9b70f7e4e32 1114
+  s_c6b6d4b67af4fd::t_89304d9701f68f 955-957
+  s_c6b6d4b67af4fd::t_4f7ff6f54e7b7f 954
+  s_c6b6d4b67af4fd::t_2a3074d302f2cc 942-953
+  s_c6b6d4b67af4fd::t_0746caafddbc2d 913
+  s_c6b6d4b67af4fd::t_609a4b7d0cdb4c 965-1006,1018-1020
+  s_c6b6d4b67af4fd::t_2154a7e250f3e4 1154
+  s_c6b6d4b67af4fd::t_025c438c8267b8 962
+  s_c6b6d4b67af4fd::t_f1d20668eae813 958
+  s_c6b6d4b67af4fd::t_d99ad173ddeb99 963-964
+api/howler/datastore/exceptions.py
+  s_c6b6d4b67af4fd::t_267f8cefb0baa1 13
+api/test/unit/services/test_case_service.py
+  s_c6b6d4b67af4fd::t_40e9c87a6b30cf 1151-1152
+  s_c6b6d4b67af4fd::t_3c0367261b19c8 1118-1134,1136-1140,1146-1150,1153
+  s_c6b6d4b67af4fd::t_146f6a468fc0fa 1135
+  s_c6b6d4b67af4fd::t_baffdf47c222d2 1141-1145
+  s_c6b6d4b67af4fd::t_fbe87f87fb1974 1168
+api/howler/services/bundle_compat_service.py
+  s_c6b6d4b67af4fd::t_08c45b687e8cb3 242
+  s_c6b6d4b67af4fd::t_a856702fe724f4 259-264
+  s_c6b6d4b67af4fd::t_768128e9004b3b 195
+  s_c6b6d4b67af4fd::t_86c815ae5c9fb8 136
+  s_c6b6d4b67af4fd::t_ab8e1a80785820 44-47,50,53-54,63
+api/test/unit/actions/test_add_to_bundle.py
+  s_c6b6d4b67af4fd::t_d50d5d10062056 142-150
+  s_c6b6d4b67af4fd::t_3e2c4cd63807d1 111
+  s_c6b6d4b67af4fd::t_aa68fa5b0fa1e0 120
+  s_c6b6d4b67af4fd::t_70b24657cc6ce0 128-129,131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9dabaa5974e7600880b2be6ee0900a3cf820b919",
+  "prompts": {},
+  "sessions": {
+    "s_c6b6d4b67af4fd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d6145947fffeYAx9cpil06K8L3",
+        "model": "mai-code-2-flash"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

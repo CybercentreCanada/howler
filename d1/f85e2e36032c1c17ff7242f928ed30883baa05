@@ -1,0 +1,52 @@
+api/test/unit/services/test_case_service.py
+  s_0827b3852fa3b3::t_071c4a7a975645 1029-1030,1032-1051,1053-1054,1056-1103,1107-1108,1110-1134,1138
+  s_0827b3852fa3b3::t_c51510351a8636 1104-1106,1109
+api/howler/services/post_write_service.py
+  s_0827b3852fa3b3::t_6d4b87296637d7 27
+  s_abe2b40a2cbdbf::t_be9fcae678f90c 258
+api/howler/actions/add_to_bundle.py
+  s_0827b3852fa3b3::t_9fcd3508f1d838 7,9,11
+  s_0827b3852fa3b3::t_d4e0f7f23ae32b 83-84
+  s_abe2b40a2cbdbf::t_3e17791ee93d58 85-86,88-105,107-111
+api/howler/services/correlation_service.py
+  s_0827b3852fa3b3::t_a327546ebc087d 41-42
+  s_0827b3852fa3b3::t_2f0723fb9b498c 633,636
+api/howler/services/case_service.py
+  s_0827b3852fa3b3::t_ab940462376506 887-936,961,1029-1049,1053-1054,1056-1059,1061-1063,1065-1068
+  s_0827b3852fa3b3::t_5454f7eb48eca9 982-1021,1060
+  s_0827b3852fa3b3::t_c0c5bd2d21dc51 25,33-34,39-59
+  s_abe2b40a2cbdbf::t_b93c01deea5a41 631
+api/howler/services/bundle_compat_service.py
+  s_0827b3852fa3b3::t_455492c7308969 18,44-45,51-53,55
+  s_0827b3852fa3b3::t_18225bb44394a7 137-138,141,173-174,176-177,180-188,190-194,196,243-244,249,251,255-258
+api/howler/actions/add_to_case.py
+  s_0827b3852fa3b3::t_20a4a1dbd7673a 4,7,10,12,83-84,87-96,106-114,116-119,121-135
+  s_0827b3852fa3b3::t_10284e88c2fca0 80-81
+api/test/unit/services/test_bundle_compat_service.py
+  s_0827b3852fa3b3::t_f5f0d3d15ce9b8 104
+  s_abe2b40a2cbdbf::t_f84aa9abc7ce43 159,169,175-177,184-190,201,209,216-218,224-228,247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d1f85e2e36032c1c17ff7242f928ed30883baa05",
+  "prompts": {},
+  "sessions": {
+    "s_0827b3852fa3b3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61609b41ffekPZtBMf3FaHhDO",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_abe2b40a2cbdbf": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d619bbe7affek65cw6iB0CjGbr",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
