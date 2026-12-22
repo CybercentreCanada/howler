@@ -521,6 +521,7 @@ def append_case_item(
     item_name: str | None = None,
     *,
     user: User | None = None,
+    preloaded_hit: tuple[Hit, str] | None = None,
 ) -> Case: ...  # codeql[py/ineffectual-statement]
 
 
@@ -534,6 +535,7 @@ def append_case_item(
     item_name: str | None = ...,
     *,
     user: User | None = None,
+    preloaded_hit: tuple[Hit, str] | None = None,
 ) -> Case: ...  # codeql[py/ineffectual-statement]
 
 
@@ -545,6 +547,7 @@ def append_case_item(  # noqa: C901
     item_parent: str | None = None,
     item_name: str | None = None,
     user: User | None = None,
+    preloaded_hit: tuple[Hit, str] | None = None,
 ) -> Case:
     """Append an item to a case, dispatching to the appropriate handler based on item type.
 
@@ -559,6 +562,8 @@ def append_case_item(  # noqa: C901
             is not provided.
         item_parent: Parent folder ID, or None for root placement.
         item_name: Optional display name for the item.
+        user: The acting user.
+        preloaded_hit: A ``(hit, version)`` pair already fetched for a hit item, which avoids re-reading it.
 
     Raises:
         InvalidDataException: If item is not provided and item_type or item_value
@@ -604,7 +609,7 @@ def append_case_item(  # noqa: C901
             if conflict:
                 item.name = f"{item.name} ({item.value})" if item.name else item.value
 
-            return append_hit(case, item, user=user)
+            return append_hit(case, item, user=user, preloaded_hit=preloaded_hit)
         case CaseItemTypes.EVENT:
             if conflict:
                 item.name = f"{item.name} ({item.value})" if item.name else item.value
@@ -867,6 +872,7 @@ def append_hit(
     *,
     refresh: Literal["true", "false", "wait_for"] | None = None,
     recompute_metadata: bool = True,
+    preloaded_hit: tuple[Hit, str] | None = None,
 ) -> Case:
     """Append a hit item to a case and create a back-reference on the hit.
 
@@ -878,13 +884,19 @@ def append_hit(
     Args:
         case_id: Unique identifier of the case to append the hit to.
         item: A CaseItem whose ``value`` is the ID of an existing hit.
+        preloaded_hit: A ``(hit, version)`` pair already fetched for ``item.value``, used instead of reading the hit.
 
     Raises:
         NotFoundException: If the case or hit does not exist.
         InvalidDataException: If the hit is already present in the case.
         DataStoreException: If saving the updated case fails.
     """
-    hit, hit_version = hit_service.get_hit(item.value, as_odm=True, version=True, user=user)
+    if preloaded_hit is None:
+        hit, hit_version = hit_service.get_hit(item.value, as_odm=True, version=True, user=user)
+    else:
+        hit, hit_version = preloaded_hit
+        if user is not None and not is_classification_accessible(user, hit.classification):
+            hit = None
     if hit is None:
         raise NotFoundException(f"Hit {item.value} not found, cannot be added to case")
 

@@ -132,6 +132,43 @@ class TestAccessValidation:
         assert case.items == []
         mock_get_hit.assert_called_once_with("hit-001", as_odm=True, version=True, user=user)
 
+    @patch("howler.services.case_service.recompute_case_metadata")
+    @patch("howler.services.case_service.hit_service.get_hit")
+    def test_append_hit_uses_preloaded_hit_without_refetching(
+        self, mock_get_hit: MagicMock, _mock_recompute: MagicMock
+    ):
+        """A preloaded (hit, version) pair is saved with its version and the hit is not read again."""
+        mock_hit = MagicMock(classification="UNRESTRICTED")
+        mock_hit.howler.related = []
+        case = _make_case(classification="UNRESTRICTED")
+        item = CaseItem({"type": "hit", "value": "hit-001"})
+
+        case_service.append_hit(case, item, preloaded_hit=(mock_hit, "3---1"))
+
+        mock_get_hit.assert_not_called()
+        assert [existing.value for existing in case.items] == ["hit-001"]
+        mock_hit.save.assert_called_once()
+        assert mock_hit.save.call_args.kwargs["version"] == "3---1"
+
+    @patch("howler.services.case_service.is_classification_accessible", return_value=False)
+    @patch("howler.services.case_service.hit_service.get_hit")
+    def test_append_hit_preloaded_hit_hidden_from_user_is_missing(
+        self, mock_get_hit: MagicMock, _mock_accessible: MagicMock
+    ):
+        """A preloaded hit above the user's clearance is treated as missing, like the single-get path."""
+        mock_hit = MagicMock(classification="RESTRICTED")
+        case = _make_case()
+        item = CaseItem({"type": "hit", "value": "hit-001"})
+
+        with pytest.raises(NotFoundException, match="Hit hit-001 not found"):
+            case_service.append_hit(
+                case, item, user=_make_user("analyst", user_type=["user"]), preloaded_hit=(mock_hit, "1---1")
+            )
+
+        mock_get_hit.assert_not_called()
+        mock_hit.save.assert_not_called()
+        assert case.items == []
+
     @patch.object(CLASSIFICATION, "is_accessible", return_value=False)
     @patch("howler.services.case_service.hit_service.get_hit")
     def test_append_hit_rejects_backing_record_above_case_classification(self, mock_get_hit, _mock_classification):

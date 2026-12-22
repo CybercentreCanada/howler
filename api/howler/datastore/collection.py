@@ -1311,6 +1311,51 @@ class ESCollection(Generic[ModelType]):
 
         return out
 
+    def multiget_with_versions(self: Self, key_list: Sequence[str]) -> dict[str, tuple[ModelType, str]]:
+        """Get documents with the version tokens required for optimistic-concurrency saves, in one multi-get.
+
+        Missing documents are omitted from the result.
+
+        Args:
+            key_list: Document IDs to get.
+
+        Returns:
+            Mapping of document ID to a ``(model instance, version token)`` tuple, matching ``get(version=True)``.
+
+        Raises:
+            DataStoreException: If Elasticsearch reports a partial response, timeout, or document error.
+        """
+        unique_keys = list(dict.fromkeys(key_list))
+        if not unique_keys:
+            return {}
+
+        rows: list[dict[str, Any]]
+        if self.ilm_config:
+            rows = list(self._ilm_mget(unique_keys).values())
+        else:
+            response = self.with_retries(self.datastore.client.mget, ids=unique_keys, index=self.name, realtime=True)
+            self._ensure_mget_complete(response)
+            rows = []
+            for row in response.get("docs", []):
+                if "error" in row:
+                    raise DataStoreException(
+                        f"Multi-get failed for index {row.get('_index')} document {row.get('_id')}: {row['error']!r}"
+                    )
+                if row.get("found"):
+                    rows.append(row)
+
+        found: dict[str, tuple[ModelType, str]] = {}
+        for row in rows:
+            data: dict[str, Any] = dict(row["_source"])
+            data.pop("id", None)
+            version_token = f"{row['_seq_no']}---{row['_primary_term']}"
+            if self.ilm_config:
+                version_token = f"{row['_index']}---{version_token}"
+            model = cast(ModelType, self.normalize(data, as_obj=True))  # pyright: ignore[reportUnknownMemberType]
+            found[row["_id"]] = (model, version_token)
+
+        return found
+
     @overload
     def normalize(self: Self, data) -> ModelType | None: ...  # codeql[py/ineffectual-statement]
 
