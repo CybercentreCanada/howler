@@ -1,0 +1,20 @@
+.github/workflows/api-workflow.yml
+  s_6b13caae50fcf3::t_604cc397ee0416 427-431
+  s_6b13caae50fcf3::t_c63f0268c69edf 168-196,216,264,267,278-375,377,399,417
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d40087dfabc55a5ef20672400f2a4ba05fb74165",
+  "prompts": {},
+  "sessions": {
+    "s_6b13caae50fcf3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d64bdf656ffeqxwQEKhxLHN10f",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
