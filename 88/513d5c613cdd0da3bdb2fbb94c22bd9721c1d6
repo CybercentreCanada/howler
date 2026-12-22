@@ -1,0 +1,14 @@
+api/pyproject.toml
+  h_f221159cc9f457 180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "88513d5c613cdd0da3bdb2fbb94c22bd9721c1d6",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
