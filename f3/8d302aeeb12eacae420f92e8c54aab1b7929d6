@@ -1,0 +1,25 @@
+api/howler/api/socket.py
+  s_c6b6d4b67af4fd::t_9dfc5718b2e228 22,113,155,178
+api/howler/api/v1/hit.py
+  s_c6b6d4b67af4fd::t_db6369b09b8a72 41,513,556
+api/howler/services/annotation_service.py
+  s_c6b6d4b67af4fd::t_b335742cf00999 18,450,536
+api/howler/services/search_service.py
+  s_c6b6d4b67af4fd::t_9a4d598726c664 35,207,486
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f38d302aeeb12eacae420f92e8c54aab1b7929d6",
+  "prompts": {},
+  "sessions": {
+    "s_c6b6d4b67af4fd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d6145947fffeYAx9cpil06K8L3",
+        "model": "mai-code-2-flash"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
