@@ -175,6 +175,7 @@ reportPossiblyUnboundVariable = "none"
 reportReturnType = "none"
 reportTypedDictNotRequiredAccess = "none"
 reportUnusedExpression = "none"
+reportUnknownParameterType = "none"
 root = "test"
 
 ###############
