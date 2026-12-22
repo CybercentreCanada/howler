@@ -1,0 +1,23 @@
+api/pyproject.toml
+  s_6a8b025824a1fb::t_fd85cc9d731315 108
+  s_6a8b025824a1fb::t_607521a65c54da 103-107
+api/howler/odm/models/annotation.py
+  s_6a8b025824a1fb::t_3f61b6bd216705 4,126,201
+  s_6a8b025824a1fb::t_607521a65c54da 3,131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5ec52ecaeb625223e1e86858c283a91f62935a6e",
+  "prompts": {},
+  "sessions": {
+    "s_6a8b025824a1fb": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d62182ee3ffeSH9IWDhxA0UdBP",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
