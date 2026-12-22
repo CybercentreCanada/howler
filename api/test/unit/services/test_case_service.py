@@ -1151,6 +1151,31 @@ class TestAppendHits:
         assert mock_bulk.call_count == 2
         assert mock_bulk.call_args_list[1].args[2] is mock_ds.hit.get_bulk_plan.return_value
 
+    def test_append_hits_rolls_back_items_when_compensation_fails(self):
+        mock_case = MagicMock(case_id="case-001", classification=CLASSIFICATION.UNRESTRICTED, items=[])
+        hit_1 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)
+        hit_1.howler.id = "hit-001"
+        hit_1.howler.related = []
+        item = CaseItem({"type": "hit", "value": "hit-001", "name": "Hit 1"})
+        mock_ds = MagicMock()
+        mock_ds.hit.multiget_with_versions.return_value = {"hit-001": (hit_1, "1---1")}
+        mock_ds.hit.get_version_write_target.return_value = ("hit", 1, 1)
+
+        original_error = DataStoreException("Failed to save hit back-references while appending hits to case")
+        original_error.written_ids = ["hit-001"]
+        with (
+            patch("howler.services.case_service.datastore", return_value=mock_ds),
+            patch(
+                "howler.services.case_service.post_write_service.bulk_write",
+                side_effect=[original_error, DataStoreException("compensation failed")],
+            ),
+            pytest.raises(DataStoreException, match="Failed to save hit back-references") as exc_info,
+        ):
+            case_service.append_hits(mock_case, [item])
+
+        assert str(exc_info.value) == str(original_error)
+        assert mock_case.items == []
+
     def test_append_hits_rolls_back_case_items_on_bulk_error(self):
         mock_case = MagicMock(case_id="case-001", classification=CLASSIFICATION.UNRESTRICTED, items=[])
         hit_1 = MagicMock(classification=CLASSIFICATION.UNRESTRICTED)

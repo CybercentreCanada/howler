@@ -1142,6 +1142,7 @@ def append_hits(
 
     original_len = len(case.items)
     linked_hits: list[tuple[Hit, str]] = []
+    success = False
     try:
         for item in items:
             hit, hit_version = _validate_and_resolve_hit_item(case, item, loaded_hits.get(item.value), user=user)
@@ -1150,17 +1151,27 @@ def append_hits(
             linked_hits.append((hit, hit_version))
 
         _bulk_add_hit_backreferences(case.case_id, linked_hits, user=user, refresh=refresh)
+        success = True
     except Exception as exc:
         written_ids = getattr(exc, "written_ids", []) if isinstance(exc, DataStoreException) else []
-        _bulk_remove_hit_backreferences(
-            case.case_id,
-            written_ids,
-            linked_hits,
-            user=user,
-            refresh=refresh,
-        )
-        del case.items[original_len:]
+        try:
+            _bulk_remove_hit_backreferences(
+                case.case_id,
+                written_ids,
+                linked_hits,
+                user=user,
+                refresh=refresh,
+            )
+        except Exception as compensation_exc:
+            logger.warning(
+                "Could not compensate hit back-references for case %s after append failure: %s",
+                case.case_id,
+                compensation_exc,
+            )
         raise
+    finally:
+        if not success:
+            del case.items[original_len:]
 
     recompute_case_metadata(case)
     return case
