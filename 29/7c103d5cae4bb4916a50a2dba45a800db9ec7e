@@ -1,0 +1,39 @@
+api/howler/services/search_service.py
+  s_a2336a8c83d1fd::t_895920f96b547c 212-213,491-492
+api/howler/api/v2/annotation.py
+  s_a2336a8c83d1fd::t_3a4628ac35c863 24
+  s_a2336a8c83d1fd::t_3526b5eb0c6806 66
+api/howler/helper/search.py
+  s_a2336a8c83d1fd::t_67bfb5174237b4 1
+api/howler/api/v1/search.py
+  s_a2336a8c83d1fd::t_5dcbe5408420fc 148,272,343,426,522,583,654,731,788
+  s_a2336a8c83d1fd::t_53997310ecdb83 15
+api/howler/api/v2/search.py
+  s_a2336a8c83d1fd::t_beef31c910f53d 282
+  s_a2336a8c83d1fd::t_878290060fd4da 150
+  s_a2336a8c83d1fd::t_93c7ce0345c34d 14
+  s_a2336a8c83d1fd::t_4f0112b23c0657 34,300
+  s_a2336a8c83d1fd::t_b35be74fd97029 237
+api/test/unit/test_annotation_api.py
+  s_a2336a8c83d1fd::t_912140627946ab 44-48
+  s_a2336a8c83d1fd::t_1687574dda9f24 21
+  s_a2336a8c83d1fd::t_036775f3acd0a1 358,360-362,367,370-373,382-384,394,396-398,408,411,413-415,421-422
+api/howler/api/search_utils.py
+  s_a2336a8c83d1fd::t_71705ff049e99b 61-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "297c103d5cae4bb4916a50a2dba45a800db9ec7e",
+  "prompts": {},
+  "sessions": {
+    "s_a2336a8c83d1fd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d660d6eaaffe6RmEJ2x7gocOWF",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

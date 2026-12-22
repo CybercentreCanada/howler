@@ -1,0 +1,21 @@
+api/howler/services/annotation_service.py
+  s_f3e44effe1d5b2::t_297c675235566d 483,494,599
+api/test/unit/test_annotation_service.py
+  s_f3e44effe1d5b2::t_daf4827cf5d45e 251,290,305,350-369,418,422,424,427
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cd8576808d2ef083d28c9e4c3440a5d1e822cf80",
+  "prompts": {},
+  "sessions": {
+    "s_f3e44effe1d5b2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d671066e9ffeOz5IbyHOlB3149",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

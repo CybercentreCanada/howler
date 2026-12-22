@@ -1,0 +1,127 @@
+api/howler/security/login.py
+  s_50423fc50a2c50::t_ba5f1f75012918 177-178
+  s_50423fc50a2c50::t_f2eb3c9aa8f0d1 56,76,175-176
+api/howler/api/v2/annotation.py
+  s_50423fc50a2c50::t_f090f8e3884b34 43-49,77-83
+  s_50423fc50a2c50::t_2f0e0e3e946505 7,13,60-61
+  s_50423fc50a2c50::t_8fcf14a55933e0 1-6,8-10,12,14-24,26-42,50,53,56-59,62-66,68-76,84-87
+  s_50423fc50a2c50::t_ac5c8eceeb3b58 11,67
+  s_50423fc50a2c50::t_f2eb3c9aa8f0d1 25
+  s_50423fc50a2c50::t_3ad22fbc78a7ba 51-52,54-55
+api/howler/odm/random_data.py
+  s_50423fc50a2c50::t_2f0e0e3e946505 651,657,659
+  s_50423fc50a2c50::t_be902144926165 51,53,652-656,658,660-688,1045
+api/howler/datastore/utils.py
+  s_50423fc50a2c50::t_ac5c8eceeb3b58 207-208,216-220,227-234
+api/howler/services/annotation_service.py
+  s_50423fc50a2c50::t_4c809a128ab95b 457
+  s_50423fc50a2c50::t_ac5c8eceeb3b58 346-359
+  s_50423fc50a2c50::t_f4474953562248 174,409,429-430
+  s_50423fc50a2c50::t_acf1546207d915 1,6-17,20-27,30,114,165,168-172,179,182,192,229,249-345,385,387-408,410-428,431-438,440-456,458-459
+  s_50423fc50a2c50::t_3ad22fbc78a7ba 360-377,381-384,386
+  s_50423fc50a2c50::t_5dea69a891a06c 378-380
+  s_50423fc50a2c50::t_fd27be37c7ab13 439
+  s_412c896ce1d56e::t_01475d2bedf7f7 51-52,56
+api/howler/app.py
+  s_50423fc50a2c50::t_8fcf14a55933e0 51,165
+api/howler/api/search_utils.py
+  s_50423fc50a2c50::t_2f0e0e3e946505 15,63-65
+  s_50423fc50a2c50::t_f4fd44b504521c 61-62,95,97-98,135,138,140
+api/test/unit/test_annotation_api.py
+  s_50423fc50a2c50::t_4b69fe9032156b 352,354,375,380-385,387-391,404,406-414
+  s_50423fc50a2c50::t_5dea69a891a06c 81,83,92,98,235-248
+  s_50423fc50a2c50::t_457f5c06814605 1,8,13,15-16,18,213-228,230-234,269-270,272,274-317,319-331,333-351,353,355-370,376,378,392-393,395-403,415,422-428,430-436
+  s_50423fc50a2c50::t_fa437a25dc4e7a 160,165
+  s_50423fc50a2c50::t_9fd2a309ed6806 5,9,22-23,25-26,31-34,36,55-59,118-120,122-123,125-131,137-159,161-163,166-177,210-212
+  s_50423fc50a2c50::t_037d9b81724aeb 28-29
+  s_50423fc50a2c50::t_d1deaa15d7709a 3-4,11,14,19-21,24,27,30,35,60-63,65-80,82,84-91,93-97,99-107,115-117
+  s_50423fc50a2c50::t_8380881bcf1a3e 51-54,132-136,229,264,318,332,394
+  s_50423fc50a2c50::t_f4474953562248 64,108-114,164
+  s_50423fc50a2c50::t_7f696efe4cdc4e 2,7,10,12,17,178-209,249-263,265-268,371-374,377,379,386,405,416-421,429
+  s_50423fc50a2c50::t_5a2a38c8d151d3 6,37-50,121,124,271,273
+api/test/unit/test_search_api_utils.py
+  s_50423fc50a2c50::t_5dea69a891a06c 15,17,88-95
+  s_50423fc50a2c50::t_df159250c87314 175
+  s_50423fc50a2c50::t_5f2bde44f5cf4c 96-97
+api/howler/odm/models/annotation.py
+  s_50423fc50a2c50::t_7c7052049ff619 85-87,159-162,168
+  s_50423fc50a2c50::t_4c809a128ab95b 130
+  s_50423fc50a2c50::t_20a521a958d49f 124-129,131-132
+  s_50423fc50a2c50::t_9c025aacd38557 1-84,88-123,133-158,163-167,169-176,179-195,197-204
+  s_50423fc50a2c50::t_608bc64a2ee641 177-178,196
+api/howler/datastore/howler_store.py
+  s_50423fc50a2c50::t_9c025aacd38557 9,31,108-110
+  s_81a23ef265e081::t_d9fb1ce7133abc 111
+api/howler/datastore/support/build.py
+  s_50423fc50a2c50::t_acf1546207d915 10,72,161
+api/howler/helper/search.py
+  s_50423fc50a2c50::t_ac5c8eceeb3b58 11,30-31,39
+  s_50423fc50a2c50::t_f2eb3c9aa8f0d1 7,115-121,123,126
+  s_50423fc50a2c50::t_2f0e0e3e946505 8,94-114,122,124-125,127-137
+  s_50423fc50a2c50::t_8a0637cc4a9ea2 138-139
+api/howler/services/search_service.py
+  s_50423fc50a2c50::t_ac5c8eceeb3b58 41,68,185-187,286-291
+  s_50423fc50a2c50::t_022a8f1dfe5531 66-67,397
+  s_50423fc50a2c50::t_f2eb3c9aa8f0d1 33-39,215-216,494-495
+  s_50423fc50a2c50::t_df159250c87314 4,188-193
+api/howler/services/user_service.py
+  s_50423fc50a2c50::t_2f0e0e3e946505 288,296,301
+api/howler/datastore/constants.py
+  s_50423fc50a2c50::t_acf1546207d915 17,40
+  s_50423fc50a2c50::t_b6be6c3ee68953 95
+api/howler/api/socket.py
+  s_50423fc50a2c50::t_be902144926165 136-138,143-144,160,204
+  s_50423fc50a2c50::t_457f5c06814605 152
+  s_50423fc50a2c50::t_f090f8e3884b34 6,79-81,139,141-142
+  s_50423fc50a2c50::t_2f0e0e3e946505 140
+api/howler/datastore/collection.py
+  s_50423fc50a2c50::t_c09546d9732a2c 1734
+  s_50423fc50a2c50::t_4c809a128ab95b 1640,1644-1645,1648-1653,1655-1663,1665-1668,1670
+  s_50423fc50a2c50::t_fa437a25dc4e7a 2748-2749
+  s_50423fc50a2c50::t_ba5f1f75012918 1506
+  s_50423fc50a2c50::t_fd27be37c7ab13 1490,1507-1510,1641-1642,1646-1647,1669,1681-1682,1717
+  s_50423fc50a2c50::t_f4474953562248 1643,1654,1664
+api/howler/api/v2/search.py
+  s_50423fc50a2c50::t_2f0e0e3e946505 15,81,153,269,341
+  s_50423fc50a2c50::t_022a8f1dfe5531 271
+  s_50423fc50a2c50::t_f2eb3c9aa8f0d1 9,35,82,240,270,287,305,342
+api/howler/security/socket.py
+  s_50423fc50a2c50::t_f090f8e3884b34 12-13,16-17,128
+  s_50423fc50a2c50::t_4d096eb3cf5273 4,7,27-46
+  s_50423fc50a2c50::t_21aaf0e66afda5 127
+  s_412c896ce1d56e::t_32e9d38ef52ba5 126
+api/test/unit/test_annotation_service.py
+  s_412c896ce1d56e::t_24ef12594238e6 63-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ee6170e7be879950325b7e48a25ae0026208ec37",
+  "prompts": {},
+  "sessions": {
+    "s_412c896ce1d56e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7ac843d2ffe239NnR1quHfSC3",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_50423fc50a2c50": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7aebb5eaffe2T6M1YboMyHbXY",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_81a23ef265e081": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7b695ddcffe1YcSTtYbW2M3mp",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
