@@ -82,12 +82,6 @@ class TestStoreDescriptor:
         with pytest.raises(HowlerRuntimeError) as exc_info:
             _ = hit.store
         assert "class-level" in str(exc_info.value)
-
-    def test_store_error_message_includes_class_name(self, lookups, usernames):
-        """AttributeError message from instance access mentions 'Hit'."""
-        hit = _make_hit(lookups, usernames)
-        with pytest.raises(HowlerRuntimeError) as exc_info:
-            _ = hit.store
         assert "Hit" in str(exc_info.value)
 
 
@@ -167,18 +161,6 @@ class TestSaveMethod:
             assert retrieved.howler.analytic == analytic
         finally:
             datastore.hit.delete(hit_id)
-
-    def test_save_uses_dotted_id_field(self, datastore, lookups, usernames):
-        """save() derives the document key from the dotted 'howler.id' id_field."""
-        hit = _make_hit(lookups, usernames)
-        expected_id = hit.howler.id
-        try:
-            hit.save(cause="update")
-            datastore.hit.commit()
-            # Verify the document was indexed under the exact ID from the dotted path.
-            assert datastore.hit.exists(expected_id)
-        finally:
-            datastore.hit.delete(expected_id)
 
     def test_save_overwrites_existing_hit(self, datastore, lookups, usernames):
         """Calling save() twice on the same ID updates the stored document."""

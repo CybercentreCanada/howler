@@ -32,6 +32,7 @@ class TestTiming:
     call: float = 0.0
     teardown: float = 0.0
     outcome: str = "unknown"
+    http: bool = False
 
     @property
     def total(self) -> float:
@@ -48,6 +49,7 @@ class TestTiming:
             "teardown": round(self.teardown, 6),
             "total": round(self.total, 6),
             "outcome": self.outcome,
+            "http": self.http,
         }
 
 
@@ -72,6 +74,7 @@ class RedundancyReport:
     ranked: list[TestRedundancy]
     zero_unique_count: int
     no_direct_coverage_count: int
+    http_count: int
     total_direct_tests: int
 
 
@@ -81,6 +84,11 @@ class _TimingCollectorPlugin:
     def __init__(self, output_path: Path) -> None:
         self._output_path = output_path
         self._timings: dict[str, TestTiming] = {}
+        self._http_nodeids: set[str] = set()
+
+    def pytest_collection_modifyitems(self, items: list[pytest.Item]) -> None:
+        """Note which tests call the live API server, identified by their use of the ``host`` fixture."""
+        self._http_nodeids.update(item.nodeid for item in items if "host" in getattr(item, "fixturenames", ()))
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         """Accumulate duration and outcome for each test phase."""
@@ -89,7 +97,11 @@ class _TimingCollectorPlugin:
 
         record = self._timings.get(report.nodeid)
         if record is None:
-            record = TestTiming(nodeid=report.nodeid, file=report.nodeid.split("::", 1)[0])
+            record = TestTiming(
+                nodeid=report.nodeid,
+                file=report.nodeid.split("::", 1)[0],
+                http=report.nodeid in self._http_nodeids,
+            )
             self._timings[report.nodeid] = record
 
         setattr(record, report.when, getattr(record, report.when) + float(report.duration))
@@ -135,6 +147,7 @@ def load_timings(timings_path: Path) -> list[TestTiming]:
                 call=float(entry.get("call", 0.0)),
                 teardown=float(entry.get("teardown", 0.0)),
                 outcome=str(entry.get("outcome", "unknown")),
+                http=bool(entry.get("http", False)),
             )
         )
     return records
@@ -209,8 +222,9 @@ def analyze_coverage_redundancy(
     """Compute per-test coverage redundancy from dynamic test-function contexts.
 
     Only ``|run`` contexts are counted so shared fixture setup and teardown do not
-    distort uniqueness. Server-side HTTP coverage stored under the empty context
-    is excluded from ranking and reflected in ``no_direct_coverage_count``.
+    distort uniqueness. Server-side HTTP coverage is stored under the empty context,
+    so tests that call the live API server are neither ranked nor offered as peers:
+    their per-test coverage only reflects client-side setup and assertions.
     """
     data = coverage.CoverageData(basename=str(coverage_path))
     data.read()
@@ -223,10 +237,13 @@ def analyze_coverage_redundancy(
     all_known_nodeids = set(duration_by_nodeid) | set(test_items)
     no_direct_coverage_count = len(all_known_nodeids - set(test_items))
 
+    http_nodeids = {record.nodeid for record in timings if record.http}
+    ranked_items = {nodeid: items for nodeid, items in test_items.items() if nodeid not in http_nodeids}
+
     candidates: list[tuple[bool, float, float, int, str, int, int]] = []
     zero_unique_count = 0
 
-    for nodeid, items in test_items.items():
+    for nodeid, items in ranked_items.items():
         covered = len(items)
         unique = sum(1 for item in items if hit_counts[item] == 1)
         is_zero_unique = unique == 0
@@ -242,7 +259,7 @@ def analyze_coverage_redundancy(
     ranked: list[TestRedundancy] = []
     for is_zero_unique, redundancy_pct, duration, _, nodeid, covered, unique in candidates[:top_n]:
         del is_zero_unique
-        closest_peer, closest_overlap_pct = _find_closest_peer(nodeid, test_items[nodeid], test_items)
+        closest_peer, closest_overlap_pct = _find_closest_peer(nodeid, ranked_items[nodeid], ranked_items)
         ranked.append(
             TestRedundancy(
                 nodeid=nodeid,
@@ -260,6 +277,7 @@ def analyze_coverage_redundancy(
         ranked=ranked,
         zero_unique_count=zero_unique_count,
         no_direct_coverage_count=no_direct_coverage_count,
+        http_count=len(http_nodeids),
         total_direct_tests=len(test_items),
     )
 
@@ -311,6 +329,7 @@ def render_metrics_markdown(
                     "| Tests with no direct `|run` coverage (e.g., HTTP server-only) | "
                     f"{redundancy.no_direct_coverage_count} |"
                 ),
+                f"| Tests excluded from ranking (call the live API server) | {redundancy.http_count} |",
             ]
         )
 
@@ -373,8 +392,8 @@ def render_metrics_markdown(
             f"Based on in-process pytest `|run` {redundancy.unit_label} "
             "(excluding `|setup`, `|teardown`, and the empty server/import context). "
             "Fully shadowed tests (`0` unique) are listed first, slowest first. "
-            "Server-side code hit only over HTTP in `.coverage.server` does not carry per-test context, "
-            "so HTTP-only integration tests are excluded from this table.",
+            "Server-side code hit over HTTP in `.coverage.server` does not carry per-test context, "
+            "so tests that call the live API server are excluded from this table.",
             "",
             f"| Test | Duration | Covered ({redundancy.unit_label}) | Unique | Redundancy | Closest Peer |",
             "| :--- | ---: | ---: | ---: | ---: | :--- |",

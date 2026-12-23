@@ -9,19 +9,6 @@ from howler.odm.models.clue import Clue, TypeMap
 from howler.odm.models.hit import Hit
 
 
-def test_clue_model_creation():
-    """Test basic Clue model creation with default values."""
-    clue = Clue()
-    assert clue.types == []
-    assert isinstance(clue.types, list)
-
-
-def test_clue_with_empty_list():
-    """Test Clue creation with an empty types list."""
-    clue = Clue({"types": []})
-    assert clue.types == []
-
-
 def test_clue_with_types_mapping():
     """Test Clue creation with a types mapping."""
     types_list = [

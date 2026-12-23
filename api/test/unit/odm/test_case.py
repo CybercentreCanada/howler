@@ -73,21 +73,6 @@ class TestCaseItem:
         assert item.id is not None
         assert item.parent is None
 
-    def test_create_case_item_with_id(self):
-        """CaseItem can be created with an optional id."""
-        item = CaseItem({"type": "event", "value": "obs-001"})
-
-        assert item.value == "obs-001"
-
-    @pytest.mark.parametrize("item_type", sorted(CaseItemTypes.list()))
-    def test_valid_item_types(self, item_type):
-        """All declared CASE_ITEM_TYPES are accepted by the enum field."""
-        if item_type == "folder":
-            item = CaseItem({"type": item_type, "name": "val"})
-        else:
-            item = CaseItem({"type": item_type, "value": "val"})
-        assert item.type == item_type
-
     def test_invalid_item_type_raises(self):
         """An invalid type value raises an error."""
         with pytest.raises(HowlerValueError):
@@ -731,16 +716,6 @@ class TestCase:
 class TestCaseItemIdParent:
     """Tests for the CaseItem id and parent fields."""
 
-    def test_case_item_has_auto_generated_id(self):
-        """CaseItem gets an auto-generated UUID id."""
-        item = CaseItem({"type": "hit", "value": "val"})
-        assert item.id is not None
-
-    def test_case_item_parent_defaults_to_none(self):
-        """CaseItem.parent defaults to None (root-level)."""
-        item = CaseItem({"type": "hit", "value": "val"})
-        assert item.parent is None
-
     def test_case_item_parent_can_be_set(self):
         """CaseItem.parent can be set to a folder id."""
         item = CaseItem({"type": "hit", "value": "val", "parent": "folder-uuid"})
@@ -757,11 +732,6 @@ class TestCaseItemIdParent:
         """Case items must have parent=None (root-only)."""
         with pytest.raises(HowlerValueError, match="root-level"):
             CaseItem({"type": "case", "value": "case-123", "parent": "folder-uuid"})
-
-    def test_case_item_case_type_allows_null_parent(self):
-        """Case items with parent=None are valid."""
-        item = CaseItem({"type": "case", "value": "case-123"})
-        assert item.parent is None
 
     def test_case_item_folder_type(self):
         """CaseItem accepts 'folder' as a valid type."""

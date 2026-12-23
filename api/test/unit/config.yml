@@ -42,6 +42,8 @@ logging:
 system:
   type: development
   encryption_key: 0123456789abcdef0123456789abcdef
+  action_queue:
+    batch_timeout: 1
   correlation:
     enabled: true
     batch_size: 5

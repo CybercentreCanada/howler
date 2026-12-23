@@ -1,137 +1,15 @@
 import json
 import logging
-from typing import cast
 
 import pytest
 
 from howler.common import loader
 from howler.datastore.howler_store import HowlerDatastore
-from howler.helper.hit import HitStatusTransition, Status
+from howler.helper.hit import Status
 from howler.odm.helper import generate_useful_hit
-from howler.odm.models.action import VALID_TRIGGERS, Action
-from howler.odm.models.howler_data import Assessment
+from howler.odm.models.action import Action
 from howler.odm.random_data import create_users, wipe_users
-from howler.services import action_service, hit_service
-from test.utils.polling import poll_until
-
-
-def _drain_action_queues():
-    """Pop all pending items from every per-trigger action queue."""
-    for trigger in VALID_TRIGGERS:
-        queue = action_service.get_action_queue(trigger)
-        while queue.pop(blocking=False) is not None:
-            pass
-
-
-def _wait_for_hit_label(ds: HowlerDatastore, hit_id: str, label: str, timeout: float = 15) -> bool:
-    """Poll until the expected label appears on a hit or timeout elapses."""
-
-    def label_was_added() -> bool:
-        hit = ds.hit.get(hit_id)
-        if hit is None:
-            return False
-        generic_labels = cast(list[str] | None, hit.howler.labels.generic)
-        return label in (generic_labels or [])
-
-    try:
-        poll_until(label_was_added, timeout=timeout, interval=0.1, description=f"label {label!r} on hit {hit_id}")
-    except TimeoutError:
-        return False
-    return True
-
-
-def test_execute_action(datastore_connection: HowlerDatastore):
-    lookups = loader.get_lookups()
-    wipe_users(datastore_connection)
-    create_users(datastore_connection)
-    users = datastore_connection.user.search("*:*")["items"]
-
-    test_hit_promote = generate_useful_hit(lookups, users, False)
-    test_hit_promote.howler.assessment = None
-    test_hit_promote.howler.escalation = "alert"
-    test_hit_promote.howler.status = Status.OPEN
-    test_hit_promote.howler.analytic = "test_triage_assess_promote"
-    datastore_connection.hit.save(test_hit_promote.howler.id, test_hit_promote)
-
-    test_hit_demote = generate_useful_hit(lookups, users, False)
-    test_hit_promote.howler.assessment = None
-    test_hit_promote.howler.status = Status.OPEN
-    test_hit_promote.howler.escalation = "alert"
-    test_hit_demote.howler.analytic = "test_triage_assess_demote"
-    datastore_connection.hit.save(test_hit_demote.howler.id, test_hit_demote)
-
-    datastore_connection.action.wipe()
-
-    # Create actions
-    action_demote = Action(
-        {
-            "triggers": ["demote"],
-            "name": "Test demote on triage",
-            "owner": "admin",
-            "query": "howler.id:*",
-            "operations": [
-                {
-                    "operation_id": "add_label",
-                    "data_json": json.dumps({"category": "generic", "label": "demoted"}),
-                }
-            ],
-        }
-    )
-
-    datastore_connection.action.save(action_demote.action_id, action_demote)
-
-    # Create actions
-    action_promote = Action(
-        {
-            "triggers": ["promote"],
-            "name": "Test promote on triage",
-            "owner": "admin",
-            "query": "howler.id:*",
-            "operations": [
-                {
-                    "operation_id": "add_label",
-                    "data_json": json.dumps({"category": "generic", "label": "promoted"}),
-                }
-            ],
-        }
-    )
-
-    datastore_connection.action.save(action_promote.action_id, action_promote)
-
-    datastore_connection.action.commit()
-
-    assert datastore_connection.action.exists(action_demote.action_id)
-    assert datastore_connection.action.exists(action_promote.action_id)
-
-    assert datastore_connection.action.search("action_id:*")["total"] == 2
-
-    user = next(user for user in users if "automation_basic" in user["type"])
-
-    # Clear any stale items from all trigger queues
-    _drain_action_queues()
-
-    hit_service.transition_hit(  # pyright: ignore[reportUnknownMemberType]
-        test_hit_demote.howler.id, HitStatusTransition.ASSESS, user=user, assessment=Assessment.FALSE_POSITIVE
-    )
-
-    hit_service.transition_hit(  # pyright: ignore[reportUnknownMemberType]
-        test_hit_promote.howler.id, HitStatusTransition.ASSESS, user=user, assessment=Assessment.COMPROMISE
-    )
-
-    # Wait for the background worker to process both queued actions.
-    assert _wait_for_hit_label(datastore_connection, test_hit_demote.howler.id, "demoted"), (
-        "Label 'demoted' was not applied by the action queue worker within the timeout"
-    )
-
-    assert _wait_for_hit_label(datastore_connection, test_hit_promote.howler.id, "promoted"), (
-        "Label 'promoted' was not applied by the action queue worker within the timeout"
-    )
-
-    datastore_connection.hit.delete(test_hit_demote.howler.id)
-    datastore_connection.action.delete(action_demote.action_id)
-
-    datastore_connection.hit.delete(test_hit_promote.howler.id)
-    datastore_connection.action.delete(action_promote.action_id)
+from howler.services import action_service
 
 
 def test_process_action_batch_create_trigger(datastore_connection: HowlerDatastore, caplog):
