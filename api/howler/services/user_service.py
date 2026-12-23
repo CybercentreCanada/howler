@@ -322,19 +322,14 @@ def add_access_control(user: dict[str, Any]):
     user["access_control"] = query
 
 
-def _standard_access_control(user: User | dict[str, Any]) -> str:
-    """Return the classification-derived filter for a user, regardless of admin type or enforcement."""
-    classification = user.get("classification") if isinstance(user, dict) else user.classification
-    return build_access_control(str(classification) if classification is not None else None)[1]
-
-
 def _derived_access_control(user: User | dict[str, Any]) -> str | None:
     """Return the classification-derived filter for a non-admin when classification is enforced."""
     user_types = cast(list[str] | None, user.get("type") if isinstance(user, dict) else user.type)
     if "admin" in (user_types or ()) or not cast(bool, CLASSIFICATION.enforce):
         return None
 
-    return _standard_access_control(user)
+    classification = user.get("classification") if isinstance(user, dict) else user.classification
+    return build_access_control(str(classification) if classification is not None else None)[1]
 
 
 def resolve_user_access_control(user: User | dict[str, Any] | None) -> str | None:
@@ -373,11 +368,13 @@ def matches_access_control(
     """Return whether a document satisfies the user's non-default access-control filter.
 
     When the effective filter from ``resolve_user_access_control`` is ``None`` or
-    identical to the standard filter derived from ``user.classification`` (whether
-    the user is an admin or classification enforcement is disabled), this returns
-    ``True`` so callers can rely on ``is_classification_accessible`` without an extra
+    identical to the standard derived filter for ``user.classification`` (for a
+    non-admin while classification enforcement is enabled), this returns ``True``
+    so callers can rely on ``is_classification_accessible`` without an extra
     datastore query. Otherwise, it evaluates the effective Lucene filter against
-    Elasticsearch and fails closed when ``doc_id`` is missing.
+    Elasticsearch and fails closed when ``doc_id`` is missing. A stored filter is
+    always evaluated for admins, or while enforcement is disabled, because
+    ``is_classification_accessible`` does not restrict those users.
 
     Pass ``version`` when the caller holds a specific revision (for example a captured
     record or an emitted event). The filter is then evaluated only against that
@@ -396,7 +393,7 @@ def matches_access_control(
         bool: ``True`` if no custom filter applies or the document matches it.
     """
     access_control = resolve_user_access_control(user)
-    if not access_control or (user is not None and access_control == _standard_access_control(user)):
+    if not access_control or (user is not None and access_control == _derived_access_control(user)):
         return True
 
     if not doc_id or (require_version and not version):

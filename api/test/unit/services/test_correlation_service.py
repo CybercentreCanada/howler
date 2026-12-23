@@ -632,6 +632,9 @@ def _setup_ds(
     mock_ds.case.get.side_effect = lambda cid, *args, **kwargs: versioned_get(
         cases, case_versions, cid, *args, **kwargs
     )
+    mock_ds.case.multiget.side_effect = lambda case_ids, **kwargs: {
+        case_id: versioned_get(cases, case_versions, case_id, **kwargs) for case_id in case_ids if cases.get(case_id)
+    }
     mock_ds.hit.get.side_effect = lambda *args, **kwargs: versioned_get(hits, hit_versions, *args, **kwargs)
     mock_ds.event.get.side_effect = lambda *args, **kwargs: versioned_get(events, event_versions, *args, **kwargs)
     mock_ds.__getitem__.side_effect = lambda item_type: getattr(mock_ds, item_type)
@@ -1201,8 +1204,11 @@ class TestCorrelationBulkRouting:
             for operation in plan.operations
         )
 
-        # Each case is read once to plan the write and once to emit its saved revision.
-        assert mock_ds.case.get.call_count == 4
+        # Each case is read once to plan the write; one multi-get reloads the saved revisions to emit.
+        assert mock_ds.case.get.call_count == 2
+        mock_ds.case.multiget.assert_called_once()
+        assert len(mock_ds.case.multiget.call_args.args[0]) == 2
+        assert mock_ds.case.multiget.call_args.kwargs == {"as_obj": True, "error_on_missing": False, "version": True}
         assert all(call.kwargs == {"as_obj": True, "version": True} for call in mock_ds.case.get.call_args_list)
         versioned_hit_reads = [read for read in mock_ds.hit.get.call_args_list if read.kwargs.get("version")]
         versioned_event_reads = [read for read in mock_ds.event.get.call_args_list if read.kwargs.get("version")]

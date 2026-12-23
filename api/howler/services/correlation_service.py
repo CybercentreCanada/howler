@@ -680,9 +680,11 @@ def process_batch(  # noqa: C901
 
     # Notify connected clients after persistence so case views can refresh promptly.
     # Bulk writes don't return revisions, so reload to send content that matches its revision.
-    for case, _ in modified_cases:
-        saved_case, new_version = ds.case.get(case.case_id, as_obj=True, version=True)  # pyright: ignore[reportUnknownMemberType]
-        if saved_case:
+    if modified_cases:
+        saved_cases = ds.case.multiget(
+            [case.case_id for case, _ in modified_cases], as_obj=True, error_on_missing=False, version=True
+        )
+        for saved_case, new_version in saved_cases.values():
             comms_service.emit_case(saved_case, new_version)
 
     return changed

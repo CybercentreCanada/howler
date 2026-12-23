@@ -346,8 +346,10 @@ class TestMatchesAccessControl:
         collection.exists.assert_not_called()
 
     @pytest.mark.parametrize(("enforce", "user_type"), [(True, ["admin"]), (False, ["user"]), (False, ["admin"])])
-    def test_skips_exists_for_stored_standard_filter_without_enforced_derivation(self, enforce, user_type):
+    def test_evaluates_stored_standard_filter_without_enforced_derivation(self, enforce, user_type):
+        """The classification check does not restrict these users, so their stored filter must be queried."""
         collection = MagicMock(name="hit")
+        collection.exists.return_value = False
         reader = {"uname": "oauth", "type": user_type, "classification": "RESTRICTED", "access_control": "derived-acl"}
 
         with (
@@ -355,9 +357,9 @@ class TestMatchesAccessControl:
             patch("howler.services.user_service.build_access_control", return_value=({}, "derived-acl")),
         ):
             mock_cls.enforce = enforce
-            assert user_service.matches_access_control(reader, lambda: collection, "doc-1") is True
+            assert user_service.matches_access_control(reader, lambda: collection, "doc-1", version="v1") is False
 
-        collection.exists.assert_not_called()
+        collection.exists.assert_called_once_with("doc-1", access_control="derived-acl", version="v1")
 
     def test_checks_exists_for_custom_filter_and_fails_closed_without_doc_id(self):
         collection = MagicMock(name="hit")
