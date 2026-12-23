@@ -5,7 +5,12 @@ from authlib.integrations.flask_client import OAuth
 from flask import current_app, request
 from opentelemetry import trace
 
-from howler.common.exceptions import AccessDeniedException, HowlerValueError, InvalidDataException
+from howler.common.exceptions import (
+    AccessDeniedException,
+    HowlerValueError,
+    InvalidClassification,
+    InvalidDataException,
+)
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION, config
@@ -431,14 +436,24 @@ def _is_admin(user: dict[str, Any]) -> bool:
 
 
 def _sync_user_access_control(data: dict[str, Any], current: dict[str, Any]) -> None:
-    """Refresh derived access_control only for non-admins when needed."""
+    """Derive a missing filter, or refresh the previous derived one, without replacing a custom filter."""
     if _is_admin(data):
         return
 
-    classification_changed = data.get("classification") != current.get("classification")
-    explicit_access_control = data.get("access_control") != current.get("access_control")
-    if (classification_changed or not data.get("access_control")) and not explicit_access_control:
-        add_access_control(data)
+    access_control = data.get("access_control")
+    if access_control:
+        if access_control != current.get("access_control") or data.get("classification") == current.get(
+            "classification"
+        ):
+            return
+        try:
+            _, previous_derived = build_access_control(current.get("classification"))
+        except InvalidClassification:
+            return
+        if access_control != previous_derived:
+            return
+
+    add_access_control(data)
 
 
 def save_user_account(

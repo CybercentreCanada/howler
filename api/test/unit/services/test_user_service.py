@@ -215,9 +215,29 @@ class TestSaveUserAccountAccessControl:
         mock_aac.assert_called_once()
         assert saved["access_control"] == "derived-acl"
 
+    def test_save_user_account_refreshes_previous_derived_filter_on_classification_change(self):
+        """A resubmitted derived filter follows the new classification instead of being kept as custom."""
+        _, previous = user_service.build_access_control("UNRESTRICTED")
+        _, mock_aac, saved = _save_user_account(
+            _make_existing_user(classification="UNRESTRICTED", access_control=previous),
+            _make_existing_user(classification="RESTRICTED", access_control=previous),
+            ROOT,
+            wraps=lambda u: u.update({"access_control": "derived-acl"}),
+        )
+
+        mock_aac.assert_called_once()
+        assert saved["access_control"] == "derived-acl"
+
     @pytest.mark.parametrize(
         ("existing", "updated", "actor", "expected_acl"),
         [
+            # A classification change keeps an unchanged custom filter.
+            (
+                _make_existing_user(classification="UNRESTRICTED", access_control=CUSTOM_ACL),
+                _make_existing_user(classification="RESTRICTED", access_control=CUSTOM_ACL),
+                ROOT,
+                CUSTOM_ACL,
+            ),
             # Self-update keeps a custom filter.
             (
                 _make_existing_user(name="Alice Old", access_control=CUSTOM_ACL),
