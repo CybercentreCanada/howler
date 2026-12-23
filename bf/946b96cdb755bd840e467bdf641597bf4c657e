@@ -1,0 +1,27 @@
+ui/src/locales/fr/translation.json
+  s_d49fd2fbc4a8f7::t_da9d3fa2c9325e 914-915
+ui/src/components/routes/home/NotificationCard.tsx
+  s_d49fd2fbc4a8f7::t_da9d3fa2c9325e 194-205,211-212,218
+ui/src/components/routes/home/NotificationCard.test.tsx
+  s_d49fd2fbc4a8f7::t_da9d3fa2c9325e 4,57,106-186,204
+ui/src/locales/en/translation.json
+  s_d49fd2fbc4a8f7::t_da9d3fa2c9325e 914-915
+ui/src/api/v2/notification/index.ts
+  s_d49fd2fbc4a8f7::t_da9d3fa2c9325e 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bf946b96cdb755bd840e467bdf641597bf4c657e",
+  "prompts": {},
+  "sessions": {
+    "s_d49fd2fbc4a8f7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5be0f9d2ffeMlKbn44RNU6ZA1",
+        "model": "claude-sonnet-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
