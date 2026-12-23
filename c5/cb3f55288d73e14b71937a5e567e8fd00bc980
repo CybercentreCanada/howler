@@ -1,0 +1,35 @@
+api/test/unit/services/test_correlation_service.py
+  s_4ca1dc3e4b6bc4::t_2e58cdb07987a8 719,1668
+  s_4ca1dc3e4b6bc4::t_258d70847f9ae5 718,720,1206-1207,1667,1669
+api/test/unit/actions/test_add_to_bundle.py
+  s_4ca1dc3e4b6bc4::t_258d70847f9ae5 151
+api/test/unit/endpoints/test_case_endpoint.py
+  s_4ca1dc3e4b6bc4::t_258d70847f9ae5 415,452
+api/test/unit/services/test_ingest_correlation.py
+  s_4ca1dc3e4b6bc4::t_258d70847f9ae5 154,366
+api/test/unit/test_socket.py
+  s_4ca1dc3e4b6bc4::t_258d70847f9ae5 164-186,214,232,236,247
+  s_4ca1dc3e4b6bc4::t_5d64e053fe15b2 163
+api/test/unit/services/test_bundle_compat_service.py
+  s_4ca1dc3e4b6bc4::t_258d70847f9ae5 60
+api/test/unit/services/test_case_service.py
+  s_4ca1dc3e4b6bc4::t_258d70847f9ae5 1582,1609,3090,3136,3198
+api/howler/services/correlation_service.py
+  s_4ca1dc3e4b6bc4::t_2e58cdb07987a8 684
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c5cb3f55288d73e14b71937a5e567e8fd00bc980",
+  "prompts": {},
+  "sessions": {
+    "s_4ca1dc3e4b6bc4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5cd034bfffeiZU7uXBxMfDC5Z",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
