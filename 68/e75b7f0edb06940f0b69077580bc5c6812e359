@@ -1,0 +1,63 @@
+api/test/integration/test_fake_datastore_contract.py
+  s_d49fd2fbc4a8f7::t_bcfe509823f6a8 17,40
+  s_d49fd2fbc4a8f7::t_ffbfcd57cd3528 1-7,9,13-16,18-39,41-43,58-109,112-116,163-170
+  s_d49fd2fbc4a8f7::t_e5a0a9caef5879 8,110-111,117-160
+  s_d49fd2fbc4a8f7::t_f8f3a989e376f1 161-162
+  s_d49fd2fbc4a8f7::t_aa0f3b170c6009 10,44-57,177
+  s_d49fd2fbc4a8f7::t_c1c15d972996e1 11-12,171-176,178-189
+api/test/unit/services/test_case_service.py
+  s_d49fd2fbc4a8f7::t_13236eb2a6a531 22
+  s_d49fd2fbc4a8f7::t_bcfe509823f6a8 571,573-574,576,578-579,3287,3289-3290,3292,3294-3295,3297,3299,3305,3310
+  s_d49fd2fbc4a8f7::t_5a0f33f95971d8 42,1164-1167,1169-1170,1172-1173,1181
+  s_d49fd2fbc4a8f7::t_a8193d0d028f01 20,35-41,43-76,499-508,518,520-521,524,526-527,529-533,535-536,538,540-544,547-549,551,553-557,560,562-565,567,569,598,600-602,604,606-607,654,656-660,662-663,665,667,669-674,676-680,809-812,815,817-820,822-823,837-839,841-842,844-846,874,876-877,879,881-883,1175-1179,1183-1187,1510-1514,1516,1518-1521,1524-1528,1530,1532-1535,2992,3006-3010,3012-3013,3015-3016,3019,3021-3023,3037,3039-3040,3042-3043,3046,3049,3053,3097,3101,3105,3197-3198,3205-3208,3211
+  s_d49fd2fbc4a8f7::t_eae33c3cea5420 1180,1182
+  s_d49fd2fbc4a8f7::t_83cfed292cadca 824-836,2993-3005,3024-3036
+api/test/README.md
+  s_d49fd2fbc4a8f7::t_2efd44eeafa7ef 1-23,28,31-32,38-51
+  s_d49fd2fbc4a8f7::t_bcfe509823f6a8 26-27,29-30,33-37,52
+  s_d49fd2fbc4a8f7::t_b9d8f4ba8532ac 24-25
+AGENTS.md
+  s_d49fd2fbc4a8f7::t_ef620477b4927e 47
+api/test/utils/fake_datastore.py
+  s_d49fd2fbc4a8f7::t_bcfe509823f6a8 3-4,63-66,124-125
+  s_d49fd2fbc4a8f7::t_3c57b7509336b1 1-2,5-13,16-18,20-59,62,67-98,101-103,106-108,113,120-123,126-131,139-151,154-164
+  s_d49fd2fbc4a8f7::t_83cfed292cadca 14,60-61,99-100,104-105,109-112,114-119,132-137
+  s_d49fd2fbc4a8f7::t_daab2796094b4e 138
+  s_d49fd2fbc4a8f7::t_b9d8f4ba8532ac 15,19,152-153
+api/test/unit/endpoints/test_auth_endpoint.py
+  s_d49fd2fbc4a8f7::t_b9d8f4ba8532ac 30
+api/test/unit/services/test_event_service.py
+  s_d49fd2fbc4a8f7::t_b9d8f4ba8532ac 11-23,35,37-38,42,268,272,274-276,280,282,284-285,289,291,293,296-297,299,301,305,308
+api/test/unit/actions/test_add_to_bundle.py
+  s_d49fd2fbc4a8f7::t_b9d8f4ba8532ac 7-8,112-113,135-136,154-155
+  s_d49fd2fbc4a8f7::t_c1c15d972996e1 106,110,156-157
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_d49fd2fbc4a8f7::t_b9d8f4ba8532ac 922-924,926,928
+api/test/unit/endpoints/test_notification_endpoint.py
+  s_d49fd2fbc4a8f7::t_b9d8f4ba8532ac 11,503,516
+api/test/unit/services/test_notification_service.py
+  s_d49fd2fbc4a8f7::t_b9d8f4ba8532ac 3,11,35-48,117-119,121,123-125,127-129,131,133-134,136-138,141-143,149-150,154,156,159-166,169,173-175,180-181,184,188
+api/test/unit/test_acl_and_id_immutability.py
+  s_d49fd2fbc4a8f7::t_8a911fcdb1a324 241,246,270,278
+  s_d49fd2fbc4a8f7::t_b9d8f4ba8532ac 12,20,182-183,185-194,236,240,243,245,247,263,265-269,271-277,279-282,284-285
+api/test/unit/endpoints/test_case_endpoint.py
+  s_d49fd2fbc4a8f7::t_b9d8f4ba8532ac 13,53-63,404-406,416,425,429,435,449,458,466
+api/test/unit/ai_triage/test_service.py
+  s_d49fd2fbc4a8f7::t_b9d8f4ba8532ac 14,322-324,326,332
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "68e75b7f0edb06940f0b69077580bc5c6812e359",
+  "prompts": {},
+  "sessions": {
+    "s_d49fd2fbc4a8f7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5be0f9d2ffeMlKbn44RNU6ZA1",
+        "model": "claude-sonnet-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
