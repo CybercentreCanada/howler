@@ -1,0 +1,35 @@
+api/test/integration/test_fake_datastore_contract.py
+  s_d49fd2fbc4a8f7::t_bcfe509823f6a8 15,38
+  s_d49fd2fbc4a8f7::t_13236eb2a6a531 10
+  s_d49fd2fbc4a8f7::t_ffbfcd57cd3528 1-9,11-14,16-37,39-107
+api/test/unit/services/test_case_service.py
+  s_d49fd2fbc4a8f7::t_13236eb2a6a531 22
+  s_d49fd2fbc4a8f7::t_bcfe509823f6a8 571,573-574,576,578-579,3248,3250-3251,3253,3255-3256,3258,3260,3266,3271
+  s_d49fd2fbc4a8f7::t_5a0f33f95971d8 42,1151-1154,1156-1157,1159-1160,1168
+  s_d49fd2fbc4a8f7::t_a8193d0d028f01 20,35-41,43-76,499-508,518,520-521,524,526-527,529-533,535-536,538,540-544,547-549,551,553-557,560,562-565,567,569,598,600-602,604,606-607,654,656-660,662-663,665,667,669-674,676-680,809-812,815,817-820,822-826,828-829,831-833,861,863-864,866,868-870,1162-1166,1170-1174,1497-1501,1503,1505-1508,1511-1515,1517,1519-1522,2979-2984,2986-2987,2989-2990,2993,2995-2998,3000-3001,3003-3004,3007,3010,3014,3058,3062,3066,3158-3159,3166-3169,3172
+  s_d49fd2fbc4a8f7::t_eae33c3cea5420 1167,1169
+api/test/README.md
+  s_d49fd2fbc4a8f7::t_2efd44eeafa7ef 1-23,27,30-31,37-50
+  s_d49fd2fbc4a8f7::t_bcfe509823f6a8 24-26,28-29,32-36,51
+AGENTS.md
+  s_d49fd2fbc4a8f7::t_ef620477b4927e 47
+api/test/utils/fake_datastore.py
+  s_d49fd2fbc4a8f7::t_bcfe509823f6a8 3-4,63-66,112-113
+  s_d49fd2fbc4a8f7::t_3c57b7509336b1 1-2,5-62,67-111,114-143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0e1c8312d6204f5f8ca1cd2f4074efdc166b5c75",
+  "prompts": {},
+  "sessions": {
+    "s_d49fd2fbc4a8f7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5be0f9d2ffeMlKbn44RNU6ZA1",
+        "model": "claude-sonnet-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
