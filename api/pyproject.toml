@@ -21,6 +21,7 @@ omit = [
     "howler/helper/ws.py",
     "howler/odm/models/*",
     "howler/odm/random_data.py",
+    "build_scripts/*",
 ]
 
 branch = true
