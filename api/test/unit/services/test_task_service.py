@@ -7,7 +7,7 @@ import pytest
 
 from howler.common.exceptions import ForbiddenException
 from howler.config import CLASSIFICATION
-from howler.services import task_service
+from howler.services import task_service, user_service
 
 
 def _task(
@@ -26,9 +26,10 @@ def _task(
     }
 
 
-def _user(uname: str = "alice"):
+def _user(uname: str = "alice", user_type: list[str] | None = None):
     return SimpleNamespace(
         uname=uname,
+        type=user_type if user_type is not None else ["user"],
         access_control="classification:UNRESTRICTED",
         classification=CLASSIFICATION.UNRESTRICTED,
     )
@@ -114,7 +115,7 @@ class TestSearchTasks:
         mock_datastore.return_value.case.stream_search.assert_called_once_with(
             'tasks.assignment:"alice\\+\\"analyst"',
             fl=task_service._CASE_SEARCH_FIELDS,
-            access_control=user.access_control,
+            access_control=user_service.resolve_user_access_control(user),
             as_obj=False,
         )
 
@@ -169,7 +170,8 @@ class TestSearchTasks:
         assert result["has_more"] is False
 
     @patch("howler.services.task_service.datastore")
-    def test_missing_access_control_fails_closed(self, mock_datastore):
+    def test_missing_access_control_fails_closed(self, mock_datastore, monkeypatch):
+        monkeypatch.setattr(CLASSIFICATION, "enforce", False)
         user = _user()
         user.access_control = None
 
@@ -177,3 +179,16 @@ class TestSearchTasks:
             task_service.search_tasks(user)
 
         mock_datastore.return_value.case.stream_search.assert_not_called()
+
+    @patch("howler.services.task_service.datastore")
+    def test_missing_access_control_derives_filter_when_enforced(self, mock_datastore, monkeypatch):
+        monkeypatch.setattr(CLASSIFICATION, "enforce", True)
+        user = _user()
+        user.access_control = None
+        mock_datastore.return_value.case.stream_search.return_value = iter([])
+
+        with patch("howler.services.task_service.resolve_user_access_control", return_value="derived-acl") as mock_acl:
+            task_service.search_tasks(user)
+
+        mock_acl.assert_called_once_with(user)
+        assert mock_datastore.return_value.case.stream_search.call_args.kwargs["access_control"] == "derived-acl"

@@ -61,13 +61,13 @@ class TestSaveMethod:
         )
 
     @patch("howler.odm.mixins.datastore")
-    def test_save_returns_false_on_failure(self, mock_datastore):
-        """save returns False when the underlying collection.save returns False."""
+    def test_save_returns_the_version_token(self, mock_datastore):
+        """save returns the version token from the underlying collection.save."""
         mock_ds = MagicMock()
-        mock_ds.__getitem__.return_value.save.return_value = False
+        mock_ds.__getitem__.return_value.save.return_value = "5---2"
         mock_datastore.return_value = mock_ds
 
         instance = _FakeModel()
         result = instance.save(version="v1")
 
-        assert result is False
+        assert result == "5---2"

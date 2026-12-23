@@ -8,7 +8,7 @@ from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION, config
 from howler.odm.models.action import VALID_TRIGGERS
 from howler.odm.models.user import User
-from howler.services import ai_service
+from howler.services import ai_service, user_service
 
 logger = get_logger(__file__)
 
@@ -49,7 +49,7 @@ def execute(
         if not user:
             return report("error", "No user specified", "AI Triage cannot run without a provided user.")
 
-        if CLASSIFICATION.enforce and not user.access_control:
+        if CLASSIFICATION.enforce and not user_service.resolve_user_access_control(user):
             return report(
                 "error",
                 "Invalid Access Control",

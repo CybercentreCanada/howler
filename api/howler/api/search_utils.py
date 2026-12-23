@@ -13,6 +13,7 @@ from howler.common.logging import get_logger
 from howler.config import config
 from howler.datastore.exceptions import InvalidScrollTokenException, SearchException
 from howler.odm.models.user import User
+from howler.services import user_service
 
 logger = get_logger(__file__)
 
@@ -58,15 +59,8 @@ def _scroll_token_key() -> bytes:
 
 
 def _access_fingerprint(user: User) -> str:
-    """Hash the user's access-control filter, using an empty string when it is absent.
-
-    Args:
-        user: The user whose access-control filter is fingerprinted.
-
-    Returns:
-        The SHA-256 hex digest of the stringified filter.
-    """
-    return hashlib.sha256(str(user["access_control"] or "").encode()).hexdigest()
+    """Hash the user's effective access-control filter, using an empty string when none applies."""
+    return hashlib.sha256(str(user_service.resolve_user_access_control(user) or "").encode()).hexdigest()
 
 
 def _query_fingerprint(query: str) -> str:
@@ -96,12 +90,13 @@ def _normalize_indexes(indexes: str) -> str:
 def issue_scroll_token(user: User, indexes: str, scroll_id: str, query: str) -> str:
     """Encrypt a scroll ID with the opener, index set, query, and access-control fingerprint it is bound to."""
     _warn_if_default_secret()
-    claims = {
+    indexes = _normalize_indexes(indexes)
+    claims: dict[str, str] = {
         "a": _access_fingerprint(user),
-        "i": _normalize_indexes(indexes),
+        "i": indexes,
         "q": _query_fingerprint(query),
         "s": scroll_id,
-        "u": user["uname"],
+        "u": cast(str, user["uname"]),
     }
     payload = json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()
     return _jwe.serialize_compact(dict(_SCROLL_TOKEN_HEADER), payload, _scroll_token_key()).decode("ascii")
@@ -135,9 +130,10 @@ def resolve_deep_paging_id(user: User, indexes: str, deep_paging_id: str | None,
         return deep_paging_id
 
     claims = read_scroll_token(deep_paging_id)
+    indexes = _normalize_indexes(indexes)
     if (
         claims["u"] != user["uname"]
-        or claims["i"] != _normalize_indexes(indexes)
+        or claims["i"] != indexes
         or not hmac.compare_digest(claims["q"].encode(), _query_fingerprint(query).encode())
         or not hmac.compare_digest(claims["a"].encode(), _access_fingerprint(user).encode())
     ):

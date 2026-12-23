@@ -111,8 +111,8 @@ def execute(query: str, bundle_id: str | None = None, user: User | None = None, 
             case_service.append_hits(case, pending_items, user=user, refresh=True)
 
         if len(case.items) != original_item_count:
-            case.save(refresh="wait_for")
-            comms_service.emit("cases", {"case": case.as_primitives()})
+            new_version = case.save(refresh="wait_for")
+            comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
 
         if skipped:
             report.append(

@@ -14,7 +14,7 @@ from howler.datastore.utils import needs_internal_id_for_dossiers, strip_id_fiel
 from howler.helper.search import get_collection, has_access_control
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import hit_service, lucene_service, search_service
+from howler.services import hit_service, lucene_service, search_service, user_service
 from howler.utils.net_utils import generate_params
 
 SUB_API = "search"
@@ -235,7 +235,7 @@ def explain_query(index, **kwargs):
 @generate_swagger_docs()
 @search_api.route("/count/<index>", methods=["GET", "POST"])
 @api_login(required_priv=["R"])
-def count(index, **kwargs):
+def count(index: str, **kwargs: Any):
     """Returns number of documents matching a query. Uses lucene search syntax for query.
 
     Variables:
@@ -262,7 +262,7 @@ def count(index, **kwargs):
         "count": 201,                          # Total results found
     }
     """
-    user = kwargs["user"]
+    user: User = kwargs["user"]
     collection = get_collection(index, user)
 
     if collection is None:
@@ -279,7 +279,7 @@ def count(index, **kwargs):
         }
     )
 
-    access_control = user["access_control"] if has_access_control(index) else None
+    access_control = user_service.resolve_user_access_control(user) if has_access_control(index) else None
 
     query = req_data.get("query", None)
     if not query:
@@ -298,7 +298,7 @@ def count(index, **kwargs):
 @generate_swagger_docs()
 @search_api.route("/facet/<indexes>", methods=["GET", "POST"])
 @api_login(required_priv=["R"])
-def facet(indexes: str, **kwargs):
+def facet(indexes: str, **kwargs: Any):
     """Perform field analysis on the selected fields. (Also known as facetting in lucene).
 
     This essentially counts the number of instances a field is seen with each specific
@@ -332,7 +332,7 @@ def facet(indexes: str, **kwargs):
         ...
     }
     """
-    user = kwargs["user"]
+    user: User = kwargs["user"]
 
     fields = ["query", "mincount", "rows"]
     multi_fields = ["filters", "fields"]

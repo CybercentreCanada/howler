@@ -7,6 +7,7 @@ from flask import Flask, Response
 
 from howler.actions.models import DISPATCHER_ARGUMENTS
 from howler.odm.models.action import Action
+from howler.odm.models.user import User
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +32,16 @@ def _build_action() -> Action:
 
 def _configure_auth(mock_auth_service, mock_quota_tracker):
     mock_auth_service.bearer_auth.return_value = (
-        {"uname": "test", "type": ["admin"], "api_quota": 1000},
+        User(
+            {
+                "uname": "test",
+                "name": "Test",
+                "type": ["admin"],
+                "api_quota": 1000,
+                "password": "unused",
+                "is_active": True,
+            }
+        ),
         ["R", "E"],
     )
     mock_quota_tracker.begin.return_value = True
@@ -323,6 +333,7 @@ def test_delete_action_uses_get_and_preserves_responses(
         user_data.uname = uname
         user_data.type = user_type
         user_data.api_quota = 1000
+        user_data.is_active = True
         return user_data
 
     action_col = mock_datastore.return_value.action

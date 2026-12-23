@@ -77,6 +77,9 @@ def _make_datastore(hit_ids: list[str], cases: list[MagicMock] = ()):
     )
     ds.case.get.side_effect = lambda key, **kw: (next(case for case in cases if case.case_id == key), "v1")
     ds.hit.update_by_query.side_effect = lambda query, ops, **kw: events.append(("related", len(ops))) or 1
+    ds.annotation.delete_by_search_object.side_effect = lambda query, **kw: events.append(
+        ("annotations", len(query["bool"]["filter"][1]["terms"]["link.id"]))
+    )
     return ds, events
 
 
@@ -107,8 +110,12 @@ def test_walks_bounded_pages_and_cleans_references_of_deleted_hits(remove, refre
         200,
         200,
         200,
+        200,
+        200,
+        200,
         2,
         ["last"],
+        2,
         2,
     ]
     assert all(
@@ -158,7 +165,7 @@ def test_delete_rechecks_predicate_and_skips_cleanup_for_surviving_hits(remove):
         {"ids": {"values": ["*", "extended"]}},
     ]
     remove.assert_not_called()
-    assert events[-1] == ("related", 1)
+    assert events[-2:] == [("related", 1), ("annotations", 1)]
 
 
 @pytest.mark.parametrize("error_msg", ["Multi-get failed for index hit-000001", "Incomplete Elasticsearch multi-get"])

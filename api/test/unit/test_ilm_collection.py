@@ -279,6 +279,21 @@ class TestExists:
             track_total_hits=True,
         )
 
+    @pytest.mark.parametrize(
+        ("version", "expected"), [("testcol-000002---7---2", True), ("testcol-000002---6---2", False)]
+    )
+    def test_exists_with_version_only_matches_that_searchable_revision(
+        self, mock_datastore: MagicMock, version: str, expected: bool
+    ):
+        """A filtered check bound to a version fails closed when the searchable revision differs."""
+        col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
+        mock_datastore.client.search.return_value = {
+            "hits": {"hits": [{"_index": "testcol-000002", "_id": "doc", "_seq_no": 7, "_primary_term": 2}]}
+        }
+
+        assert col.exists("doc", access_control="howler.analytic:allowed", version=version) is expected
+        assert mock_datastore.client.search.call_args.kwargs["seq_no_primary_term"] is True
+
     def test_exists_falls_back_to_search_after_bad_request(self, mock_datastore, caplog):
         """Unexpected multi-index alias errors recover through the alias-safe search."""
         col = _make_collection(mock_datastore)

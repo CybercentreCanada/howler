@@ -1,15 +1,16 @@
-from collections.abc import Callable, Sequence
-from typing import Any, Literal, TypeVar
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any, Literal, TypeVar, cast
 
-from howler.common.exceptions import ResourceExists
+from howler.common.exceptions import HowlerValueError, ResourceExists
 from howler.common.loader import datastore
 from howler.datastore.collection import ESCollection
+from howler.datastore.howler_store import HowlerDatastore
 from howler.datastore.write_context import WriteContext
 from howler.odm.base import Model
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
-from howler.services import post_write_service
+from howler.services import annotation_service, post_write_service
 from howler.services.post_write_service import RecordType
 
 RecordT = TypeVar("RecordT", Hit, Event)
@@ -89,6 +90,32 @@ def collect_unwritten_warnings(
     return written_ids, skipped_ids, warnings
 
 
+def delete_records(
+    index: Literal["hit", "event"],
+    record_ids: Iterable[str],
+    *,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+    ds: HowlerDatastore | None = None,
+) -> list[str]:
+    """Delete records and their linked annotations, cleaning up confirmed deletions even if a later one fails.
+
+    Args:
+        index: Index containing the records.
+        record_ids: IDs of the records to delete.
+        refresh: Refresh policy for the record and annotation deletes.
+        ds: Optional datastore override.
+
+    Returns:
+        list[str]: IDs of the records that were deleted.
+    """
+    store = ds if ds is not None else datastore()
+    with annotation_service.cleanup_deleted_targets(index, refresh=refresh, ds=store) as deleted:
+        for record_id in record_ids:
+            if cast("Any", store[index].delete)(record_id, refresh=refresh):
+                deleted.append(record_id)
+    return deleted
+
+
 def overwrite_record(
     index: str,
     id: str,
@@ -96,7 +123,7 @@ def overwrite_record(
     version: str | None,
     user: User | None = None,
     refresh: Literal["true", "false", "wait_for"] | None = None,
-) -> bool:
+) -> str:
     """Replace a record in an index, guarded by its version.
 
     Hits and events reach the post-write hook once the save succeeds.
@@ -110,8 +137,25 @@ def overwrite_record(
         refresh: Optional datastore refresh strategy ("true", "false", "wait_for").
 
     Returns:
-        bool: True if the record was saved.
+        str: The version token of the saved record.
+
+    Raises:
+        HowlerValueError: If the record's embedded ``howler.id`` does not match ``id``.
     """
+    if isinstance(record, (Hit, Event)):
+        embedded_ids: list[Any] = [record.howler.id]
+    else:
+        record_dict = cast(dict[str, Any], record)
+        if any(key.startswith("howler.id.") for key in record_dict):
+            raise HowlerValueError("Cannot change howler.id during overwrite.")
+        howler_data = record_dict.get("howler")
+        embedded_ids = [record_dict["howler.id"]] if "howler.id" in record_dict else []
+        if isinstance(howler_data, dict) and "id" in howler_data:
+            embedded_ids.append(howler_data["id"])
+
+    if any(embedded_id != id for embedded_id in embedded_ids):
+        raise HowlerValueError("Cannot change howler.id during overwrite.")
+
     result = datastore()[index].save(id, record, version=version, refresh=refresh)
     records = (record,) if isinstance(record, (Hit, Event)) else ()
     write_context = WriteContext(cause="update", user=user, records=records, refresh=refresh)

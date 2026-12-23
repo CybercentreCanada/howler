@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from howler.common.exceptions import HowlerAttributeError
 from howler.config import config
@@ -6,6 +6,7 @@ from howler.datastore.collection import ESCollection, logger
 from howler.odm.base import Compound
 from howler.odm.models.action import Action
 from howler.odm.models.analytic import Analytic
+from howler.odm.models.annotation import Annotation
 from howler.odm.models.case import Case
 from howler.odm.models.clue import Clue
 from howler.odm.models.config import ILMIndexConfig
@@ -27,6 +28,7 @@ INDEXES = {
     "hit": Hit,
     "event": Event,
     "case": Case,
+    "annotation": Annotation,
     "template": Template,
     "overview": Overview,
     "analytic": Analytic,
@@ -102,6 +104,10 @@ class HowlerDatastore:
     @property
     def case(self) -> ESCollection[Case]:
         return self.ds.case
+
+    @property
+    def annotation(self) -> ESCollection[Annotation]:
+        return cast(ESCollection[Annotation], self.ds.annotation)
 
     @property
     def template(self) -> ESCollection[Template]:

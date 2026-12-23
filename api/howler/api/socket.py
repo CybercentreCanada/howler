@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+from collections.abc import Callable
 from typing import Any
 
 from flask import Blueprint, request
@@ -11,13 +12,14 @@ from opentelemetry import trace
 import howler.services.comms_service as comms_service
 import howler.services.viewer_service as viewer_service
 from howler.api import ok, unauthorized
+from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.helper.ws import ConnectionClosed, Server
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.security.socket import websocket_auth, ws_response
+from howler.security.socket import require_current_reader, send_ws_event, websocket_auth, ws_response
 from howler.security.utils import is_classification_accessible
-from howler.services import case_service
+from howler.services import case_service, user_service
 from howler.utils.socket_utils import check_action
 
 HWL_INTERPOD_COMMS_SECRET = os.getenv("HWL_INTERPOD_COMMS_SECRET", "secret")
@@ -75,7 +77,14 @@ def get_viewers(entity_id: str, **kwargs):  # pragma: no cover
 @tracer.start_as_current_span(f"{__name__}.connect")
 @socket_api.route("/connect", websocket=True)  # type: ignore
 @websocket_auth(required_priv=["R"])
-def connect(ws: Server, *args: Any, ws_id: str, user: User | None = None, **kwargs):  # noqa: C901
+def connect(  # noqa: C901
+    ws: Server,
+    *args: Any,
+    ws_id: str,
+    current_reader: Callable[[], User | None],
+    required_type: list[str] | None = None,
+    **kwargs: Any,
+):
     """Connect to the server to monitor for updates via websocket
 
     Variables:
@@ -89,55 +98,116 @@ def connect(ws: Server, *args: Any, ws_id: str, user: User | None = None, **kwar
     """
     logger.info("%s: WS connect handler started", ws_id)
     outstanding_actions: list[tuple[str, str, bool]] = []
+    actor: User | None = None
+    allowed_types = required_type if required_type is not None else ["admin", "user"]
 
     def send_hit(data: dict[str, Any]):
         """Send an access-controlled hit update to the websocket client."""
-        if user and user.classification:
-            if not is_classification_accessible(user, data["hit"].get("classification")):
-                return
+        reader = require_current_reader(ws, current_reader, allowed_types)
+        if reader is None:
+            return
+        hit_data = data["hit"]
+        if not is_classification_accessible(reader, hit_data.get("classification")):
+            return
+        hit_id = hit_data.get("howler", {}).get("id")
+        if not user_service.matches_access_control(
+            reader,
+            lambda: datastore().hit,
+            hit_id,
+            version=data.get("version"),
+            use_dispatch_cache=True,
+            require_version=True,
+        ):
+            return
 
-        logger.debug("Sending hit update: %s", data["hit"]["howler"]["id"])
-        ws.send(ws_response("hits", data))
+        logger.debug("Sending hit update: %s", hit_id)
+        send_ws_event(ws, "hits", data)
 
     def send_broadcast(data: dict[str, str]):
         """Send a broadcast event to the websocket client."""
+        if require_current_reader(ws, current_reader, allowed_types) is None:
+            return
+
         logger.debug("Sending broadcast: %s", data)
-        ws.send(ws_response("broadcast", {"event": data}))
+        send_ws_event(ws, "broadcast", {"event": data})
 
     def send_action(data: dict[str, str]):
         """Send an action update to the websocket client."""
+        if require_current_reader(ws, current_reader, allowed_types) is None:
+            return
+
         logger.debug("Sending action: %s", data)
-        ws.send(ws_response("action", data))
+        send_ws_event(ws, "action", data)
 
     def send_notification(data: dict[str, str]):
         """Send a notification only to its intended recipient."""
-        if not user or data.get("recipient") != user.uname:
+        reader = require_current_reader(ws, current_reader, allowed_types)
+        if reader is None or data.get("recipient") != reader.uname:
             return
 
-        logger.debug("Sending notification to %s", user.uname)
-        ws.send(ws_response("notification", data))
+        logger.debug("Sending notification to %s", reader.uname)
+        send_ws_event(ws, "notification", data)
 
     def send_case(data: dict[str, Any]):  # pragma: no cover
         """Send an access-controlled case update to the websocket client."""
-        case_data = data.get("case", {})
+        reader = require_current_reader(ws, current_reader, allowed_types)
+        if reader is None:
+            return
 
-        if user and user.classification:
-            if not is_classification_accessible(user, case_data.get("classification")):
-                return
-
-            case_service.filter_case_items_by_classification(case_data, user.classification)
+        case_data = {**data.get("case", {})}
+        if not is_classification_accessible(reader, case_data.get("classification")):
+            return
+        if not user_service.matches_access_control(
+            reader,
+            lambda: datastore().case,
+            case_data.get("case_id"),
+            version=data.get("version"),
+            use_dispatch_cache=True,
+            require_version=True,
+        ):
+            return
+        if reader.classification:
+            case_service.filter_case_items_by_classification(case_data, reader.classification)
 
         logger.debug("Sending case update: %s", case_data.get("case_id"))
-        ws.send(ws_response("cases", {**data, "case": case_data}))
+        send_ws_event(ws, "cases", {**data, "case": case_data})
+
+    def send_annotation(data: dict[str, Any]):
+        """Send an annotation only to authenticated readers permitted to read it."""
+        reader = require_current_reader(ws, current_reader, allowed_types)
+        if reader is None:
+            return
+
+        annotation_data = data["annotation"]
+        classification = annotation_data.get("classification")
+        if not classification:
+            return
+
+        if not ({"user", "admin"}.intersection(reader.type) and is_classification_accessible(reader, classification)):
+            return
+        if not user_service.matches_access_control(
+            reader,
+            lambda: datastore().annotation,
+            annotation_data.get("annotation_id"),
+            version=data.get("version"),
+            use_dispatch_cache=True,
+            require_version=True,
+        ):
+            return
+
+        send_ws_event(ws, "annotations", data)
 
     def send_viewers_update(data: dict[str, Any]):  # pragma: no cover
         """Send a viewer-presence update to the websocket client."""
+        if require_current_reader(ws, current_reader, allowed_types) is None:
+            return
+
         logger.debug("Sending viewers update: %s", data.get("id", "unknown"))
-        ws.send(ws_response("viewers_update", data))
+        send_ws_event(ws, "viewers_update", data)
 
     try:
         logger.debug(
-            "%s: Registering comms listeners: hits, broadcast, action, notification, cases, viewers_update",
+            "%s: Registering comms listeners",
             ws_id,
         )
         comms_service.on("hits", send_hit)
@@ -145,10 +215,15 @@ def connect(ws: Server, *args: Any, ws_id: str, user: User | None = None, **kwar
         comms_service.on("action", send_action)
         comms_service.on("notification", send_notification)
         comms_service.on("cases", send_case)
+        comms_service.on("annotations", send_annotation)
         comms_service.on("viewers_update", send_viewers_update)
         while ws.connected:
             data = ws.receive(10)
             if data:
+                reader = require_current_reader(ws, current_reader, allowed_types)
+                if reader is None:
+                    return
+
                 obj = json.loads(data)
                 logger.debug("%s: Received message: keys=%s", ws_id, list(obj.keys()))
 
@@ -165,12 +240,13 @@ def connect(ws: Server, *args: Any, ws_id: str, user: User | None = None, **kwar
                     logger.warning("%s: Closed due to invalid payload: %s", ws_id, obj)
                     return
 
+                actor = reader
                 outstanding_actions = check_action(
                     obj["id"],
                     obj["action"],
                     obj["broadcast"],
                     outstanding_actions=outstanding_actions,
-                    user=user,
+                    user=reader,
                     **kwargs,
                 )
                 logger.debug("%s: Outstanding actions count=%s", ws_id, len(outstanding_actions))
@@ -188,6 +264,7 @@ def connect(ws: Server, *args: Any, ws_id: str, user: User | None = None, **kwar
         comms_service.off("action", send_action)
         comms_service.off("notification", send_notification)
         comms_service.off("cases", send_case)
+        comms_service.off("annotations", send_annotation)
         comms_service.off("viewers_update", send_viewers_update)
 
         for id, action, broadcast in outstanding_actions:
@@ -196,7 +273,7 @@ def connect(ws: Server, *args: Any, ws_id: str, user: User | None = None, **kwar
                 action,
                 broadcast,
                 outstanding_actions=outstanding_actions,
-                user=user,
+                user=actor,
                 **kwargs,
             )
         logger.info("%s: WS connect handler finished", ws_id)

@@ -10,6 +10,7 @@ from howler.api.search_utils import issue_scroll_token
 from howler.datastore.exceptions import SearchException, SearchRetryException
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
+from howler.services import user_service
 from howler.services.search_service import (
     USER_STORED_FIELDS,
     SensitiveUserFieldsException,
@@ -540,7 +541,8 @@ def test_leading_space_index_still_applies_the_access_control_filter():
         client = mock_datastore.return_value.ds.client
         client.search.return_value = {"hits": {"total": {"value": 0}, "hits": []}}
 
-        search(" hit", query="id:*", rows=1, user=_caller(access_control="group:analysts"))
+        user = _caller(access_control="group:analysts")
+        search(" hit", query="id:*", rows=1, user=user)
 
     filters = client.search.call_args.kwargs["query"]["bool"]["filter"]
-    assert {"query_string": {"query": "group:analysts"}} in filters
+    assert {"query_string": {"query": user_service.resolve_user_access_control(user)}} in filters

@@ -23,6 +23,7 @@ def _build_user(user_type: list[str] | None = None) -> User:
     user_data.type = user_type or ["admin", "user"]
     user_data.uname = f"test_{uuid.uuid4().hex[:12]}"
     user_data.api_quota = 1000
+    user_data.is_active = True
     return user_data
 
 

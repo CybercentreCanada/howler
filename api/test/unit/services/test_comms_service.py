@@ -120,3 +120,27 @@ class TestEmitDebugInProcess:
         finally:
             comms_service.handlers.clear()
             comms_service.handlers.update(original)
+
+    @patch("howler.services.comms_service.logger")
+    @patch("howler.services.comms_service._get_sender")
+    @patch("howler.services.comms_service.DEBUG", True)
+    @patch("howler.services.comms_service._watcher_started", False)
+    def test_emit_isolates_handler_errors_and_still_publishes(self, mock_get_sender, mock_logger):
+        """A failing in-process handler does not stop other handlers or Redis publishing."""
+        mock_sender = MagicMock()
+        mock_get_sender.return_value = mock_sender
+        bad_handler = MagicMock(side_effect=RuntimeError("boom"))
+        good_handler = MagicMock()
+        payload = {"key": "value"}
+        original = comms_service.handlers.copy()
+        try:
+            comms_service.handlers["test_event"] = [bad_handler, good_handler]
+
+            comms_service.emit("test_event", payload)
+
+            mock_logger.exception.assert_called_once_with("Error in event handler for %s", "test_event")
+            good_handler.assert_called_once_with(payload)
+            mock_sender.send.assert_called_once_with("test_event", {"__event__": "test_event", "__payload__": payload})
+        finally:
+            comms_service.handlers.clear()
+            comms_service.handlers.update(original)

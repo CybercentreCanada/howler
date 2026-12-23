@@ -53,6 +53,7 @@ class api_login:  # noqa: D101, N801
         required_method: list[str] | None = None,
         check_xsrf_token: bool = XSRF_ENABLED,
         enforce_quota: bool = True,
+        require_all_privileges: bool = False,
     ):
         if required_priv is None:
             required_priv = ["E"]
@@ -72,6 +73,7 @@ class api_login:  # noqa: D101, N801
         self.required_type = required_type
         self.audit = audit and AUDIT
         self.required_priv = required_priv
+        self.require_all_privileges = require_all_privileges
         self.required_method = required_method_set
         self.username_key = username_key
         self.check_xsrf_token = check_xsrf_token
@@ -126,6 +128,8 @@ class api_login:  # noqa: D101, N801
 
                 if not user:
                     raise AuthenticationException("No authenticated user found")
+                if not user.is_active:
+                    raise AuthenticationException("User account is inactive")
 
                 # User impersonation. Basically, we want to allow a user (read: a service account) to authenticate as
                 # another user. A use case for this would be, for example, writing alerts to howler on behalf of a
@@ -168,9 +172,14 @@ class api_login:  # noqa: D101, N801
                     )
                     impersonator = user
                     user, priv = impersonated_user, impersonated_priv
+                    if not user.is_active:
+                        raise AuthenticationException("User account is inactive")
 
                 # Ensure that the provided api key allows access to this API
-                if not priv or not set(self.required_priv) & set(priv):
+                required = set(self.required_priv)
+                granted = set(priv or [])
+                authorized = required <= granted if self.require_all_privileges else bool(required & granted)
+                if not authorized:
                     raise AccessDeniedException("You do not have access to this API.")
 
                 # Make sure the user has the correct type for this endpoint

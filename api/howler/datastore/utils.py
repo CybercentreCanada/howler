@@ -204,6 +204,8 @@ def _validate_explicit_fields(collections: ABCMapping[str, ESCollection], reques
 def select_stored_fields(
     collections: ABCMapping[str, ESCollection],
     fields: Any,
+    *,
+    default_excludes: ABCMapping[str, frozenset[str]] | None = None,
 ) -> tuple[list[str], dict[str, list[str]], bool]:
     """Select only stored source paths and build a per-index output allowlist.
 
@@ -211,12 +213,25 @@ def select_stored_fields(
     Mapping is accepted as an explicit dynamic source path without widening it to
     the whole mapping. The synthetic document ID is tracked separately from source
     projection because it is supplied by Elasticsearch hit metadata.
+
+    Args:
+        collections: Collections keyed by logical index name.
+        fields: Requested source fields, if any.
+        default_excludes: Source subtrees to omit per index when no fields are requested.
     """
     requested_fields = normalize_field_list(fields)
     _validate_explicit_fields(collections, requested_fields)
     fields_by_index = {
         index: _select_collection_fields(collection, requested_fields) for index, collection in collections.items()
     }
+    if not requested_fields and default_excludes:
+        for index, paths in default_excludes.items():
+            if index in fields_by_index:
+                fields_by_index[index] = [
+                    field
+                    for field in fields_by_index[index]
+                    if not any(field == path or field.startswith(f"{path}.") for path in paths)
+                ]
     include_id = any(fnmatchcase("id", field) for field in requested_fields)
 
     source_fields = list(dict.fromkeys(field for paths in fields_by_index.values() for field in paths))

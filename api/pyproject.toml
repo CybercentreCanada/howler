@@ -101,6 +101,12 @@ venv = ".venv"
 extraPaths = [".", "../scripts"]
 root = "build_scripts"
 
+# The ODM model decorator and dynamic Model accessors are untyped.
+[[tool.basedpyright.executionEnvironments]]
+extraPaths = ["."]
+reportUnknownMemberType = "none"
+root = "howler/odm/models/annotation.py"
+
 [[tool.basedpyright.executionEnvironments]]
 extraPaths = ["."]
 reportArgumentType = "none"
@@ -167,20 +173,22 @@ reportAttributeAccessIssue = "none"
 reportCallIssue = "none"
 reportGeneralTypeIssues = "none"
 reportInvalidTypeForm = "none"
+reportMissingParameterType = "none"
 reportOperatorIssue = "none"
 reportOptionalIterable = "none"
 reportOptionalMemberAccess = "none"
 reportOptionalOperand = "none"
 reportOptionalSubscript = "none"
 reportPossiblyUnboundVariable = "none"
+reportPrivateUsage = "none"
 reportReturnType = "none"
 reportTypedDictNotRequiredAccess = "none"
-reportUnusedExpression = "none"
-reportUnknownParameterType = "none"
-reportUnknownMemberType = "none"
 reportUnknownArgumentType = "none"
+reportUnknownLambdaType = "none"
+reportUnknownMemberType = "none"
+reportUnknownParameterType = "none"
 reportUnknownVariableType = "none"
-reportMissingParameterType = "none"
+reportUnusedExpression = "none"
 root = "test"
 
 ###############

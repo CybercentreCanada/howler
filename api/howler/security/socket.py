@@ -1,23 +1,116 @@
 import functools
 import json
 import uuid
+from collections.abc import Callable, Mapping
 from typing import Any, cast
 
-from flask import request
+from flask import Flask, current_app, request
 from jwt import InvalidTokenError
 
 import howler.services.auth_service as auth_service
 from howler.api import forbidden, ok, unauthorized
-from howler.common.exceptions import AuthenticationException
+from howler.common.exceptions import AuthenticationException, HowlerException
+from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.helper.ws import ConnectionClosed, Server
+from howler.odm.models.user import User
+from howler.services import jwt_service
+from howler.utils.dispatch_context import get_dispatch_cache_value, set_dispatch_cache_value
 
 logger = get_logger(__file__)
 
 
-def ws_response(type, data={}, error=False, status=200, message=""):
+def ws_response(type: str, data: Mapping[str, Any] = {}, error: bool = False, status: int = 200, message: str = ""):
     "Create a formatted websocket response"
     return json.dumps({"error": error, "status": status, "message": message, "type": type, **data})
+
+
+def _close_unauthorized(ws: Server, status: int = 401, message: str = "Authentication is no longer valid.") -> None:
+    """Close a websocket connection with a policy error when still open."""
+    if not ws.connected:
+        return
+    try:
+        cast(Any, ws).close(1008, ws_response("error", error=True, status=status, message=message))
+    except (ConnectionClosed, OSError):
+        # The client may disconnect between the connected check and close; nothing left to clean up.
+        logger.debug("Websocket already closed while terminating unauthenticated listener")
+
+
+def require_current_reader(
+    ws: Server, current_reader: Callable[[], User | None], required_type: list[str] | None = None
+) -> User | None:
+    """Resolve the active reader for a websocket operation, closing the socket if unauthorized.
+
+    Args:
+        ws (Server): The active websocket server connection.
+        current_reader (Callable[[], User | None]): Live authorization lookup for the connection.
+        required_type (list[str] | None): User types allowed on this websocket endpoint. Defaults to admin and user.
+
+    Returns:
+        User | None: The active user record, or None after closing the socket when authorization fails.
+    """
+    reader = current_reader()
+    if reader is None:
+        _close_unauthorized(ws)
+        return None
+
+    if required_type is None:
+        required_type = ["admin", "user"]
+    if not set(required_type).intersection(reader.type):
+        _close_unauthorized(
+            ws,
+            status=403,
+            message=f"This websocket endpoint requires one of the following user types: {', '.join(required_type)}.",
+        )
+        return None
+
+    return reader
+
+
+def send_ws_event(ws: Server, event_type: str, data: Mapping[str, Any]) -> None:
+    """Send a formatted websocket event if the socket is still connected.
+
+    Args:
+        ws (Server): The active websocket server connection.
+        event_type (str): The websocket event type name.
+        data (Mapping[str, Any]): The JSON-serializable event payload.
+    """
+    if not ws.connected:
+        return
+    try:
+        ws.send(ws_response(event_type, data))
+    except (ConnectionClosed, OSError):
+        # Disconnects can happen between the connected check and send; ignore closed sockets.
+        logger.debug("Websocket closed before %s event could be delivered", event_type)
+
+
+def _reader_lookup(app: Flask, username: str, credential: str) -> Callable[[], User | None]:
+    """Resolve the reader for deliveries that require live authorization."""
+
+    def current_reader() -> User | None:
+        cache_key = (username, credential)
+        cache_hit, cached_reader = get_dispatch_cache_value(cache_key)
+        if cache_hit:
+            return cast(User | None, cached_reader)
+
+        try:
+            if "." in credential:
+                # Recheck the JWT without re-syncing the account from stale claims.
+                with app.app_context():
+                    jwt_service.decode(credential, validate_audience=True)
+            elif "R" not in (auth_service.check_token(username, credential.split(":", 1)[1]) or []):
+                set_dispatch_cache_value(cache_key, None)
+                return None
+        except (HowlerException, InvalidTokenError):
+            set_dispatch_cache_value(cache_key, None)
+            return None
+
+        reader = datastore().user.get_if_exists(username)
+        result = reader if reader and reader.is_active else None
+        set_dispatch_cache_value(cache_key, result)
+        return result
+
+    return current_reader
 
 
 def websocket_auth(required_type: list[str] | None = None, required_priv: list[str] | None = None):  # noqa: C901
@@ -25,12 +118,12 @@ def websocket_auth(required_type: list[str] | None = None, required_priv: list[s
 
     Args:
         required_type (Optional[list[str]], optional): The type required to access this websocket endpoint.
-            Defaults to None.
+            Defaults to ["admin", "user"].
         required_priv (Optional[list[str]], optional): The privileges required to access this websocket endpoint.
             Defaults to None.
     """
     if required_type is None:
-        required_type = ["user"]
+        required_type = ["admin", "user"]
 
     if required_priv is None:
         required_priv = ["R", "W"]
@@ -86,6 +179,10 @@ def websocket_auth(required_type: list[str] | None = None, required_priv: list[s
                     )
                     return forbidden()
 
+                if require_current_reader(ws, lambda: user, required_type) is None:
+                    logger.warning("%s: User does not have a required type", ws_id)
+                    return forbidden()
+
                 logger.info("%s authenticated as %s", ws_id, user.uname)
                 ws.send(
                     ws_response(
@@ -99,7 +196,17 @@ def websocket_auth(required_type: list[str] | None = None, required_priv: list[s
                 )
                 logger.debug("%s: Privileges: %s", ws_id, privs)
 
-                f(ws, *args, ws_id=ws_id, user=user, privs=privs, **kwargs)
+                app = cast(Flask, cast(Any, current_app)._get_current_object())
+                current_reader = _reader_lookup(app, user.uname, auth_header)
+                f(
+                    ws,
+                    *args,
+                    ws_id=ws_id,
+                    privs=privs,
+                    current_reader=current_reader,
+                    required_type=required_type,
+                    **kwargs,
+                )
             except ConnectionClosed:
                 logger.info("%s: Client closed connection", ws_id)
             except (

@@ -448,7 +448,7 @@ def create_hit(
     skip_exists: bool = False,
     refresh: Literal["true", "false", "wait_for"] | None = None,
     defer_post_write: bool = False,
-) -> tuple[bool, list[str]]:
+) -> tuple[str, list[str]]:
     """Create a new hit in the database.
 
     This function saves a hit to the datastore, optionally adding a creation log entry
@@ -465,7 +465,7 @@ def create_hit(
             ``post_write_service.deferred`` instead.
 
     Returns:
-        Tuple of whether the hit was saved and post-write warnings.
+        Tuple of the saved hit's version token and post-write warnings.
 
     Raises:
         ResourceExists: If a hit with the same ID already exists and overwrite=False
@@ -852,14 +852,20 @@ def delete_hits(hit_ids: set[str], refresh: Literal["true", "false", "wait_for"]
     """
     ds = datastore()
 
+    from howler.services import annotation_service
+
     success = True
     operations: list[OdmUpdateOperation] = []
 
-    for hit_id in hit_ids:
-        success = success and ds.hit.delete(hit_id, refresh=refresh)
-        operations.append(odm_helper.list_remove("howler.related", hit_id, silent=True))
+    with annotation_service.cleanup_deleted_targets("hit", refresh=refresh, ds=ds) as deleted_ids:
+        for hit_id in hit_ids:
+            deleted = bool(cast("Any", ds.hit.delete)(hit_id, refresh=refresh))
+            success = deleted and success
+            if deleted:
+                deleted_ids.append(hit_id)
+            operations.append(odm_helper.list_remove("howler.related", hit_id, silent=True))
 
-    ds.hit.update_by_query(f"howler.related:({' OR '.join(hit_ids)})", operations, refresh=refresh)
+        ds.hit.update_by_query(f"howler.related:({' OR '.join(hit_ids)})", operations, refresh=refresh)
 
     return success
 

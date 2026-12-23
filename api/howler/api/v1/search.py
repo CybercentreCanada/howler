@@ -15,7 +15,7 @@ from howler.datastore.utils import append_id_field, needs_internal_id_for_dossie
 from howler.helper.search import get_collection, get_default_sort, has_access_control, list_all_fields
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import hit_service, lucene_service, search_service
+from howler.services import hit_service, lucene_service, search_service, user_service
 from howler.services.search_service import SensitiveUserFieldsException
 from howler.utils.net_utils import generate_params
 
@@ -145,7 +145,7 @@ def search(index: str, user: User, **kwargs):  # noqa: C901
             result = search_service.scroll_search(index, query, user, params, scroll)
         else:
             if has_access_control(index):
-                params.update({"access_control": user.access_control})
+                params.update({"access_control": user_service.resolve_user_access_control(user)})
             if strip_internal_id:
                 params["fl"] = append_id_field(params["fl"])
             result = collection().search(query, as_obj=False, **params)
@@ -269,7 +269,7 @@ def eql_search(index: str, user: User, **kwargs):
     params, req_data = generate_params(request, fields, multi_fields)
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     params["as_obj"] = False
 
@@ -340,7 +340,7 @@ def sigma_search(index: str, user: User, **kwargs):
     params, req_data = generate_params(request, fields, multi_fields)
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     params["as_obj"] = False
     params.update({"sort": (params.get("sort", None) or default_sort).split(",")})
@@ -423,7 +423,7 @@ def group_search(index: str, group_field: str, user: User, **kwargs):
     params = generate_params(request, fields, multi_fields)[0]
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     params["as_obj"] = False
     params.setdefault("sort", default_sort)
@@ -519,7 +519,7 @@ def count(index: str, user: User, **kwargs):
     params, req_data = generate_params(request, [], [])
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     query = req_data.get("query", None)
     filters = req_data.get("filters", [])
@@ -580,7 +580,7 @@ def facet(index: str, user: User, **kwargs):
     params = generate_params(request, fields, multi_fields)[0]
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     try:
         fields = params.pop("fields")
@@ -651,7 +651,7 @@ def facet_field(index: str, field: str, user: User, **kwargs):
     params = generate_params(request, fields, multi_fields)[0]
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     try:
         return ok(collection().facet(field, **params))
@@ -728,7 +728,7 @@ def histogram(index: str, field: str, user: User, **kwargs):
 
     # Make sure access control is enforced
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     try:
         return ok(collection().histogram(field, **params))
@@ -785,7 +785,7 @@ def stats(index: str, int_field: str, user: User, **kwargs):
     params = generate_params(request, fields, multi_fields)[0]
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     try:
         return ok(collection().stats(int_field, **params))

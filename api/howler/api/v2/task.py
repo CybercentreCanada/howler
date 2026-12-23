@@ -13,7 +13,7 @@ from howler.services import task_service
 
 SUB_API = "task"
 task_api = make_subapi_blueprint(SUB_API, api_version=2)
-task_api._doc = "Search tasks assigned to the authenticated user"  # type: ignore[attr-defined]
+task_api._doc = "Search tasks assigned to the authenticated user"  # type: ignore
 
 TASK_FILTERS = {"all", "complete", "incomplete"}
 TaskFilter = Literal["all", "complete", "incomplete"]

@@ -30,10 +30,11 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.log import Log
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
-from howler.services import comms_service, event_service, hit_service, post_write_service
+from howler.services import comms_service, event_service, hit_service, post_write_service, user_service
 from howler.utils.isotime import now_as_iso
 
 logger = get_logger(__file__)
+resolve_user_access_control = user_service.resolve_user_access_control
 
 CREATED_CASES = Counter(f"{APP_NAME.replace('-', '_')}_created_cases_total", "The number of created cases")
 BACKREFERENCE_CONFLICT_RETRIES = 3
@@ -210,9 +211,9 @@ def create_case(
     for item in items:
         append_case_item(case, item=CaseItem(item), user=user)
 
-    case.save(refresh=refresh, version=CREATE_TOKEN)
+    version = case.save(refresh=refresh, version=CREATE_TOKEN)
 
-    comms_service.emit("cases", {"case": case.as_primitives()})
+    comms_service.emit("cases", {"case": case.as_primitives(), "version": version})
 
     return case
 
@@ -228,7 +229,7 @@ def hide_cases(case_ids: set[str], user: User, refresh: Literal["true", "false",
         user (str): The username performing the hide action
     """
     ds = datastore()
-    access_control = user.access_control if user else None
+    access_control = resolve_user_access_control(user)
 
     # First pass: find other cases that reference any of the cases being hidden
     # and mark those reference items as not visible.
@@ -292,7 +293,7 @@ def delete_cases(
     """
     ds = datastore()
 
-    access_control = user.access_control if user else None
+    access_control = resolve_user_access_control(user)
 
     for case in ds.case.stream_search(f"items.value:({' OR '.join(case_ids)})", access_control=access_control):
         related_case_id = case.case_id
@@ -484,9 +485,9 @@ def update_case(
         setattr(case, key, new_value)
 
     case.updated = "NOW"
-    case.save(refresh=refresh, version=version)
+    updated_version = case.save(refresh=refresh, version=version)
 
-    comms_service.emit("cases", {"case": case.as_primitives()})
+    comms_service.emit("cases", {"case": case.as_primitives(), "version": updated_version})
 
     return case
 
@@ -720,7 +721,7 @@ def move_case_item(
 ) -> Case:
     """Move an item to a different parent folder (or to root).
 
-    Updates the item in memory; the caller is responsible for persisting the case.
+    Updates the item in memory; the caller is responsible for persisting the case and emitting the event.
 
     Args:
         case: Case object or unique identifier of the case.
@@ -764,8 +765,6 @@ def move_case_item(
         raise InvalidDataException(f"An item with name '{item.name}' already exists in destination.")
 
     item.parent = new_parent
-
-    comms_service.emit("cases", {"case": case.as_primitives()})
 
     return case
 
@@ -871,10 +870,11 @@ def remove_case_items(  # noqa: C901
     if not defer_metadata:
         recompute_case_metadata(case)
 
-    if not case.save(refresh=refresh, version=version):  # pragma: no cover
+    new_version = case.save(refresh=refresh, version=version)
+    if not new_version:  # pragma: no cover
         raise DataStoreException("Failed to save case after item removal")
 
-    comms_service.emit("cases", {"case": case.as_primitives()})
+    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
 
     return case
 
@@ -889,9 +889,10 @@ def refresh_case_metadata(case_id: str) -> None:
     if case is None:
         return
     recompute_case_metadata(case)
-    if not case.save(version=version):  # pragma: no cover
+    new_version = case.save(version=version)
+    if not new_version:  # pragma: no cover
         raise DataStoreException("Failed to save refreshed case metadata")
-    comms_service.emit("cases", {"case": case.as_primitives()})
+    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
 
 
 def _collect_descendant_ids(items: list[CaseItem], parent_id: str) -> set[str]:
@@ -1418,6 +1419,8 @@ def rename_case_item(
 ) -> Case:
     """Rename a single item within a case by updating its display name.
 
+    Updates the item in memory; the caller is responsible for persisting the case and emitting the event.
+
     Args:
         case_id: Unique identifier of the case.
         item_id: The UUID of the item to rename.
@@ -1454,8 +1457,6 @@ def rename_case_item(
 
     if item.type == CaseItemTypes.FOLDER:
         item.value = item.name
-
-    comms_service.emit("cases", {"case": case.as_primitives()})
 
     return case
 
@@ -1514,8 +1515,8 @@ def add_case_rule(
     )
 
     case.updated = "NOW"
-    case.save(refresh=refresh, version=version)
-    comms_service.emit("cases", {"case": case.as_primitives()})
+    new_version = case.save(refresh=refresh, version=version)
+    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
     return case
 
 
@@ -1557,8 +1558,8 @@ def remove_case_rule(
     )
 
     case.updated = "NOW"
-    case.save(refresh=refresh, version=version)
-    comms_service.emit("cases", {"case": case.as_primitives()})
+    new_version = case.save(refresh=refresh, version=version)
+    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
     return case
 
 
@@ -1634,6 +1635,6 @@ def update_case_rule(
     )
 
     case.updated = "NOW"
-    case.save(refresh=refresh, version=version)
-    comms_service.emit("cases", {"case": case.as_primitives()})
+    new_version = case.save(refresh=refresh, version=version)
+    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
     return case

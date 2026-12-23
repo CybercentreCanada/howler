@@ -715,7 +715,9 @@ class TestProcessBatch:
             "case-1", case, index="howler-case", fields=["items", "targets", "threats", "indicators"]
         )
         mock_ds.case.bulk.assert_called_once_with(mock_ds.case.get_bulk_plan.return_value, refresh="wait_for")
-        mock_comms.emit.assert_called_once_with("cases", {"case": case.as_primitives()})
+        mock_comms.emit.assert_called_once_with(
+            "cases", {"case": case.as_primitives(), "version": "case-1-seq---case-1-term"}
+        )
 
     @patch("howler.services.correlation_service.comms_service")
     @patch("howler.services.correlation_service.search_service")
@@ -1201,7 +1203,8 @@ class TestCorrelationBulkRouting:
             for operation in plan.operations
         )
 
-        assert mock_ds.case.get.call_count == 2
+        # Each case is read once to plan the write and once to emit its saved revision.
+        assert mock_ds.case.get.call_count == 4
         assert all(call.kwargs == {"as_obj": True, "version": True} for call in mock_ds.case.get.call_args_list)
         versioned_hit_reads = [read for read in mock_ds.hit.get.call_args_list if read.kwargs.get("version")]
         versioned_event_reads = [read for read in mock_ds.event.get.call_args_list if read.kwargs.get("version")]
@@ -1661,7 +1664,9 @@ class TestAddOrMove:
         mock_ds.hit.bulk.assert_not_called()
         mock_ds.case.bulk.assert_called_once()
         correlation_env.recompute.assert_not_called()
-        correlation_env.comms.emit.assert_called_once_with("cases", {"case": case.as_primitives()})
+        correlation_env.comms.emit.assert_called_once_with(
+            "cases", {"case": case.as_primitives(), "version": "case-1-seq---case-1-term"}
+        )
 
         # Re-evaluating the item at its destination writes nothing and emits no event.
         mock_ds, changed = self._run(correlation_env, case, [rule], results, trigger="demote")

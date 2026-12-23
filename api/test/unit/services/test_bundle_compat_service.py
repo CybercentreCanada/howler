@@ -57,7 +57,7 @@ def test_create_bundle_post_write_and_warnings(outer_scope):
     warning, user = "Correlation processing could not be scheduled.", MagicMock(uname="analyst")
     root_odm = _mock_hit("root-hit")
     case, mock_ds, calls = MagicMock(case_id="case-001", items=[]), MagicMock(), []
-    case.save.side_effect = lambda: calls.append("case_save")
+    case.save.side_effect = lambda **_kwargs: calls.append("case_save")
     mock_ds.hit.commit.side_effect = lambda: calls.append("hit_commit")
     expected_context = WriteContext(cause="create", user=user, records=(root_odm,), refresh="wait_for")
 

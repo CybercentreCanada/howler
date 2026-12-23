@@ -202,9 +202,9 @@ def _create_bundle_case(
         except (InvalidDataException, NotFoundException, DataStoreException) as exc:  # pragma: no cover
             logger.warning("Could not add child hits to case %s: %s", case.case_id, exc)
 
-    case.save()
+    new_version = case.save()
     datastore().hit.commit()
-    comms_service.emit("cases", {"case": case.as_primitives()})
+    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
     return case, odm, warnings
 
 
@@ -269,8 +269,8 @@ def add_to_bundle(
             preloaded_hits=child_hits_with_versions,
         )
 
-    case.save(refresh=refresh)
-    comms_service.emit("cases", {"case": case.as_primitives()})
+    new_version = case.save(refresh=refresh)
+    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
 
     return synthesize_bundle_response(case, root_hit, user=user)
 

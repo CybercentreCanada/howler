@@ -1,9 +1,16 @@
 from typing import Any
+from unittest.mock import ANY, MagicMock
 
 import pytest
 
-from howler.common.exceptions import HowlerValueError
+from howler.common.exceptions import HowlerValueError, InvalidClassification, NotFoundException
+from howler.config import CLASSIFICATION
+from howler.datastore.collection import CREATE_TOKEN
+from howler.datastore.exceptions import VersionConflictException
+from howler.odm.models.user import User
+from howler.services import annotation_service, user_service
 from howler.services.annotation_service import (
+    _classification,
     capture_value,
     is_stale,
     normalize_link,
@@ -11,15 +18,19 @@ from howler.services.annotation_service import (
 )
 
 
-def test_link_string_and_structured_forms_round_trip():
-    """Both input forms produce the same canonical link."""
+@pytest.mark.parametrize(
+    ("target_type", "target_id", "field"),
+    [("event", "Ab123", "threat.indicator.1.ip"), ("hit", "550e8400-e29b-41d4-a716-446655440000", "message")],
+)
+def test_link_string_and_structured_forms_round_trip(target_type, target_id, field):
+    """Both input forms, including hyphenated UUID IDs, produce the same canonical link."""
     expected = {
-        "type": "event",
-        "id": "Ab123",
-        "field": "threat.indicator.1.ip",
+        "type": target_type,
+        "id": target_id,
+        "field": field,
         "start": 0,
         "end": 7,
-        "ref": "$event:Ab123:threat.indicator.1.ip:0-7",
+        "ref": f"${target_type}:{target_id}:{field}:0-7",
     }
 
     assert normalize_link(ref=expected["ref"]) == expected
@@ -50,7 +61,10 @@ def test_range_bounds_are_serialized_canonically():
         ({"ref": "$hit:Ab123::0-1"}, "link.field"),
         ({"ref": "hit:Ab123"}, "link"),
         ({"ref": "$HIT:Ab123"}, "link"),
-        ({"ref": "$hit:Ab-123"}, "link.id"),
+        ({"ref": "$hit:Ab_123"}, "link.id"),
+        ({"ref": "$hit:-Ab123"}, "link.id"),
+        ({"ref": "$hit:Ab123-"}, "link.id"),
+        ({"ref": "$hit:Ab--123"}, "link.id"),
         ({"ref": "$hit:Ab123:foo..bar"}, "link.field"),
         ({"structured": {"type": "event", "id": "Ab123", "start": 0, "end": 1}}, "link.field"),
         ({"structured": {"type": "hit", "id": "Ab123", "field": "foo", "start": 0}}, "link.end"),
@@ -60,6 +74,9 @@ def test_range_bounds_are_serialized_canonically():
         ({"ref": "$hit:Ab123:foo:2-1"}, "link.range"),
         ({"ref": "$hit:Ab123:foo:1-"}, "link.range"),
         ({"ref": "$hit:Ab123:foo:-1-3"}, "link.range"),
+        ({"ref": "$hit:Ab123:foo:1-2-3"}, "link.range"),
+        ({"ref": "$hit:Ab123:foo:1-²"}, "link.range"),
+        ({"ref": f"$hit:Ab123:foo:{'0' * 10000}"}, "link.range"),
     ],
 )
 def test_invalid_links_report_the_relevant_field(kwargs, field):
@@ -183,6 +200,10 @@ def test_mitre_descriptors_use_existing_lookup_shapes():
     other = {"framework": "custom", "code": "not-in-mitre", "title": ""}
     assert validate_descriptor(other, lookups=lookups) == other
 
+    with pytest.raises(HowlerValueError) as error:
+        validate_descriptor({"framework": "MITRE ATT&CK", "code": "T1059.001", "code.extra": "bad"}, lookups=lookups)
+    assert error.value.message.startswith("descriptor.code.extra")
+
 
 def test_mitre_descriptors_load_configured_lookups_by_default(tmp_path, monkeypatch):
     """MITRE validation loads configured lookups when none are supplied.
@@ -198,3 +219,145 @@ def test_mitre_descriptors_load_configured_lookups_by_default(tmp_path, monkeypa
     monkeypatch.setattr(loader, "get_lookups", lambda: load(str(tmp_path)))
 
     assert validate_descriptor({"framework": "mitre att&ck", "code": "T1001"})["title"] == "Data Obfuscation"
+
+
+def _analyst(**extra):
+    return User(
+        {
+            "uname": "analyst",
+            "name": "Analyst",
+            "type": ["user"],
+            "classification": CLASSIFICATION.UNRESTRICTED,
+            "password": "unused",
+            **extra,
+        }
+    )
+
+
+def _target(**extra):
+    return {
+        "classification": CLASSIFICATION.UNRESTRICTED,
+        "timestamp": "2026-01-01T00:00:00Z",
+        "howler": {"analytic": "Test", "detection": "Det"},
+        **extra,
+    }
+
+
+def _create_ds(*target_reads, saves=("v1",)):
+    ds = MagicMock()
+    ds.annotation.ilm_config = None
+    ds.annotation.save.side_effect = list(saves)
+    ds.hit.get_if_exists.side_effect = list(target_reads)
+    return ds
+
+
+@pytest.fixture
+def emit_mock(monkeypatch):
+    emit = MagicMock()
+    monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
+    return emit
+
+
+WHOLE_HIT = {"link": "$hit:target1", "rationale": "A note", "source": {"method": "analyst"}}
+FIELD_HIT = {**WHOLE_HIT, "link": "$hit:target1:message"}
+
+
+def test_classification_rejects_disjoint_release_groups_as_field_error(monkeypatch):
+    """InvalidClassification raised by max_classification is surfaced as a classification field error."""
+    monkeypatch.setattr(CLASSIFICATION, "normalize_classification", lambda value: value)
+
+    def _disjoint(_left, _right):
+        raise InvalidClassification("Incompatible release groups")
+
+    monkeypatch.setattr(CLASSIFICATION, "max_classification", _disjoint)
+
+    with pytest.raises(HowlerValueError) as error:
+        _classification("TLP:A//REL TO D2", "TLP:A//REL TO D1", _analyst())
+    assert error.value.message == "classification: Incompatible release groups"
+
+
+@pytest.mark.parametrize(
+    ("verification", "error"), [(None, NotFoundException), (RuntimeError("es read failed"), RuntimeError)]
+)
+def test_create_annotation_rolls_back_when_target_verification_fails(emit_mock, verification, error):
+    """Concurrent target deletion or failed target verification rolls back the annotation without emitting."""
+    ds = _create_ds((_target(), "tv1"), verification)
+
+    with pytest.raises(error):
+        annotation_service.create_annotation(WHOLE_HIT, user=_analyst(), ds=ds)
+
+    ds.annotation.delete.assert_called_once_with(ANY, refresh="wait_for", version="v1")
+    emit_mock.assert_not_called()
+
+
+def test_create_annotation_marks_concurrently_modified_target_stale_before_emit(monkeypatch, emit_mock):
+    """Persist and emit the stale state when the target changes during creation."""
+    created_at = "2026-01-01T00:00:00Z"
+    stale_checked = "2026-01-01T00:00:01.000000Z"
+    monkeypatch.setattr(annotation_service, "now_as_iso", MagicMock(side_effect=[created_at, stale_checked]))
+    ds = _create_ds((_target(message="before"), "target-v1"), _target(message="after"), saves=("v1", "v2"))
+
+    result, version = annotation_service.create_annotation(FIELD_HIT, user=_analyst(), ds=ds)
+
+    assert result["stale"] is True
+    assert result["stale_checked"] == stale_checked
+    assert version == "v2"
+    first_save, stale_save = ds.annotation.save.call_args_list
+    assert first_save.args[0] == stale_save.args[0] == result["annotation_id"]
+    assert first_save.kwargs["version"] == CREATE_TOKEN
+    assert stale_save.kwargs["version"] == "v1"
+    assert stale_save.args[1]["stale"] is True
+    assert stale_save.args[1]["stale_checked"].isoformat().startswith(stale_checked[:19])
+    emit_mock.assert_called_once_with("annotations", {"action": "created", "annotation": result, "version": "v2"})
+
+
+def test_create_annotation_does_not_emit_fresh_state_if_staleness_save_conflicts(emit_mock):
+    """A stale-state version conflict must not emit the initially fresh annotation."""
+    ds = _create_ds(
+        (_target(message="before"), "target-v1"),
+        _target(message="after"),
+        saves=("v1", VersionConflictException()),
+    )
+
+    with pytest.raises(VersionConflictException):
+        annotation_service.create_annotation(FIELD_HIT, user=_analyst(), ds=ds)
+
+    emit_mock.assert_not_called()
+
+
+def test_create_annotation_rejects_target_excluded_by_custom_access_control(emit_mock):
+    """create_annotation returns NotFoundException when the target fails the caller's access_control filter."""
+    ds = _create_ds((_target(howler={"analytic": "secret", "detection": "Det"}), "tv1"))
+    ds.hit.name = "hit"
+    ds.hit.exists.return_value = False
+
+    user = _analyst(access_control="howler.analytic:allowed")
+    with pytest.raises(NotFoundException, match="link.id: target does not exist"):
+        annotation_service.create_annotation(WHOLE_HIT, user=user, ds=ds)
+
+    ds.hit.exists.assert_called_once_with(
+        "target1", access_control=user_service.resolve_user_access_control(user), version="tv1"
+    )
+    ds.annotation.save.assert_not_called()
+    emit_mock.assert_not_called()
+
+
+def test_get_annotation_hides_record_excluded_by_custom_access_control(monkeypatch):
+    """get_annotation returns (None, None) when the annotation fails the caller's access_control filter."""
+    ds = MagicMock()
+    ds.annotation.name = "annotation"
+    ds.annotation.get_if_exists.return_value = (
+        {"annotation_id": "ann-1", "classification": CLASSIFICATION.UNRESTRICTED, "link": {"type": "hit", "id": "t1"}},
+        "v1",
+    )
+    ds.annotation.exists.return_value = False
+    monkeypatch.setattr(annotation_service, "datastore", lambda: ds)
+
+    user = _analyst(access_control="howler.analytic:allowed")
+    result = annotation_service.get_annotation("ann-1", as_odm=True, version=True, user=user)
+
+    assert result == (None, None)
+    ds.annotation.exists.assert_called_once_with(
+        "ann-1", access_control=user_service.resolve_user_access_control(user), version="v1"
+    )
+    ds.hit.get_if_exists.assert_not_called()

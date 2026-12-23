@@ -122,6 +122,7 @@ def _build_user(
     # The randomizer may draw a tiny/zero quota, which makes api_login reject
     # the request with a 429 before it reaches the endpoint.
     user.api_quota = 1000
+    user.is_active = True
     return user
 
 
@@ -728,6 +729,8 @@ class TestUpdateByQueryAccessControl:
     def test_bulk_update_propagates_access_control_filter(
         self, mock_auth_service, mock_datastore, stub_classification, request_context: Flask
     ):
+        from howler.services import user_service
+
         user = _build_user(classification="UNRESTRICTED")
         user.access_control = "(__access_lvl__:[0 TO 100])"
         _mock_auth(mock_auth_service, user)
@@ -743,13 +746,15 @@ class TestUpdateByQueryAccessControl:
         assert result.status_code == 200
         assert result.get_json()["api_response"]["success"] is True
         _, kwargs = mock_datastore.return_value.hit.update_by_query.call_args
-        assert kwargs["access_control"] == "(__access_lvl__:[0 TO 100])"
+        assert kwargs["access_control"] == user_service.resolve_user_access_control(user)
 
     @patch("howler.api.v1.hit.datastore")
     @patch("howler.security.login.auth_service")
-    def test_bulk_update_without_access_control_uses_no_filter(
+    def test_bulk_update_without_access_control_uses_derived_filter(
         self, mock_auth_service, mock_datastore, stub_classification, request_context: Flask
     ):
+        from howler.services import user_service
+
         user = _build_user(classification="UNRESTRICTED")
         user.access_control = None
         _mock_auth(mock_auth_service, user)
@@ -764,7 +769,8 @@ class TestUpdateByQueryAccessControl:
 
         assert result.status_code == 200
         _, kwargs = mock_datastore.return_value.hit.update_by_query.call_args
-        assert kwargs["access_control"] is None
+        assert kwargs["access_control"] == user_service.resolve_user_access_control(user)
+        assert kwargs["access_control"] is not None
 
     @patch("howler.api.v1.hit.datastore")
     @patch("howler.security.login.auth_service")

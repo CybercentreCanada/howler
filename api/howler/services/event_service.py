@@ -204,7 +204,7 @@ def create_event(
     skip_exists: bool = False,
     refresh: Literal["true", "false", "wait_for"] | None = None,
     **kwargs: Any,
-) -> tuple[bool, list[str]]:
+) -> tuple[str, list[str]]:
     """Create a new event in the database.
 
     This function saves an event to the datastore, optionally adding a creation
@@ -218,7 +218,7 @@ def create_event(
         refresh: Optional datastore refresh strategy ("true", "false", "wait_for")
 
     Returns:
-        Tuple of whether the event was saved and post-write warnings.
+        Tuple of the saved event's version token and post-write warnings.
 
     Raises:
         ResourceExists: If an event with the same ID already exists and skip_exists=False

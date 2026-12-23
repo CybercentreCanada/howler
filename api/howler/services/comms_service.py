@@ -7,11 +7,12 @@ from opentelemetry import trace
 from howler.common.logging import get_logger
 from howler.config import DEBUG, config
 from howler.remote.datatypes.events import EventSender, EventWatcher
+from howler.utils.dispatch_context import dispatch_cache_scope
 
 logger = get_logger(__file__)
 tracer = trace.get_tracer(__name__)
 
-handlers: dict[str, list[Callable]] = {}
+handlers: dict[str, list[Callable[..., Any]]] = {}
 
 HWL_INTERPOD_COMMS_SECRET = os.getenv("HWL_INTERPOD_COMMS_SECRET", "secret")
 
@@ -46,11 +47,12 @@ def _dispatch(data: dict[str, Any]):
     if event_type not in handlers:
         return
 
-    for handler in handlers[event_type]:
-        try:
-            handler(payload)
-        except Exception:
-            logger.exception("Error in event handler for %s", event_type)
+    with dispatch_cache_scope():
+        for handler in list(handlers[event_type]):
+            try:
+                handler(payload)
+            except Exception:
+                logger.exception("Error in event handler for %s", event_type)
 
 
 def start_watcher():
@@ -92,8 +94,12 @@ def emit(event: str, data: Any):
         # directly for immediate feedback.
         if event in handlers:
             logger.debug("event:%s - emitting data (in-process)", event)
-            for handler in handlers[event]:
-                handler(data)
+            with dispatch_cache_scope():
+                for handler in list(handlers[event]):
+                    try:
+                        handler(data)
+                    except Exception:
+                        logger.exception("Error in event handler for %s", event)
 
     # Always publish to Redis so other pods receive the event.
     try:
@@ -102,7 +108,7 @@ def emit(event: str, data: Any):
         logger.exception("Failed to publish event %s to Redis", event)
 
 
-def on(event: str, handler: Callable):
+def on(event: str, handler: Callable[..., Any]):
     """Add a new listener to the specified event
 
     Args:
@@ -117,7 +123,7 @@ def on(event: str, handler: Callable):
     logger.debug("event:%s - added listener", event)
 
 
-def off(event: str, handler: Callable):
+def off(event: str, handler: Callable[..., Any]):
     """Remove an existing listener from the specified event
 
     Args:

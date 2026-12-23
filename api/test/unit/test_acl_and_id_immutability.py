@@ -1,0 +1,236 @@
+"""Focused regression tests for effective ACL fallback and record identity protection."""
+
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+from flask import Flask, Response
+
+from howler.common.exceptions import HowlerValueError
+from howler.datastore.operations import OdmUpdateOperation
+from howler.odm.models.event import Event
+from howler.odm.models.hit import Hit
+from howler.odm.models.user import User
+from howler.odm.randomizer import random_model_obj
+from howler.security.utils import validate_bulk_operation_targets
+from howler.services import case_service, ingest_service
+
+ACCESS_FILTER = "(__access_lvl__:[0 TO 100])"
+
+
+@pytest.fixture(scope="module")
+def request_context() -> Flask:
+    app = Flask("test_acl_and_id_immutability")
+    app.config.update(SECRET_KEY="test-secret", TESTING=True)
+    return app
+
+
+def _make_user() -> User:
+    user: User = random_model_obj(User)
+    user.type = ["user"]
+    user.access_control = None
+    user.api_quota = 1000
+    user.is_active = True
+    return user
+
+
+@contextmanager
+def _authorized_request(app: Flask, user: User, method: str, payload: Any) -> Generator[None, None, None]:
+    with (
+        patch("howler.security.login.auth_service") as auth_service,
+        patch("howler.security.login.audit"),
+        patch("howler.security.login.QUOTA_TRACKER.begin", return_value=True),
+        patch("howler.api.QUOTA_TRACKER.end"),
+    ):
+        auth_service.bearer_auth.return_value = (user, ["R", "W"])
+        with app.test_request_context(
+            method=method,
+            json=payload,
+            headers={"Authorization": "Bearer test-token"},
+        ):
+            yield
+
+
+def _bulk_payload(field: str, value: str) -> dict[str, Any]:
+    return {"query": "howler.id:*", "operations": [["SET", field, value]]}
+
+
+def _update_by_query_target(api: str) -> tuple[Any, Callable[[User], Response], Callable[[MagicMock], MagicMock]]:
+    """Return the route module, a caller, and the datastore update_by_query mock accessor for an API."""
+    if api == "v1_hit":
+        from howler.api.v1 import hit as hit_api
+
+        return hit_api, lambda user: hit_api.update_by_query(user=user), lambda ds: ds.return_value.hit.update_by_query
+    from howler.api.v2 import ingest as ingest_api
+
+    return (
+        ingest_api,
+        lambda user: ingest_api.update_by_query(indexes="hit", user=user),
+        lambda ds: ds.return_value.__getitem__.return_value.update_by_query,
+    )
+
+
+class TestEffectiveAccessControlFallback:
+    """Search/update entry points must use the effective ACL for legacy users."""
+
+    @pytest.mark.parametrize("api", ["v1_hit", "v2_ingest"])
+    def test_update_by_query_resolves_missing_access_control(self, monkeypatch, request_context: Flask, api):
+        module, call, update_by_query = _update_by_query_target(api)
+        user = _make_user()
+        resolver = MagicMock(return_value=ACCESS_FILTER)
+        datastore = MagicMock()
+        update_by_query(datastore).return_value = 1
+        monkeypatch.setattr(module, "resolve_user_access_control", resolver)
+        monkeypatch.setattr(module, "datastore", datastore)
+
+        with _authorized_request(request_context, user, "PUT", _bulk_payload("howler.status", "open")):
+            response: Response = call(user)
+
+        assert response.status_code == 200
+        resolver.assert_called_once_with(user)
+        assert update_by_query(datastore).call_args.kwargs["access_control"] == ACCESS_FILTER
+
+    def test_assigned_hits_resolves_missing_access_control(self, monkeypatch, request_context: Flask):
+        from howler.api.v1 import hit as hit_api
+
+        user = _make_user()
+        resolver = MagicMock(return_value=ACCESS_FILTER)
+        search = MagicMock(return_value={"items": [], "next_deep_paging_id": None})
+        monkeypatch.setattr(hit_api, "resolve_user_access_control", resolver)
+        monkeypatch.setattr(hit_api.hit_service, "search", search)
+
+        with _authorized_request(request_context, user, "GET", None):
+            response: Response = hit_api.get_assigned_hits(user=user)
+
+        assert response.status_code == 200
+        resolver.assert_called_once_with(user)
+        assert search.call_args.kwargs["filters"] == [ACCESS_FILTER]
+
+    def test_hide_cases_resolves_missing_access_control(self, monkeypatch):
+        user = _make_user()
+        resolver = MagicMock(return_value=ACCESS_FILTER)
+        datastore = MagicMock()
+        datastore.return_value.case.stream_search.return_value = iter([])
+        datastore.return_value.case.get.return_value = (None, "v1")
+        monkeypatch.setattr(case_service, "resolve_user_access_control", resolver)
+        monkeypatch.setattr(case_service, "datastore", datastore)
+
+        case_service.hide_cases({"case-001"}, user=user)
+
+        resolver.assert_called_once_with(user)
+        assert datastore.return_value.case.stream_search.call_args.kwargs["access_control"] == ACCESS_FILTER
+
+
+class TestHowlerIdOperationProtection:
+    """Operation-based updates must reject every operation aimed at howler.id."""
+
+    def test_validator_accepts_update_operation_objects(self):
+        with pytest.raises(HowlerValueError, match="protected field howler.id"):
+            validate_bulk_operation_targets([OdmUpdateOperation("SET", "howler.id", "other-id")])
+
+    @pytest.mark.parametrize(
+        "operation",
+        [("SET", "howler", {"id": "other-id"}), ("DELETE", "howler", "id"), ("SET", "howler.id.extra", "x")],
+    )
+    def test_validator_rejects_parent_and_child_paths(self, operation: tuple[str, str, Any]):
+        with pytest.raises(HowlerValueError, match="protected field howler.id"):
+            validate_bulk_operation_targets([operation])
+
+    def test_validator_allows_sibling_fields(self):
+        validate_bulk_operation_targets([("SET", "howler.status", "open"), ("SET", "howler.identifier", "x")])
+
+    def test_single_hit_update_invokes_validator(self, monkeypatch, request_context: Flask):
+        from howler.api.v1 import hit as hit_api
+
+        user = _make_user()
+        validator = MagicMock(wraps=validate_bulk_operation_targets)
+        update_hit = MagicMock()
+        monkeypatch.setattr(hit_api, "validate_bulk_operation_targets", validator)
+        monkeypatch.setattr(hit_api, "is_classification_accessible", lambda *_args: True)
+        monkeypatch.setattr(hit_api.hit_service, "update_hit", update_hit)
+
+        with _authorized_request(request_context, user, "PUT", [["SET", "howler.id", "other-id"]]):
+            response: Response = hit_api.update_hit("hit-001", user=user, record=MagicMock(), server_version="v1")
+
+        assert response.status_code == 400
+        validator.assert_called_once()
+        update_hit.assert_not_called()
+
+    @pytest.mark.parametrize("api", ["v1_hit", "v2_ingest"])
+    def test_bulk_update_invokes_validator(self, monkeypatch, request_context: Flask, api):
+        module, call, update_by_query = _update_by_query_target(api)
+        user = _make_user()
+        validator = MagicMock(wraps=validate_bulk_operation_targets)
+        datastore = MagicMock()
+        monkeypatch.setattr(module, "validate_bulk_operation_targets", validator)
+        monkeypatch.setattr(module, "datastore", datastore)
+
+        with _authorized_request(request_context, user, "PUT", _bulk_payload("howler.id", "other-id")):
+            response: Response = call(user)
+
+        assert response.status_code == 400
+        validator.assert_called_once()
+        update_by_query(datastore).assert_not_called()
+
+
+@pytest.fixture
+def ingest_datastore(monkeypatch):
+    datastore = MagicMock()
+    datastore.__getitem__.return_value.save.return_value = True
+    monkeypatch.setattr(ingest_service, "datastore", lambda: datastore)
+    monkeypatch.setattr(ingest_service.post_write_service, "record_saved", MagicMock())
+    return datastore
+
+
+class TestOverwriteRecordIdentity:
+    """Overwrite writes must keep the path ID and embedded howler ID aligned."""
+
+    @pytest.mark.parametrize("record_type", [Hit, Event])
+    def test_model_overwrite_rejects_mismatched_howler_id(self, record_type, ingest_datastore):
+        record = random_model_obj(record_type)
+        record.howler.id = "different-id"
+
+        with pytest.raises(HowlerValueError, match="Cannot change howler.id"):
+            ingest_service.overwrite_record("hit", "path-id", record, version="v1")
+
+        ingest_datastore["hit"].save.assert_not_called()
+
+    @pytest.mark.parametrize(("record_type", "index"), [(Hit, "hit"), (Event, "event")])
+    def test_model_overwrite_allows_matching_howler_id(self, record_type, index: str, ingest_datastore):
+        record = random_model_obj(record_type)
+        record.howler.id = "path-id"
+
+        assert ingest_service.overwrite_record(index, "path-id", record, version="v1") is True
+
+        ingest_datastore[index].save.assert_called_once_with("path-id", record, version="v1", refresh=None)
+
+    @pytest.mark.parametrize(
+        "record",
+        [
+            {"howler.id": "different-id"},
+            {"howler": {"id": "different-id"}},
+            {"howler.id": "path-id", "howler": {"id": "different-id"}},
+            {"howler.id.extra": "path-id"},
+            {"howler.id": "path-id", "howler.id.extra": "value"},
+        ],
+    )
+    def test_dict_overwrite_rejects_mismatched_howler_id(self, record: dict[str, Any], ingest_datastore):
+        with pytest.raises(HowlerValueError, match="Cannot change howler.id"):
+            ingest_service.overwrite_record("hit", "path-id", record, version="v1")
+
+        ingest_datastore["hit"].save.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "record",
+        [
+            {"howler.id": "path-id"},
+            {"howler": {"id": "path-id"}},
+            {"howler.id": "path-id", "howler": {"id": "path-id"}},
+        ],
+    )
+    def test_dict_overwrite_allows_matching_howler_id(self, record: dict[str, Any], ingest_datastore):
+        assert ingest_service.overwrite_record("hit", "path-id", record, version="v1") is True
+
+        ingest_datastore["hit"].save.assert_called_once_with("path-id", record, version="v1", refresh=None)

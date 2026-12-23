@@ -14,6 +14,7 @@ from howler.odm import (
     Date,
     Domain,
     Email,
+    EmptyableKeyword,
     Enum,
     FlattenedObject,
     Float,
@@ -36,6 +37,7 @@ from howler.odm import (
 # Simple types can be resolved by a direct mapping
 BASE_TYPE_MAPPING = {
     Keyword: "keyword",
+    EmptyableKeyword: "keyword",
     Boolean: "boolean",
     Integer: "integer",
     Long: "long",
@@ -90,6 +92,7 @@ BACK_MAPPING = {
     if k
     not in [
         Enum,
+        EmptyableKeyword,
         Classification,
         UUID,
         IP,
