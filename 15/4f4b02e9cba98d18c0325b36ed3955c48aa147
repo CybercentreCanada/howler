@@ -1,0 +1,54 @@
+api/test/unit/services/test_case_service.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 1582,1609,3090,3136,3198,3309,3331
+api/howler/api/v1/user.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 149,315
+api/howler/services/bundle_compat_service.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 205,272
+api/howler/services/case_service.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 214,488,873,892,1518,1561,1638
+api/howler/actions/add_to_case.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 139
+api/howler/services/annotation_service.py
+  s_ee1e55b65dfd3b::t_192ed48e68385a 487,507
+api/test/unit/odm/test_mixins.py
+  s_ee1e55b65dfd3b::t_54e82fc99a00d4 205-206,208,214
+  s_ee1e55b65dfd3b::t_192ed48e68385a 177,190
+api/test/unit/actions/test_add_to_bundle.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 151
+api/test/integration/test_hit_mixin.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 141
+api/howler/services/hit_service.py
+  s_ee1e55b65dfd3b::t_192ed48e68385a 451,468
+api/howler/actions/add_to_bundle.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 114
+api/howler/datastore/collection.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 1914,1966
+api/howler/services/user_service.py
+  s_ee1e55b65dfd3b::t_192ed48e68385a 431,445
+api/howler/odm/mixins.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 104,110,123
+api/howler/services/ingest_service.py
+  s_ee1e55b65dfd3b::t_192ed48e68385a 126,140
+api/howler/services/event_service.py
+  s_ee1e55b65dfd3b::t_192ed48e68385a 207,221
+api/howler/api/v2/case.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 272,431
+api/test/unit/endpoints/test_case_endpoint.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 415,452
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "154f4b02e9cba98d18c0325b36ed3955c48aa147",
+  "prompts": {},
+  "sessions": {
+    "s_ee1e55b65dfd3b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5c89cfacffeQoLZo1esjCAHVi",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
