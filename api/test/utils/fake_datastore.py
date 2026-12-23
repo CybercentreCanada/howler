@@ -11,7 +11,7 @@ from itertools import count
 from typing import Any, NamedTuple
 
 from howler.datastore.collection import CREATE_TOKEN
-from howler.datastore.exceptions import VersionConflictException
+from howler.datastore.exceptions import DataStoreException, VersionConflictException
 from howler.odm.models.case import Case
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
@@ -55,10 +55,8 @@ class FakeCollection:
         Raises:
             VersionConflictException: If the document no longer matches ``version``.
         """
-        current = self._documents.get(key)
-        current_version = current[1] if current else CREATE_TOKEN
-        if version and version != current_version:
-            raise VersionConflictException(f"Version conflict on {key}: expected {version}, found {current_version}")
+        if version:
+            self._check_version(key, version)
 
         if not isinstance(data, self.model_class):
             data = self.model_class(data)
@@ -96,15 +94,27 @@ class FakeCollection:
 
     get = get_if_exists
 
-    def delete(self, key: str) -> bool:
-        """Delete a document.
+    def delete(self, key: str, refresh: str | None = None, version: str | None = None) -> bool:
+        """Delete a document, enforcing the version token.
 
         Args:
             key: Document ID.
+            refresh: Ignored; every delete is immediately visible.
+            version: Expected version token, or None to delete whatever is stored.
 
         Returns:
             bool: Whether a document was deleted.
+
+        Raises:
+            DataStoreException: If ``version`` is ``CREATE_TOKEN``.
+            VersionConflictException: If the document no longer matches ``version``.
         """
+        if version == CREATE_TOKEN:
+            raise DataStoreException("Cannot delete a document using the create version token.")
+
+        if version:
+            self._check_version(key, version)
+
         return self._documents.pop(key, None) is not None
 
     def contend(self, key: str) -> None:
@@ -116,6 +126,13 @@ class FakeCollection:
             key: Document ID.
         """
         self._contended.add(key)
+
+    def _check_version(self, key: str, version: str) -> None:
+        """Raise if the stored version, or the absence of a document, does not match the token."""
+        current = self._documents.get(key)
+        current_version = current[1] if current else CREATE_TOKEN
+        if version != current_version:
+            raise VersionConflictException(f"Version conflict on {key}: expected {version}, found {current_version}")
 
     def _next_version(self) -> str:
         """Return an unused version token."""

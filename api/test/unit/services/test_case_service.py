@@ -821,6 +821,19 @@ class TestAppendHit:
 
     @patch("howler.services.case_service.recompute_case_metadata")
     def test_append_hit_propagates_backing_save_error(self, mock_sync, fake_ds, record_saved):
+        """A backing-record persistence error reaches the caller before metadata is synced."""
+        _stored_record(fake_ds, "hit", "hit-001")
+        fake_ds.hit.save = MagicMock(side_effect=DataStoreException("backing save failed"))
+
+        with pytest.raises(DataStoreException, match="backing save failed"):
+            case_service.append_hit(_make_case(), CaseItem({"type": "hit", "value": "hit-001"}))
+
+        record_saved.assert_not_called()
+        mock_sync.assert_not_called()
+        assert fake_ds.case.writes == []
+
+    @patch("howler.services.case_service.recompute_case_metadata")
+    def test_append_hit_does_not_overwrite_concurrent_changes(self, mock_sync, fake_ds, record_saved):
         """A hit that changed after it was read is not overwritten, and the error reaches the caller."""
         _stored_record(fake_ds, "hit", "hit-001")
         fake_ds.hit.contend("hit-001")
@@ -2977,6 +2990,19 @@ class TestRemoveCaseItemsByIds:
 
     @patch("howler.services.case_service.recompute_case_metadata")
     def test_remove_item_persists_backreference_before_case_save_failure(self, _mock_sync, fake_ds, record_saved):
+        """A later case-save failure is reported after backing-record cleanup is persisted."""
+        item = CaseItem({"type": "hit", "value": "hit-001"})
+        _stored_case(fake_ds, item)
+        _stored_record(fake_ds, "hit", "hit-001", related=["case-001"])
+        fake_ds.case.save = MagicMock(return_value=False)
+
+        with pytest.raises(DataStoreException, match="Failed to save case"):
+            case_service.remove_case_items("case-001", [item.id])
+
+        assert fake_ds.hit.get("hit-001").howler.related == []
+
+    @patch("howler.services.case_service.recompute_case_metadata")
+    def test_remove_item_does_not_overwrite_concurrent_case_changes(self, _mock_sync, fake_ds, record_saved):
         """A case that changed after it was read is not overwritten, after the backing record was cleaned up."""
         item = CaseItem({"type": "hit", "value": "hit-001"})
         _stored_case(fake_ds, item)
@@ -2992,6 +3018,19 @@ class TestRemoveCaseItemsByIds:
     @patch("howler.services.case_service.recompute_case_metadata")
     def test_remove_item_propagates_backing_save_error(self, _mock_sync, fake_ds, record_saved):
         """A backing-record persistence error stops before the case is persisted."""
+        item = CaseItem({"type": "hit", "value": "hit-001"})
+        _stored_case(fake_ds, item)
+        _stored_record(fake_ds, "hit", "hit-001", related=["case-001"])
+        fake_ds.hit.save = MagicMock(side_effect=DataStoreException("backing save failed"))
+
+        with pytest.raises(DataStoreException, match="backing save failed"):
+            case_service.remove_case_items("case-001", [item.id])
+
+        assert fake_ds.case.writes == []
+
+    @patch("howler.services.case_service.recompute_case_metadata")
+    def test_remove_item_does_not_overwrite_concurrent_hit_changes(self, _mock_sync, fake_ds, record_saved):
+        """A backing record that changed after it was read stops the removal before the case is persisted."""
         item = CaseItem({"type": "hit", "value": "hit-001"})
         _stored_case(fake_ds, item)
         _stored_record(fake_ds, "hit", "hit-001", related=["case-001"])
