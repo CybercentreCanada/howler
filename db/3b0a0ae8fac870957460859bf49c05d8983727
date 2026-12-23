@@ -1,0 +1,19 @@
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_d49fd2fbc4a8f7::t_5ac6cb73217bbd 549-570
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "db3b0a0ae8fac870957460859bf49c05d8983727",
+  "prompts": {},
+  "sessions": {
+    "s_d49fd2fbc4a8f7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5be0f9d2ffeMlKbn44RNU6ZA1",
+        "model": "claude-sonnet-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
