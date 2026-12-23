@@ -1,0 +1,23 @@
+api/howler/api/v2/annotation.py
+  s_4ca1dc3e4b6bc4::t_0430d5f38449b6 30-31
+docs/adr/0015-automation-accounts-can-create-annotations.md
+  s_4ca1dc3e4b6bc4::t_0430d5f38449b6 1-14
+api/test/integration/api/test_annotation_api.py
+  s_4ca1dc3e4b6bc4::t_0430d5f38449b6 383,400,412,415-418,421,424-425,454-455
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5191917c1858058a00a14484e2ce37e205b5e55f",
+  "prompts": {},
+  "sessions": {
+    "s_4ca1dc3e4b6bc4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5cd034bfffeiZU7uXBxMfDC5Z",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
