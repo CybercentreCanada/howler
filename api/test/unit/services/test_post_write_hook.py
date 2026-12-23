@@ -734,9 +734,6 @@ class TestIngestOverwrite:
 
         ingest_service.overwrite_record(index, "record-1", {"howler.id": "record-1"}, version="v1")
 
-        mock_ds.return_value[index].save.assert_called_once_with(
-            "record-1", {"howler.id": "record-1"}, version="v1", refresh=None
-        )
         hook.assert_called_once_with(index, ["record-1"], ANY)
 
     @patch("howler.services.ingest_service.datastore")

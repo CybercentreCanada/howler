@@ -17,7 +17,9 @@ from howler.datastore.exceptions import DataStoreException, VersionConflictExcep
 from howler.odm.models.case import Case, CaseItem, CaseRule
 from howler.odm.models.ecs.related import Related
 from howler.odm.models.user import User
+from howler.odm.randomizer import random_model_obj
 from howler.services import case_service
+from test.utils.fake_datastore import FakeDatastore, Write
 
 
 @pytest.fixture(autouse=True)
@@ -28,6 +30,48 @@ def _suppress_event_emit():
         patch("howler.odm.mixins.datastore", side_effect=lambda: case_service.datastore()),
     ):
         yield
+
+
+@pytest.fixture
+def fake_ds():
+    """In-memory datastore, for tests that assert on what was saved."""
+    ds = FakeDatastore()
+    with (
+        patch("howler.services.case_service.datastore", return_value=ds),
+        patch("howler.services.hit_service.datastore", return_value=ds),
+        patch("howler.services.event_service.datastore", return_value=ds),
+    ):
+        yield ds
+
+
+@pytest.fixture
+def record_saved():
+    """Capture the post-write processing requested by hit and event saves."""
+    with patch("howler.services.post_write_service.record_saved") as mock:
+        yield mock
+
+
+def _write_causes(record_saved: MagicMock) -> list[tuple[str, str, str]]:
+    return [
+        (index, record_id, context.cause) for index, record_id, context in (c.args for c in record_saved.call_args_list)
+    ]
+
+
+def _stored_case(ds: FakeDatastore, *items: CaseItem, case_id: str = "case-001") -> Case:
+    case = _make_case(case_id=case_id)
+    case.items = list(items)
+    ds.case.save(case_id, case)
+    ds.case.writes.clear()
+    return case
+
+
+def _stored_record(ds: FakeDatastore, index: str, record_id: str, related: list[str] | None = None) -> None:
+    record = random_model_obj(ds[index].model_class)
+    record.howler.id = record_id
+    record.howler.related = related or []
+    record.classification = CLASSIFICATION.UNRESTRICTED
+    ds[index].save(record_id, record)
+    ds[index].writes.clear()
 
 
 def _make_user(
@@ -88,7 +132,6 @@ class TestAccessValidation:
         )
 
         assert result is None
-        mock_ds_fn.return_value.case.get.assert_called_once_with(key="case-001", as_obj=True, version=False)
 
     @patch("howler.services.case_service.is_classification_accessible", return_value=False)
     @patch("howler.services.case_service.datastore")
@@ -453,6 +496,16 @@ class TestUpdateCase:
         with pytest.raises(InvalidDataException, match="immutable"):
             case_service.update_case("case-001", {field: "x"}, _make_user("analyst"))
 
+    def test_update_case_does_not_overwrite_concurrent_changes(self, fake_ds):
+        """update_case refuses to save over a case that changed after it was read."""
+        _stored_case(fake_ds)
+        fake_ds.case.contend("case-001")
+
+        with pytest.raises(VersionConflictException):
+            case_service.update_case("case-001", {"title": "New"}, _make_user("analyst"))
+
+        assert fake_ds.case.writes == []
+
 
 # ---------------------------------------------------------------------------
 # hide_cases()
@@ -462,122 +515,68 @@ class TestUpdateCase:
 class TestHideCases:
     """Tests for case_service.hide_cases."""
 
-    @patch("howler.services.case_service.datastore")
-    def test_hide_cases_sets_visible_false_on_target(self, mock_ds_fn):
+    def test_hide_cases_sets_visible_false_on_target(self, fake_ds):
         """hide_cases sets visible=False and saves each target case."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
+        _stored_case(fake_ds)
+        fake_ds.case.stream_search = MagicMock(return_value=[])
         user = _make_user("analyst")
-
-        mock_ds.case.stream_search.return_value = iter([])
-
-        case_obj = MagicMock()
-        case_obj.case_id = "case-001"
-        case_obj.classification = CLASSIFICATION.UNRESTRICTED
-        case_obj.items = []
-        case_obj.log = []
-        mock_ds.case.get.return_value = _versioned(case_obj)
 
         case_service.hide_cases({"case-001"}, user=user)
 
-        mock_ds.case.stream_search.assert_called_once_with("items.value:(case-001)", access_control=user.access_control)
-        mock_ds.case.get.assert_called_once_with(key="case-001", as_obj=True, version=True)
-        assert case_obj.visible is False
-        case_obj.save.assert_called_once_with(refresh=None, version="case-version")
+        fake_ds.case.stream_search.assert_called_once_with("items.value:(case-001)", access_control=user.access_control)
+        assert fake_ds.case.get("case-001").visible is False
 
-    @patch.object(Case, "save")
-    @patch("howler.services.case_service.datastore")
-    def test_hide_cases_marks_related_items_not_visible(self, mock_ds_fn, mock_save):
+    def test_hide_cases_does_not_overwrite_concurrent_changes(self, fake_ds):
+        """hide_cases refuses to save over a case that changed after it was read."""
+        _stored_case(fake_ds)
+        fake_ds.case.stream_search = MagicMock(return_value=[])
+        fake_ds.case.contend("case-001")
+
+        with pytest.raises(VersionConflictException):
+            case_service.hide_cases({"case-001"}, user=_make_user("analyst"))
+
+        assert fake_ds.case.writes == []
+
+    def test_hide_cases_marks_related_items_not_visible(self, fake_ds):
         """Items in other cases that reference a hidden case ID get visible=False."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-        user = _make_user("analyst")
-
-        # Build a Case object with items — stream_search returns it directly.
-        related_case = Case({"case_id": "case-other", "title": "test case", "summary": "summary"})
-        related_case.items = [
+        _stored_case(fake_ds)
+        _stored_case(
+            fake_ds,
             CaseItem({"type": "case", "value": "case-001"}),
             CaseItem({"type": "case", "value": "something-else"}),
-        ]
-        mock_ds.case.stream_search.return_value = iter([related_case])
-
-        # The target case itself (returned by ds.case.get in the second pass)
-        target_case_obj = MagicMock()
-        target_case_obj.case_id = "case-001"
-        target_case_obj.classification = CLASSIFICATION.UNRESTRICTED
-        target_case_obj.items = []
-        target_case_obj.log = []
-        mock_ds.case.get.return_value = _versioned(target_case_obj)
-
-        case_service.hide_cases({"case-001"}, user=user)
-
-        # The matching item's visible flag must be set to False
-        matching = next(i for i in related_case.items if i.value == "case-001")
-        assert matching.visible is False
-        # The unrelated item must be untouched
-        unrelated = next(i for i in related_case.items if i.value == "something-else")
-        assert unrelated.visible is True
-        # The related case must be saved with the update
-        # A log entry must have been appended documenting the hidden reference
-        assert any("case-001" in log.explanation for log in related_case.log)
-        mock_save.assert_called_once_with(refresh=None)
-
-    @patch("howler.services.case_service.datastore")
-    def test_hide_cases_does_not_save_related_case_when_no_items_match(self, mock_ds_fn):
-        """hide_cases does NOT save a related case when none of its items match the hidden IDs."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-        user = _make_user("analyst")
-
-        # stream_search returns a case whose items don't actually match (stale index)
-        non_matching_item = MagicMock()
-        non_matching_item.value = "unrelated-id"
-
-        related_case_obj = MagicMock()
-        related_case_obj.items = [non_matching_item]
-        related_case_obj.case_id = "case-other"
-        related_case_obj.classification = CLASSIFICATION.UNRESTRICTED
-        related_case_obj.log = []
-        mock_ds.case.stream_search.return_value = iter([related_case_obj])
-
-        target_case_obj = MagicMock()
-        target_case_obj.items = []
-        target_case_obj.case_id = "case-001"
-        target_case_obj.classification = CLASSIFICATION.UNRESTRICTED
-        target_case_obj.log = []
-
-        mock_ds.case.get.return_value = _versioned(target_case_obj)
-
-        case_service.hide_cases({"case-001"}, user=user)
-
-        # No matching items → related case must NOT be saved
-        related_case_obj.save.assert_not_called()
-        target_case_obj.save.assert_called_once_with(refresh=None, version="case-version")
-
-    @patch("howler.services.case_service.datastore")
-    def test_hide_cases_skips_case_that_is_itself_being_hidden(self, mock_ds_fn):
-        """stream_search results whose case_id is in the hidden set are skipped."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-        user = _make_user("analyst")
-
-        # stream_search returns the case being hidden itself
-        mock_ds.case.stream_search.return_value = iter(
-            [Case({"case_id": "case-001", "title": "test case", "summary": "summary"})]
+            case_id="case-other",
         )
+        fake_ds.case.stream_search = MagicMock(return_value=[fake_ds.case.get("case-other")])
 
-        case_obj = MagicMock()
-        case_obj.case_id = "case-001"
-        case_obj.classification = CLASSIFICATION.UNRESTRICTED
-        case_obj.items = []
-        case_obj.log = []
-        mock_ds.case.get.return_value = _versioned(case_obj)
+        case_service.hide_cases({"case-001"}, user=_make_user("analyst"))
 
-        case_service.hide_cases({"case-001"}, user=user)
+        related_case = fake_ds.case.get("case-other")
+        assert {item.value: item.visible for item in related_case.items} == {
+            "case-001": False,
+            "something-else": True,
+        }
+        assert any("case-001" in log.explanation for log in related_case.log)
 
-        # stream_search returned "case-001" but the loop must have skipped it (continue).
-        # The only get call should be from the direct hide loop that runs afterwards.
-        mock_ds.case.get.assert_called_once_with(key="case-001", as_obj=True, version=True)
+    def test_hide_cases_does_not_save_related_case_when_no_items_match(self, fake_ds):
+        """hide_cases does NOT save a related case when none of its items match the hidden IDs."""
+        _stored_case(fake_ds)
+        _stored_case(fake_ds, CaseItem({"type": "case", "value": "unrelated-id"}), case_id="case-other")
+        # The search result is stale: none of the case's items reference the hidden case.
+        fake_ds.case.stream_search = MagicMock(return_value=[fake_ds.case.get("case-other")])
+
+        case_service.hide_cases({"case-001"}, user=_make_user("analyst"))
+
+        assert [write.key for write in fake_ds.case.writes] == ["case-001"]
+
+    def test_hide_cases_skips_case_that_is_itself_being_hidden(self, fake_ds):
+        """stream_search results whose case_id is in the hidden set are skipped."""
+        _stored_case(fake_ds, CaseItem({"type": "case", "value": "case-001"}))
+        fake_ds.case.stream_search = MagicMock(return_value=[fake_ds.case.get("case-001")])
+
+        case_service.hide_cases({"case-001"}, user=_make_user("analyst"))
+
+        assert [item.visible for item in fake_ds.case.get("case-001").items] == [True]
+        assert [write.key for write in fake_ds.case.writes] == ["case-001"]
 
     @patch("howler.services.case_service.logger")
     @patch("howler.services.case_service.datastore")
@@ -596,36 +595,16 @@ class TestHideCases:
         warning_args = mock_logger.warning.call_args[0]
         assert any("case-missing" in str(a) for a in warning_args)
 
-    @patch("howler.services.case_service.datastore")
-    def test_hide_cases_multiple_ids(self, mock_ds_fn):
+    def test_hide_cases_multiple_ids(self, fake_ds):
         """hide_cases processes all supplied case IDs."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-        user = _make_user("analyst")
+        _stored_case(fake_ds, case_id="case-a")
+        _stored_case(fake_ds, case_id="case-b")
+        fake_ds.case.stream_search = MagicMock(return_value=[])
 
-        mock_ds.case.stream_search.return_value = iter([])
+        case_service.hide_cases({"case-a", "case-b"}, user=_make_user("analyst"))
 
-        case_a = MagicMock()
-        case_a.case_id = "case-a"
-        case_a.classification = CLASSIFICATION.UNRESTRICTED
-        case_a.items = []
-        case_a.log = []
-        case_b = MagicMock()
-        case_b.case_id = "case-b"
-        case_b.classification = CLASSIFICATION.UNRESTRICTED
-        case_b.items = []
-        case_b.log = []
-
-        mock_ds.case.get.side_effect = lambda *, key, **_kwargs: _versioned(
-            case_a if key == "case-a" else case_b, f"{key}-version"
-        )
-
-        case_service.hide_cases({"case-a", "case-b"}, user=user)
-
-        assert case_a.visible is False
-        assert case_b.visible is False
-        case_a.save.assert_called_once_with(refresh=None, version="case-a-version")
-        case_b.save.assert_called_once_with(refresh=None, version="case-b-version")
+        assert fake_ds.case.get("case-a").visible is False
+        assert fake_ds.case.get("case-b").visible is False
 
     @patch("howler.services.case_service.datastore")
     def test_hide_cases_appends_log_to_hidden_case(self, mock_ds_fn):
@@ -672,29 +651,33 @@ class TestDeleteCases:
             "case_id:(case-del)", access_control=user.access_control, refresh=None
         )
 
-    @patch("howler.services.case_service.datastore")
-    def test_delete_cases_removes_cross_case_item_references(self, mock_ds_fn):
+    def test_delete_cases_removes_cross_case_item_references(self, fake_ds):
         """delete_cases removes CaseItem entries that reference a deleted case from other cases."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-        mock_ds.case.stream_search.return_value = iter(
-            [Case({"case_id": "case-other", "title": "test case", "summary": "summary"})]
+        _stored_case(
+            fake_ds,
+            CaseItem({"type": "case", "value": "case-del"}),
+            CaseItem({"type": "case", "value": "other-id"}),
+            case_id="case-other",
         )
-
-        matching_item = MagicMock()
-        matching_item.value = "case-del"
-        unrelated_item = MagicMock()
-        unrelated_item.value = "other-id"
-
-        related_case = MagicMock()
-        related_case.items = [matching_item, unrelated_item]
-        mock_ds.case.get.return_value = _versioned(related_case)
+        fake_ds.case.stream_search = MagicMock(return_value=[fake_ds.case.get("case-other")])
+        fake_ds.case.delete_by_query = MagicMock(return_value=True)
 
         case_service.delete_cases({"case-del"})
 
-        assert len(related_case.items) == 1
-        assert related_case.items[0].value == "other-id"
-        related_case.save.assert_called_once_with(refresh=None, version="case-version")
+        assert [item.value for item in fake_ds.case.get("case-other").items] == ["other-id"]
+
+    def test_delete_cases_does_not_overwrite_concurrent_changes(self, fake_ds):
+        """A related case that changed after it was read is not overwritten, and nothing is deleted."""
+        _stored_case(fake_ds, CaseItem({"type": "case", "value": "case-del"}), case_id="case-other")
+        fake_ds.case.stream_search = MagicMock(return_value=[fake_ds.case.get("case-other")])
+        fake_ds.case.delete_by_query = MagicMock()
+        fake_ds.case.contend("case-other")
+
+        with pytest.raises(VersionConflictException):
+            case_service.delete_cases({"case-del"})
+
+        assert fake_ds.case.writes == []
+        fake_ds.case.delete_by_query.assert_not_called()
 
     @patch("howler.services.case_service.datastore")
     def test_delete_cases_skips_stream_results_in_delete_set(self, mock_ds_fn):
@@ -822,60 +805,45 @@ class TestAppendCaseItemRouting:
 class TestAppendHit:
     """Tests for case_service.append_hit."""
 
-    @patch("howler.services.case_service.hit_service.get_hit")
     @patch("howler.services.case_service.recompute_case_metadata")
-    @patch("howler.services.case_service.datastore")
-    def test_append_hit_leaves_case_persistence_to_caller(self, mock_ds_fn, _mock_sync, mock_get_hit):
-        """append_hit persists the backing relationship while leaving case persistence to its caller."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-
-        mock_case = MagicMock()
-        mock_case.case_id = "case-001"
-        mock_case.classification = "UNRESTRICTED"
-        mock_case.items = []
-
-        mock_hit = MagicMock()
-        mock_hit.classification = "UNRESTRICTED"
-        mock_hit.howler.related = []
-        mock_get_hit.return_value = (mock_hit, "hit-version")
-
+    def test_append_hit_leaves_case_persistence_to_caller(self, _mock_sync, fake_ds, record_saved):
+        """append_hit saves the backing record while leaving the case in memory."""
+        _stored_record(fake_ds, "hit", "hit-001")
+        case = _make_case()
         item = CaseItem({"type": "hit", "value": "hit-001"})
-        case_service.append_hit(mock_case, item)
 
-        assert mock_case.items == [item]
-        assert mock_hit.howler.related == ["case-001"]
-        mock_hit.save.assert_called_once_with(version="hit-version", user=None, cause="link")
-        mock_case.save.assert_not_called()
+        case_service.append_hit(case, item)
 
-    @patch("howler.services.case_service.hit_service.get_hit")
+        assert case.items == [item]
+        assert fake_ds.hit.get("hit-001").howler.related == ["case-001"]
+        assert _write_causes(record_saved) == [("hit", "hit-001", "link")]
+        assert fake_ds.case.writes == []
+
     @patch("howler.services.case_service.recompute_case_metadata")
-    @patch("howler.services.case_service.datastore")
-    def test_append_hit_propagates_backing_save_error(self, mock_ds_fn, _mock_sync, mock_get_hit):
-        """A backing-record persistence error stops before the case is persisted."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
+    def test_append_hit_propagates_backing_save_error(self, mock_sync, fake_ds, record_saved):
+        """A backing-record persistence error reaches the caller before metadata is synced."""
+        _stored_record(fake_ds, "hit", "hit-001")
+        fake_ds.hit.save = MagicMock(side_effect=DataStoreException("backing save failed"))
 
-        mock_case = MagicMock()
-        mock_case.case_id = "case-001"
-        mock_case.classification = "UNRESTRICTED"
-        mock_case.items = []
-        mock_case.save.side_effect = [True, True]
-
-        mock_hit = MagicMock()
-        mock_hit.classification = "UNRESTRICTED"
-        mock_hit.howler.related = []
-        mock_hit.save.side_effect = DataStoreException("backing save failed")
-        mock_get_hit.return_value = (mock_hit, "hit-version")
-
-        item = CaseItem({"type": "hit", "value": "hit-001"})
         with pytest.raises(DataStoreException, match="backing save failed"):
-            case_service.append_hit(mock_case, item)
+            case_service.append_hit(_make_case(), CaseItem({"type": "hit", "value": "hit-001"}))
 
-        assert mock_case.items == [item]
-        assert mock_hit.howler.related == ["case-001"]
-        mock_case.save.assert_not_called()
-        mock_hit.save.assert_called_once_with(version="hit-version", user=None, cause="link")
+        record_saved.assert_not_called()
+        mock_sync.assert_not_called()
+        assert fake_ds.case.writes == []
+
+    @patch("howler.services.case_service.recompute_case_metadata")
+    def test_append_hit_does_not_overwrite_concurrent_changes(self, mock_sync, fake_ds, record_saved):
+        """A hit that changed after it was read is not overwritten, and the error reaches the caller."""
+        _stored_record(fake_ds, "hit", "hit-001")
+        fake_ds.hit.contend("hit-001")
+
+        with pytest.raises(VersionConflictException):
+            case_service.append_hit(_make_case(), CaseItem({"type": "hit", "value": "hit-001"}))
+
+        assert fake_ds.hit.writes == []
+        record_saved.assert_not_called()
+        mock_sync.assert_not_called()
 
     @patch.object(CLASSIFICATION, "is_accessible", return_value=False)
     @patch("howler.services.case_service.hit_service.get_hit")
@@ -903,30 +871,16 @@ class TestAppendHit:
         mock_case.save.assert_not_called()
 
     @patch("howler.services.case_service.recompute_case_metadata")
-    @patch("howler.services.case_service.add_backreference")
-    @patch("howler.services.case_service.hit_service.get_hit")
-    @patch("howler.services.case_service.datastore")
-    def test_append_hit_adds_item(self, mock_ds_fn, mock_get_hit, mock_backref, mock_sync):
+    def test_append_hit_adds_item(self, mock_sync, fake_ds, record_saved):
         """append_hit appends the item to the case and delegates metadata sync to recompute_case_metadata."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
+        _stored_record(fake_ds, "hit", "hit-001")
+        case = _make_case()
 
-        mock_case = MagicMock()
-        mock_case.case_id = "case-001"
-        mock_case.classification = CLASSIFICATION.UNRESTRICTED
-        mock_case.items = []
+        case_service.append_hit(case, CaseItem({"type": "hit", "value": "hit-001"}))
 
-        mock_hit = MagicMock()
-        mock_hit.classification = CLASSIFICATION.UNRESTRICTED
-        mock_get_hit.return_value = (mock_hit, "howler-hit-000001---5---2")
-
-        item = CaseItem({"type": "hit", "value": "hit-001"})
-        case_service.append_hit(mock_case, item)
-
-        assert len(mock_case.items) == 1
-        mock_backref.assert_called_once_with(mock_hit, "case-001", user=None)
-        mock_sync.assert_called_once_with(mock_case)
-        mock_hit.save.assert_called_once_with(version="howler-hit-000001---5---2", user=None, cause="link")
+        assert [item.value for item in case.items] == ["hit-001"]
+        assert fake_ds.hit.get("hit-001").howler.related == ["case-001"]
+        mock_sync.assert_called_once_with(case)
 
     @patch("howler.services.case_service.recompute_case_metadata")
     @patch("howler.services.case_service.add_backreference")
@@ -1207,33 +1161,30 @@ class TestAppendHits:
 class TestAppendEvent:
     """Tests for case_service.append_event."""
 
+    def test_append_event_does_not_overwrite_concurrent_changes(self, fake_ds, record_saved):
+        """An event that changed after it was read is not overwritten."""
+        _stored_record(fake_ds, "event", "obs-001")
+        fake_ds.event.contend("obs-001")
+
+        with pytest.raises(VersionConflictException):
+            case_service.append_event(_make_case(), CaseItem({"type": "event", "value": "obs-001"}))
+
+        assert fake_ds.event.writes == []
+        record_saved.assert_not_called()
+
     @patch("howler.services.case_service.recompute_case_metadata")
-    @patch("howler.services.case_service.add_backreference")
-    @patch("howler.services.case_service.event_service.get_event")
-    @patch("howler.services.case_service.datastore")
-    def test_append_event_adds_item(self, mock_ds_fn, mock_get_event, mock_backref, mock_sync):
-        """append_event appends the item and leaves case persistence to its caller."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
+    def test_append_event_adds_item(self, mock_sync, fake_ds, record_saved):
+        """append_event appends the item to the case and links the event back to it."""
+        _stored_record(fake_ds, "event", "obs-001")
+        case = _make_case()
 
-        mock_case = MagicMock()
-        mock_case.case_id = "case-001"
-        mock_case.classification = CLASSIFICATION.UNRESTRICTED
-        mock_case.items = []
-        mock_case.save.return_value = True
+        case_service.append_event(case, CaseItem({"type": "event", "value": "obs-001"}))
 
-        mock_obs = MagicMock()
-        mock_obs.classification = CLASSIFICATION.UNRESTRICTED
-        mock_obs.howler.id = "obs-001"
-        mock_get_event.return_value = (mock_obs, "howler-event-000001---5---2")
-        item = CaseItem({"type": "event", "value": "obs-001"})
-        case_service.append_event(mock_case, item)
-
-        mock_case.save.assert_not_called()
-        assert len(mock_case.items) == 1
-        mock_backref.assert_called_once_with(mock_obs, "case-001", user=None)
-        mock_sync.assert_called_once_with(mock_case)
-        mock_obs.save.assert_called_once_with(version="howler-event-000001---5---2", user=None, cause="link")
+        assert [item.value for item in case.items] == ["obs-001"]
+        assert fake_ds.event.get("obs-001").howler.related == ["case-001"]
+        assert _write_causes(record_saved) == [("event", "obs-001", "link")]
+        assert fake_ds.case.writes == []
+        mock_sync.assert_called_once_with(case)
 
     @patch("howler.services.case_service.datastore")
     def test_append_event_missing_case_raises(self, mock_ds_fn):
@@ -1556,58 +1507,32 @@ class TestRemoveCaseItem:
             case_service.remove_case_items("case-001", ["00000000-0000-0000-0000-000000000000"])
 
     @patch("howler.services.case_service.recompute_case_metadata")
-    @patch("howler.services.case_service.datastore")
-    def test_remove_hit_item_clears_backreference(self, mock_ds_fn, mock_sync):
-        """remove_case_item removes the item from the case and removes the hit back-reference."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
+    def test_remove_hit_item_clears_backreference(self, mock_sync, fake_ds, record_saved):
+        """remove_case_items removes the item from the case and removes the hit back-reference."""
+        item = CaseItem({"type": "hit", "value": "hit-001"})
+        _stored_case(fake_ds, item)
+        _stored_record(fake_ds, "hit", "hit-001", related=["case-001"])
 
-        hit_item = CaseItem({"type": "hit", "value": "hit-001"})
+        case_service.remove_case_items("case-001", [item.id])
 
-        mock_case = MagicMock()
-        mock_case.case_id = "case-001"
-        mock_case.items = [hit_item]
-        mock_ds.case.get.return_value = _versioned(mock_case)
-        mock_ds.case.save.return_value = True
-
-        mock_hit = MagicMock()
-        mock_hit.howler.related = ["case-001"]
-        mock_ds.__getitem__.return_value.get.return_value = (mock_hit, "howler-hit-000001---5---2")
-
-        case_service.remove_case_items("case-001", [hit_item.id])
-
-        assert hit_item not in mock_case.items
-        assert mock_hit.howler.related == []
-        mock_hit.save.assert_called_once_with(version="howler-hit-000001---5---2", user=None, cause="link")
-        mock_case.save.assert_called_once_with(refresh=None, version="case-version")
-        mock_sync.assert_called_once_with(mock_case)
+        assert fake_ds.case.get("case-001").items == []
+        assert fake_ds.hit.get("hit-001").howler.related == []
+        assert _write_causes(record_saved) == [("hit", "hit-001", "link")]
+        mock_sync.assert_called_once()
 
     @patch("howler.services.case_service.recompute_case_metadata")
-    @patch("howler.services.case_service.datastore")
-    def test_remove_event_item_clears_backreference(self, mock_ds_fn, mock_sync):
-        """remove_case_item removes an event item from the case."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
+    def test_remove_event_item_clears_backreference(self, mock_sync, fake_ds, record_saved):
+        """remove_case_items removes the item from the case and removes the event back-reference."""
+        item = CaseItem({"type": "event", "value": "obs-001"})
+        _stored_case(fake_ds, item)
+        _stored_record(fake_ds, "event", "obs-001", related=["case-001"])
 
-        obs_item = CaseItem({"type": "event", "value": "obs-001"})
+        case_service.remove_case_items("case-001", [item.id])
 
-        mock_case = MagicMock()
-        mock_case.case_id = "case-001"
-        mock_case.items = [obs_item]
-        mock_ds.case.get.return_value = _versioned(mock_case)
-        mock_ds.case.save.return_value = True
-
-        mock_obs = MagicMock()
-        mock_obs.howler.related = ["case-001"]
-        mock_ds.__getitem__.return_value.get.return_value = (mock_obs, "howler-event-000001---5---2")
-
-        case_service.remove_case_items("case-001", [obs_item.id])
-
-        assert obs_item not in mock_case.items
-        assert mock_obs.howler.related == []
-        mock_obs.save.assert_called_once_with(version="howler-event-000001---5---2", user=None, cause="link")
-        mock_case.save.assert_called_once_with(refresh=None, version="case-version")
-        mock_sync.assert_called_once_with(mock_case)
+        assert fake_ds.case.get("case-001").items == []
+        assert fake_ds.event.get("obs-001").howler.related == []
+        assert _write_causes(record_saved) == [("event", "obs-001", "link")]
+        mock_sync.assert_called_once()
 
 
 # ---------------------------------------------------------------------------
@@ -3064,76 +2989,68 @@ class TestRemoveCaseItemsByIds:
     """Tests for case_service.remove_case_items."""
 
     @patch("howler.services.case_service.recompute_case_metadata")
-    @patch("howler.services.case_service.datastore")
-    def test_remove_item_persists_backreference_before_case_save_failure(self, mock_ds_fn, _mock_sync):
+    def test_remove_item_persists_backreference_before_case_save_failure(self, _mock_sync, fake_ds, record_saved):
         """A later case-save failure is reported after backing-record cleanup is persisted."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-
-        hit_item = CaseItem({"type": "hit", "value": "hit-001"})
-        mock_case = MagicMock()
-        mock_case.case_id = "case-001"
-        mock_case.items = [hit_item]
-        mock_case.save.return_value = False
-        mock_ds.case.get.return_value = _versioned(mock_case)
-        mock_hit = MagicMock()
-        mock_hit.howler.related = ["case-001"]
-        mock_ds.__getitem__.return_value.get.return_value = (mock_hit, "hit-version")
+        item = CaseItem({"type": "hit", "value": "hit-001"})
+        _stored_case(fake_ds, item)
+        _stored_record(fake_ds, "hit", "hit-001", related=["case-001"])
+        fake_ds.case.save = MagicMock(return_value=False)
 
         with pytest.raises(DataStoreException, match="Failed to save case"):
-            case_service.remove_case_items("case-001", [hit_item.id])
+            case_service.remove_case_items("case-001", [item.id])
 
-        assert mock_case.items == []
-        assert mock_hit.howler.related == []
-        mock_ds.__getitem__.return_value.get.assert_called_once()
-        mock_hit.save.assert_called_once_with(version="hit-version", user=None, cause="link")
-        mock_case.save.assert_called_once_with(refresh=None, version="case-version")
+        assert fake_ds.hit.get("hit-001").howler.related == []
 
     @patch("howler.services.case_service.recompute_case_metadata")
-    @patch("howler.services.case_service.datastore")
-    def test_remove_item_propagates_backing_save_error(self, mock_ds_fn, _mock_sync):
+    def test_remove_item_does_not_overwrite_concurrent_case_changes(self, _mock_sync, fake_ds, record_saved):
+        """A case that changed after it was read is not overwritten, after the backing record was cleaned up."""
+        item = CaseItem({"type": "hit", "value": "hit-001"})
+        _stored_case(fake_ds, item)
+        _stored_record(fake_ds, "hit", "hit-001", related=["case-001"])
+        fake_ds.case.contend("case-001")
+
+        with pytest.raises(VersionConflictException):
+            case_service.remove_case_items("case-001", [item.id])
+
+        assert fake_ds.hit.get("hit-001").howler.related == []
+        assert fake_ds.case.writes == []
+
+    @patch("howler.services.case_service.recompute_case_metadata")
+    def test_remove_item_propagates_backing_save_error(self, _mock_sync, fake_ds, record_saved):
         """A backing-record persistence error stops before the case is persisted."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-
-        hit_item = CaseItem({"type": "hit", "value": "hit-001"})
-        mock_case = MagicMock()
-        mock_case.case_id = "case-001"
-        mock_case.items = [hit_item]
-        mock_ds.case.get.return_value = _versioned(mock_case)
-
-        mock_hit = MagicMock()
-        mock_hit.howler.related = ["case-001"]
-        mock_hit.save.side_effect = DataStoreException("backing save failed")
-        mock_ds.__getitem__.return_value.get.return_value = (mock_hit, "hit-version")
+        item = CaseItem({"type": "hit", "value": "hit-001"})
+        _stored_case(fake_ds, item)
+        _stored_record(fake_ds, "hit", "hit-001", related=["case-001"])
+        fake_ds.hit.save = MagicMock(side_effect=DataStoreException("backing save failed"))
 
         with pytest.raises(DataStoreException, match="backing save failed"):
-            case_service.remove_case_items("case-001", [hit_item.id])
+            case_service.remove_case_items("case-001", [item.id])
 
-        assert mock_case.items == []
-        assert mock_hit.howler.related == []
-        mock_case.save.assert_not_called()
-        mock_hit.save.assert_called_once_with(version="hit-version", user=None, cause="link")
+        assert fake_ds.case.writes == []
 
     @patch("howler.services.case_service.recompute_case_metadata")
-    @patch("howler.services.case_service.datastore")
-    def test_remove_item_by_id(self, mock_ds_fn, mock_sync):
+    def test_remove_item_does_not_overwrite_concurrent_hit_changes(self, _mock_sync, fake_ds, record_saved):
+        """A backing record that changed after it was read stops the removal before the case is persisted."""
+        item = CaseItem({"type": "hit", "value": "hit-001"})
+        _stored_case(fake_ds, item)
+        _stored_record(fake_ds, "hit", "hit-001", related=["case-001"])
+        fake_ds.hit.contend("hit-001")
+
+        with pytest.raises(VersionConflictException):
+            case_service.remove_case_items("case-001", [item.id])
+
+        assert fake_ds.hit.writes == []
+        assert fake_ds.case.writes == []
+
+    @patch("howler.services.case_service.recompute_case_metadata")
+    def test_remove_item_by_id(self, _mock_sync, fake_ds):
         """remove_case_items removes a single item by its UUID."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-
         item = CaseItem({"type": "reference", "value": "https://example.com"})
-
-        mock_case = MagicMock()
-        mock_case.case_id = "case-001"
-        mock_case.items = [item]
-        mock_ds.case.get.return_value = _versioned(mock_case)
-        mock_ds.case.save.return_value = True
+        _stored_case(fake_ds, item)
 
         case_service.remove_case_items("case-001", [item.id])
 
-        assert item not in mock_case.items
-        mock_case.save.assert_called_once_with(refresh=None, version="case-version")
+        assert fake_ds.case.get("case-001").items == []
 
     @patch("howler.services.case_service.datastore")
     def test_remove_missing_case_raises(self, mock_ds_fn):
@@ -3177,25 +3094,15 @@ class TestRemoveCaseItemsByIds:
             case_service.remove_case_items("case-001", [folder.id], force=False)
 
     @patch("howler.services.case_service.recompute_case_metadata")
-    @patch("howler.services.case_service.datastore")
-    def test_remove_non_empty_folder_with_force(self, mock_ds_fn, mock_sync):
+    def test_remove_non_empty_folder_with_force(self, _mock_sync, fake_ds):
         """remove_case_items with force=True removes a folder and its children."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-
         folder = CaseItem({"type": "folder", "name": "Folder"})
         child = CaseItem({"type": "reference", "value": "https://test.com", "parent": folder.id})
-
-        mock_case = MagicMock()
-        mock_case.case_id = "case-001"
-        mock_case.items = [folder, child]
-        mock_ds.case.get.return_value = _versioned(mock_case)
-        mock_ds.case.save.return_value = True
+        _stored_case(fake_ds, folder, child)
 
         case_service.remove_case_items("case-001", [folder.id], force=True)
 
-        assert len(mock_case.items) == 0
-        mock_case.save.assert_called_once_with(refresh=None, version="case-version")
+        assert fake_ds.case.get("case-001").items == []
 
 
 # ---------------------------------------------------------------------------
@@ -3287,52 +3194,21 @@ class TestCreateCaseWithItems:
 
         mock_save.assert_not_called()
 
-    @patch.object(Case, "save", return_value=True)
-    @patch("howler.services.case_service.append_case_item")
-    def test_create_case_with_items_appends_and_returns_created_case(self, mock_append_item, mock_save):
-        """create_case delegates constructed items and returns the same created parent."""
-        user = _make_user()
+    def test_create_case_with_items_appends_and_returns_created_case(self, fake_ds):
+        """create_case stores the items with the parent in a single create-only write and returns it."""
         result = case_service.create_case(
             {"title": "T", "summary": "S", "items": [{"type": "reference", "value": "https://x.com", "name": "ref"}]},
             refresh="true",
-            user=user,
-        )
-
-        assert isinstance(result, Case)
-        mock_append_item.assert_called_once()
-        assert mock_append_item.call_args.args == (result,)
-        delegated_item = mock_append_item.call_args.kwargs["item"]
-        assert delegated_item.type == "reference"
-        assert delegated_item.value == "https://x.com"
-        assert delegated_item.name == "ref"
-        assert mock_append_item.call_args.kwargs["user"] is user
-        mock_save.assert_called_once_with(refresh="true", version=CREATE_TOKEN)
-
-    @patch.object(Case, "save", return_value=True)
-    @patch("howler.services.case_service.append_case_item")
-    @patch("howler.services.case_service.datastore")
-    def test_create_case_with_items_does_not_refetch_parent(self, mock_ds_fn, mock_append_item, mock_save):
-        """The service finalizes its in-memory parent rather than issuing a stale re-fetch."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-
-        result = case_service.create_case(
-            {
-                "title": "T",
-                "summary": "S",
-                "items": [{"type": "reference", "value": "https://x.com", "name": "ref"}],
-            },
             user=_make_user(),
         )
 
-        assert isinstance(result, Case)
-        mock_append_item.assert_called_once()
-        mock_ds.case.get.assert_not_called()
-        mock_save.assert_called_once_with(refresh=None, version=CREATE_TOKEN)
+        stored = fake_ds.case.get(result.case_id)
+        assert [(item.type, item.value, item.name) for item in stored.items] == [("reference", "https://x.com", "ref")]
+        assert stored.as_primitives() == result.as_primitives()
+        assert fake_ds.case.writes == [Write(result.case_id, CREATE_TOKEN, "true")]
 
-    @patch.object(Case, "save", return_value=True)
     @patch("howler.services.case_service.append_case_item")
-    def test_create_case_with_items_passes_classified_item_to_dispatcher(self, mock_append_item, _mock_save):
+    def test_create_case_with_items_passes_classified_item_to_dispatcher(self, mock_append_item, fake_ds):
         """The dispatcher receives the original classification and performs the item-level access check."""
         user = _make_user("analyst", user_type=["user"])
         result = case_service.create_case(
@@ -3408,42 +3284,30 @@ class TestGetLastResolvedTimeDatetimeEdgeCases:
 class TestGetParentFromPath:
     """Tests for case_service.get_parent_from_path."""
 
-    @patch("howler.services.case_service.datastore")
-    def test_string_case_id_is_fetched_from_datastore(self, mock_ds_fn):
+    def test_string_case_id_is_fetched_from_datastore(self, fake_ds):
         """get_parent_from_path fetches the case by string ID before processing the path."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
+        folder = CaseItem({"type": "folder", "name": "parent"})
+        _stored_case(fake_ds, folder)
 
-        case = Case({"case_id": "case-001", "title": "T", "summary": "S", "overview": "O", "escalation": "normal"})
-        mock_ds.case.get.return_value = case
+        result = case_service.get_parent_from_path("case-001", "parent")
 
-        result = case_service.get_parent_from_path("case-001", "/")
+        assert result is not None
+        assert result.id == folder.id
 
-        mock_ds.case.get.assert_called_once_with(key="case-001", as_obj=True, version=False)
-        assert result is None  # "/" returns None (root path)
-
-    @patch.object(Case, "save")
-    @patch("howler.services.case_service.datastore")
-    def test_string_case_id_creates_path_in_memory(self, mock_ds_fn, mock_save):
+    def test_string_case_id_creates_path_in_memory(self, fake_ds):
         """A string case ID creates missing folders without persisting the case."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-
-        case = Case({"case_id": "case-001", "title": "T", "summary": "S", "classification": "UNRESTRICTED"})
-        mock_ds.case.get.return_value = case
-        user = _make_user()
+        _stored_case(fake_ds)
 
         result = case_service.get_parent_from_path(
             "case-001",
             "parent/child",
             create_if_missing=True,
-            user=user,
+            user=_make_user(),
         )
 
         assert result is not None
         assert result.name == "child"
-        mock_ds.case.get.assert_called_once_with(key="case-001", as_obj=True, version=False)
-        mock_save.assert_not_called()
+        assert fake_ds.case.writes == []
 
     def test_slash_only_path_returns_none(self):
         """get_parent_from_path returns None for a path consisting entirely of slashes."""

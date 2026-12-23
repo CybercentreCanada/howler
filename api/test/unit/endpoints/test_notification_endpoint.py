@@ -8,6 +8,7 @@ from flask import Flask, Response
 from howler.common.exceptions import InvalidDataException, NotFoundException
 from howler.odm.models.notification import Notification
 from howler.odm.models.user import User
+from test.utils.fake_datastore import FakeDatastore
 
 
 @pytest.fixture(scope="module")
@@ -499,6 +500,7 @@ class TestAnalyticCommentNotification:
         )
         mock_analytic_service.does_analytic_exist.return_value = True
         mock_analytic_service.get_analytic.return_value = analytic
+        fake_ds = mock_datastore.return_value = FakeDatastore()
 
         with request_context.test_request_context(
             method="POST",
@@ -511,5 +513,5 @@ class TestAnalyticCommentNotification:
             result: Response = add_comment(id=analytic.analytic_id)
 
         assert result.status_code == 200
-        mock_datastore.return_value.analytic.save.assert_called_once_with(analytic.analytic_id, analytic)
+        assert [comment.value for comment in fake_ds.analytic.get(analytic.analytic_id).comment] == ["Nice rule"]
         mock_analytic_service.notify_owner_of_comment.assert_called_once_with(analytic, "authenticated-user")

@@ -27,7 +27,7 @@ def request_context():
 def mock_auth_dependencies(monkeypatch: pytest.MonkeyPatch) -> dict[str, User]:
     users: dict[str, User] = {}
 
-    def save_user(uname: str, user: User) -> None:
+    def save_user(uname: str, user: User, **_kwargs) -> None:
         users[uname] = user
 
     def get_user(uname: str) -> User | None:
