@@ -1,0 +1,19 @@
+api/howler/datastore/collection.py
+  s_9407c4b8c221fe::t_312122fcea565b 1819-1820,1823-1825
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "43902639f5ac4658e069554b443e543b3bf24d32",
+  "prompts": {},
+  "sessions": {
+    "s_9407c4b8c221fe": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5b9cd1daffe2EbrPm5oXQ950K",
+        "model": "claude-sonnet-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
