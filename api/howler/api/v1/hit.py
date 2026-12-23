@@ -42,8 +42,6 @@ from howler.services import comms_service, hit_service, ingest_service, post_wri
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.str_utils import sanitize_lucene_query
 
-resolve_user_access_control = user_service.resolve_user_access_control
-
 MAX_COMMENT_LEN = 5000
 
 SUB_API = "hit"
@@ -343,8 +341,7 @@ def overwrite_hit(
 
     try:
         flattened_new_fields = cast(dict[str, Any], cast(Any, hit_service.flatten)(new_fields))
-        if any(key.startswith("howler.id.") for key in flattened_new_fields):
-            return bad_request(err="Cannot change howler.id during overwrite.")
+        ingest_service.validate_howler_id_unchanged(flattened_new_fields, id)
 
         new_hit = cast(
             dict[str, Any],
@@ -356,8 +353,7 @@ def overwrite_hit(
                 else Strategy.ADDITIVE,
             ),
         )
-        if new_hit.get("howler.id") != id:
-            return bad_request(err="Cannot change howler.id during overwrite.")
+        ingest_service.validate_howler_id_unchanged({"howler.id": new_hit.get("howler.id")}, id)
 
         if not is_classification_accessible(user, new_hit.get("classification")):
             return bad_request(err=f"Cannot set classification to {new_hit.get('classification')}")
@@ -512,7 +508,7 @@ def update_by_query(user: User, refresh: Literal["true", "false", "wait_for"] | 
         datastore().hit.update_by_query(
             query,
             operations,
-            access_control=resolve_user_access_control(user),
+            access_control=user_service.resolve_user_access_control(user),
             refresh=refresh,
         )
 
@@ -555,7 +551,7 @@ def get_assigned_hits(user: User, **kwargs: Any):
     """
     uname = user.uname
     query = f"howler.assignment:{sanitize_lucene_query(uname)}"
-    access_control = resolve_user_access_control(user)
+    access_control = user_service.resolve_user_access_control(user)
 
     try:
         result = hit_service.search(

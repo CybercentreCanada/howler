@@ -144,3 +144,19 @@ class TestEmitDebugInProcess:
         finally:
             comms_service.handlers.clear()
             comms_service.handlers.update(original)
+
+
+class TestEmitCase:
+    """Tests for comms_service.emit_case."""
+
+    @patch("howler.services.comms_service.emit")
+    def test_emit_case_emits_cases_event_with_primitives_and_version(self, mock_emit):
+        """emit_case publishes the case primitives and version under the 'cases' event."""
+        case = MagicMock()
+        case.as_primitives.return_value = {"case_id": "case-1", "title": "T"}
+
+        comms_service.emit_case(case, "case-1-version")
+
+        mock_emit.assert_called_once_with(
+            "cases", {"case": {"case_id": "case-1", "title": "T"}, "version": "case-1-version"}
+        )

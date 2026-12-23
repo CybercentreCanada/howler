@@ -25,7 +25,6 @@ from howler.services import event_service, hit_service, ingest_service, post_wri
 from howler.utils.dict_utils import flatten
 
 MAX_COMMENT_LEN = 5000
-resolve_user_access_control = user_service.resolve_user_access_control
 ALLOWED_INGEST_INDEXES = {"hit", "event"}
 
 SUB_API = "ingest"
@@ -161,7 +160,8 @@ def delete(
         return bad_request(err="Only hit and event indexes are supported by the ingest API.")
 
     access_controls = {
-        index: resolve_user_access_control(user) if has_access_control(index) else None for index in index_list
+        index: user_service.resolve_user_access_control(user) if has_access_control(index) else None
+        for index in index_list
     }
 
     ds = datastore()
@@ -315,8 +315,7 @@ def overwrite(
     try:
         odm = INDEXES[index]
         flattened_new_fields = flatten(new_fields, odm=odm)
-        if any(k.startswith("howler.id.") or (k == "howler.id" and v != id) for k, v in flattened_new_fields.items()):
-            return bad_request(err="Cannot change howler.id during overwrite.")
+        ingest_service.validate_howler_id_unchanged(flattened_new_fields, id)
 
         # TODO: This is inefficient. We can use elastic's `update` command to just directly patch the document
         new_record = cast(
@@ -426,7 +425,9 @@ def update_by_query(
                 ds[index].update_by_query(
                     query,
                     operations,
-                    access_control=resolve_user_access_control(user) if has_access_control(index) else None,
+                    access_control=user_service.resolve_user_access_control(user)
+                    if has_access_control(index)
+                    else None,
                     refresh=refresh,
                 )
             )

@@ -74,12 +74,12 @@ class PresentationStyle(str, HowlerEnum):
 
 @odm.model(index=True, store=True)
 class AnnotationLink(odm.Model):
-    type = odm.Enum(values=TargetType)
-    id = odm.Keyword()
-    field = odm.Optional(odm.Keyword())
-    start = odm.Optional(odm.Integer(min=0))
-    end = odm.Optional(odm.Integer(min=0))
-    ref = odm.Keyword()
+    type: str = odm.Enum(values=TargetType)  # pyright: ignore[reportAssignmentType]
+    id: str = odm.Keyword()  # pyright: ignore[reportAssignmentType]
+    field: str | None = odm.Optional(odm.Keyword())  # pyright: ignore[reportAssignmentType]
+    start: int | None = odm.Optional(odm.Integer(min=0))  # pyright: ignore[reportAssignmentType]
+    end: int | None = odm.Optional(odm.Integer(min=0))  # pyright: ignore[reportAssignmentType]
+    ref: str = odm.Keyword()  # pyright: ignore[reportAssignmentType]
 
 
 @odm.model(index=True, store=True)
@@ -183,7 +183,7 @@ class Annotation(odm.Model):
     value = odm.Optional(odm.EmptyableKeyword(copyto="__text__"))
     # Model.context is the validation path. The ODM serializes context_ as context.
     context_ = odm.Optional(odm.Text(copyto="__text__"))
-    link = odm.Compound(AnnotationLink)
+    link: AnnotationLink = odm.Compound(AnnotationLink)  # pyright: ignore[reportAssignmentType]
     target = odm.Compound(AnnotationTarget)
     entity = odm.Optional(odm.Compound(AnnotationEntity))
     descriptor = odm.Optional(odm.Compound(AnnotationDescriptor))

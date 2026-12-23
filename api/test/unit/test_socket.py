@@ -41,7 +41,9 @@ def _capture_listeners(ws, current_reader):
         patch("howler.api.socket.comms_service.on", side_effect=registered.__setitem__),
         patch("howler.api.socket.comms_service.off"),
     ):
-        cast(Any, connect).__wrapped__.__wrapped__(ws, ws_id="ws-1", current_reader=current_reader)
+        cast(Any, connect).__wrapped__.__wrapped__(
+            ws, ws_id="ws-1", current_reader=current_reader, required_type=["admin", "user"]
+        )
     return registered
 
 
@@ -268,7 +270,9 @@ def test_socket_incoming_message_rechecks_reader_and_cleans_up_with_actor():
             [("hit-1", "stop_typing", True)],
             [],
         ]
-        cast(Any, connect).__wrapped__.__wrapped__(ws, ws_id="ws-1", current_reader=lambda: next(responses))
+        cast(Any, connect).__wrapped__.__wrapped__(
+            ws, ws_id="ws-1", current_reader=lambda: next(responses), required_type=["admin", "user"]
+        )
 
     assert mock_check_action.call_count == 2
     first_call, cleanup_call = mock_check_action.call_args_list

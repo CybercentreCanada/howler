@@ -33,8 +33,11 @@ def test_link_string_and_structured_forms_round_trip(target_type, target_id, fie
         "ref": f"${target_type}:{target_id}:{field}:0-7",
     }
 
-    assert normalize_link(ref=expected["ref"]) == expected
-    assert normalize_link(structured={key: value for key, value in expected.items() if key != "ref"}) == expected
+    assert normalize_link(ref=expected["ref"]).as_primitives() == expected
+    assert (
+        normalize_link(structured={key: value for key, value in expected.items() if key != "ref"}).as_primitives()
+        == expected
+    )
 
 
 @pytest.mark.parametrize("ref", ["$hit:X", "$event:X:source.ip", "$hit:X:items.00.name"])
@@ -44,13 +47,24 @@ def test_links_without_ranges_round_trip(ref):
     Args:
         ref: A valid whole-record or whole-field link reference.
     """
-    link = normalize_link(ref=ref)
-    assert normalize_link(structured={key: value for key, value in link.items() if key != "ref"}) == link
+    link = normalize_link(ref=ref).as_primitives()
+    assert (
+        normalize_link(structured={key: value for key, value in link.items() if key != "ref"}).as_primitives() == link
+    )
 
 
 def test_range_bounds_are_serialized_canonically():
     """Range bounds are normalized when deriving the reference."""
-    assert normalize_link(ref="$hit:X:value:001-003")["ref"] == "$hit:X:value:1-3"
+    assert normalize_link(ref="$hit:X:value:001-003").ref == "$hit:X:value:1-3"
+
+
+def test_zero_range_start_is_kept_as_a_range():
+    """A range starting at zero keeps its start and is not treated as absent."""
+    link = normalize_link(ref="$hit:X:value:0-3")
+
+    assert link.start == 0
+    assert capture_value(link, {"value": "abc"}) == "abc"
+    assert link.as_primitives()["start"] == 0
 
 
 @pytest.mark.parametrize(

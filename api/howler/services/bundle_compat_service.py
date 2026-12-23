@@ -204,7 +204,7 @@ def _create_bundle_case(
 
     new_version = case.save()
     datastore().hit.commit()
-    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
+    comms_service.emit_case(case, new_version)
     return case, odm, warnings
 
 
@@ -270,7 +270,7 @@ def add_to_bundle(
         )
 
     new_version = case.save(refresh=refresh)
-    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
+    comms_service.emit_case(case, new_version)
 
     return synthesize_bundle_response(case, root_hit, user=user)
 

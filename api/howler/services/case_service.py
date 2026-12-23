@@ -34,7 +34,6 @@ from howler.services import comms_service, event_service, hit_service, post_writ
 from howler.utils.isotime import now_as_iso
 
 logger = get_logger(__file__)
-resolve_user_access_control = user_service.resolve_user_access_control
 
 CREATED_CASES = Counter(f"{APP_NAME.replace('-', '_')}_created_cases_total", "The number of created cases")
 BACKREFERENCE_CONFLICT_RETRIES = 3
@@ -213,7 +212,7 @@ def create_case(
 
     version = case.save(refresh=refresh, version=CREATE_TOKEN)
 
-    comms_service.emit("cases", {"case": case.as_primitives(), "version": version})
+    comms_service.emit_case(case, version)
 
     return case
 
@@ -229,7 +228,7 @@ def hide_cases(case_ids: set[str], user: User, refresh: Literal["true", "false",
         user (str): The username performing the hide action
     """
     ds = datastore()
-    access_control = resolve_user_access_control(user)
+    access_control = user_service.resolve_user_access_control(user)
 
     # First pass: find other cases that reference any of the cases being hidden
     # and mark those reference items as not visible.
@@ -293,7 +292,7 @@ def delete_cases(
     """
     ds = datastore()
 
-    access_control = resolve_user_access_control(user)
+    access_control = user_service.resolve_user_access_control(user)
 
     for case in ds.case.stream_search(f"items.value:({' OR '.join(case_ids)})", access_control=access_control):
         related_case_id = case.case_id
@@ -487,7 +486,7 @@ def update_case(
     case.updated = "NOW"
     updated_version = case.save(refresh=refresh, version=version)
 
-    comms_service.emit("cases", {"case": case.as_primitives(), "version": updated_version})
+    comms_service.emit_case(case, updated_version)
 
     return case
 
@@ -874,7 +873,7 @@ def remove_case_items(  # noqa: C901
     if not new_version:  # pragma: no cover
         raise DataStoreException("Failed to save case after item removal")
 
-    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
+    comms_service.emit_case(case, new_version)
 
     return case
 
@@ -892,7 +891,7 @@ def refresh_case_metadata(case_id: str) -> None:
     new_version = case.save(version=version)
     if not new_version:  # pragma: no cover
         raise DataStoreException("Failed to save refreshed case metadata")
-    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
+    comms_service.emit_case(case, new_version)
 
 
 def _collect_descendant_ids(items: list[CaseItem], parent_id: str) -> set[str]:
@@ -1516,7 +1515,7 @@ def add_case_rule(
 
     case.updated = "NOW"
     new_version = case.save(refresh=refresh, version=version)
-    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
+    comms_service.emit_case(case, new_version)
     return case
 
 
@@ -1559,7 +1558,7 @@ def remove_case_rule(
 
     case.updated = "NOW"
     new_version = case.save(refresh=refresh, version=version)
-    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
+    comms_service.emit_case(case, new_version)
     return case
 
 
@@ -1636,5 +1635,5 @@ def update_case_rule(
 
     case.updated = "NOW"
     new_version = case.save(refresh=refresh, version=version)
-    comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
+    comms_service.emit_case(case, new_version)
     return case

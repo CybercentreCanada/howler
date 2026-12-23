@@ -32,6 +32,37 @@ logger = get_logger(__file__)
 tracer = trace.get_tracer(__name__)
 
 
+def _can_read_document(
+    reader: User,
+    classification: str | None,
+    collection_factory: Callable[[], Any],
+    doc_id: str | None,
+    version: str | None,
+) -> bool:
+    """Check classification and custom access-control filters for a websocket delivery.
+
+    Args:
+        reader (User): The live reader the event is delivered to.
+        classification (str | None): Classification of the document being delivered.
+        collection_factory (Callable[[], Any]): Lazy factory returning the datastore collection for the document.
+        doc_id (str | None): ID of the document being delivered.
+        version (str | None): Version token of the revision carried by the event.
+
+    Returns:
+        bool: True when the reader may receive the document.
+    """
+    if not is_classification_accessible(reader, classification):
+        return False
+    return user_service.matches_access_control(
+        reader,
+        collection_factory,
+        doc_id,
+        version=version,
+        use_dispatch_cache=True,
+        require_version=True,
+    )
+
+
 @tracer.start_as_current_span(f"{__name__}.emit")
 @socket_api.route("/emit/<event>", methods=["POST"])
 def emit(event: str):
@@ -82,7 +113,7 @@ def connect(  # noqa: C901
     *args: Any,
     ws_id: str,
     current_reader: Callable[[], User | None],
-    required_type: list[str] | None = None,
+    required_type: list[str],
     **kwargs: Any,
 ):
     """Connect to the server to monitor for updates via websocket
@@ -99,24 +130,16 @@ def connect(  # noqa: C901
     logger.info("%s: WS connect handler started", ws_id)
     outstanding_actions: list[tuple[str, str, bool]] = []
     actor: User | None = None
-    allowed_types = required_type if required_type is not None else ["admin", "user"]
 
     def send_hit(data: dict[str, Any]):
         """Send an access-controlled hit update to the websocket client."""
-        reader = require_current_reader(ws, current_reader, allowed_types)
+        reader = require_current_reader(ws, current_reader, required_type)
         if reader is None:
             return
         hit_data = data["hit"]
-        if not is_classification_accessible(reader, hit_data.get("classification")):
-            return
         hit_id = hit_data.get("howler", {}).get("id")
-        if not user_service.matches_access_control(
-            reader,
-            lambda: datastore().hit,
-            hit_id,
-            version=data.get("version"),
-            use_dispatch_cache=True,
-            require_version=True,
+        if not _can_read_document(
+            reader, hit_data.get("classification"), lambda: datastore().hit, hit_id, data.get("version")
         ):
             return
 
@@ -125,7 +148,7 @@ def connect(  # noqa: C901
 
     def send_broadcast(data: dict[str, str]):
         """Send a broadcast event to the websocket client."""
-        if require_current_reader(ws, current_reader, allowed_types) is None:
+        if require_current_reader(ws, current_reader, required_type) is None:
             return
 
         logger.debug("Sending broadcast: %s", data)
@@ -133,7 +156,7 @@ def connect(  # noqa: C901
 
     def send_action(data: dict[str, str]):
         """Send an action update to the websocket client."""
-        if require_current_reader(ws, current_reader, allowed_types) is None:
+        if require_current_reader(ws, current_reader, required_type) is None:
             return
 
         logger.debug("Sending action: %s", data)
@@ -141,7 +164,7 @@ def connect(  # noqa: C901
 
     def send_notification(data: dict[str, str]):
         """Send a notification only to its intended recipient."""
-        reader = require_current_reader(ws, current_reader, allowed_types)
+        reader = require_current_reader(ws, current_reader, required_type)
         if reader is None or data.get("recipient") != reader.uname:
             return
 
@@ -150,20 +173,17 @@ def connect(  # noqa: C901
 
     def send_case(data: dict[str, Any]):  # pragma: no cover
         """Send an access-controlled case update to the websocket client."""
-        reader = require_current_reader(ws, current_reader, allowed_types)
+        reader = require_current_reader(ws, current_reader, required_type)
         if reader is None:
             return
 
         case_data = {**data.get("case", {})}
-        if not is_classification_accessible(reader, case_data.get("classification")):
-            return
-        if not user_service.matches_access_control(
+        if not _can_read_document(
             reader,
+            case_data.get("classification"),
             lambda: datastore().case,
             case_data.get("case_id"),
-            version=data.get("version"),
-            use_dispatch_cache=True,
-            require_version=True,
+            data.get("version"),
         ):
             return
         if reader.classification:
@@ -174,7 +194,7 @@ def connect(  # noqa: C901
 
     def send_annotation(data: dict[str, Any]):
         """Send an annotation only to authenticated readers permitted to read it."""
-        reader = require_current_reader(ws, current_reader, allowed_types)
+        reader = require_current_reader(ws, current_reader, required_type)
         if reader is None:
             return
 
@@ -183,15 +203,14 @@ def connect(  # noqa: C901
         if not classification:
             return
 
-        if not ({"user", "admin"}.intersection(reader.type) and is_classification_accessible(reader, classification)):
+        if not {"user", "admin"}.intersection(reader.type):
             return
-        if not user_service.matches_access_control(
+        if not _can_read_document(
             reader,
+            classification,
             lambda: datastore().annotation,
             annotation_data.get("annotation_id"),
-            version=data.get("version"),
-            use_dispatch_cache=True,
-            require_version=True,
+            data.get("version"),
         ):
             return
 
@@ -199,7 +218,7 @@ def connect(  # noqa: C901
 
     def send_viewers_update(data: dict[str, Any]):  # pragma: no cover
         """Send a viewer-presence update to the websocket client."""
-        if require_current_reader(ws, current_reader, allowed_types) is None:
+        if require_current_reader(ws, current_reader, required_type) is None:
             return
 
         logger.debug("Sending viewers update: %s", data.get("id", "unknown"))
@@ -220,7 +239,7 @@ def connect(  # noqa: C901
         while ws.connected:
             data = ws.receive(10)
             if data:
-                reader = require_current_reader(ws, current_reader, allowed_types)
+                reader = require_current_reader(ws, current_reader, required_type)
                 if reader is None:
                     return
 

@@ -82,7 +82,7 @@ class TestEffectiveAccessControlFallback:
         resolver = MagicMock(return_value=ACCESS_FILTER)
         datastore = MagicMock()
         update_by_query(datastore).return_value = 1
-        monkeypatch.setattr(module, "resolve_user_access_control", resolver)
+        monkeypatch.setattr(module.user_service, "resolve_user_access_control", resolver)
         monkeypatch.setattr(module, "datastore", datastore)
 
         with _authorized_request(request_context, user, "PUT", _bulk_payload("howler.status", "open")):
@@ -98,7 +98,7 @@ class TestEffectiveAccessControlFallback:
         user = _make_user()
         resolver = MagicMock(return_value=ACCESS_FILTER)
         search = MagicMock(return_value={"items": [], "next_deep_paging_id": None})
-        monkeypatch.setattr(hit_api, "resolve_user_access_control", resolver)
+        monkeypatch.setattr(hit_api.user_service, "resolve_user_access_control", resolver)
         monkeypatch.setattr(hit_api.hit_service, "search", search)
 
         with _authorized_request(request_context, user, "GET", None):
@@ -114,7 +114,7 @@ class TestEffectiveAccessControlFallback:
         datastore = MagicMock()
         datastore.return_value.case.stream_search.return_value = iter([])
         datastore.return_value.case.get.return_value = (None, "v1")
-        monkeypatch.setattr(case_service, "resolve_user_access_control", resolver)
+        monkeypatch.setattr(case_service.user_service, "resolve_user_access_control", resolver)
         monkeypatch.setattr(case_service, "datastore", datastore)
 
         case_service.hide_cases({"case-001"}, user=user)
@@ -182,6 +182,34 @@ def ingest_datastore(monkeypatch):
     monkeypatch.setattr(ingest_service, "datastore", lambda: datastore)
     monkeypatch.setattr(ingest_service.post_write_service, "record_saved", MagicMock())
     return datastore
+
+
+class TestValidateHowlerIdUnchanged:
+    """The shared validator guards routes and overwrite_record alike."""
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"howler.id": "different-id"},
+            {"howler.id.extra": "path-id"},
+            {"howler": {"id": "different-id"}},
+        ],
+    )
+    def test_rejects_changed_or_child_howler_id(self, fields: dict[str, Any]):
+        with pytest.raises(HowlerValueError, match="Cannot change howler.id during overwrite."):
+            ingest_service.validate_howler_id_unchanged(fields, "path-id")
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {},
+            {"howler.id": "path-id"},
+            {"howler": {"id": "path-id"}},
+            {"classification": "U"},
+        ],
+    )
+    def test_accepts_unchanged_howler_id(self, fields: dict[str, Any]):
+        ingest_service.validate_howler_id_unchanged(fields, "path-id")
 
 
 class TestOverwriteRecordIdentity:

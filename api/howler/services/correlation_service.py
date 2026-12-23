@@ -683,7 +683,7 @@ def process_batch(  # noqa: C901
     for case, _ in modified_cases:
         saved_case, new_version = ds.case.get(case.case_id, as_obj=True, version=True)  # pyright: ignore[reportUnknownMemberType]
         if saved_case:
-            comms_service.emit("cases", {"case": saved_case.as_primitives(), "version": new_version})
+            comms_service.emit_case(saved_case, new_version)
 
     return changed
 

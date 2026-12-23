@@ -6,7 +6,7 @@ status: accepted
 
 Accounts whose only type is `automation_basic` or `automation_advanced` can create annotations through `POST /api/v2/annotation`, so that automated producers can ingest them without also being given the `user` type.
 
-The account still needs write privilege, clearance for the target's classification, and a match against any custom access filter on the target. It cannot use the `analyst` source method, which is reserved for `user` and `admin` accounts.
+The account needs read and write privilege, clearance for the target's classification, and a match against any custom access filter on the target. It cannot use the `analyst` source method, which is reserved for `user` and `admin` accounts.
 
 ## Consequences
 

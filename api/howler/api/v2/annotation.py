@@ -18,16 +18,21 @@ from howler.services import annotation_service
 annotation_api = make_subapi_blueprint("annotation", api_version=2)
 annotation_api._doc = "Create and read annotations on hits and events"  # type: ignore
 
+ANNOTATION_CREATE_TYPES = ["admin", "user", "automation_basic", "automation_advanced"]
+
 
 @generate_swagger_docs()
 @annotation_api.route("/", methods=["POST"], strict_slashes=False)
-@api_login(required_priv=["W"], required_type=["admin", "user", "automation_basic", "automation_advanced"])
+@api_login(required_priv=["W"], required_type=ANNOTATION_CREATE_TYPES)
+# required_priv is "any of", so a second check is needed to require read as well as write.
+@api_login(required_priv=["R"], required_type=ANNOTATION_CREATE_TYPES, audit=False, enforce_quota=False)
 @parse_parameters(refresh=parse_refresh)
 @add_etag()
 def create_annotation(user: User, refresh: Literal["true", "false", "wait_for"] | None = None, **kwargs: Any):
     """Create one annotation on a hit or event.
 
     Automation-only accounts can also create annotations, but cannot use the analyst source method.
+    The account needs both read and write privilege, because the response includes the captured target content.
 
     Variables:
     None

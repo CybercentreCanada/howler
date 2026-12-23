@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, Literal, TypeVar, cast
 
 from howler.common.exceptions import HowlerValueError, ResourceExists
@@ -116,6 +116,30 @@ def delete_records(
     return deleted
 
 
+def validate_howler_id_unchanged(fields: Mapping[str, Any], id: str) -> None:
+    """Reject overwrite fields that would change the record's ``howler.id``.
+
+    Accepts flattened keys (``howler.id``, ``howler.id.*``) as well as a nested ``howler`` mapping.
+
+    Args:
+        fields: The flattened or nested fields that will be applied to the record.
+        id: The ID of the record being overwritten.
+
+    Raises:
+        HowlerValueError: If a ``howler.id.*`` child key is present, or an embedded ``howler.id`` differs from ``id``.
+    """
+    if any(key.startswith("howler.id.") for key in fields):
+        raise HowlerValueError("Cannot change howler.id during overwrite.")
+
+    embedded_ids: list[Any] = [fields["howler.id"]] if "howler.id" in fields else []
+    howler_data = fields.get("howler")
+    if isinstance(howler_data, Mapping) and "id" in howler_data:
+        embedded_ids.append(howler_data["id"])
+
+    if any(embedded_id != id for embedded_id in embedded_ids):
+        raise HowlerValueError("Cannot change howler.id during overwrite.")
+
+
 def overwrite_record(
     index: str,
     id: str,
@@ -143,18 +167,9 @@ def overwrite_record(
         HowlerValueError: If the record's embedded ``howler.id`` does not match ``id``.
     """
     if isinstance(record, (Hit, Event)):
-        embedded_ids: list[Any] = [record.howler.id]
+        validate_howler_id_unchanged({"howler.id": record.howler.id}, id)
     else:
-        record_dict = cast(dict[str, Any], record)
-        if any(key.startswith("howler.id.") for key in record_dict):
-            raise HowlerValueError("Cannot change howler.id during overwrite.")
-        howler_data = record_dict.get("howler")
-        embedded_ids = [record_dict["howler.id"]] if "howler.id" in record_dict else []
-        if isinstance(howler_data, dict) and "id" in howler_data:
-            embedded_ids.append(howler_data["id"])
-
-    if any(embedded_id != id for embedded_id in embedded_ids):
-        raise HowlerValueError("Cannot change howler.id during overwrite.")
+        validate_howler_id_unchanged(cast(dict[str, Any], record), id)
 
     result = datastore()[index].save(id, record, version=version, refresh=refresh)
     records = (record,) if isinstance(record, (Hit, Event)) else ()

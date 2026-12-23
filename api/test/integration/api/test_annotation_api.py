@@ -126,6 +126,50 @@ def test_create_and_read_substring_annotation(datastore_connection, login_sessio
             collection.delete(annotation_id)
 
 
+def test_v1_search_hides_snapshot_details_unless_requested(datastore_connection, login_session, annotation_target):
+    session, host = login_session
+    annotation_id = None
+    try:
+        response = session.post(
+            f"{host}/api/v2/annotation",
+            params={"refresh": "wait_for"},
+            json=_whole_hit_note(annotation_target, link=f"$hit:{annotation_target}:message"),
+        )
+        assert response.status_code == 201, response.text
+        annotation_id = response.json()["api_response"]["annotation_id"]
+
+        for path, grouped in (("annotation", False), ("grouped/annotation/annotation_id", True)):
+            for fl in (None, "snapshot.original_state"):
+                params = {"query": f"annotation_id:{annotation_id}", **({"fl": fl} if fl else {})}
+                response = session.get(f"{host}/api/v1/search/{path}", params=params)
+                assert response.status_code == 200, response.text
+                (item,) = response.json()["api_response"]["items"]
+                if grouped:
+                    (item,) = item["items"]
+                if fl:
+                    assert item["snapshot"]["original_state"] == "a😀bc"
+                else:
+                    assert item["annotation_id"] == annotation_id
+                    assert not {"original_state", "original_version"}.intersection(item.get("snapshot", {}))
+                    assert "log" not in item
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+
+
+def test_custom_filter_matches_revision_written_without_refresh(datastore_connection, annotation_target):
+    collection = datastore_connection.hit
+    hit = collection.get(annotation_target)
+    hit.message = "updated"
+    version = collection.save(annotation_target, hit, refresh="false")
+
+    assert collection.exists(annotation_target, access_control='howler.analytic:"Test analytic"', version=version)
+    assert not collection.exists(annotation_target, access_control="howler.analytic:other", version=version)
+
+    collection.save(annotation_target, hit, refresh="true")
+    assert not collection.exists(annotation_target, access_control='howler.analytic:"Test analytic"', version=version)
+
+
 def test_search_count_and_facet_filter_classification(
     datastore_connection, login_session, annotation_reader, annotation_target
 ):
@@ -331,7 +375,7 @@ def test_create_does_not_disclose_unreadable_targets(datastore_connection, login
     admin, host = login_session
     reader = annotation_reader
     reader_name = reader.headers["Authorization"].removeprefix("Bearer ").partition(":")[0]
-    reader_token = create_token(reader_name, ["W"])
+    reader_token = create_token(reader_name, ["R", "W"])
     reader.headers["Authorization"] = f"Bearer {reader_name}:{reader_token}"
     event_id = get_random_id()
     datastore_connection.event.save(
@@ -383,6 +427,28 @@ def test_create_does_not_disclose_unreadable_targets(datastore_connection, login
         datastore_connection.event.delete(event_id)
 
 
+def test_create_requires_read_and_write_privilege(datastore_connection, login_session, annotation_target):
+    admin, host = login_session
+    url = f"{host}/api/v2/annotation"
+    data = _whole_hit_note(annotation_target)
+    created_ids = []
+    try:
+        for privileges, status in ((["W"], 403), (["R"], 403), (["R", "W"], 201)):
+            token = create_token("admin", privileges)
+            response = admin.post(
+                url, json=data, headers={"Authorization": f"Bearer admin:{token}"}, params={"refresh": "wait_for"}
+            )
+            assert response.status_code == status, response.text
+            if status == 201:
+                created_ids.append(response.json()["api_response"]["annotation_id"])
+        assert datastore_connection.annotation.search(f"link.id:{annotation_target}", rows=0)["total"] == len(
+            created_ids
+        )
+    finally:
+        for annotation_id in created_ids:
+            datastore_connection.annotation.delete(annotation_id)
+
+
 def test_create_reserves_analyst_source_and_requires_write_privilege(
     datastore_connection, login_session, annotation_target
 ):
@@ -410,12 +476,8 @@ def test_create_reserves_analyst_source_and_requires_write_privilege(
     only_annotation_id = None
     try:
         analyst = _whole_hit_note(annotation_target)
-        read_token = create_token("admin", ["R"])
-        response = admin.post(url, json=analyst, headers={"Authorization": f"Bearer admin:{read_token}"})
-        assert response.status_code == 403, response.text
-
-        write_token = create_token("admin", ["W"])
-        response = admin.post(url, json=analyst, headers={"Authorization": f"Bearer admin:{write_token}"})
+        read_write_token = create_token("admin", ["R", "W"])
+        response = admin.post(url, json=analyst, headers={"Authorization": f"Bearer admin:{read_write_token}"})
         assert response.status_code == 201, response.text
         write_annotation_id = response.json()["api_response"]["annotation_id"]
 

@@ -37,14 +37,14 @@ def _close_unauthorized(ws: Server, status: int = 401, message: str = "Authentic
 
 
 def require_current_reader(
-    ws: Server, current_reader: Callable[[], User | None], required_type: list[str] | None = None
+    ws: Server, current_reader: Callable[[], User | None], required_type: list[str]
 ) -> User | None:
     """Resolve the active reader for a websocket operation, closing the socket if unauthorized.
 
     Args:
         ws (Server): The active websocket server connection.
         current_reader (Callable[[], User | None]): Live authorization lookup for the connection.
-        required_type (list[str] | None): User types allowed on this websocket endpoint. Defaults to admin and user.
+        required_type (list[str]): User types allowed on this websocket endpoint.
 
     Returns:
         User | None: The active user record, or None after closing the socket when authorization fails.
@@ -54,8 +54,6 @@ def require_current_reader(
         _close_unauthorized(ws)
         return None
 
-    if required_type is None:
-        required_type = ["admin", "user"]
     if not set(required_type).intersection(reader.type):
         _close_unauthorized(
             ws,

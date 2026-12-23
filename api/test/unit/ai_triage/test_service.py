@@ -121,7 +121,7 @@ def test_selection_derives_access_control_when_missing_and_enforced(settings, mo
     storage = Mock()
     storage.hit.search.return_value = {"items": []}
     monkeypatch.setattr(service, "datastore", lambda: storage)
-    monkeypatch.setattr(service, "resolve_user_access_control", lambda _u: "derived-acl")
+    monkeypatch.setattr(service.user_service, "resolve_user_access_control", lambda _u: "derived-acl")
 
     service._eligible_targets("event.kind:alert", user, max_hits=10)
 

@@ -12,7 +12,15 @@ from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.models.annotation import Annotation, AnnotationRating, EfficacyOutcome, RatingSign, SourceMethod
+from howler.odm.models.annotation import (
+    Annotation,
+    AnnotationLink,
+    AnnotationRating,
+    EfficacyOutcome,
+    RatingSign,
+    SourceMethod,
+    TargetType,
+)
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
 from howler.services import comms_service, config_service, user_service
@@ -104,7 +112,7 @@ def _validate_path_and_range(result: dict[str, Any]) -> None:
         raise _field_error("link.range", "start must be less than end")
 
 
-def normalize_link(*, ref: str | None = None, structured: dict[str, Any] | None = None) -> dict[str, Any]:
+def normalize_link(*, ref: str | None = None, structured: dict[str, Any] | None = None) -> AnnotationLink:
     """Validate an annotation link and derive its canonical reference.
 
     Args:
@@ -113,7 +121,7 @@ def normalize_link(*, ref: str | None = None, structured: dict[str, Any] | None 
             ``start`` and ``end``. Supply exactly one of this and ``ref``.
 
     Returns:
-        A structured link with its derived ``ref``.
+        A structured link model with its derived ``ref``.
 
     Raises:
         HowlerValueError: If the input forms or link fields are invalid.
@@ -133,7 +141,7 @@ def normalize_link(*, ref: str | None = None, structured: dict[str, Any] | None 
         canonical += f":{result['field']}"
     if "start" in result:
         canonical += f":{result['start']}-{result['end']}"
-    return {**result, "ref": canonical}
+    return AnnotationLink({**result, "ref": canonical})
 
 
 def _resolve_path(field: str, record: dict[str, Any]) -> Any:
@@ -152,7 +160,7 @@ def _resolve_path(field: str, record: dict[str, Any]) -> Any:
     return value
 
 
-def capture_value(link: dict[str, Any], record: dict[str, Any]) -> str | None:
+def capture_value(link: AnnotationLink, record: dict[str, Any]) -> str | None:
     """Capture a normalized link's value as text for the annotation Keyword field.
 
     Strings are kept as-is; other JSON values use deterministic JSON. Different types
@@ -160,7 +168,7 @@ def capture_value(link: dict[str, Any], record: dict[str, Any]) -> str | None:
     Whole-record links have no captured value; their snapshot is handled separately.
 
     Args:
-        link: A structured link returned by ``normalize_link``.
+        link: A structured link model returned by ``normalize_link``.
         record: The target hit or event as a nested object.
 
     Returns:
@@ -173,13 +181,13 @@ def capture_value(link: dict[str, Any], record: dict[str, Any]) -> str | None:
     return _capture(link, record)[0]
 
 
-def _capture(link: dict[str, Any], record: dict[str, Any]) -> tuple[str | None, Any]:
+def _capture(link: AnnotationLink, record: dict[str, Any]) -> tuple[str | None, Any]:
     """Resolve the path once and return the captured text and full original state."""
-    if "field" not in link:
+    if link.field is None:
         return None, None
 
-    value = _resolve_path(link["field"], record)
-    if "start" not in link:
+    value = _resolve_path(link.field, record)
+    if link.start is None or link.end is None:
         if isinstance(value, str):
             return value, value
 
@@ -191,17 +199,17 @@ def _capture(link: dict[str, Any], record: dict[str, Any]) -> tuple[str | None, 
     if not isinstance(value, str):
         raise _field_error("link.range", "range requires a string value")
 
-    if link["end"] > len(value):
+    if link.end > len(value):
         raise _field_error("link.range", "range is out of bounds")
 
-    return value[link["start"] : link["end"]], value
+    return value[link.start : link.end], value
 
 
-def is_stale(link: dict[str, Any], captured: str | None, record: dict[str, Any]) -> bool:
+def is_stale(link: AnnotationLink, captured: str | None, record: dict[str, Any]) -> bool:
     """Report whether a captured value no longer matches the target record.
 
     Args:
-        link: A structured link returned by ``normalize_link``.
+        link: A structured link model returned by ``normalize_link``.
         captured: The text captured when the annotation was created or recaptured.
         record: The current target hit or event as a nested object.
 
@@ -209,7 +217,7 @@ def is_stale(link: dict[str, Any], captured: str | None, record: dict[str, Any])
         True if the path or range is invalid or its current capture differs;
         whole-record links are never stale.
     """
-    if "field" not in link:
+    if link.field is None:
         return False
 
     try:
@@ -254,7 +262,7 @@ def validate_descriptor(descriptor: dict[str, Any], *, lookups: dict[str, Any] |
     raise _field_error("descriptor.code", "unknown MITRE ATT&CK code")
 
 
-def _read_link(value: Any) -> dict[str, Any]:
+def _read_link(value: Any) -> AnnotationLink:
     """Normalize a create link, ignoring the response-only structured ref."""
     if isinstance(value, str):
         return normalize_link(ref=value)
@@ -370,20 +378,6 @@ def serialize_details(annotation: dict[str, Any]) -> dict[str, Any]:
     return annotation
 
 
-def omit_search_details(annotation: dict[str, Any]) -> None:
-    """Drop detail-only fields when search requests the complete Elasticsearch source.
-
-    Args:
-        annotation: Annotation search item to update in place.
-    """
-    for path in SEARCH_DETAIL_FIELDS:
-        block, separator, field = path.partition(".")
-        if separator:
-            annotation.get(block, {}).pop(field, None)
-        else:
-            annotation.pop(block, None)
-
-
 def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     """Reject duplicate fields so two link forms cannot silently override each other."""
     data: dict[str, Any] = {}
@@ -417,6 +411,11 @@ def _rollback_annotation(ds: HowlerDatastore, annotation_id: str, version: str) 
         logger.exception("Failed to roll back pending annotation %s after verification failure", annotation_id)
 
 
+def _target_collection(ds: HowlerDatastore, link: AnnotationLink) -> Any:
+    """Select the hit or event collection that a link points at."""
+    return ds.hit if link.type == TargetType.HIT else ds.event
+
+
 def create_annotation(
     data: dict[str, Any],
     *,
@@ -439,21 +438,21 @@ def create_annotation(
     link = _read_link(data.get("link"))
 
     ds = ds if ds is not None else datastore()
-    target_collection = ds.hit if link["type"] == "hit" else ds.event
+    target_collection = _target_collection(ds, link)
     record, target_version = cast(
         "tuple[dict[str, Any] | None, str]",
-        target_collection.get_if_exists(link["id"], as_obj=False, version=True),
+        target_collection.get_if_exists(link.id, as_obj=False, version=True),
     )
     if (
         record is None
         or not is_classification_accessible(user, record.get("classification"))
-        or not user_service.matches_access_control(user, lambda: target_collection, link["id"], version=target_version)
+        or not user_service.matches_access_control(user, lambda: target_collection, link.id, version=target_version)
     ):
         raise NotFoundException("link.id: target does not exist")
 
     classification = _classification(data.get("classification"), record.get("classification"), user)
     value, original_state = _capture(link, record)
-    field_link = "field" in link
+    field_link = link.field is not None
     now = now_as_iso()
     try:
         annotation = Annotation(
@@ -490,7 +489,7 @@ def create_annotation(
         # Guard against concurrent target deletion while the annotation was being created.
         latest_record = cast(
             "dict[str, Any] | None",
-            target_collection.get_if_exists(link["id"], as_obj=False, version=False),
+            target_collection.get_if_exists(link.id, as_obj=False, version=False),
         )
     except Exception:
         _rollback_annotation(ds, annotation_id, version)
@@ -533,12 +532,8 @@ def get_annotation(
     ):
         return None, None
 
-    link = cast("dict[str, Any]", annotation["link"])
-    target_collection = ds.hit if link["type"] == "hit" else ds.event
-    target = cast(
-        "dict[str, Any] | None",
-        target_collection.get_if_exists(cast(str, link["id"]), as_obj=False, version=False),
-    )
+    link = annotation.link
+    target = _target_collection(ds, link).get_if_exists(link.id, as_obj=False, version=False)
     if target is None:
         return None, None
 

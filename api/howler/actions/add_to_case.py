@@ -147,7 +147,7 @@ def execute(  # noqa: C901
                     "message": "There was a datastore error or version conflict when updating the case.",
                 }
             ]
-        comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
+        comms_service.emit_case(case, new_version)
 
     if added:
         report.append(

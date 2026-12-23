@@ -19,7 +19,14 @@ def dispatch_cache_scope() -> Generator[None, None, None]:
 
 
 def get_dispatch_cache_value(key: Hashable) -> tuple[bool, Any]:
-    """Return whether a value is cached in the current dispatch and its value."""
+    """Return whether a value is cached in the current dispatch and its value.
+
+    Args:
+        key (Hashable): The cache key to look up.
+
+    Returns:
+        tuple[bool, Any]: Whether the key is cached (False when no dispatch scope is active), and the cached value.
+    """
     cache = _dispatch_cache.get()
     if cache is None or key not in cache:
         return False, None
@@ -28,7 +35,12 @@ def get_dispatch_cache_value(key: Hashable) -> tuple[bool, Any]:
 
 
 def set_dispatch_cache_value(key: Hashable, value: Any) -> None:
-    """Cache a value for the current dispatch, when a dispatch scope is active."""
+    """Cache a value for the current dispatch, when a dispatch scope is active.
+
+    Args:
+        key (Hashable): The cache key to store the value under.
+        value (Any): The value to cache.
+    """
     cache = _dispatch_cache.get()
     if cache is not None:
         cache[key] = value

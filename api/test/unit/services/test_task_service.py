@@ -187,7 +187,9 @@ class TestSearchTasks:
         user.access_control = None
         mock_datastore.return_value.case.stream_search.return_value = iter([])
 
-        with patch("howler.services.task_service.resolve_user_access_control", return_value="derived-acl") as mock_acl:
+        with patch(
+            "howler.services.task_service.user_service.resolve_user_access_control", return_value="derived-acl"
+        ) as mock_acl:
             task_service.search_tasks(user)
 
         mock_acl.assert_called_once_with(user)

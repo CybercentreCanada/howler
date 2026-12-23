@@ -255,7 +255,7 @@ class TestCreateCase:
 
         assert result.case_id == trusted_case_id
 
-    @patch("howler.services.case_service.comms_service.emit")
+    @patch("howler.services.case_service.comms_service.emit_case")
     @patch.object(Case, "save", side_effect=VersionConflictException("case ID already exists"))
     def test_create_case_conflict_does_not_overwrite_or_emit(self, mock_save, mock_emit):
         """A trusted ID still uses create-only persistence and emits only after success."""
@@ -2067,14 +2067,14 @@ class TestCaseEventEmission:
         mock_ds.case.get.return_value = _versioned(
             Case({"case_id": "case-001", "title": "T", "summary": "S", "overview": "O", "escalation": "normal"})
         )
+        mock_ds["case"].save.return_value = "updated-version"
 
         case_service.update_case("case-001", {"title": "New"}, _make_user("analyst"))
 
-        mock_events.emit.assert_called_once()
-        args = mock_events.emit.call_args
-        assert args[0][0] == "cases"
-        assert "case" in args[0][1]
-        assert args[0][1]["case"]["title"] == "New"
+        mock_events.emit_case.assert_called_once()
+        emitted_case, emitted_version = mock_events.emit_case.call_args.args
+        assert emitted_case.title == "New"
+        assert emitted_version == "updated-version"
 
     @patch("howler.services.case_service.comms_service")
     @patch("howler.services.case_service.datastore")
@@ -2082,14 +2082,14 @@ class TestCaseEventEmission:
         """create_case emits a 'cases' event with the new case."""
         mock_ds = MagicMock()
         mock_ds_fn.return_value = mock_ds
+        mock_ds["case"].save.return_value = "created-version"
 
         case_service.create_case({"title": "New", "summary": "S"}, user=_make_user())
 
-        mock_events.emit.assert_called_once()
-        args = mock_events.emit.call_args
-        assert args[0][0] == "cases"
-        assert "case" in args[0][1]
-        assert args[0][1]["case"]["title"] == "New"
+        mock_events.emit_case.assert_called_once()
+        emitted_case, emitted_version = mock_events.emit_case.call_args.args
+        assert emitted_case.title == "New"
+        assert emitted_version == "created-version"
 
     @patch("howler.services.case_service.hit_service.get_hit")
     @patch("howler.services.case_service.recompute_case_metadata")
@@ -2111,7 +2111,7 @@ class TestCaseEventEmission:
         item = CaseItem({"type": "hit", "value": "hit-001", "name": "test"})
         case_service.append_hit(mock_case, item)
 
-        mock_events.emit.assert_not_called()
+        mock_events.emit_case.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

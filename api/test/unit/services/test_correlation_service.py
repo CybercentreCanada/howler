@@ -715,9 +715,7 @@ class TestProcessBatch:
             "case-1", case, index="howler-case", fields=["items", "targets", "threats", "indicators"]
         )
         mock_ds.case.bulk.assert_called_once_with(mock_ds.case.get_bulk_plan.return_value, refresh="wait_for")
-        mock_comms.emit.assert_called_once_with(
-            "cases", {"case": case.as_primitives(), "version": "case-1-seq---case-1-term"}
-        )
+        mock_comms.emit_case.assert_called_once_with(case, "case-1-seq---case-1-term")
 
     @patch("howler.services.correlation_service.comms_service")
     @patch("howler.services.correlation_service.search_service")
@@ -1159,7 +1157,7 @@ class TestCorrelationBulkRouting:
         mock_ds.hit.bulk.side_effect = _bulk_hit
         mock_ds.event.bulk.side_effect = _bulk_event
         mock_ds.case.bulk.side_effect = lambda _plan, refresh=None: (persisted.append(f"case:{refresh}"), True)[1]
-        mock_comms.emit.side_effect = lambda *_args, **_kwargs: persisted.append("notify")
+        mock_comms.emit_case.side_effect = lambda *_args, **_kwargs: persisted.append("notify")
 
         with patch.object(correlation_service.case_service, "datastore", return_value=mock_ds):
             added = correlation_service.process_batch([hit_old_id, hit_current_id, event_old_id, event_current_id])
@@ -1407,7 +1405,7 @@ class TestCorrelationBulkRouting:
             }
         }
         mock_ds.case.bulk.assert_not_called()
-        mock_comms.emit.assert_not_called()
+        mock_comms.emit_case.assert_not_called()
 
 
 class TestCorrelationUnreachableBranches:
@@ -1664,9 +1662,7 @@ class TestAddOrMove:
         mock_ds.hit.bulk.assert_not_called()
         mock_ds.case.bulk.assert_called_once()
         correlation_env.recompute.assert_not_called()
-        correlation_env.comms.emit.assert_called_once_with(
-            "cases", {"case": case.as_primitives(), "version": "case-1-seq---case-1-term"}
-        )
+        correlation_env.comms.emit_case.assert_called_once_with(case, "case-1-seq---case-1-term")
 
         # Re-evaluating the item at its destination writes nothing and emits no event.
         mock_ds, changed = self._run(correlation_env, case, [rule], results, trigger="demote")
@@ -1800,7 +1796,7 @@ class TestAddOrMove:
         assert changed == 0
         assert existing_hit.parent == folder_a.id
         mock_ds.case.bulk.assert_not_called()
-        correlation_env.comms.emit.assert_not_called()
+        correlation_env.comms.emit_case.assert_not_called()
 
     def test_adds_hit_not_yet_in_case_on_non_create_trigger(self, correlation_env: CorrelationEnv):
         """A hit not yet in the case is added when a rule matches on a configured non-create trigger."""
@@ -1835,4 +1831,4 @@ class TestAddOrMove:
         actioned_folder = next(ci for ci in case.items if ci.type == "folder" and ci.name == "actioned")
         assert existing_hit.parent == actioned_folder.id
         mock_ds.case.bulk.assert_called_once()
-        correlation_env.comms.emit.assert_called_once()
+        correlation_env.comms.emit_case.assert_called_once()

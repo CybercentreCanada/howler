@@ -1480,7 +1480,7 @@ class ESCollection(Generic[ModelType]):
 
         return data
 
-    def _search_exists(self: Self, key, access_control: str | None = None, version: str | None = None) -> bool:
+    def _search_exists(self: Self, key: str, access_control: str | None = None, version: str | None = None) -> bool:
         """Check document existence with an alias-safe search query.
 
         When ``version`` is given, only the searchable revision with that version token counts, so a filter is never
@@ -1516,16 +1516,26 @@ class ESCollection(Generic[ModelType]):
         total = result["hits"]["total"]
         return total["value"] > 0 if isinstance(total, dict) else total > 0
 
-    def exists(self: Self, key, access_control: str | None = None, version: str | None = None) -> bool:
+    def exists(self: Self, key: str, access_control: str | None = None, version: str | None = None) -> bool:
         """Check if a document exists in the datastore.
+
+        When both ``access_control`` and ``version`` are given, the requested revision is checked for
+        searchability first. If it is not yet searchable, the collection is refreshed before the filter is applied,
+        so a just-written revision is not denied only because it has not been indexed yet. A different revision is
+        still denied.
 
         :param key: key of the document to get from the datastore
         :param access_control: optional access control filter to limit the existence check
         :param version: optional version token; with ``access_control``, only that searchable revision counts
         :return: true/false depending if the document exists or not
         """
-        if access_control:
+        if access_control and version is not None:
+            if not self._search_exists(key, version=version):
+                self.refresh_all()
             return self._search_exists(key, access_control=access_control, version=version)
+
+        if access_control:
+            return self._search_exists(key, access_control=access_control)
 
         if self.ilm_config:
             return key in self._ilm_mget([key], source=False)

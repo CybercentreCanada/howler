@@ -144,8 +144,7 @@ def add_user_account(username: str, refresh: Literal["true", "false", "wait_for"
 
     try:
         user_data = User(data).as_primitives()
-        if "admin" not in user_data.get("type", []) and not user_data.get("access_control"):
-            user_service.add_access_control(user_data)
+        user_service.apply_default_access_control(user_data)
         return ok({"success": bool(storage.user.save(username, user_data, refresh=refresh))})
     except ValueError as e:
         return bad_request(err=str(e))

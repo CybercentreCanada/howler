@@ -176,7 +176,7 @@ def test_ingest_delete_cleans_annotations_only_for_confirmed_deletions(monkeypat
     resolver = MagicMock(return_value=None)
     cleanup = MagicMock()
     monkeypatch.setattr(ingest_api, "datastore", lambda: ds)
-    monkeypatch.setattr(ingest_api, "resolve_user_access_control", resolver)
+    monkeypatch.setattr(ingest_api.user_service, "resolve_user_access_control", resolver)
     monkeypatch.setattr(annotation_service, "delete_target_annotations", cleanup)
 
     with (

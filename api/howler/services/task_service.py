@@ -9,7 +9,6 @@ from howler.services import case_service, user_service
 from howler.utils.str_utils import sanitize_lucene_query
 
 TaskFilter = Literal["all", "complete", "incomplete"]
-resolve_user_access_control = user_service.resolve_user_access_control
 
 _CASE_CONTEXT_FIELDS = ("case_id", "title", "status", "start", "end", "updated")
 _CASE_SEARCH_FIELDS = (
@@ -36,7 +35,7 @@ def search_tasks(user: User, offset: int = 0, rows: int = 25, task_filter: TaskF
     their IDs, so pagination remains deterministic even when multiple tasks share a case.
     Only task records assigned to ``user.uname`` are included in the response.
     """
-    access_control = resolve_user_access_control(user)
+    access_control = user_service.resolve_user_access_control(user)
     if not access_control:
         raise ForbiddenException("Cannot search tasks without case access controls.")
 

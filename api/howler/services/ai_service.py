@@ -20,7 +20,6 @@ from howler.services import auth_service, hit_service, user_service
 from howler.utils.dict_utils import remove_path
 
 LEAD_OWNER = "howler.ai_triage"
-resolve_user_access_control = user_service.resolve_user_access_control
 AI_TRIAGE_QUEUE_NAME = "howler.ai_triage.alerts"
 AI_LEAD_RETRIES = int(os.getenv("AI_LEAD_RETRIES", "3"))
 AI_RESPONSE_CHUNK_SIZE = 64 * 1024
@@ -107,7 +106,7 @@ def _eligible_targets(query: str, user: User, max_hits: int) -> list[str] | None
         as_obj=True,
         rows=max_hits + 1,
         fl="howler.id",
-        access_control=resolve_user_access_control(user),
+        access_control=user_service.resolve_user_access_control(user),
     )
     items = result.get("items", [])
     if len(items) > max_hits:

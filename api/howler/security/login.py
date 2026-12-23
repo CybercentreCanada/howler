@@ -53,7 +53,6 @@ class api_login:  # noqa: D101, N801
         required_method: list[str] | None = None,
         check_xsrf_token: bool = XSRF_ENABLED,
         enforce_quota: bool = True,
-        require_all_privileges: bool = False,
     ):
         if required_priv is None:
             required_priv = ["E"]
@@ -73,7 +72,6 @@ class api_login:  # noqa: D101, N801
         self.required_type = required_type
         self.audit = audit and AUDIT
         self.required_priv = required_priv
-        self.require_all_privileges = require_all_privileges
         self.required_method = required_method_set
         self.username_key = username_key
         self.check_xsrf_token = check_xsrf_token
@@ -176,10 +174,7 @@ class api_login:  # noqa: D101, N801
                         raise AuthenticationException("User account is inactive")
 
                 # Ensure that the provided api key allows access to this API
-                required = set(self.required_priv)
-                granted = set(priv or [])
-                authorized = required <= granted if self.require_all_privileges else bool(required & granted)
-                if not authorized:
+                if not set(self.required_priv) & set(priv or []):
                     raise AccessDeniedException("You do not have access to this API.")
 
                 # Make sure the user has the correct type for this endpoint

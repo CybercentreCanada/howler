@@ -14,6 +14,7 @@ from howler.services import user_service
 from howler.services.search_service import (
     USER_STORED_FIELDS,
     SensitiveUserFieldsException,
+    apply_search_policy,
     facet,
     scroll_search,
     search,
@@ -546,3 +547,153 @@ def test_leading_space_index_still_applies_the_access_control_filter():
 
     filters = client.search.call_args.kwargs["query"]["bool"]["filter"]
     assert {"query_string": {"query": user_service.resolve_user_access_control(user)}} in filters
+
+
+def _annotation_collection():
+    return SimpleNamespace(
+        model_class=None,
+        stored_fields={
+            "annotation_id": SimpleNamespace(store=True),
+            "snapshot": SimpleNamespace(store=True),
+            "source": SimpleNamespace(store=True),
+            "log": SimpleNamespace(store=True),
+        },
+    )
+
+
+def _annotation_hit(log=None):
+    return {
+        "_index": "howler-annotation_hot",
+        "_source": {
+            "annotation_id": "ann-1",
+            "snapshot": {"original_state": '{"a": 1}', "original_version": "v1", "current": "x"},
+            "source": {"details": '{"b": 2}', "kind": "comment"},
+            "log": [{"message": "hi"}] if log is None else log,
+        },
+    }
+
+
+def test_annotation_search_hides_detail_fields_by_default_and_decodes_stored_json():
+    collection = _annotation_collection()
+    with (
+        patch("howler.services.search_service.datastore") as mock_datastore,
+        patch("howler.services.search_service.INDEX_MAP", {"annotation": lambda: collection}),
+    ):
+        client = mock_datastore.return_value.ds.client
+        client.search.return_value = {"hits": {"total": {"value": 1}, "hits": [_annotation_hit()]}}
+
+        result = search("annotation", query="id:*")
+
+    assert "log" not in client.search.call_args.kwargs["_source"]
+    assert result["items"] == [
+        {
+            "annotation_id": "ann-1",
+            "snapshot": {"current": "x"},
+            "source": {"details": {"b": 2}, "kind": "comment"},
+            "__index": "annotation",
+        }
+    ]
+
+
+def test_annotation_search_fetches_log_whole_when_requested_and_keeps_empty_list():
+    collection = _annotation_collection()
+    with (
+        patch("howler.services.search_service.datastore") as mock_datastore,
+        patch("howler.services.search_service.INDEX_MAP", {"annotation": lambda: collection}),
+    ):
+        client = mock_datastore.return_value.ds.client
+        client.search.return_value = {"hits": {"total": {"value": 1}, "hits": [_annotation_hit(log=[])]}}
+
+        result = search("annotation", query="id:*", fl="log")
+
+    assert client.search.call_args.kwargs["_source"] == ["log"]
+    assert result["items"] == [{"log": [], "__index": "annotation"}]
+
+
+def test_annotation_search_include_all_source_drops_detail_fields_and_decodes_the_rest():
+    collection = _annotation_collection()
+    with (
+        patch("howler.services.search_service.datastore") as mock_datastore,
+        patch("howler.services.search_service.INDEX_MAP", {"annotation": lambda: collection}),
+    ):
+        client = mock_datastore.return_value.ds.client
+        client.search.return_value = {"hits": {"total": {"value": 1}, "hits": [_annotation_hit()]}}
+
+        result = search("annotation", query="id:*", include_unstored_fields=True)
+
+    assert "_source" not in client.search.call_args.kwargs
+    assert result["items"] == [
+        {
+            "annotation_id": "ann-1",
+            "snapshot": {"current": "x"},
+            "source": {"details": {"b": 2}, "kind": "comment"},
+            "__index": "annotation",
+        }
+    ]
+
+
+def test_mixed_hit_and_annotation_search_only_applies_policy_to_annotations():
+    hit_collection = SimpleNamespace(
+        model_class=None,
+        stored_fields={"name": SimpleNamespace(store=True)},
+    )
+    annotation_collection = _annotation_collection()
+    hit_record = {"_index": "howler-hit_hot", "_source": {"name": "h"}}
+    with (
+        patch("howler.services.search_service.datastore") as mock_datastore,
+        patch(
+            "howler.services.search_service.INDEX_MAP",
+            {"hit": lambda: hit_collection, "annotation": lambda: annotation_collection},
+        ),
+    ):
+        client = mock_datastore.return_value.ds.client
+        client.search.return_value = {
+            "hits": {"total": {"value": 2}, "hits": [hit_record, _annotation_hit()]},
+        }
+
+        result = search("hit,annotation", query="id:*")
+
+    assert client.search.call_args.kwargs["_source"] == ["name", "annotation_id", "snapshot", "source"]
+    assert result["items"] == [
+        {"name": "h", "__index": "hit"},
+        {
+            "annotation_id": "ann-1",
+            "snapshot": {"current": "x"},
+            "source": {"details": {"b": 2}, "kind": "comment"},
+            "__index": "annotation",
+        },
+    ]
+
+
+@pytest.mark.parametrize(
+    ("fl", "requested"),
+    [(None, False), ("", False), ([], False), ("  ", False), ("log", True), (["snapshot.original_state"], True)],
+)
+def test_apply_search_policy_hides_only_when_fl_is_not_requested(fl, requested):
+    item = {
+        "snapshot": {"original_state": '{"a": 1}', "original_version": "v1", "current": "x"},
+        "log": [],
+        "source": {"details": '{"b": 2}'},
+    }
+
+    apply_search_policy([item], "annotation", fl)
+
+    if requested:
+        assert item["log"] == []
+    else:
+        assert "log" not in item
+    assert ("original_state" in item["snapshot"]) is requested
+    assert ("original_version" in item["snapshot"]) is requested
+
+
+def test_apply_search_policy_tolerates_missing_or_null_blocks_and_ignores_unknown_indexes():
+    items = [{"snapshot": None}, {"source": None}, {"log": ["x"]}]
+    before = [dict(item) for item in items]
+
+    apply_search_policy(items, "annotation", None)
+    apply_search_policy([{"name": "a", "log": 1}], "hit", None)
+
+    assert items[0] == {"snapshot": None}
+    assert items[1] == {"source": None}
+    assert items[2] == {}
+    assert before[2] == {"log": ["x"]}

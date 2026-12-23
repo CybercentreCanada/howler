@@ -1,6 +1,6 @@
 import os
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from opentelemetry import trace
 
@@ -8,6 +8,9 @@ from howler.common.logging import get_logger
 from howler.config import DEBUG, config
 from howler.remote.datatypes.events import EventSender, EventWatcher
 from howler.utils.dispatch_context import dispatch_cache_scope
+
+if TYPE_CHECKING:
+    from howler.odm.models.case import Case
 
 logger = get_logger(__file__)
 tracer = trace.get_tracer(__name__)
@@ -106,6 +109,16 @@ def emit(event: str, data: Any):
         _get_sender().send(event, {"__event__": event, "__payload__": data})
     except Exception:  # pragma: no cover
         logger.exception("Failed to publish event %s to Redis", event)
+
+
+def emit_case(case: "Case", version: str):
+    """Emit a 'cases' event carrying the persisted case and its version token
+
+    Args:
+        case (Case): The case that was just written
+        version (str): The version token returned by the datastore write
+    """
+    emit("cases", {"case": case.as_primitives(), "version": version})
 
 
 def on(event: str, handler: Callable[..., Any]):

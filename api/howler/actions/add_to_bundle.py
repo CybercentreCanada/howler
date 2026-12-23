@@ -112,7 +112,7 @@ def execute(query: str, bundle_id: str | None = None, user: User | None = None, 
 
         if len(case.items) != original_item_count:
             new_version = case.save(refresh="wait_for")
-            comms_service.emit("cases", {"case": case.as_primitives(), "version": new_version})
+            comms_service.emit_case(case, new_version)
 
         if skipped:
             report.append(

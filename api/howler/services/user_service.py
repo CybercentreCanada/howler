@@ -322,14 +322,19 @@ def add_access_control(user: dict[str, Any]):
     user["access_control"] = query
 
 
+def _standard_access_control(user: User | dict[str, Any]) -> str:
+    """Return the classification-derived filter for a user, regardless of admin type or enforcement."""
+    classification = user.get("classification") if isinstance(user, dict) else user.classification
+    return build_access_control(str(classification) if classification is not None else None)[1]
+
+
 def _derived_access_control(user: User | dict[str, Any]) -> str | None:
     """Return the classification-derived filter for a non-admin when classification is enforced."""
     user_types = cast(list[str] | None, user.get("type") if isinstance(user, dict) else user.type)
     if "admin" in (user_types or ()) or not cast(bool, CLASSIFICATION.enforce):
         return None
 
-    classification = user.get("classification") if isinstance(user, dict) else user.classification
-    return build_access_control(str(classification) if classification is not None else None)[1]
+    return _standard_access_control(user)
 
 
 def resolve_user_access_control(user: User | dict[str, Any] | None) -> str | None:
@@ -368,9 +373,9 @@ def matches_access_control(
     """Return whether a document satisfies the user's non-default access-control filter.
 
     When the effective filter from ``resolve_user_access_control`` is ``None`` or
-    identical to the standard derived filter for ``user.classification`` (for a
-    non-admin while classification enforcement is enabled), this returns ``True``
-    so callers can rely on ``is_classification_accessible`` without an extra
+    identical to the standard filter derived from ``user.classification`` (whether
+    the user is an admin or classification enforcement is disabled), this returns
+    ``True`` so callers can rely on ``is_classification_accessible`` without an extra
     datastore query. Otherwise, it evaluates the effective Lucene filter against
     Elasticsearch and fails closed when ``doc_id`` is missing.
 
@@ -391,7 +396,7 @@ def matches_access_control(
         bool: ``True`` if no custom filter applies or the document matches it.
     """
     access_control = resolve_user_access_control(user)
-    if not access_control or (user is not None and access_control == _derived_access_control(user)):
+    if not access_control or (user is not None and access_control == _standard_access_control(user)):
         return True
 
     if not doc_id or (require_version and not version):
@@ -412,9 +417,25 @@ def matches_access_control(
     return allowed
 
 
+def apply_default_access_control(user: dict[str, Any]) -> None:
+    """Derive access_control for a non-admin user that has no explicit filter.
+
+    Args:
+        user (dict[str, Any]): The user primitives to update in place.
+    """
+    if _is_admin(user) or user.get("access_control"):
+        return
+    add_access_control(user)
+
+
+def _is_admin(user: dict[str, Any]) -> bool:
+    """Return whether a user dict has the admin type."""
+    return "admin" in user.get("type", [])
+
+
 def _sync_user_access_control(data: dict[str, Any], current: dict[str, Any]) -> None:
     """Refresh derived access_control only for non-admins when needed."""
-    if "admin" in data.get("type", []):
+    if _is_admin(data):
         return
 
     classification_changed = data.get("classification") != current.get("classification")
