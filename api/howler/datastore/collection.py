@@ -1816,11 +1816,13 @@ class ESCollection(Generic[ModelType]):
     ) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
 
     def get(self: Self, key: Any, as_obj=True, version=False):
-        """Get a document from the datastore with a single real-time lookup and normalize it
-        with the model provided with the collection.
+        """Get a document from the datastore with a real-time lookup and normalize it with
+        the model provided with the collection.
 
         This is the normal way to get data of the system. A missing document is reported
-        immediately; use ``require`` to wait indefinitely for a document to appear.
+        without sleeping or retrying; use ``require`` to wait indefinitely for a document to
+        appear. ILM collections may still refresh their index list and read again to follow a
+        rollover or a removed backing index.
 
         Args:
             key: ID of the document to get from the datastore.
