@@ -4,7 +4,7 @@ import importlib
 import uuid
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, create_autospec, patch
 
 import elasticsearch
 import pytest
@@ -2001,3 +2001,136 @@ class TestV1CaseSearchPolicy:
         assert result.status_code == 200
         assert collection.grouped_search.call_args.kwargs["fl"] == "items.name,items.classification"
         assert result.get_json()["api_response"]["items"][0]["items"] == [{"items": [{"name": "public"}]}]
+
+
+class TestV1EqlAccessControl:
+    """v1 EQL search folds effective access control into filters for ESCollection.raw_eql_search."""
+
+    @staticmethod
+    def _autospec_collection(model_class=None):
+        from howler.datastore.collection import ESCollection
+
+        collection = create_autospec(ESCollection, instance=True)
+        collection.model_class = model_class
+        collection.raw_eql_search.return_value = {
+            "rows": 5,
+            "total": 0,
+            "items": [],
+            "sequences": [],
+        }
+        return collection
+
+    @staticmethod
+    def _post_eql(index: str, user: User, request_context: Flask, body: dict[str, Any]):
+        from howler.api.v1 import search as v1_search
+
+        with request_context.test_request_context(method="POST", json=body, headers={"Authorization": "Bearer ."}):
+            return v1_search.eql_search(index=index, user=user)
+
+    @pytest.mark.parametrize("index", ["hit", "event", "case", "annotation"])
+    @patch("howler.api.v1.search.user_service.resolve_user_access_control", return_value="__access_lvl__:[0 TO 100]")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    def test_adds_access_control_to_filters_for_access_controlled_indexes(
+        self, mock_auth_service, mock_get_collection, mock_resolve_acl, index: str, request_context: Flask
+    ):
+        user = _restricted_user()
+        _mock_auth(mock_auth_service, user)
+        collection = self._autospec_collection()
+        mock_get_collection.return_value = lambda: collection
+
+        response = self._post_eql(index, user, request_context, {"eql_query": "any where true"})
+
+        assert response.status_code == 200
+        mock_resolve_acl.assert_called_once_with(user)
+        assert collection.raw_eql_search.call_args.kwargs["filters"] == ["__access_lvl__:[0 TO 100]"]
+        assert "access_control" not in collection.raw_eql_search.call_args.kwargs
+
+    @pytest.mark.parametrize(
+        ("caller_filters", "expected_filters"),
+        [
+            ("howler.status:open", ["howler.status:open", "__access_lvl__:[0 TO 100]"]),
+            (
+                ["howler.status:open", "howler.score:>50"],
+                ["howler.status:open", "howler.score:>50", "__access_lvl__:[0 TO 100]"],
+            ),
+            ([], ["__access_lvl__:[0 TO 100]"]),
+            ("", ["__access_lvl__:[0 TO 100]"]),
+            (None, ["__access_lvl__:[0 TO 100]"]),
+        ],
+    )
+    @patch("howler.api.v1.search.user_service.resolve_user_access_control", return_value="__access_lvl__:[0 TO 100]")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    def test_preserves_caller_filters_when_appending_access_control(
+        self,
+        mock_auth_service,
+        mock_get_collection,
+        mock_resolve_acl,
+        caller_filters: Any,
+        expected_filters: list[str],
+        request_context: Flask,
+    ):
+        user = _restricted_user()
+        _mock_auth(mock_auth_service, user)
+        collection = self._autospec_collection()
+        mock_get_collection.return_value = lambda: collection
+
+        response = self._post_eql(
+            "hit", user, request_context, {"eql_query": "any where true", "filters": caller_filters}
+        )
+
+        assert response.status_code == 200
+        assert collection.raw_eql_search.call_args.kwargs["filters"] == expected_filters
+
+    @patch("howler.api.v1.search.user_service.resolve_user_access_control", return_value=None)
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    def test_does_not_add_filter_when_user_has_no_access_control(
+        self, mock_auth_service, mock_get_collection, mock_resolve_acl, request_context: Flask
+    ):
+        user = _build_user(user_type=["admin", "user"])
+        _mock_auth(mock_auth_service, user)
+        collection = self._autospec_collection()
+        mock_get_collection.return_value = lambda: collection
+
+        without_filters = self._post_eql("hit", user, request_context, {"eql_query": "any where true"})
+        with_filters = self._post_eql(
+            "hit", user, request_context, {"eql_query": "any where true", "filters": "howler.status:open"}
+        )
+
+        assert without_filters.status_code == with_filters.status_code == 200
+        first_kwargs, second_kwargs = [call.kwargs for call in collection.raw_eql_search.call_args_list]
+        assert "filters" not in first_kwargs
+        assert second_kwargs["filters"] == "howler.status:open"
+
+    @pytest.mark.parametrize(
+        ("model_path", "expected_timestamp_field"),
+        [
+            ("howler.odm.models.hit.Hit", "timestamp"),
+            ("howler.odm.models.event.Event", "timestamp"),
+            ("howler.odm.models.case.Case", "created"),
+            ("howler.odm.models.annotation.Annotation", "timestamp"),
+            (None, "timestamp"),
+        ],
+    )
+    def test_raw_eql_search_selects_timestamp_field_from_model(
+        self, model_path: str | None, expected_timestamp_field: str
+    ):
+        from howler.datastore.collection import ESCollection
+
+        model_class = None
+        if model_path is not None:
+            module_name, attr_name = model_path.rsplit(".", 1)
+            model_class = getattr(importlib.import_module(module_name), attr_name)
+
+        mock_ds = MagicMock()
+        with patch.object(ESCollection, "_ensure_collection"), patch.object(ESCollection, "_check_fields"):
+            collection = ESCollection(mock_ds, "test", model_class=model_class)
+        collection.with_retries = MagicMock(
+            return_value={"hits": {"total": {"value": 0}, "events": [], "sequences": []}}
+        )
+
+        collection.raw_eql_search("any where true", fl="id")
+
+        assert collection.with_retries.call_args.kwargs["timestamp_field"] == expected_timestamp_field

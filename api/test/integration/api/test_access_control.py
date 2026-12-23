@@ -894,3 +894,69 @@ class TestV2WildcardSearchFiltering:
             _WC_D2_ID,
             _WC_BOTH_ID,
         }
+
+
+# ===================================================================
+# Group M -- V1 EQL search endpoint access control
+# ===================================================================
+
+
+@_enforce_only
+class TestV1EqlSearchAccessControl:
+    """Verify v1 EQL search returns 200 across access-controlled indexes and enforces ACL."""
+
+    @pytest.mark.parametrize(
+        ("index", "fl"),
+        [
+            ("hit", "howler.id"),
+            ("event", "howler.id"),
+            ("case", "case_id"),
+            ("annotation", "annotation_id"),
+        ],
+    )
+    def test_eql_search_returns_200_for_access_controlled_indexes(
+        self, huey_session, admin_session, classified_hits, index: str, fl: str
+    ):
+        for session, host in (huey_session, admin_session):
+            response = get_api_data(
+                session,
+                f"{host}/api/v1/search/{index}/eql",
+                method="POST",
+                data=json.dumps({"eql_query": "any where true", "fl": fl, "rows": 5}),
+                raw=True,
+            )
+            assert response.status_code == 200, f"{index} returned {response.status_code}: {response.text}"
+
+    @staticmethod
+    def _eql_hit_ids(session, host: str, eql_query: str, filters: str | list[str] | None = None) -> set[str]:
+        body: dict[str, object] = {"eql_query": eql_query, "fl": "howler.id", "rows": 25}
+        if filters is not None:
+            body["filters"] = filters
+        result = get_api_data(session, f"{host}/api/v1/search/hit/eql", method="POST", data=json.dumps(body))
+        return {item["howler"]["id"] for item in result["items"]}
+
+    def test_eql_search_enforces_access_control_and_preserves_filters(
+        self, huey_session, admin_session, classified_hits
+    ):
+        unrestricted_id, restricted_id = classified_hits
+        huey, huey_host = huey_session
+        admin, admin_host = admin_session
+
+        # Without caller filters, huey sees only the unrestricted hit while admin sees both.
+        wildcard_eql = 'any where howler.analytic : "access_control_test_*"'
+        assert self._eql_hit_ids(huey, huey_host, wildcard_eql) == {unrestricted_id}
+        assert self._eql_hit_ids(admin, admin_host, wildcard_eql) == {unrestricted_id, restricted_id}
+
+        # Caller filter as a string narrows results while still denying restricted hits to huey.
+        restricted_filter = "howler.analytic:access_control_test_restricted"
+        assert self._eql_hit_ids(huey, huey_host, "any where true", restricted_filter) == set()
+        assert self._eql_hit_ids(admin, admin_host, "any where true", restricted_filter) == {restricted_id}
+
+        # Caller filter as a list narrows results while still denying restricted hits to huey.
+        restricted_list_filter = ["howler.analytic:access_control_test_*", f"howler.id:{restricted_id}"]
+        assert self._eql_hit_ids(huey, huey_host, "any where true", restricted_list_filter) == set()
+        assert self._eql_hit_ids(admin, admin_host, "any where true", restricted_list_filter) == {restricted_id}
+
+        unrestricted_list_filter = ["howler.analytic:access_control_test_*", f"howler.id:{unrestricted_id}"]
+        assert self._eql_hit_ids(huey, huey_host, "any where true", unrestricted_list_filter) == {unrestricted_id}
+        assert self._eql_hit_ids(admin, admin_host, "any where true", unrestricted_list_filter) == {unrestricted_id}
