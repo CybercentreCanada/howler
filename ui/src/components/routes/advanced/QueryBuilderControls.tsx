@@ -277,7 +277,7 @@ interface OpenInSearchButtonProps {
 export const OpenInSearchButton: FC<OpenInSearchButtonProps> = ({ query, hasResponse }) => {
   const { t } = useTranslation();
   const smallButtons = useMediaQuery('(max-width:1150px)');
-  const to = `/hits?query=${sanitizeMultilineLucene(query).replaceAll('\n', ' ').trim()}`;
+  const to = `/hits?${new URLSearchParams({ query: sanitizeMultilineLucene(query) }).toString()}`;
 
   return smallButtons ? (
     <Tooltip title={t('route.advanced.open')}>

@@ -14,6 +14,7 @@ import { useLocation } from 'react-router';
 import { useContextSelector } from 'use-context-selector';
 import { DEFAULT_QUERY } from 'utils/constants';
 import { sanitizeMultilineLucene } from 'utils/stringUtils';
+import AiQueryButton from './AiQueryButton';
 
 const DEFAULT_MULTILINE_HEIGHT = 250;
 const PROMPT_CONTEXT =
@@ -40,6 +41,10 @@ const RecordQuery: FC<RecordQueryProps> = ({
   const monaco = useMonaco();
 
   const savedQuery = useContextSelector(ParameterContext, ctx => ctx.query || DEFAULT_QUERY);
+  // Query generation only knows the hit schema, so it isn't offered when other indexes are searched
+  const hitsOnly = useContextSelector(ParameterContext, ctx =>
+    (ctx.indexes ?? ['hit']).every(index => index === 'hit')
+  );
 
   const prevQuery = useRef<string | null>(null);
 
@@ -206,6 +211,14 @@ const RecordQuery: FC<RecordQueryProps> = ({
         <Tooltip title={t('route.history')}>
           <History />
         </Tooltip>
+      )}
+      {hitsOnly && (
+        <AiQueryButton
+          query={query}
+          setQuery={setQuery}
+          disabled={searching || disabled}
+          size={compact ? 'small' : 'medium'}
+        />
       )}
       <TuiIconButton
         disabled={searching || disabled}
