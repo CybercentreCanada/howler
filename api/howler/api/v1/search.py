@@ -16,7 +16,7 @@ from howler.helper.search import get_collection, get_default_sort, has_access_co
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.services import hit_service, lucene_service, search_service, user_service
-from howler.services.search_service import SensitiveUserFieldsException, apply_search_policy
+from howler.services.search_service import SensitiveUserFieldsException, prepare_search_policy
 from howler.utils.net_utils import generate_params
 
 SUB_API = "search"
@@ -148,8 +148,10 @@ def search(index: str, user: User, **kwargs):  # noqa: C901
                 params.update({"access_control": user_service.resolve_user_access_control(user)})
             if strip_internal_id:
                 params["fl"] = append_id_field(params["fl"])
-            result = collection().search(query, as_obj=False, **params)
-            apply_search_policy(result["items"], index, params.get("fl"))
+            es_collection = collection()
+            policy = prepare_search_policy(index, params, es_collection, user.classification)
+            result = es_collection.search(query, as_obj=False, **params)
+            policy.apply(result["items"])
 
         if index == "hit" and len(metadata) > 0:
             hit_service.augment_metadata(result["items"], metadata, user)
@@ -282,10 +284,12 @@ def eql_search(index: str, user: User, **kwargs):
         return forbidden(err="Invalid fields to retrieve.")
 
     try:
-        result = collection().raw_eql_search(**params)
-        apply_search_policy(result["items"], index, params.get("fl"))
+        es_collection = collection()
+        policy = prepare_search_policy(index, params, es_collection, user.classification)
+        result = es_collection.raw_eql_search(**params)
+        policy.apply(result["items"])
         for sequence in result["sequences"]:
-            apply_search_policy(sequence, index, params.get("fl"))
+            policy.apply(sequence)
         return ok(result)
     except (SearchException, BadRequestError) as e:
         logger.error("SearchException: %s", str(e), exc_info=True)
@@ -370,8 +374,9 @@ def sigma_search(index: str, user: User, **kwargs):
         return forbidden(err="Invalid fields to retrieve.")
 
     try:
+        policy = prepare_search_policy(index, params, es_collection, user.classification)
         result = es_collection.search("*:*", **params, filters=[*params.get("filters", []), *lucene_queries])
-        apply_search_policy(result["items"], index, params.get("fl"))
+        policy.apply(result["items"])
         return ok(result)
     except (SearchException, BadRequestError) as e:
         logger.error("SearchException: %s", str(e), exc_info=True)
@@ -449,9 +454,11 @@ def group_search(index: str, group_field: str, user: User, **kwargs):
         return forbidden(err="Invalid field to group on or retrieve.")
 
     try:
-        result = cast("dict[str, Any]", cast(Any, collection()).grouped_search(group_field, **params))
+        es_collection = collection()
+        policy = prepare_search_policy(index, params, es_collection, user.classification)
+        result = cast("dict[str, Any]", cast(Any, es_collection).grouped_search(group_field, **params))
         for group in cast("list[dict[str, Any]]", result["items"]):
-            apply_search_policy(group["items"], index, params.get("fl"))
+            policy.apply(group["items"])
         return ok(result)
     except (SearchException, BadRequestError) as e:
         logger.error("SearchException: %s", str(e), exc_info=True)

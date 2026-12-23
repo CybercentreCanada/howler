@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -24,6 +24,7 @@ from howler.datastore.exceptions import (
 )
 from howler.datastore.types import SearchResult
 from howler.datastore.utils import (
+    expand_field_patterns,
     field_paths_with_parents,
     normalize_field_list,
     project_stored_fields,
@@ -57,6 +58,12 @@ def _decode_annotation(item: dict[str, Any]) -> None:
     annotation_service.serialize_details(present)
 
 
+def _filter_case_items(item: dict[str, Any], user_classification: str | None) -> None:
+    """Remove case items above the reader's classification when a classification is provided."""
+    if user_classification:
+        case_service.filter_case_items_by_classification(item, user_classification)
+
+
 @dataclass(frozen=True)
 class SearchPolicy:
     """Per-index rules for hiding and shaping records returned by search.
@@ -64,11 +71,15 @@ class SearchPolicy:
     Attributes:
         default_excludes: Source paths hidden unless the caller names fields explicitly.
         whole_fields: Stored list fields fetched in full when the caller names a matching field.
-        format_item: Optional post-processing applied to each returned record.
+        filter_fields: Source paths fetched whenever a sibling field is selected, for filtering before projection.
+        filter_item: Optional access-control filter applied to each record before field projection.
+        format_item: Optional post-processing applied to each returned record after field projection.
     """
 
     default_excludes: frozenset[str] = frozenset()
     whole_fields: frozenset[str] = frozenset()
+    filter_fields: frozenset[str] = frozenset()
+    filter_item: Callable[[dict[str, Any], str | None], Any] | None = None
     format_item: Callable[[dict[str, Any]], Any] | None = None
 
 
@@ -78,19 +89,114 @@ SEARCH_POLICIES: dict[str, SearchPolicy] = {
         whole_fields=frozenset({"log"}),
         format_item=_decode_annotation,
     ),
+    "case": SearchPolicy(
+        filter_fields=frozenset({"items.classification"}),
+        filter_item=_filter_case_items,
+    ),
 }
 
 
 def _drop_path(item: dict[str, Any], path: str) -> None:
-    """Remove a dotted source path from an item in place, if it is present."""
+    """Remove a dotted source path from an item in place, descending through lists of dicts."""
     *parents, leaf = path.split(".")
-    node = item
+    nodes: list[dict[str, Any]] = [item]
     for key in parents:
-        child = node.get(key)
-        if not isinstance(child, dict):
+        next_nodes: list[dict[str, Any]] = []
+        for node in nodes:
+            child = node.get(key)
+            if isinstance(child, dict):
+                next_nodes.append(cast(dict[str, Any], child))
+            elif isinstance(child, list):
+                next_nodes.extend(
+                    cast(dict[str, Any], entry) for entry in cast(list[Any], child) if isinstance(entry, dict)
+                )
+        nodes = next_nodes
+        if not nodes:
             return
-        node = cast(dict[str, Any], child)
-    node.pop(leaf, None)
+    for node in nodes:
+        node.pop(leaf, None)
+
+
+def _required_filter_fields(policy: SearchPolicy, selected_fields: Iterable[str]) -> list[str]:
+    """Return policy filter fields needed for the selected fields that are not already included."""
+    if not policy.filter_fields:
+        return []
+
+    selected = set(selected_fields)
+    if "*" in selected:
+        return []
+
+    required: list[str] = []
+    for path in sorted(policy.filter_fields):
+        parent = path.rsplit(".", 1)[0] if "." in path else None
+        if path in selected or (parent is not None and parent in selected):
+            continue
+        if parent is None or any(field.startswith(f"{parent}.") for field in selected):
+            required.append(path)
+    return required
+
+
+@dataclass(frozen=True)
+class PreparedSearchPolicy:
+    """Captured request context for applying a search policy after a direct collection query.
+
+    Attributes:
+        index: Logical index name being searched.
+        fl: Original caller-supplied field selection.
+        user_classification: Requesting user's maximum classification, if any.
+        drop_fields: Extra filter fields appended for access control that must be removed.
+    """
+
+    index: str
+    fl: str | list[str] | None
+    user_classification: str | None
+    drop_fields: tuple[str, ...] = ()
+
+    def apply(self, items: list[dict[str, Any]]) -> None:
+        """Apply the prepared search policy to returned records in place.
+
+        Args:
+            items: Records returned for this logical index.
+        """
+        apply_search_policy(items, self.index, self.fl, self.user_classification, drop_fields=self.drop_fields)
+
+
+def prepare_search_policy(
+    index: str,
+    params: dict[str, Any],
+    collection: Any,
+    user_classification: str | None = None,
+) -> PreparedSearchPolicy:
+    """Append required policy filter fields to ``params['fl']`` and return an applier for results.
+
+    Args:
+        index: Logical index name being searched.
+        params: Mutable datastore search parameters dictionary.
+        collection: Collection instance providing ``model_class`` for wildcard expansion.
+        user_classification: Requesting user's maximum classification, if any.
+
+    Returns:
+        A ``PreparedSearchPolicy`` that filters results and strips any appended fields.
+    """
+    original_fl: str | list[str] | None = params.get("fl")
+    policy = SEARCH_POLICIES.get(index)
+    if policy is None or not policy.filter_fields or not user_classification:
+        return PreparedSearchPolicy(index, original_fl, user_classification)
+
+    requested = normalize_field_list(original_fl)
+    if not requested:
+        return PreparedSearchPolicy(index, original_fl, user_classification)
+
+    model_class = getattr(collection, "model_class", None)
+    selected = (
+        expand_field_patterns(model_class, requested, preserve_all=True) if model_class is not None else set(requested)
+    )
+    extra = _required_filter_fields(policy, selected)
+    if not extra:
+        return PreparedSearchPolicy(index, original_fl, user_classification)
+
+    params["fl"] = [*requested, *extra] if isinstance(original_fl, list) else ",".join([*requested, *extra])
+    return PreparedSearchPolicy(index, original_fl, user_classification, drop_fields=tuple(extra))
 
 
 def _apply_policy_to_item(item: dict[str, Any], policy: SearchPolicy, fl_requested: bool) -> None:
@@ -102,13 +208,22 @@ def _apply_policy_to_item(item: dict[str, Any], policy: SearchPolicy, fl_request
         policy.format_item(item)
 
 
-def apply_search_policy(items: list[dict[str, Any]], index: str, fl: str | list[str] | None) -> None:
+def apply_search_policy(
+    items: list[dict[str, Any]],
+    index: str,
+    fl: str | list[str] | None,
+    user_classification: str | None = None,
+    *,
+    drop_fields: Sequence[str] = (),
+) -> None:
     """Apply the registered search policy for an index to already-fetched records, in place.
 
     Args:
         items: Records returned for a single logical index.
         index: Logical index name the records belong to.
         fl: Field selection the caller requested; an empty selection counts as not requested.
+        user_classification: Requesting user's maximum classification, if any.
+        drop_fields: Extra filter fields fetched solely for access control that must be removed.
     """
     policy = SEARCH_POLICIES.get(index)
     if policy is None:
@@ -116,6 +231,10 @@ def apply_search_policy(items: list[dict[str, Any]], index: str, fl: str | list[
 
     fl_requested = bool(normalize_field_list(fl))
     for item in items:
+        if policy.filter_item is not None:
+            policy.filter_item(item, user_classification)
+        for path in drop_fields:
+            _drop_path(item, path)
         _apply_policy_to_item(item, policy, fl_requested)
 
 
@@ -161,8 +280,9 @@ def _format_items(
             if raw_index:
                 source["__index"] = get_logical_index_name(raw_index)
 
-            if source.get("__index") == "case" and user_classification:
-                case_service.filter_case_items_by_classification(source, user_classification)
+            policy = SEARCH_POLICIES.get(source.get("__index", ""))
+            if policy is not None and policy.filter_item is not None:
+                policy.filter_item(source, user_classification)
 
             if include_id and hit.get("_id") is not None:
                 source["id"] = hit["_id"]
@@ -254,11 +374,14 @@ def search(  # noqa: C901
         )
     include_id = include_id or selected_id
 
-    if source_fields is not None and user and user.classification and "case" in allowed_fields_by_index:
-        selected_case_fields = allowed_fields_by_index["case"]
-        if any(field == "items" or field.startswith("items.") for field in selected_case_fields):
-            if "items.classification" not in source_fields:
-                source_fields.append("items.classification")
+    if source_fields is not None and user and user.classification:
+        for index, selected_fields in allowed_fields_by_index.items():
+            policy = SEARCH_POLICIES.get(index)
+            if policy is None:
+                continue
+            for field in _required_filter_fields(policy, selected_fields):
+                if field not in source_fields:
+                    source_fields.append(field)
 
     client: Elasticsearch = datastore().ds.client
     parsed_indexes = normalize_indexes(indexes)

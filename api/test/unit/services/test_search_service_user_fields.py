@@ -8,6 +8,8 @@ import pytest
 
 from howler.api.search_utils import issue_scroll_token
 from howler.datastore.exceptions import SearchException, SearchRetryException
+from howler.odm.models.annotation import Annotation
+from howler.odm.models.case import Case
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.services import user_service
@@ -16,6 +18,7 @@ from howler.services.search_service import (
     SensitiveUserFieldsException,
     apply_search_policy,
     facet,
+    prepare_search_policy,
     scroll_search,
     search,
     user_fields_allowed,
@@ -29,8 +32,8 @@ class _Caller(dict):
         return self[name]
 
 
-def _caller(access_control: str | None = None) -> _Caller:
-    return _Caller(uname="alice", type=["user"], access_control=access_control, classification=None)
+def _caller(access_control: str | None = None, classification: str | None = None) -> _Caller:
+    return _Caller(uname="alice", type=["user"], access_control=access_control, classification=classification)
 
 
 def _collection(model):
@@ -697,3 +700,182 @@ def test_apply_search_policy_tolerates_missing_or_null_blocks_and_ignores_unknow
     assert items[1] == {"source": None}
     assert items[2] == {}
     assert before[2] == {"log": ["x"]}
+
+
+def _case_hit():
+    return {
+        "_index": "howler-case_hot",
+        "_source": {
+            "title": "Example",
+            "items": [
+                {"id": "item-u", "name": "public", "classification": "UNRESTRICTED"},
+                {"id": "item-r", "name": "secret", "classification": "RESTRICTED"},
+                {"id": "item-n", "name": "unclassified"},
+            ],
+        },
+    }
+
+
+@pytest.mark.parametrize("fl", ["items.name", "items.n*"])
+def test_case_search_fetches_items_classification_filters_and_strips_it(fl):
+    caller = _caller(classification="UNRESTRICTED")
+    with (
+        patch("howler.services.search_service.datastore") as mock_datastore,
+        patch("howler.services.search_service.get_collection", return_value=lambda: _collection(Case)),
+    ):
+        client = mock_datastore.return_value.ds.client
+        client.search.return_value = {"hits": {"total": {"value": 1}, "hits": [_case_hit()]}}
+
+        result = search("case", query="id:*", fl=fl, user=caller)
+
+    assert client.search.call_args.kwargs["_source"] == ["items.name", "items.classification"]
+    assert result["items"] == [
+        {"items": [{"name": "public"}, {"name": "unclassified"}], "__index": "case"},
+    ]
+
+
+def test_case_search_with_items_wildcard_filters_and_keeps_classification():
+    caller = _caller(classification="UNRESTRICTED")
+    with (
+        patch("howler.services.search_service.datastore") as mock_datastore,
+        patch("howler.services.search_service.get_collection", return_value=lambda: _collection(Case)),
+    ):
+        client = mock_datastore.return_value.ds.client
+        client.search.return_value = {"hits": {"total": {"value": 1}, "hits": [_case_hit()]}}
+
+        result = search("case", query="id:*", fl="items.*", user=caller)
+
+    assert "items.classification" in client.search.call_args.kwargs["_source"]
+    assert result["items"] == [
+        {
+            "items": [
+                {"id": "item-u", "name": "public", "classification": "UNRESTRICTED"},
+                {"id": "item-n", "name": "unclassified"},
+            ],
+            "__index": "case",
+        }
+    ]
+
+
+def test_case_search_without_item_fields_does_not_fetch_items_classification():
+    caller = _caller(classification="UNRESTRICTED")
+    with (
+        patch("howler.services.search_service.datastore") as mock_datastore,
+        patch("howler.services.search_service.get_collection", return_value=lambda: _collection(Case)),
+    ):
+        client = mock_datastore.return_value.ds.client
+        client.search.return_value = {
+            "hits": {"total": {"value": 1}, "hits": [{"_index": "howler-case_hot", "_source": {"title": "Example"}}]}
+        }
+
+        result = search("case", query="id:*", fl="title", user=caller)
+
+    assert client.search.call_args.kwargs["_source"] == ["title"]
+    assert result["items"] == [{"title": "Example", "__index": "case"}]
+
+
+@pytest.mark.parametrize("continuation", [False, True])
+def test_case_scroll_filters_items_and_strips_classification(continuation):
+    caller = _caller(classification="UNRESTRICTED")
+    response = {"_scroll_id": "next-scroll", "hits": {"total": {"value": 1}, "hits": [_case_hit()]}}
+    with (
+        patch("howler.services.search_service.datastore") as mock_datastore,
+        patch("howler.services.search_service.get_collection", return_value=lambda: _collection(Case)),
+    ):
+        client = mock_datastore.return_value.ds.client
+        client.search.return_value = response
+        client.scroll.return_value = response
+        deep_paging_id = issue_scroll_token(caller, "case", "orig-scroll", "id:*") if continuation else "*"
+
+        result = scroll_search(
+            "case", "id:*", caller, {"deep_paging_id": deep_paging_id, "fl": "items.name", "rows": 1}, None
+        )
+
+    if not continuation:
+        assert client.search.call_args.kwargs["_source"] == ["items.name", "items.classification"]
+    else:
+        client.scroll.assert_called_once_with(scroll_id="orig-scroll", scroll="5m")
+    assert result["items"] == [
+        {"items": [{"name": "public"}, {"name": "unclassified"}], "__index": "case"},
+    ]
+
+
+def test_mixed_hit_annotation_and_case_search_applies_each_policy_to_its_own_index():
+    collections = {
+        "hit": SimpleNamespace(model_class=None, stored_fields={"howler.id": SimpleNamespace(store=True)}),
+        "annotation": _collection(Annotation),
+        "case": _collection(Case),
+    }
+    caller = _caller(classification="UNRESTRICTED")
+    with (
+        patch("howler.services.search_service.datastore") as mock_datastore,
+        patch(
+            "howler.services.search_service.get_collection",
+            side_effect=lambda index, _user: lambda: collections[index],
+        ),
+    ):
+        client = mock_datastore.return_value.ds.client
+        client.search.return_value = {
+            "hits": {
+                "total": {"value": 3},
+                "hits": [
+                    {"_index": "howler-hit_hot", "_source": {"howler": {"id": "hit-1"}}},
+                    _annotation_hit(),
+                    _case_hit(),
+                ],
+            }
+        }
+
+        result = search(
+            "hit,annotation,case", query="id:*", fl="howler.id,snapshot.original_state,items.name", user=caller
+        )
+
+    assert client.search.call_args.kwargs["_source"] == [
+        "howler.id",
+        "snapshot.original_state",
+        "items.name",
+        "items.classification",
+    ]
+    assert result["items"] == [
+        {"howler": {"id": "hit-1"}, "__index": "hit"},
+        {"snapshot": {"original_state": {"a": 1}}, "__index": "annotation"},
+        {"items": [{"name": "public"}, {"name": "unclassified"}], "__index": "case"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("index", "fl", "user_classification", "expected_fl", "expected_drop"),
+    [
+        ("case", None, "UNRESTRICTED", None, []),
+        ("case", "", "UNRESTRICTED", "", []),
+        ("case", "title", "UNRESTRICTED", "title", []),
+        ("case", "items", "UNRESTRICTED", "items", []),
+        ("case", "items.*", "UNRESTRICTED", "items.*", []),
+        ("case", "*", "UNRESTRICTED", "*", []),
+        ("case", "items.name,items.classification", "UNRESTRICTED", "items.name,items.classification", []),
+        ("case", "items.name", "UNRESTRICTED", "items.name,items.classification", ["items.classification"]),
+        ("case", "items.n*", "UNRESTRICTED", "items.n*,items.classification", ["items.classification"]),
+        ("case", "*name", "UNRESTRICTED", "*name,items.classification", ["items.classification"]),
+        ("case", ["items.name"], "UNRESTRICTED", ["items.name", "items.classification"], ["items.classification"]),
+        ("case", "items.name", None, "items.name", []),
+        ("hit", "items.name", "UNRESTRICTED", "items.name", []),
+    ],
+)
+def test_prepare_search_policy_handles_case_field_selection(index, fl, user_classification, expected_fl, expected_drop):
+    params = {} if fl is None else {"fl": fl}
+    policy = prepare_search_policy(index, params, _collection(Case), user_classification)
+
+    assert params.get("fl") == expected_fl
+    assert policy.drop_fields == tuple(expected_drop)
+
+
+def test_apply_search_policy_case_drops_nested_classification_and_tolerates_missing_items():
+    items = [
+        {"items": [{"name": "pub", "classification": "UNRESTRICTED"}, {"name": "sec", "classification": "RESTRICTED"}]},
+        {"items": []},
+        {"title": "no items"},
+    ]
+
+    apply_search_policy(items, "case", "items.name", "UNRESTRICTED", drop_fields=["items.classification"])
+
+    assert items == [{"items": [{"name": "pub"}]}, {"items": []}, {"title": "no items"}]
