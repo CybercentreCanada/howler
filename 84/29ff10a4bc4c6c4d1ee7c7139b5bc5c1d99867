@@ -1,0 +1,22 @@
+api/test/unit/odm/test_mixins.py
+  s_4ca1dc3e4b6bc4::t_f7ede6e8fde423 177
+  s_4ca1dc3e4b6bc4::t_46c362635f15cd 178-179,196
+api/.basedpyright/baseline.json
+  s_4ca1dc3e4b6bc4::t_6c87e43da0ef08 1615-1624,3487-3794,9621-9694,10147-10524,49163-49204,51513-51578
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8429ff10a4bc4c6c4d1ee7c7139b5bc5c1d99867",
+  "prompts": {},
+  "sessions": {
+    "s_4ca1dc3e4b6bc4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5cd034bfffeiZU7uXBxMfDC5Z",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
