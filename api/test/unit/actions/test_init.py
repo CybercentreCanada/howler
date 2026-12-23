@@ -146,7 +146,55 @@ def test_execute_transition_escalation_handling(
         hit_id,
         HitStatusTransition(transition_name),
         user,
+        automated=False,
         escalation=expected_escalation,
+    )
+
+
+@patch("howler.actions.transition.datastore")
+@patch("howler.actions.datastore")
+@patch("howler.actions.transition.hit_service.transition_hit")
+def test_execute_passes_internal_automated_flag_only_to_transition(
+    mock_transition_hit, mock_action_datastore, mock_transition_datastore
+):
+    user: User = random_model_obj(User)
+    user.type = ["admin"]
+    hit_id = "automated-transition-hit"
+    mock_action_datastore.return_value.hit.search.return_value = {"total": 0}
+    mock_transition_datastore.return_value.hit.search.side_effect = [
+        {"total": 1, "items": [SimpleNamespace(howler=SimpleNamespace(id=hit_id))]},
+        {"total": 0},
+    ]
+
+    result = execute(
+        "transition",
+        "howler.id:*",
+        user=user,
+        status="in-progress",
+        transition="release",
+        automated=True,
+    )
+
+    assert result[0]["outcome"] == "success"
+    mock_transition_hit.assert_called_once_with(hit_id, HitStatusTransition.RELEASE, user, automated=True)
+
+
+@patch("howler.actions.add_label.execute")
+@patch("howler.actions.datastore")
+def test_execute_does_not_forward_automated_flag_to_other_operations(mock_datastore, mock_add_label_execute):
+    user: User = random_model_obj(User)
+    user.type = ["admin"]
+    mock_datastore.return_value.hit.search.return_value = {"total": 0}
+    mock_add_label_execute.return_value = []
+
+    result = execute("add_label", "howler.id:*", user=user, label="kept", automated=True)
+
+    assert result == []
+    mock_add_label_execute.assert_called_once_with(
+        query="howler.id:*",
+        request_id=None,
+        user=user,
+        label="kept",
     )
 
 

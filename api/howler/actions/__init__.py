@@ -176,9 +176,20 @@ def execute(
     user: User | None,
     request_id: str | None = None,
     auth_token: str | None = None,
-    **kwargs,
+    automated: bool = False,
+    **kwargs: Any,
 ) -> list[dict[str, Any]]:
-    """Execute an operation with strict validation of its arguments."""
+    """Execute an operation with strict validation of its arguments.
+
+    Args:
+        operation_id: The ID of the operation to execute.
+        query: The query the operation should act on.
+        user: The user executing the operation.
+        request_id: Optional request ID used to track operation progress.
+        auth_token: Optional authorization token for operations that require it.
+        automated: Whether a trusted trigger dispatcher initiated the operation.
+        **kwargs: User-supplied operation arguments.
+    """
     operation = _get_operation(operation_id)
 
     if not operation:
@@ -228,6 +239,9 @@ def execute(
 
     # Unset arguments are left out so the operation's own defaults still apply
     operation_kwargs = validated_arguments.model_dump(exclude_unset=True)
+    if automated and operation_id == "transition":
+        operation_kwargs["automated"] = True
+
     if specification.requires_auth_token:
         operation_kwargs["auth_token"] = auth_service.get_token() if has_request_context() else auth_token
 

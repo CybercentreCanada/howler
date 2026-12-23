@@ -35,6 +35,20 @@ def test_notification_url_path_is_optional():
     assert Notification(notification_data()).url_path is None
 
 
+@pytest.mark.parametrize("sender", [None, "omitted"], ids=["none", "omitted"])
+def test_notification_sender_is_optional(sender):
+    data = notification_data()
+    if sender == "omitted":
+        data.pop("sender")
+    else:
+        data["sender"] = sender
+
+    notification = Notification(data)
+
+    assert notification.sender is None
+    assert "sender" not in notification.as_primitives()
+
+
 @pytest.mark.parametrize(
     "url_path",
     [

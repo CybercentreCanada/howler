@@ -30,6 +30,7 @@ DISPATCHER_ARGUMENTS = frozenset(
         "action_id",
         "trigger",
         "operation_id",
+        "automated",
     }
 )
 MAX_LISTED_VALUES = 20

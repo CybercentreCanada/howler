@@ -32,12 +32,14 @@ from howler.odm.models.ecs.event import ECSEvent
 from howler.odm.models.hit import Hit
 from howler.odm.models.howler_data import HitStatusTransition, Status
 from howler.odm.models.log import Log, LogOperationType
+from howler.odm.models.notification import Notification
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
 from howler.services import (
     analytic_service,
     dossier_service,
     ingest_service,
+    notification_service,
     overview_service,
     post_write_service,
     template_service,
@@ -627,6 +629,50 @@ def _record_updated(
         post_write_service.record_written({"type": "hit", "id": hit_id}, context)
 
 
+def _notify_hit_assignee(
+    hit: Hit,
+    operations: list[OdmUpdateOperation],
+    update_result: tuple[bool, str] | bool,
+    user: User | None,
+    automated: bool,
+) -> None:
+    """Notify the assignee of a saved hit if the operations changed it, comparing against the pre-update hit."""
+    assignments = [
+        operation.value
+        for operation in operations
+        if operation and operation.key == "howler.assignment" and operation.operation == ESCollection.UPDATE_SET
+    ]
+    if not assignments or not (isinstance(update_result, tuple) and update_result[0]):
+        return
+
+    assignee = assignments[-1]
+    sender = user.uname if user and not automated else None
+    if not assignee or assignee in ("unassigned", hit.howler.assignment, sender):
+        return
+
+    resource_name = hit.howler.analytic or hit.howler.id
+    message = (
+        f"{sender} assigned hit {resource_name} to you." if sender else f"{resource_name} has been assigned to you."
+    )
+
+    try:
+        notification_service.create_notification(
+            Notification(
+                {
+                    "recipient": assignee,
+                    "sender": sender,
+                    "resource_type": "hit",
+                    "resource_id": hit.howler.id,
+                    "resource_name": resource_name,
+                    "message": message,
+                    "url_path": f"/hits/{hit.howler.id}",
+                }
+            )
+        )
+    except Exception:
+        logger.exception("Unable to notify %s of assignment to hit %s", assignee, hit.howler.id)
+
+
 @tracer.start_as_current_span(f"{__name__}._update_hit")
 def _update_hit(
     hit_id: str,
@@ -635,6 +681,7 @@ def _update_hit(
     version: str | None = None,
     refresh: Literal["true", "false", "wait_for"] | None = None,
     cause: WriteCause = "update",
+    automated: bool = False,
 ) -> tuple[Hit | None, str | None]:
     """Internal function to update a hit with proper logging and event emission.
 
@@ -648,6 +695,7 @@ def _update_hit(
         version: Optional version string for optimistic locking
         refresh: Optional refresh parameter for the datastore
         cause: Write cause passed to post-write processing (defaults to "update")
+        automated: Whether this assignment came from a trigger-fired action.
 
     Returns:
         Tuple of (updated_hit_data, new_version)
@@ -718,6 +766,8 @@ def _update_hit(
     ):
         refresh = "wait_for"
     update_result = datastore().hit.update(hit_id, final_operations, version, refresh=refresh)
+    _notify_hit_assignee(current_hit, operations, update_result, user, automated)
+
     hook_context = WriteContext(cause=cause, user=user, refresh=refresh)
     _record_updated(hit_id, update_result, hook_context)
     # Need to fetch the new data of the hit for the comms_service
@@ -747,7 +797,8 @@ def transition_hit(
     user: User,
     version: str | None = None,
     refresh: Literal["true", "false", "wait_for"] | None = None,
-    **kwargs,
+    automated: bool = False,
+    **kwargs: Any,
 ) -> tuple[Hit | None, str | None]:
     """Transition a hit from one status to another while updating related properties.
 
@@ -758,6 +809,7 @@ def transition_hit(
         transition: The transition to execute (e.g., ASSIGN_TO_ME, ASSESS, PROMOTE)
         user: The user running the transition
         version: Optional version to validate against. The transition will not run if the version doesn't match.
+        automated: Whether the transition was started by a trigger-fired action.
         **kwargs: Additional arguments including potential 'hit' object and 'assessment' value
 
     Returns:
@@ -814,7 +866,13 @@ def transition_hit(
     with post_write_service.deferred(flush_on_error=False) as pending:
         if updates:
             updated_hit, new_version = _update_hit(
-                hit_id, updates, user=user, version=version, refresh=refresh, cause=trigger or "update"
+                hit_id,
+                updates,
+                user=user,
+                version=version,
+                refresh=refresh,
+                cause=trigger or "update",
+                automated=automated,
             )
 
         if trigger is not None:

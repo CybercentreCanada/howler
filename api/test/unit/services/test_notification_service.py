@@ -185,6 +185,19 @@ class TestCreateNotification:
 
     @patch("howler.services.notification_service.comms_service")
     @patch("howler.services.notification_service.datastore")
+    def test_saves_and_emits_senderless_notification(self, mock_datastore, mock_comms):
+        notification = _notification(recipient="alice", sender=None)
+
+        result = notification_service.create_notification(notification)
+
+        assert result is notification
+        mock_datastore.return_value.notification.save.assert_called_once_with(
+            notification.notification_id, notification
+        )
+        mock_comms.emit.assert_called_once_with("notification", notification.as_primitives())
+
+    @patch("howler.services.notification_service.comms_service")
+    @patch("howler.services.notification_service.datastore")
     def test_skips_self_notification(self, mock_datastore, mock_comms):
         result = notification_service.create_notification(_notification(recipient="owner", sender="owner"))
 
