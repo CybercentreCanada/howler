@@ -10,6 +10,7 @@ from howler.odm import Model
 from howler.odm.models.case import Case
 from howler.odm.models.user import User
 from howler.odm.randomizer import random_model_obj
+from test.utils.fake_datastore import FakeDatastore
 
 
 @pytest.fixture(autouse=True)
@@ -47,6 +48,17 @@ def _build_case(case_id: str = "case-001") -> Case:
     case = Case({"case_id": case_id, "title": "Test Case", "summary": "S"})
     object.__setattr__(case, "save", MagicMock())
     return case
+
+
+@pytest.fixture
+def stored_case():
+    """A case in the fake datastore, with the version it was stored at."""
+    ds = FakeDatastore()
+    case = Case({"case_id": "case-001", "title": "Test Case", "summary": "S"})
+    version = ds.case.save(case.case_id, case)
+    ds.case.writes.clear()
+    with patch("howler.odm.mixins.datastore", return_value=ds):
+        yield ds, case, version
 
 
 def _mock_auth(mock_auth_service, user, priv=None):
@@ -389,7 +401,9 @@ class TestAppendItemEndpoint:
     @patch("howler.api.v2.case.case_service")
     @patch("howler.security.login.auth_service")
     @patch("howler.services.case_service.datastore")
-    def test_append_item_success(self, mock_datastore, mock_auth_service, mock_case_service, request_context: Flask):
+    def test_append_item_success(
+        self, mock_datastore, mock_auth_service, mock_case_service, request_context: Flask, stored_case
+    ):
         """Returns 200 when a valid item is appended."""
         from howler.odm.models.case import Case
 
@@ -399,7 +413,7 @@ class TestAppendItemEndpoint:
         mock_datastore.return_value.__getitem__.return_value.get.return_value = {"classification": "UNRESTRICTED"}
 
         mock_case_service.append_case_item.return_value = Case({"case_id": "case-001", "title": "T", "summary": "S"})
-        record = _build_case()
+        fake_ds, record, version = stored_case
 
         with request_context.test_request_context(
             method="POST",
@@ -408,17 +422,17 @@ class TestAppendItemEndpoint:
         ):
             from howler.api.v2.case import append_item
 
-            result: Response = append_item("case-001", user=user, record=record)
+            result: Response = append_item("case-001", user=user, record=record, server_version=version)
 
             assert result.status_code == 200
             mock_case_service.append_case_item.assert_called_once()
-            record.save.assert_called_once_with(refresh=None, version=None)
+            assert [write.version for write in fake_ds.case.writes] == [version]
 
     @patch("howler.api.v2.case.case_service")
     @patch("howler.security.login.auth_service")
     @patch("howler.services.case_service.datastore")
     def test_append_item_with_path_resolves_parent(
-        self, mock_datastore, mock_auth_service, mock_case_service, request_context: Flask
+        self, mock_datastore, mock_auth_service, mock_case_service, request_context: Flask, stored_case
     ):
         """Resolves `path` to a parent folder id before appending."""
         from howler.odm.models.case import Case
@@ -432,7 +446,7 @@ class TestAppendItemEndpoint:
 
         mock_case_service.get_parent_from_path.return_value = resolved_parent
         mock_case_service.append_case_item.return_value = Case({"case_id": "case-001", "title": "T", "summary": "S"})
-        record = _build_case()
+        fake_ds, record, version = stored_case
 
         with request_context.test_request_context(
             method="POST",
@@ -441,7 +455,7 @@ class TestAppendItemEndpoint:
         ):
             from howler.api.v2.case import append_item
 
-            result: Response = append_item("case-001", user=user, record=record)
+            result: Response = append_item("case-001", user=user, record=record, server_version=version)
 
             assert result.status_code == 200
             mock_case_service.append_case_item.assert_called_once()
@@ -449,7 +463,7 @@ class TestAppendItemEndpoint:
             assert appended_item.parent == "folder-123"
             assert appended_item.name == "Example"
             assert "path" not in mock_case_service.append_case_item.call_args.kwargs
-            record.save.assert_called_once_with(refresh=None, version=None)
+            assert [write.version for write in fake_ds.case.writes] == [version]
 
     @patch("howler.api.v2.case.case_service")
     @patch("howler.security.login.auth_service")

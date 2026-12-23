@@ -1,6 +1,6 @@
 """Unit tests for the notification service."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -8,6 +8,7 @@ from howler.common.exceptions import InvalidDataException, NotFoundException
 from howler.datastore.exceptions import SearchException
 from howler.odm.models.notification import Notification
 from howler.services import notification_service
+from test.utils.fake_datastore import FakeDatastore
 
 
 def _notification(
@@ -29,6 +30,20 @@ def _notification(
             "read": read,
         }
     )
+
+
+@pytest.fixture
+def fake_ds():
+    ds = FakeDatastore()
+    with patch("howler.services.notification_service.datastore", return_value=ds):
+        yield ds
+
+
+def _stored(ds: FakeDatastore, **fields) -> Notification:
+    notification = _notification(**fields)
+    ds.notification.save(notification.notification_id, notification)
+    ds.notification.writes.clear()
+    return notification
 
 
 class TestGetUserNotifications:
@@ -99,120 +114,76 @@ class TestGetUserNotifications:
 class TestMarkNotificationRead:
     """Tests for marking a notification as read or unread."""
 
-    @patch("howler.services.notification_service.datastore")
-    def test_marks_unread_notification_read(self, mock_datastore):
-        collection = mock_datastore.return_value.notification
-        stored = _notification(read=False)
-        collection.get.return_value = stored
+    @pytest.mark.parametrize("read", [True, False], ids=["read", "unread"])
+    def test_changes_read_state(self, fake_ds, read):
+        stored = _stored(fake_ds, read=not read)
 
-        result = notification_service.mark_notification_read(stored.notification_id, "alice")
+        result = notification_service.mark_notification_read(stored.notification_id, "alice", read=read)
 
-        assert result is stored
-        assert result.read is True
-        collection.save.assert_called_once_with(stored.notification_id, stored, refresh="wait_for")
+        assert result.read is read
+        assert fake_ds.notification.get(stored.notification_id).read is read
+        assert [write.refresh for write in fake_ds.notification.writes] == ["wait_for"]
 
-    @patch("howler.services.notification_service.datastore")
-    def test_already_read_notification_is_not_updated(self, mock_datastore):
-        collection = mock_datastore.return_value.notification
-        stored = _notification(read=True)
-        collection.get.return_value = stored
+    @pytest.mark.parametrize("read", [True, False], ids=["read", "unread"])
+    def test_unchanged_state_is_not_saved(self, fake_ds, read):
+        stored = _stored(fake_ds, read=read)
 
-        result = notification_service.mark_notification_read(stored.notification_id, "alice")
+        result = notification_service.mark_notification_read(stored.notification_id, "alice", read=read)
 
-        assert result.read is True
-        collection.save.assert_not_called()
+        assert result.read is read
+        assert fake_ds.notification.writes == []
 
-    @patch("howler.services.notification_service.datastore")
-    def test_marks_read_notification_unread(self, mock_datastore):
-        collection = mock_datastore.return_value.notification
-        stored = _notification(read=True)
-        collection.get.return_value = stored
-
-        result = notification_service.mark_notification_read(stored.notification_id, "alice", read=False)
-
-        assert result is stored
-        assert result.read is False
-        collection.save.assert_called_once_with(stored.notification_id, stored, refresh="wait_for")
-
-    @patch("howler.services.notification_service.datastore")
-    def test_already_unread_notification_is_not_updated(self, mock_datastore):
-        collection = mock_datastore.return_value.notification
-        stored = _notification(read=False)
-        collection.get.return_value = stored
-
-        result = notification_service.mark_notification_read(stored.notification_id, "alice", read=False)
-
-        assert result.read is False
-        collection.save.assert_not_called()
-
-    @pytest.mark.parametrize("stored", [None, _notification(recipient="bob", read=False)], ids=["missing", "foreign"])
-    @patch("howler.services.notification_service.datastore")
-    def test_missing_or_foreign_notification_raises_not_found(self, mock_datastore, stored):
-        collection = mock_datastore.return_value.notification
-        collection.get.return_value = stored
+    @pytest.mark.parametrize("recipient", [None, "bob"], ids=["missing", "foreign"])
+    def test_missing_or_foreign_notification_raises_not_found(self, fake_ds, recipient):
+        notification_id = _stored(fake_ds, recipient=recipient).notification_id if recipient else "n-1"
 
         with pytest.raises(NotFoundException):
-            notification_service.mark_notification_read("n-1", "alice")
-        collection.save.assert_not_called()
+            notification_service.mark_notification_read(notification_id, "alice")
+
+        assert fake_ds.notification.writes == []
 
 
 class TestDeleteNotification:
     """Tests for deleting a notification."""
 
-    @patch("howler.services.notification_service.datastore")
-    def test_deletes_own_notification(self, mock_datastore):
-        collection = mock_datastore.return_value.notification
-        stored = _notification(recipient="alice")
-        collection.get.return_value = stored
+    def test_deletes_own_notification(self, fake_ds):
+        stored = _stored(fake_ds)
 
         notification_service.delete_notification(stored.notification_id, "alice")
 
-        collection.delete.assert_called_once_with(stored.notification_id)
+        assert fake_ds.notification.get(stored.notification_id) is None
 
-    @pytest.mark.parametrize("stored", [None, _notification(recipient="bob")], ids=["missing", "foreign"])
-    @patch("howler.services.notification_service.datastore")
-    def test_missing_or_foreign_notification_raises_not_found(self, mock_datastore, stored):
-        collection = mock_datastore.return_value.notification
-        collection.get.return_value = stored
-
+    def test_missing_notification_raises_not_found(self, fake_ds):
         with pytest.raises(NotFoundException):
             notification_service.delete_notification("n-1", "alice")
-        collection.delete.assert_not_called()
+
+    def test_foreign_notification_is_kept(self, fake_ds):
+        stored = _stored(fake_ds, recipient="bob")
+
+        with pytest.raises(NotFoundException):
+            notification_service.delete_notification(stored.notification_id, "alice")
+
+        assert fake_ds.notification.get(stored.notification_id) is not None
 
 
+@patch("howler.services.notification_service.comms_service")
 class TestCreateNotification:
     """Tests for creating notifications."""
 
-    @patch("howler.services.notification_service.comms_service")
-    @patch("howler.services.notification_service.datastore")
-    def test_saves_and_emits_senderless_notification(self, mock_datastore, mock_comms):
-        notification = _notification(recipient="alice", sender=None)
+    @pytest.mark.parametrize("sender", ["analyst", None], ids=["from-another-user", "senderless"])
+    def test_saves_and_emits_notification(self, mock_comms, fake_ds, sender):
+        notification = _notification(recipient="owner", sender=sender)
 
         result = notification_service.create_notification(notification)
 
         assert result is notification
-        mock_datastore.return_value.notification.save.assert_called_once_with(
-            notification.notification_id, notification
-        )
+        saved = fake_ds.notification.get(notification.notification_id)
+        assert saved.as_primitives() == notification.as_primitives()
         mock_comms.emit.assert_called_once_with("notification", notification.as_primitives())
 
-    @patch("howler.services.notification_service.comms_service")
-    @patch("howler.services.notification_service.datastore")
-    def test_skips_self_notification(self, mock_datastore, mock_comms):
+    def test_skips_self_notification(self, mock_comms, fake_ds):
         result = notification_service.create_notification(_notification(recipient="owner", sender="owner"))
 
         assert result is None
-        mock_datastore.return_value.notification.save.assert_not_called()
+        assert fake_ds.notification.writes == []
         mock_comms.emit.assert_not_called()
-
-    @patch("howler.services.notification_service.comms_service")
-    @patch("howler.services.notification_service.datastore")
-    def test_saves_and_emits_notification(self, mock_datastore, mock_comms):
-        datastore_instance: MagicMock = mock_datastore.return_value
-        notification = _notification(recipient="owner", sender="analyst")
-
-        result = notification_service.create_notification(notification)
-
-        assert result is notification
-        datastore_instance.notification.save.assert_called_once_with(notification.notification_id, notification)
-        mock_comms.emit.assert_called_once_with("notification", notification.as_primitives())

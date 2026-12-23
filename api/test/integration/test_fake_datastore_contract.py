@@ -7,7 +7,9 @@ import pytest
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import DataStoreException, VersionConflictException
 from howler.odm.models.case import Case
-from test.utils.fake_datastore import FakeCollection
+from howler.odm.models.notification import Notification
+from howler.odm.randomizer import random_model_obj
+from test.utils.fake_datastore import FakeCollection, FakeDatastore
 
 
 @pytest.fixture(params=["fake", "elasticsearch"])
@@ -37,6 +39,20 @@ def collection(request):
 def _case(title: str = "Contract") -> Case:
     """Build a case with an unused ID."""
     return Case({"case_id": str(uuid4()), "title": title, "summary": "Summary"})
+
+
+def _notification() -> Notification:
+    """Build a notification; the randomizer cannot satisfy its ``url_path`` validator."""
+    return Notification(
+        {
+            "recipient": "alice",
+            "resource_type": "analytic",
+            "resource_id": str(uuid4()),
+            "resource_name": "Name",
+            "message": "Message",
+            "url_path": "/analytics",
+        }
+    )
 
 
 def test_missing_document(collection):
@@ -152,3 +168,22 @@ def test_save_without_a_version_overwrites(collection):
     collection.save(case.case_id, case)
 
     assert collection.get(case.case_id).title == "Overwritten"
+
+
+@pytest.mark.parametrize("index", ["analytic", "event", "hit", "notification"])
+def test_other_collections_read_back_what_elasticsearch_does(index, datastore_connection):
+    fake = FakeDatastore()[index]
+    real = datastore_connection[index]
+    record = _notification() if index == "notification" else random_model_obj(fake.model_class)
+    key = str(uuid4())
+
+    try:
+        real_version = real.save(key, record)
+        fake_version = fake.save(key, record)
+        real_record, stored_real_version = real.get(key, version=True)
+        fake_record, stored_fake_version = fake.get(key, version=True)
+    finally:
+        real.delete(key)
+
+    assert fake_record.as_primitives() == real_record.as_primitives()
+    assert (stored_real_version, stored_fake_version) == (real_version, fake_version)

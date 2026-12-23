@@ -9,6 +9,7 @@ import pytest
 from flask import Flask, Response
 
 from howler.common.exceptions import HowlerValueError
+from howler.datastore.exceptions import VersionConflictException
 from howler.datastore.operations import OdmUpdateOperation
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
@@ -16,6 +17,7 @@ from howler.odm.models.user import User
 from howler.odm.randomizer import random_model_obj
 from howler.security.utils import validate_bulk_operation_targets
 from howler.services import case_service, ingest_service
+from test.utils.fake_datastore import FakeDatastore
 
 ACCESS_FILTER = "(__access_lvl__:[0 TO 100])"
 
@@ -177,11 +179,19 @@ class TestHowlerIdOperationProtection:
 
 @pytest.fixture
 def ingest_datastore(monkeypatch):
-    datastore = MagicMock()
-    datastore.__getitem__.return_value.save.return_value = True
-    monkeypatch.setattr(ingest_service, "datastore", lambda: datastore)
+    ds = FakeDatastore()
+    monkeypatch.setattr(ingest_service, "datastore", lambda: ds)
     monkeypatch.setattr(ingest_service.post_write_service, "record_saved", MagicMock())
-    return datastore
+    return ds
+
+
+def _stored_version(ds: FakeDatastore, record_type: type, index: str) -> tuple[Any, str]:
+    """Store a record at ``path-id`` and return it with its version token."""
+    record = random_model_obj(record_type)
+    record.howler.id = "path-id"
+    version = ds[index].save("path-id", record)
+    ds[index].writes.clear()
+    return record, version
 
 
 class TestValidateHowlerIdUnchanged:
@@ -223,16 +233,18 @@ class TestOverwriteRecordIdentity:
         with pytest.raises(HowlerValueError, match="Cannot change howler.id"):
             ingest_service.overwrite_record("hit", "path-id", record, version="v1")
 
-        ingest_datastore["hit"].save.assert_not_called()
+        assert ingest_datastore.hit.writes == []
 
     @pytest.mark.parametrize(("record_type", "index"), [(Hit, "hit"), (Event, "event")])
     def test_model_overwrite_allows_matching_howler_id(self, record_type, index: str, ingest_datastore):
-        record = random_model_obj(record_type)
-        record.howler.id = "path-id"
+        record, version = _stored_version(ingest_datastore, record_type, index)
+        record.howler.hash = "deadbeef"
 
-        assert ingest_service.overwrite_record(index, "path-id", record, version="v1") is True
+        new_version = ingest_service.overwrite_record(index, "path-id", record, version=version)
 
-        ingest_datastore[index].save.assert_called_once_with("path-id", record, version="v1", refresh=None)
+        saved, saved_version = ingest_datastore[index].get("path-id", version=True)
+        assert saved.howler.hash == "deadbeef"
+        assert new_version == saved_version
 
     @pytest.mark.parametrize(
         "record",
@@ -248,17 +260,26 @@ class TestOverwriteRecordIdentity:
         with pytest.raises(HowlerValueError, match="Cannot change howler.id"):
             ingest_service.overwrite_record("hit", "path-id", record, version="v1")
 
-        ingest_datastore["hit"].save.assert_not_called()
+        assert ingest_datastore.hit.writes == []
 
-    @pytest.mark.parametrize(
-        "record",
-        [
-            {"howler.id": "path-id"},
-            {"howler": {"id": "path-id"}},
-            {"howler.id": "path-id", "howler": {"id": "path-id"}},
-        ],
-    )
-    def test_dict_overwrite_allows_matching_howler_id(self, record: dict[str, Any], ingest_datastore):
-        assert ingest_service.overwrite_record("hit", "path-id", record, version="v1") is True
+    @pytest.mark.parametrize("id_forms", [("flat",), ("nested",), ("flat", "nested")])
+    def test_dict_overwrite_allows_matching_howler_id(self, id_forms: tuple[str, ...], ingest_datastore):
+        record, version = _stored_version(ingest_datastore, Hit, "hit")
+        data = record.as_primitives(hidden_fields=True)
+        del data["howler"]["id"]
+        data["howler"]["hash"] = "deadbeef"
+        if "flat" in id_forms:
+            data["howler.id"] = "path-id"
+        if "nested" in id_forms:
+            data["howler"]["id"] = "path-id"
 
-        ingest_datastore["hit"].save.assert_called_once_with("path-id", record, version="v1", refresh=None)
+        ingest_service.overwrite_record("hit", "path-id", data, version=version)
+
+        assert ingest_datastore.hit.get("path-id").howler.hash == "deadbeef"
+
+    def test_overwrite_does_not_replace_concurrent_changes(self, ingest_datastore):
+        record, version = _stored_version(ingest_datastore, Hit, "hit")
+        ingest_datastore.hit.save("path-id", record)
+
+        with pytest.raises(VersionConflictException):
+            ingest_service.overwrite_record("hit", "path-id", record, version=version)

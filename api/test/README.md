@@ -21,7 +21,8 @@ Avoid `assert_called_once_with` on `save()` and `get()`, and avoid asserting how
 
 ## The fake datastore
 
-`test/utils/fake_datastore.py` keeps documents in memory for `case`, `hit` and `event`. Its `get`, `get_if_exists`,
+`test/utils/fake_datastore.py` keeps documents in memory for `analytic`, `case`, `event`,
+`hit` and `notification`. Its `get`, `get_if_exists`,
 `save` and `delete` raise the same version conflicts as Elasticsearch does for an index without ILM. Other methods,
 including `multiget` and `exists`, are not implemented.
 

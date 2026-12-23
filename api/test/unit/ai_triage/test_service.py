@@ -11,6 +11,7 @@ from howler.datastore.exceptions import VersionConflictException
 from howler.odm.models.config import AITriage, config
 from howler.services import ai_service as service
 from howler.utils.dict_utils import remove_path
+from test.utils.fake_datastore import FakeDatastore
 
 from .support import make_hit, make_lead, make_user
 
@@ -318,30 +319,17 @@ def test_save_replaces_only_managed_lead_and_retries_on_concurrent_edit(settings
 
 
 def test_save_emits_search_visible_dossier_after_wait_for_refresh(settings, monkeypatch):
-    read_hit = make_hit(id="hit-1")
-    write_hit = make_hit(id="hit-1")
-    visible_hit = {"hit": read_hit}
-    storage = Mock()
-
-    def save(_hit_id, hit, *, version=None, refresh=None):
-        if refresh == "wait_for":
-            visible_hit["hit"] = hit
-
-    def search_get(_hit_id, **_kwargs):
-        return visible_hit["hit"].as_primitives(), "v2"
-
-    storage.hit.save.side_effect = save
-    storage.hit.get.side_effect = search_get
+    storage = FakeDatastore()
+    version = storage.hit.save("hit-1", make_hit(id="hit-1"))
+    storage.hit.writes.clear()
     emit = Mock()
-    monkeypatch.setattr(service.hit_service, "get_hit", Mock(return_value=(write_hit, "v1")))
+    monkeypatch.setattr(service.hit_service, "get_hit", Mock(return_value=(make_hit(id="hit-1"), version)))
     monkeypatch.setattr(service.hit_service, "datastore", lambda: storage)
     monkeypatch.setattr(service.hit_service.comms_service, "emit", emit)
 
     assert service.save_ai_lead("hit-1", make_user(), "generated note")
 
-    storage.hit.save.assert_called_once()
-    assert storage.hit.save.call_args.kwargs == {"version": "v1", "refresh": "wait_for"}
-    assert storage.hit.get.call_args.kwargs == {"as_obj": False, "version": True}
+    assert [(write.version, write.refresh) for write in storage.hit.writes] == [(version, "wait_for")]
     emitted_hit = emit.call_args.args[1]["hit"]
     assert any(lead["content"] == "generated note" for lead in emitted_hit["howler"]["dossier"])
 

@@ -12,9 +12,11 @@ from typing import Any, NamedTuple
 
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import DataStoreException, VersionConflictException
+from howler.odm.models.analytic import Analytic
 from howler.odm.models.case import Case
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
+from howler.odm.models.notification import Notification
 
 
 class Write(NamedTuple):
@@ -147,6 +149,8 @@ class FakeDatastore:
         self.case = FakeCollection(Case)
         self.hit = FakeCollection(Hit)
         self.event = FakeCollection(Event)
+        self.analytic = FakeCollection(Analytic)
+        self.notification = FakeCollection(Notification)
 
     def __getitem__(self, name: str) -> FakeCollection:
         """Return a collection by index name.

@@ -919,16 +919,13 @@ class TestOverwrite:
 
             assert result.status_code == 200
             assert result.headers.get("ETag") == "v2"
-            mock_ds.return_value.__getitem__.return_value.save.assert_called_once_with(
+            save = mock_ds.return_value.__getitem__.return_value.save
+            save.assert_called_once()
+            assert save.call_args.args == (
                 "hit-001",
-                {
-                    "howler.id": "hit-001",
-                    "howler.analytic": "B",
-                    "event.kind": "alert",
-                },
-                version="v1",
-                refresh=None,
+                {"howler.id": "hit-001", "howler.analytic": "B", "event.kind": "alert"},
             )
+            assert save.call_args.kwargs["version"] == "v1"
 
     @patch("howler.api.v2.ingest.datastore")
     @patch("howler.security.login.auth_service")

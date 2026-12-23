@@ -4,6 +4,8 @@ from unittest.mock import MagicMock, patch
 
 from howler.actions.add_to_bundle import execute, specification
 from howler.common.exceptions import NotFoundException
+from howler.odm.models.case import Case
+from test.utils.fake_datastore import FakeDatastore
 
 # ---------------------------------------------------------------------------
 # Validation – no live datastore required
@@ -101,14 +103,14 @@ def test_execute_not_found_exception(mock_compat, mock_ds_fn, mock_case_svc):
     assert "Bundle not found" in r["message"]
 
 
+@patch("howler.actions.add_to_bundle.comms_service")
 @patch("howler.actions.add_to_bundle.case_service")
 @patch("howler.actions.add_to_bundle.datastore")
 @patch("howler.actions.add_to_bundle.bundle_compat_service")
-def test_execute_adds_hits_successfully(mock_compat, mock_ds_fn, mock_case_svc):
+def test_execute_adds_hits_successfully(mock_compat, mock_ds_fn, mock_case_svc, mock_comms):
     """Returns a success report when all matching hits are added."""
-    mock_case = MagicMock()
-    mock_case.items = []
-    mock_case.classification = "UNRESTRICTED"
+    fake_ds = FakeDatastore()
+    mock_case = Case({"case_id": "case-001", "title": "T", "summary": "S"})
     mock_compat.find_case_for_bundle.return_value = mock_case
 
     mock_ds = MagicMock()
@@ -130,7 +132,8 @@ def test_execute_adds_hits_successfully(mock_compat, mock_ds_fn, mock_case_svc):
 
     mock_case_svc.append_hits.side_effect = append_hits
 
-    result = execute("howler.analytic:TestAnalytic", bundle_id="bundle-001")
+    with patch("howler.odm.mixins.datastore", return_value=fake_ds):
+        result = execute("howler.analytic:TestAnalytic", bundle_id="bundle-001")
 
     assert any(r["outcome"] == "success" for r in result)
     mock_case_svc.get_parent_from_path.assert_called_once_with(
@@ -148,7 +151,10 @@ def test_execute_adds_hits_successfully(mock_compat, mock_ds_fn, mock_case_svc):
     assert append_items[0].name == "TestAnalytic (hit-001)"
     assert append_items[0].parent == "folder-uuid"
     assert mock_case_svc.append_hits.call_args.kwargs == {"user": None, "refresh": True}
-    mock_case.save.assert_called_once_with(refresh="wait_for")
+    assert [item.value for item in fake_ds.case.get("case-001").items] == ["hit-001"]
+    assert [write.refresh for write in fake_ds.case.writes] == ["wait_for"]
+    _, saved_version = fake_ds.case.get("case-001", version=True)
+    mock_comms.emit_case.assert_called_once_with(mock_case, saved_version)
 
 
 def test_specification():

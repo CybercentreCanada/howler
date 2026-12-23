@@ -8,6 +8,19 @@ from howler.common.exceptions import HowlerTypeError, HowlerValueError, Resource
 from howler.odm.constants import UTC_TZ
 from howler.odm.models.event import Event
 from howler.services import event_service
+from test.utils.fake_datastore import FakeDatastore
+
+
+@pytest.fixture
+def fake_ds():
+    """Event storage for the service, with post-write processing disabled."""
+    ds = FakeDatastore()
+    with (
+        patch("howler.services.event_service.datastore", return_value=ds),
+        patch("howler.services.post_write_service.records_written", return_value=[]),
+    ):
+        yield ds
+
 
 # ========================
 # convert_event tests
@@ -19,18 +32,14 @@ SAMPLE_EVENT_DATA: dict[str, Any] = {
 }
 
 
-@patch("howler.services.event_service.datastore")
-def test_get_event_uses_event_collection(mock_datastore):
+def test_get_event_uses_event_collection(fake_ds):
     """Event lookup reads from the event collection rather than the hit collection."""
-    event = MagicMock()
-    storage = mock_datastore.return_value
-    storage.event.get_if_exists.return_value = event
+    event = Event(SAMPLE_EVENT_DATA)
+    fake_ds.event.save("event-001", event)
 
     result = event_service.get_event("event-001", as_odm=True)
 
-    assert result is event
-    storage.event.get_if_exists.assert_called_once_with(key="event-001", as_obj=True, version=False)
-    storage.hit.get_if_exists.assert_not_called()
+    assert result.howler.hash == event.howler.hash
 
 
 def test_convert_event_basic():
@@ -255,94 +264,48 @@ def test_create_event_already_exists(mock_exists):
         event_service.create_event("some_id", event)
 
 
-@patch("howler.services.post_write_service.records_written", return_value=[])
-@patch("howler.services.event_service.datastore")
 @patch("howler.services.event_service.exists", return_value=None)
-def test_create_event_success(mock_exists, mock_datastore, _mock_records_written):
+def test_create_event_success(_mock_exists, fake_ds):
     """Test successful creation of an event."""
-    mock_event_collection = MagicMock()
-    mock_datastore.return_value.event = mock_event_collection
-    mock_event_collection.save.return_value = True
-
     event = Event(SAMPLE_EVENT_DATA)
 
-    result = event_service.create_event("test_id", event)
+    version, warnings = event_service.create_event("test_id", event)
 
-    assert result == (True, [])
-    mock_event_collection.save.assert_called_once_with("test_id", event, refresh=None)
+    saved, saved_version = fake_ds.event.get("test_id", version=True)
+    assert saved.howler.hash == event.howler.hash
+    assert (version, warnings) == (saved_version, [])
 
 
-@patch("howler.services.post_write_service.records_written", return_value=[])
-@patch("howler.services.event_service.datastore")
 @patch("howler.services.event_service.exists", return_value=None)
-def test_create_event_with_user(mock_exists, mock_datastore, _mock_records_written):
+def test_create_event_with_user(_mock_exists, fake_ds):
     """Test that create_event adds a creation log when user is provided."""
-    mock_event_collection = MagicMock()
-    mock_datastore.return_value.event = mock_event_collection
-    mock_event_collection.save.return_value = True
+    event_service.create_event("test_id", Event(SAMPLE_EVENT_DATA), user=MagicMock(uname="test_user"))
 
-    event = Event(SAMPLE_EVENT_DATA)
-
-    event_service.create_event("test_id", event, user=MagicMock(uname="test_user"))
-
-    # Verify log was added
-    assert len(event.howler.log) == 1
-    assert event.howler.log[0].user == "test_user"
-    assert event.howler.log[0].explanation == "Created event"
-
-    mock_event_collection.save.assert_called_once_with("test_id", event, refresh=None)
+    (log,) = fake_ds.event.get("test_id").howler.log
+    assert (log.user, log.explanation) == ("test_user", "Created event")
 
 
-@patch("howler.services.post_write_service.records_written", return_value=[])
-@patch("howler.services.event_service.datastore")
 @patch("howler.services.event_service.exists", return_value=None)
-def test_create_event_without_user(mock_exists, mock_datastore, _mock_records_written):
+def test_create_event_without_user(_mock_exists, fake_ds):
     """Test that create_event does not add a log when user is not provided."""
-    mock_event_collection = MagicMock()
-    mock_datastore.return_value.event = mock_event_collection
-    mock_event_collection.save.return_value = True
+    event_service.create_event("test_id", Event(SAMPLE_EVENT_DATA))
 
-    event = Event(SAMPLE_EVENT_DATA)
-
-    event_service.create_event("test_id", event)
-
-    # Verify no log was added
-    assert len(event.howler.log) == 0
-
-    mock_event_collection.save.assert_called_once_with("test_id", event, refresh=None)
+    assert len(fake_ds.event.get("test_id").howler.log) == 0
 
 
-@patch("howler.services.post_write_service.records_written", return_value=[])
-@patch("howler.services.event_service.datastore")
-@patch("howler.services.event_service.exists", return_value=None)
-def test_create_event_skip_exists(mock_exists, mock_datastore, _mock_records_written):
+@patch("howler.services.event_service.exists", return_value="event")
+def test_create_event_skip_exists(_mock_exists, fake_ds):
     """Test that create_event skips the existence check when skip_exists=True."""
-    mock_event_collection = MagicMock()
-    mock_datastore.return_value.event = mock_event_collection
-    mock_event_collection.save.return_value = True
+    event_service.create_event("test_id", Event(SAMPLE_EVENT_DATA), skip_exists=True)
 
-    event = Event(SAMPLE_EVENT_DATA)
-
-    event_service.create_event("test_id", event, skip_exists=True)
-
-    # exists should NOT have been called
-    mock_exists.assert_not_called()
-    mock_event_collection.save.assert_called_once()
+    assert fake_ds.event.get("test_id") is not None
 
 
-@patch("howler.services.post_write_service.records_written", return_value=[])
-@patch("howler.services.event_service.datastore")
 @patch("howler.services.event_service.exists", return_value=None)
-def test_create_event_increments_counter(mock_exists, mock_datastore, _mock_records_written):
+def test_create_event_increments_counter(_mock_exists, fake_ds):
     """Test that create_event increments the CREATED_EVENTS counter."""
-    mock_event_collection = MagicMock()
-    mock_datastore.return_value.event = mock_event_collection
-    mock_event_collection.save.return_value = True
-
-    event = Event(SAMPLE_EVENT_DATA)
-
     before = event_service.CREATED_EVENTS._value.get()
-    event_service.create_event("test_id", event)
+    event_service.create_event("test_id", Event(SAMPLE_EVENT_DATA))
     after = event_service.CREATED_EVENTS._value.get()
 
     assert after == before + 1
