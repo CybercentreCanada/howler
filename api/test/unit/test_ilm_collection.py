@@ -670,6 +670,31 @@ class TestILMMultiGet:
         assert mock_datastore.client.indices.get_alias.call_count == 2
         assert mock_datastore.client.mget.call_count == 1
 
+    @pytest.mark.parametrize("ilm_config", [None, ILMIndexConfig(warm="30d")], ids=["standard", "ilm"])
+    @pytest.mark.parametrize(("version", "expected"), [(False, None), (True, (None, "create"))])
+    def test_get_missing_document_reads_once_without_sleeping(
+        self,
+        mock_datastore: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+        ilm_config: ILMIndexConfig | None,
+        version: bool,
+        expected: Any,
+    ):
+        col: Any = _make_collection(mock_datastore, ilm_config=ilm_config)
+        concrete_index = f"{col.name}-000001"
+        sleep = MagicMock()
+        monkeypatch.setattr("howler.datastore.collection.time.sleep", sleep)
+        mock_datastore.client.get.side_effect = elasticsearch.exceptions.NotFoundError(
+            "not_found", MagicMock(status=404), {"found": False}
+        )
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
+        mock_datastore.client.mget.return_value = {"docs": [_doc(concrete_index, "missing", found=False)]}
+
+        assert col.get("missing", as_obj=False, version=version) == expected
+
+        assert mock_datastore.client.get.call_count + mock_datastore.client.mget.call_count == 1
+        sleep.assert_not_called()
+
     def test_non_ilm_get_uses_direct_get_endpoint(self, mock_datastore: MagicMock):
         col = _make_collection(mock_datastore, ilm_config=None)
         mock_datastore.client.get.return_value = {
