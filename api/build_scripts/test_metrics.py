@@ -185,7 +185,7 @@ def _collect_run_items(
     data: coverage.CoverageData,
     package_root: Path | None,
     has_arcs: bool,
-) -> tuple[dict[str, frozenset[CoverageItem]], Counter[CoverageItem]]:
+) -> dict[str, frozenset[CoverageItem]]:
     test_files: dict[str, set[str]] = defaultdict(set)
     for measured_file in data.measured_files():
         for contexts in data.contexts_by_lineno(measured_file).values():
@@ -194,7 +194,6 @@ def _collect_run_items(
                     test_files[context[: -len(_RUN_SUFFIX)]].add(measured_file)
 
     test_items: dict[str, frozenset[CoverageItem]] = {}
-    hit_counts: Counter[CoverageItem] = Counter()
 
     for nodeid, files in test_files.items():
         data.set_query_context(f"{nodeid}{_RUN_SUFFIX}")
@@ -206,11 +205,9 @@ def _collect_run_items(
             else:
                 items.update((rel_file, lineno) for lineno in data.lines(measured_file) or [])
         if items:
-            frozen = frozenset(items)
-            test_items[nodeid] = frozen
-            hit_counts.update(frozen)
+            test_items[nodeid] = frozenset(items)
 
-    return test_items, hit_counts
+    return test_items
 
 
 def analyze_coverage_redundancy(
@@ -231,7 +228,7 @@ def analyze_coverage_redundancy(
 
     has_arcs = bool(data.has_arcs())
     unit_label = "arcs" if has_arcs else "lines"
-    test_items, hit_counts = _collect_run_items(data, package_root, has_arcs)
+    test_items = _collect_run_items(data, package_root, has_arcs)
 
     duration_by_nodeid = {record.nodeid: record.total for record in timings}
     all_known_nodeids = set(duration_by_nodeid) | set(test_items)
@@ -239,6 +236,7 @@ def analyze_coverage_redundancy(
 
     http_nodeids = {record.nodeid for record in timings if record.http}
     ranked_items = {nodeid: items for nodeid, items in test_items.items() if nodeid not in http_nodeids}
+    hit_counts = Counter(item for items in ranked_items.values() for item in items)
 
     candidates: list[tuple[bool, float, float, int, str, int, int]] = []
     zero_unique_count = 0
