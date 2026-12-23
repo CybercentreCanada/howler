@@ -1,0 +1,33 @@
+api/howler/actions/add_to_bundle.py
+  s_4ca1dc3e4b6bc4::t_218328a2906b63 114-115
+api/howler/actions/add_to_case.py
+  s_4ca1dc3e4b6bc4::t_4757e67f31fc8d 139,150
+api/howler/api/socket.py
+  s_4ca1dc3e4b6bc4::t_192e1b92aaa674 114-119,166,194
+api/howler/api/v2/case.py
+  s_4ca1dc3e4b6bc4::t_a8242648e0c58f 272-273,431-432
+api/howler/services/bundle_compat_service.py
+  s_4ca1dc3e4b6bc4::t_effb98e65261ae 205,207,272-273
+api/howler/services/case_service.py
+  s_4ca1dc3e4b6bc4::t_eed835e497b866 488,490,724,873-874,877,892-893,895,1422-1423,1518-1519,1561-1562,1638-1639
+api/howler/services/correlation_service.py
+  s_4ca1dc3e4b6bc4::t_cab4150ff6e0f7 682,684-686
+api/howler/services/user_service.py
+  s_4ca1dc3e4b6bc4::t_7b9b93c6ca6d0b 363,385,394
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "66d9eae14c3fd5faf244fdac96efd168876d352d",
+  "prompts": {},
+  "sessions": {
+    "s_4ca1dc3e4b6bc4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5cd034bfffeiZU7uXBxMfDC5Z",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
