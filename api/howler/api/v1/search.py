@@ -271,8 +271,14 @@ def eql_search(index: str, user: User, **kwargs):
 
     params, req_data = generate_params(request, fields, multi_fields)
 
-    if has_access_control(index):
-        params.update({"access_control": user_service.resolve_user_access_control(user)})
+    if has_access_control(index) and (access_control := user_service.resolve_user_access_control(user)):
+        existing_filters = params.get("filters")
+        if not existing_filters:
+            params["filters"] = [access_control]
+        elif isinstance(existing_filters, str):
+            params["filters"] = [existing_filters, access_control]
+        else:
+            params["filters"] = [*existing_filters, access_control]
 
     params["as_obj"] = False
 

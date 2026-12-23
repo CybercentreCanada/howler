@@ -2874,11 +2874,17 @@ class ESCollection(Generic[ModelType]):
 
         fields = [{"field": f} for f in fl.split(",")]
 
+        timestamp_field = "timestamp"
+        if self.model_class is not None:
+            model_fields = self.model_class.flat_fields()
+            if "timestamp" not in model_fields and "created" in model_fields:
+                timestamp_field = "created"
+
         try:
             result = self.with_retries(
                 self.datastore.client.eql.search,
                 index=self.name,
-                timestamp_field="timestamp",
+                timestamp_field=timestamp_field,
                 query=eql_query,
                 fields=fields,
                 filter=parsed_filters,
