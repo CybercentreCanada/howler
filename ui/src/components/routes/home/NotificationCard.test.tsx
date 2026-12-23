@@ -1,6 +1,7 @@
 /// <reference types="vitest" />
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { Notification } from 'api/v2/notification';
 import i18n from 'i18n';
 import type { PropsWithChildren } from 'react';
 import { I18nextProvider } from 'react-i18next';
@@ -53,7 +54,7 @@ const notification = (id: string, name: string, read = false) => ({
   read
 });
 
-const listResponse = (...items: ReturnType<typeof notification>[]) => ({
+const listResponse = (...items: Notification[]) => ({
   items,
   offset: 0,
   rows: items.length,
@@ -102,6 +103,87 @@ describe('NotificationCard', () => {
     expect(screen.getAllByRole('menuitem')).toHaveLength(2);
   });
 
+  it('renders a hit assignment with a sender and uses its supplied link', async () => {
+    mockDispatchApi.mockResolvedValueOnce(
+      listResponse({
+        ...notification('n-1', 'Suspicious Login'),
+        resource_id: 'hit-1',
+        resource_type: 'hit',
+        message: 'A hit was assigned.',
+        url_path: '/hits/hit-1?view=details'
+      })
+    );
+
+    render(<NotificationCard anchorEl={anchor} onClose={vi.fn()} />, { wrapper: Wrapper });
+
+    const item = await screen.findByRole('menuitem', { name: /analyst assigned hit Suspicious Login to you\./ });
+    expect(item).toHaveAttribute('href', '/hits/hit-1?view=details');
+  });
+
+  it('renders a hit assignment without a sender', async () => {
+    mockDispatchApi.mockResolvedValueOnce(
+      listResponse({
+        notification_id: 'n-1',
+        recipient: 'owner',
+        resource_id: 'hit-1',
+        resource_type: 'hit',
+        resource_name: 'Suspicious Login',
+        message: 'A hit was assigned.',
+        url_path: '/hits/hit-1',
+        created: new Date().toISOString(),
+        read: false
+      })
+    );
+
+    render(<NotificationCard anchorEl={anchor} onClose={vi.fn()} />, { wrapper: Wrapper });
+
+    expect(await screen.findByText('Suspicious Login has been assigned to you.')).toBeInTheDocument();
+  });
+
+  it.each([
+    { resource_type: 'hit', resource_id: 'hit-1', expectedPath: '/hits/hit-1' },
+    { resource_type: 'analytic', resource_id: 'analytic-1', expectedPath: '/analytics/analytic-1' }
+  ])(
+    'links to $expectedPath for $resource_type notifications without a URL',
+    async ({ resource_type, resource_id, expectedPath }) => {
+      mockDispatchApi.mockResolvedValueOnce(
+        listResponse({ ...notification('n-1', 'Suspicious Login'), resource_type, resource_id, url_path: undefined })
+      );
+
+      render(<NotificationCard anchorEl={anchor} onClose={vi.fn()} />, { wrapper: Wrapper });
+
+      expect(await screen.findByRole('menuitem')).toHaveAttribute('href', expectedPath);
+    }
+  );
+
+  it('shows the server message and keeps actions available for an unknown resource without a URL', async () => {
+    const onClose = vi.fn();
+    mockDispatchApi.mockResolvedValueOnce(
+      listResponse({
+        ...notification('n-1', 'Daily Report'),
+        resource_type: 'report',
+        resource_id: 'report-1',
+        message: 'Your report is ready.',
+        url_path: undefined
+      })
+    );
+
+    render(<NotificationCard anchorEl={anchor} onClose={onClose} />, { wrapper: Wrapper });
+
+    await userEvent.click(await screen.findByText('Your report is ready.'));
+    expect(screen.getByRole('menuitem')).not.toHaveAttribute('href');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
+    expect(mockMarkRead).toHaveBeenCalledWith('n-1', true);
+    expect(await screen.findByRole('button', { name: 'Mark as unread' })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete notification' }));
+    expect(mockDelete).toHaveBeenCalledWith('n-1');
+    expect(await screen.findByText('You have no notifications.')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
+  });
+
   it('shows an empty state when the user has no notifications', async () => {
     render(<NotificationCard anchorEl={anchor} onClose={vi.fn()} />, { wrapper: Wrapper });
 
@@ -119,7 +201,7 @@ describe('NotificationCard', () => {
   it('closes the menu and navigates when a notification is selected', async () => {
     const onClose = vi.fn();
     mockDispatchApi.mockResolvedValue({
-      items: [notification('n-1', 'Suspicious Login')],
+      items: [{ ...notification('n-1', 'Suspicious Login'), message: 'A new comment was posted.' }],
       offset: 0,
       rows: 1,
       total: 1
