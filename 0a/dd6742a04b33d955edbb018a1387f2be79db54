@@ -1,0 +1,27 @@
+api/test/unit/services/test_task_service.py
+  s_a3d3f6bb0ae769::t_a760a934ce165c 118
+  s_a3d3f6bb0ae769::t_cee4e3b4173c79 10
+api/test/unit/services/test_search_service_user_fields.py
+  s_a3d3f6bb0ae769::t_cee4e3b4173c79 13,544-545,548
+api/test/unit/endpoints/test_classification_access_control.py
+  s_a3d3f6bb0ae769::t_a760a934ce165c 732-733,749
+api/test/unit/test_socket.py
+  s_a3d3f6bb0ae769::t_cee4e3b4173c79 14
+  s_a3d3f6bb0ae769::t_a760a934ce165c 215,234,238,249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0add6742a04b33d955edbb018a1387f2be79db54",
+  "prompts": {},
+  "sessions": {
+    "s_a3d3f6bb0ae769": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5c987075ffeVJsmgMVRRg7GU9",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
