@@ -1,0 +1,19 @@
+api/test/unit/test_coverage_context.py
+  s_bb8d30a0811a7e::t_2d6d959cf40186 1-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7ccb421a63d34c87dda24d5140b680298ac36942",
+  "prompts": {},
+  "sessions": {
+    "s_bb8d30a0811a7e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5d2023f0ffeCO37HpnvtKDoLx",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}

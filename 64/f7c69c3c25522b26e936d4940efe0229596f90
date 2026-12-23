@@ -1,0 +1,19 @@
+api/build_scripts/test_metrics.py
+  s_bb8d30a0811a7e::t_66e9ade2548372 188,208,210,231,239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "64f7c69c3c25522b26e936d4940efe0229596f90",
+  "prompts": {},
+  "sessions": {
+    "s_bb8d30a0811a7e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5d2023f0ffeCO37HpnvtKDoLx",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
