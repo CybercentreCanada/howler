@@ -1,0 +1,60 @@
+api/test/unit/actions/test_transition.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 61-84
+api/howler/services/hit_service.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 35,42,632-675,684,698,769-770,800-801,812,869-875
+api/test/unit/odm/test_notification.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 38-51
+api/test/unit/services/test_notification_service.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 188-200
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 527-548
+  s_d49fd2fbc4a8f7::t_5ac6cb73217bbd 549-570
+api/howler/actions/transition.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 2,103-105,108,151-152,160-166,224
+api/howler/actions/__init__.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 179-180,182-192,242-244
+api/howler/services/action_service.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 413,436,475
+api/howler/odm/models/notification.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 7,10,13,15
+api/howler/actions/models.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 33
+api/howler/services/notification_service.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 16
+api/test/unit/services/test_hit_service_unit.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 1,5-12,54-256
+api/test/unit/services/test_enqueue_action.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 466-467,469-509,579
+  s_d49fd2fbc4a8f7::t_308b303da38028 468
+api/howler/api/v1/hit.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 724,752,755-762,778
+api/test/unit/actions/test_init.py
+  s_d49fd2fbc4a8f7::t_881ed5ee73f07d 149,154-198
+  s_d49fd2fbc4a8f7::t_adf9ddcc74da63 199-200
+ui/src/locales/fr/translation.json
+  s_d49fd2fbc4a8f7::t_da9d3fa2c9325e 914-915
+ui/src/components/routes/home/NotificationCard.tsx
+  s_d49fd2fbc4a8f7::t_da9d3fa2c9325e 194-205,211-212,218
+ui/src/components/routes/home/NotificationCard.test.tsx
+  s_d49fd2fbc4a8f7::t_da9d3fa2c9325e 4,57,106-186,204
+ui/src/locales/en/translation.json
+  s_d49fd2fbc4a8f7::t_da9d3fa2c9325e 914-915
+ui/src/api/v2/notification/index.ts
+  s_d49fd2fbc4a8f7::t_da9d3fa2c9325e 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6e9e436c464445401908190bbe6b62c151aeb9ff",
+  "prompts": {},
+  "sessions": {
+    "s_d49fd2fbc4a8f7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5be0f9d2ffeMlKbn44RNU6ZA1",
+        "model": "claude-sonnet-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
