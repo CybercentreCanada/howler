@@ -1,5 +1,5 @@
 import inspect
-from typing import Annotated, cast
+from typing import Annotated, Any, cast
 
 from pydantic import model_validator
 
@@ -100,10 +100,12 @@ def _transition_failure_report(hit_id: str, error: Exception) -> dict[str, str]:
     }
 
 
-def _transition_hit_with_retry(hit_id: str, transition: HitStatusTransition, user: User, **kwargs) -> None:
+def _transition_hit_with_retry(
+    hit_id: str, transition: HitStatusTransition, user: User, automated: bool = False, **kwargs: Any
+) -> None:
     for attempt in range(MAX_VERSION_CONFLICT_ATTEMPTS):
         try:
-            hit_service.transition_hit(hit_id, transition, user, **kwargs)
+            hit_service.transition_hit(hit_id, transition, user, automated=automated, **kwargs)
             return
         except VersionConflictException:
             if attempt == MAX_VERSION_CONFLICT_ATTEMPTS - 1:
@@ -146,7 +148,8 @@ def execute(
     transition: str,
     user: User,
     request_id: str | None = None,
-    **kwargs,
+    automated: bool = False,
+    **kwargs: Any,
 ):
     """Attempt to excute a transition on a hit.
 
@@ -154,10 +157,13 @@ def execute(
     out those options.
 
     Args:
-        query (str): The query on which to apply this automation.
-        request_id (str): The id of this automation run. Used to track the progress via websockets.
-        status (str): The status from which to transition.
-        transition (str): The transition to attempt to execute.
+        query: The query on which to apply the transition.
+        status: The status from which to transition.
+        transition: The transition to attempt to execute.
+        user: The user executing the transition.
+        request_id: The ID of this automation run for websocket progress updates.
+        automated: Whether the transition was started by a trigger-fired action.
+        **kwargs: Arguments required by the selected transition.
     """
     # Build effective query with status filter
     effective_query = f"({query}) AND howler.status:{status}"
@@ -215,6 +221,7 @@ def execute(
                 hit_id,
                 cast(HitStatusTransition, HitStatusTransition[transition]),
                 user,
+                automated=automated,
                 **kwargs,
             )
             success_ids.add(hit_id)

@@ -721,7 +721,7 @@ def transition(
     record: Hit | None,
     server_version: str,
     refresh: Literal["true", "false", "wait_for"] | None = None,
-    **kwargs,
+    **kwargs: Any,
 ):
     """Transition a hit
 
@@ -749,8 +749,17 @@ def transition(
     transition_data = request.json
     if not isinstance(transition_data, dict):
         return bad_request(err="Invalid data format")
+    transition_data = cast(dict[str, Any], transition_data)
 
     transition = transition_data["transition"]
+    transition_args = transition_data.get("data", {})
+    if not isinstance(transition_args, dict):
+        return bad_request(err="Invalid transition data")
+    transition_args = cast(dict[str, Any], transition_args)
+    # Automated status belongs to the action dispatcher, not request data.
+    transition_args = {key: value for key, value in transition_args.items() if key != "automated"}
+    kwargs.pop("automated", None)
+
     version: str | None = None
     if "If-Match" in request.headers:
         version = request.headers["If-Match"]
@@ -766,7 +775,7 @@ def transition(
             )
 
         hit, version = hit_service.transition_hit(
-            id, transition, **kwargs, **transition_data.get("data", {}), user=user, version=version, refresh=refresh
+            id, transition, **kwargs, **transition_args, user=user, version=version, refresh=refresh
         )
     except (WorkflowException, DataStoreException, InvalidDataException) as e:
         return bad_request(err=str(e))

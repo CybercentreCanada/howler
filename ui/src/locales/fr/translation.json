@@ -911,6 +911,8 @@
   "route.home.notifications.delete": "Supprimer la notification",
   "route.home.notifications.empty": "Vous n'avez aucune notification.",
   "route.home.notifications.error": "Impossible de charger les notifications.",
+  "route.home.notifications.hit_assigned": "{{sender}} vous a assigné le hit {{name}}.",
+  "route.home.notifications.hit_assigned_no_sender": "{{name}} vous a été assigné.",
   "route.home.notifications.mark_read": "Marquer comme lue",
   "route.home.notifications.mark_unread": "Marquer comme non lue",
   "route.home.notifications.title": "Notifications",

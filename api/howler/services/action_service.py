@@ -410,6 +410,7 @@ def _execute_bulk_operation(
     intersected_query: str,
     user: User | None,
     auth_token: str | None,
+    automated: bool = False,
 ) -> None:
     parsed_data, invalid_report = _parse_and_audit_operation(
         operation.data_json, intersected_query, operation.operation_id, user, bulk_execute_on_query
@@ -432,6 +433,7 @@ def _execute_bulk_operation(
         query=intersected_query,
         user=user,
         auth_token=auth_token,
+        automated=automated,
         **parsed_data,
     )
 
@@ -470,4 +472,4 @@ def bulk_execute_on_query(query: str, trigger: str = "create", user: User | None
             if operation.operation_id == "example_plugin":
                 continue
 
-            _execute_bulk_operation(action, operation, intersected_query, user, auth_token)
+            _execute_bulk_operation(action, operation, intersected_query, user, auth_token, automated=True)

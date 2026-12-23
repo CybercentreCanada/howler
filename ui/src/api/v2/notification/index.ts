@@ -6,7 +6,7 @@ export interface Notification {
   recipient: string;
   resource_id: string;
   resource_type: string;
-  sender: string;
+  sender?: string;
   resource_name: string;
   message: string;
   url_path?: string;

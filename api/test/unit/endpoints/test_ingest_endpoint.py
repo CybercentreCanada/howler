@@ -524,6 +524,50 @@ class TestV1WriteContextAndWarnings:
 
         assert result.status_code == 400 and "Must set assessment" in result.get_json()["api_error_message"]
 
+    @patch("howler.api.v1.hit.hit_service")
+    @patch("howler.security.login.auth_service")
+    def test_transition_does_not_accept_automated_flag_from_request(
+        self, mock_auth_service, mock_hit_svc, request_context: Flask
+    ):
+        from howler.api.v1.hit import transition
+        from howler.odm.models.hit import Hit
+
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        hit: Hit = random_model_obj(cast(Model, Hit))
+        mock_hit_svc.transition_hit.return_value = (hit, "v2")
+
+        with request_context.test_request_context(
+            method="POST",
+            json={"transition": "release", "data": {"automated": True}},
+            headers={"Authorization": "Bearer ."},
+        ):
+            transition(hit.howler.id, user=user, record=hit, server_version="v1")
+
+        assert "automated" not in mock_hit_svc.transition_hit.call_args.kwargs
+
+    @pytest.mark.parametrize("data", [[], None, "release", 1])
+    @patch("howler.api.v1.hit.hit_service")
+    @patch("howler.security.login.auth_service")
+    def test_transition_rejects_non_object_data(self, mock_auth_service, mock_hit_svc, data, request_context: Flask):
+        from howler.api.v1.hit import transition
+        from howler.odm.models.hit import Hit
+
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        hit: Hit = random_model_obj(cast(Model, Hit))
+
+        with request_context.test_request_context(
+            method="POST",
+            json={"transition": "release", "data": data},
+            headers={"Authorization": "Bearer ."},
+        ):
+            result = transition(hit.howler.id, user=user, record=hit, server_version="v1")
+
+        assert result.status_code == 400
+        assert result.get_json()["api_error_message"] == "Invalid transition data"
+        mock_hit_svc.transition_hit.assert_not_called()
+
 
 # ---------------------------------------------------------------------------
 # DELETE /api/v2/ingest/<indexes> — delete

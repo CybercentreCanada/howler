@@ -13,7 +13,7 @@ logger = get_logger(__file__)
 
 def create_notification(notification: Notification) -> Notification | None:
     """Persist and emit a notification, skipping notifications users would send to themselves."""
-    if notification.recipient == notification.sender:
+    if notification.sender and notification.recipient == notification.sender:
         return None
 
     datastore().notification.save(notification.notification_id, notification)

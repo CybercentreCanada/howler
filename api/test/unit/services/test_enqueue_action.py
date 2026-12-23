@@ -466,6 +466,50 @@ class TestBulkExecuteOnQuery:
     @patch.object(action_service, "audit")
     @patch.object(action_service.actions, "execute", return_value=[])
     @patch.object(action_service, "datastore")
+    def test_bulk_trigger_marks_operations_as_automated(self, mock_datastore, mock_execute, _mock_audit):
+        transition_operation = SimpleNamespace(operation_id="transition", data_json="{}")
+        other_operation = SimpleNamespace(operation_id="add_label", data_json="{}")
+        action = SimpleNamespace(
+            action_id="action-id",
+            query="howler.id:*",
+            operations=[transition_operation, other_operation],
+        )
+        mock_datastore.return_value.action.search.return_value = {"items": [action]}
+        mock_datastore.return_value.hit.search.return_value = {"total": 1}
+        user = MagicMock()
+        user.__getitem__.return_value = "admin"
+
+        action_service.bulk_execute_on_query("howler.id:(id1)", trigger="create", user=user)
+
+        transition_call, other_call = mock_execute.call_args_list
+        assert transition_call.kwargs["automated"] is True
+        assert other_call.kwargs["automated"] is True
+
+    @patch.object(action_service, "audit")
+    @patch.object(action_service.actions, "execute", return_value=[])
+    def test_manual_operations_keep_user_and_reject_automated_data_json(self, mock_execute, _mock_audit):
+        user = MagicMock(uname="analyst")
+        action_service.execute_operations(
+            "howler.id:*",
+            None,
+            [
+                {
+                    "operation_id": "transition",
+                    "data_json": json.dumps({"status": "open", "transition": "release", "automated": True}),
+                },
+                {"operation_id": "transition", "data_json": json.dumps({"status": "open", "transition": "release"})},
+            ],
+            user,
+            audit_fn=MagicMock(),
+        )
+
+        mock_execute.assert_called_once()
+        assert mock_execute.call_args.kwargs["user"] is user
+        assert mock_execute.call_args.kwargs.get("automated") is None
+
+    @patch.object(action_service, "audit")
+    @patch.object(action_service.actions, "execute", return_value=[])
+    @patch.object(action_service, "datastore")
     def test_all_operations_receive_dispatcher_auth_token(self, mock_datastore, mock_execute, mock_audit):
         """Built-in and plugin actions use the same dispatcher token parameter."""
         built_in_operation = Operation({"operation_id": "add_label"})
@@ -532,6 +576,7 @@ class TestBulkExecuteOnQuery:
             query="(howler.id:(id1)) AND (howler.id:*)",
             user=user,
             auth_token=None,
+            automated=True,
         )
         first_audit = mock_audit.call_args_list[0].args[1]
         assert first_audit == {

@@ -191,24 +191,31 @@ const NotificationCard: FC<NotificationCardProps> = ({ anchorEl, onClose, onUnre
           const toggleLabel = t(
             notification.read ? 'route.home.notifications.mark_unread' : 'route.home.notifications.mark_read'
           );
+          const { sender, resource_id, resource_name: name, resource_type, url_path } = notification;
+          let message = notification.message;
+          let path = url_path;
+          if (resource_type === 'hit') {
+            message = sender
+              ? t('route.home.notifications.hit_assigned', { sender, name })
+              : t('route.home.notifications.hit_assigned_no_sender', { name });
+            path ??= `/hits/${resource_id}`;
+          } else if (resource_type === 'analytic') {
+            message = t('route.home.notifications.analytic_comment', { commenter: sender, name });
+            path ??= `/analytics/${resource_id}`;
+          }
 
           return (
             <MenuItem
               key={notification.notification_id}
               id={`notification-${notification.notification_id}`}
-              component={Link}
-              to={notification.url_path ?? `/analytics/${notification.resource_id}`}
-              onClick={onClose}
-              sx={itemSx}
+              {...(path ? { component: Link, to: path, onClick: onClose } : { disableRipple: true })}
+              sx={path ? itemSx : { ...itemSx, cursor: 'default' }}
             >
               <ListItemIcon>
                 {notification.read ? <NotificationsNone color="disabled" /> : <Notifications color="primary" />}
               </ListItemIcon>
               <ListItemText
-                primary={t('route.home.notifications.analytic_comment', {
-                  commenter: notification.sender,
-                  name: notification.resource_name
-                })}
+                primary={message}
                 secondary={twitterShort(notification.created)}
                 slotProps={{
                   primary: {
