@@ -1,0 +1,36 @@
+ui/src/locales/fr/translation.json
+  s_d7ce4532ff4b5f::t_b529d370cabd40 914
+  s_d7ce4532ff4b5f::t_30c3dd42df5036 915
+ui/src/locales/en/translation.json
+  s_d7ce4532ff4b5f::t_b529d370cabd40 914
+  s_d7ce4532ff4b5f::t_30c3dd42df5036 915
+ui/src/components/routes/home/NotificationCard.test.tsx
+  s_d7ce4532ff4b5f::t_c7ff108beefd84 146-151,153,155-157
+  s_d7ce4532ff4b5f::t_35bf4a917bbbcd 4,57,106-120
+  s_d7ce4532ff4b5f::t_d5c6c4c5c0b9d6 121,159-186
+  s_d7ce4532ff4b5f::t_3f057642abb83b 123-142
+  s_d7ce4532ff4b5f::t_fabb18e4c71a61 143-145,152,154,158,204
+  s_d7ce4532ff4b5f::t_4045319b582534 122
+ui/src/components/routes/home/NotificationCard.tsx
+  s_d7ce4532ff4b5f::t_30c3dd42df5036 198-200,203,205
+  s_d7ce4532ff4b5f::t_b529d370cabd40 218
+  s_d7ce4532ff4b5f::t_c36283df3f572a 194-197,201-202,204,211-212
+ui/src/api/v2/notification/index.ts
+  s_d7ce4532ff4b5f::t_30c3dd42df5036 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6a9ca0b8743d2b69e1177da6b73ccc03db4f1470",
+  "prompts": {},
+  "sessions": {
+    "s_d7ce4532ff4b5f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5bdfde4fffesAfbsywBeqX1G8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
