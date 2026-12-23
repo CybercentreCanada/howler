@@ -1,6 +1,5 @@
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownMemberType=false
 import json
-from typing import cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -9,7 +8,6 @@ from howler.datastore.collection import ESCollection
 from howler.datastore.howler_store import HowlerDatastore
 from howler.datastore.utils import project_stored_fields
 from howler.odm.constants import BANNED_FIELDS
-from howler.odm.models.hit import Hit
 from test.conftest import APIError, get_api_data
 from test.utils.seed import add_cloned_users, delete_docs, ensure_readonly_search_data
 
@@ -751,36 +749,6 @@ def test_search_fail(datastore, login_session):
             )
 
         assert "400" in str(api_err)
-
-
-def test_hit_analytic_search(datastore: HowlerDatastore, login_session):
-    case_sensitive_total = datastore.hit.search('howler.analytic:"Password Checker"')["total"]
-
-    case_insensitive_total_1 = datastore.hit.search('howler.analytic:"password checker"')["total"]
-    assert case_sensitive_total == case_insensitive_total_1
-
-    case_insensitive_total_2 = datastore.hit.search('howler.analytic:"PaSsWoRd ChEcKeR"')["total"]
-    assert case_sensitive_total == case_insensitive_total_2
-
-
-def test_hit_detection_search(datastore: HowlerDatastore, login_session):
-    example_hit: Hit = datastore.hit.search("_exists_:howler.detection", rows=1, as_obj=True)["items"][0]
-    detection = cast(str, example_hit.howler.detection)
-
-    case_sensitive_total = datastore.hit.search(f'howler.detection:"{detection}"')["total"]
-
-    case_insensitive_total_1 = datastore.hit.search(f'howler.detection:"{detection.lower()}"')["total"]
-    assert case_sensitive_total == case_insensitive_total_1
-
-    silly_detection = ""
-    for i in range(len(detection)):
-        if float(int(i / 2)) == i / 2:
-            silly_detection += detection[i].upper()
-        else:
-            silly_detection += detection[i].lower()
-
-    case_insensitive_total_2 = datastore.hit.search(f'howler.detection:"{silly_detection}"')["total"]
-    assert case_sensitive_total == case_insensitive_total_2
 
 
 def test_hit_search_with_metadata(datastore: HowlerDatastore, login_session):

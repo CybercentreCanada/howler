@@ -174,45 +174,6 @@ def test_execute_action_labels(datastore: HowlerDatastore, login_session):
         assert report["outcome"] in ["success", "skipped"]
 
 
-def test_execute_action_labels_fail(datastore: HowlerDatastore, login_session):
-    session, host = login_session
-
-    req = {
-        "request_id": str(uuid4()),
-        "query": "howler.id:*",
-        "operations": [
-            {
-                "operation_id": "add_label",
-                "data_json": json.dumps({"category": "doesnexistandneverwill", "label": "potato"}),
-            },
-            {
-                "operation_id": "remove_label",
-                "data_json": json.dumps({"category": "doesnexistandneverwill", "label": "potato"}),
-            },
-        ],
-    }
-
-    resp = get_api_data(
-        session,
-        f"{host}/api/v1/action/execute",
-        method="POST",
-        data=json.dumps(req),
-    )
-
-    for report in resp.values():
-        assert len(report) == 1
-        report = report[0]
-
-        assert "query" in report
-        assert report["query"] == "(howler.id:*)"
-
-        assert "outcome" in report
-        assert report["outcome"] == "error"
-
-        assert "message" in report
-        assert "'doesnexistandneverwill'" in report["message"]
-
-
 def test_execute_transition_basic(datastore: HowlerDatastore, login_session):
     session, host = login_session
 

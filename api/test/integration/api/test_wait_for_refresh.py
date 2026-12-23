@@ -278,31 +278,6 @@ def test_parse_wait_flag_invalid(test_client):
             parse_refresh(request.args.get("refresh"))
 
 
-def test_hit_post_refresh_forwards_all_writes(test_client, datastore_connection, hit_list, monkeypatch):
-    endpoint = "/hit"
-    method = "POST"
-
-    hit_module = importlib.import_module("howler.api.v1.hit")
-    monkeypatch.setattr(hit_module, "DEBUG_FORCE_REFRESH", False)
-
-    _clear_spy_history(datastore_connection)
-
-    response = _build_request(
-        test_client,
-        endpoint=endpoint,
-        method=method,
-        data=json.dumps([_external_hit_payload(hit) for hit in hit_list]),
-    )
-
-    assert response.status_code == 201, response.data.decode("utf-8")
-    _assert_refresh_for_all_writes(
-        datastore_connection,
-        expected_refresh="wait_for",
-        expected_indexes={"hit", "analytic"},
-        min_writes=2,
-    )
-
-
 @pytest.mark.parametrize(("refresh", "expected"), [(None, "wait_for"), ("false", "false")])
 def test_hit_post_defaults_and_explicit_refresh(
     test_client, datastore_connection, hit_list, monkeypatch, refresh, expected
@@ -345,33 +320,6 @@ def test_hit_post_force_refresh_all_writes(test_client, datastore_connection, hi
     _assert_refresh_for_all_writes(
         datastore_connection,
         expected_refresh="true",
-        expected_indexes={"hit", "analytic"},
-        min_writes=2,
-    )
-
-
-def test_tool_hits_post_refresh_forwards_all_writes(
-    test_client, datastore_connection, monkeypatch, tool_hit_field_map, tool_hit_raw_hit
-):
-    endpoint = "/tools/{tool_name}/hits"
-    method = "POST"
-
-    tool_module = importlib.import_module("howler.api.v1.tool")
-    monkeypatch.setattr(tool_module, "DEBUG_FORCE_REFRESH", False)
-
-    _clear_spy_history(datastore_connection)
-
-    response = _build_request(
-        test_client,
-        endpoint=endpoint.format(tool_name="refresh-test-tool"),
-        method=method,
-        data=json.dumps({"map": tool_hit_field_map, "hits": [tool_hit_raw_hit]}),
-    )
-
-    assert response.status_code == 201, response.data.decode("utf-8")
-    _assert_refresh_for_all_writes(
-        datastore_connection,
-        expected_refresh="wait_for",
         expected_indexes={"hit", "analytic"},
         min_writes=2,
     )

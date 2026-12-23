@@ -84,7 +84,7 @@ def main():  # noqa: C901
                 prep_command("coverage erase --data-file=.coverage"),
             )
 
-        server_command = "coverage run -m flask --app howler.app run --no-reload"
+        server_command = "coverage run -m flask --app build_scripts.coverage_context run --no-reload"
         if coverage_enabled:
             print("Running howler server (with coverage)")
         else:
@@ -110,6 +110,8 @@ def main():  # noqa: C901
                     "--cov-branch",
                     "--cov-config=.coveragerc.pytest",
                     "--cov-context=test",
+                    "-p",
+                    "build_scripts.coverage_context",
                 ]
             )
         pytest_cmd.extend(["-rFE", "-v", *pytest_args])

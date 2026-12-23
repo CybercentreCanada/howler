@@ -209,8 +209,8 @@ def analyze_coverage_redundancy(
     """Compute per-test coverage redundancy from dynamic test-function contexts.
 
     Only ``|run`` contexts are counted so shared fixture setup and teardown do not
-    distort uniqueness. Server-side HTTP coverage stored under the empty context
-    is excluded from ranking and reflected in ``no_direct_coverage_count``.
+    distort uniqueness. ``coverage_context`` records server-side HTTP coverage under
+    the calling test's context; anything left in the empty context is not ranked.
     """
     data = coverage.CoverageData(basename=str(coverage_path))
     data.read()
@@ -307,10 +307,7 @@ def render_metrics_markdown(
             [
                 f"| Tests with direct `|run` coverage ({redundancy.unit_label}) | {redundancy.total_direct_tests} |",
                 f"| Tests with 0 unique direct {redundancy.unit_label} | {redundancy.zero_unique_count} |",
-                (
-                    "| Tests with no direct `|run` coverage (e.g., HTTP server-only) | "
-                    f"{redundancy.no_direct_coverage_count} |"
-                ),
+                (f"| Tests with no direct `|run` coverage | {redundancy.no_direct_coverage_count} |"),
             ]
         )
 
@@ -370,11 +367,10 @@ def render_metrics_markdown(
             "",
             f"## Highest-Redundancy Tests (Top {len(redundancy.ranked)})",
             "",
-            f"Based on in-process pytest `|run` {redundancy.unit_label} "
+            f"Based on pytest `|run` {redundancy.unit_label}, including API server code reached over HTTP "
             "(excluding `|setup`, `|teardown`, and the empty server/import context). "
             "Fully shadowed tests (`0` unique) are listed first, slowest first. "
-            "Server-side code hit only over HTTP in `.coverage.server` does not carry per-test context, "
-            "so HTTP-only integration tests are excluded from this table.",
+            "Background work in the server is attributed to whichever test made the latest request.",
             "",
             f"| Test | Duration | Covered ({redundancy.unit_label}) | Unique | Redundancy | Closest Peer |",
             "| :--- | ---: | ---: | ---: | ---: | :--- |",

@@ -214,11 +214,15 @@ def test_coverage_mode_applies_to_server_and_pytest(
     pytest_args = next(arguments for command, arguments in commands if command == "pytest")
     if coverage_enabled:
         assert ("coverage", ["erase", "--data-file=.coverage"]) in commands
-        assert ("coverage", ["run", "-m", "flask", "--app", "howler.app", "run", "--no-reload"]) in commands
+        assert (
+            "coverage",
+            ["run", "-m", "flask", "--app", "build_scripts.coverage_context", "run", "--no-reload"],
+        ) in commands
         assert ("coverage", ["combine", "--data-file=.coverage", ".coverage.server", ".coverage.pytest"]) in commands
         assert {"--cov=howler", "--cov-branch", "--cov-config=.coveragerc.pytest", "--cov-context=test"} <= set(
             pytest_args
         )
+        assert "build_scripts.coverage_context" in pytest_args
     else:
         assert any(command == "flask" for command, _ in commands)
         assert not any(command == "coverage" for command, _ in commands)

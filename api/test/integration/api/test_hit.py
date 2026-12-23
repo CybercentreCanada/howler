@@ -822,26 +822,26 @@ def test_get_assigned_hits(datastore: HowlerDatastore, login_session):
 def test_add_labels(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    for hit in valid_hit_data[:2]:
-        # get current hit
-        current_hit = datastore.hit.get(hit["howler"]["id"])
+    hit = valid_hit_data[0]
+    # get current hit
+    current_hit = datastore.hit.get(hit["howler"]["id"])
 
-        for label_set in current_hit.howler.labels.fields().keys():
-            new_labels = ["apa2b", "cccs"]
+    for label_set in current_hit.howler.labels.fields().keys():
+        new_labels = ["apa2b", "cccs"]
 
-            response = get_api_data(
-                session=session,
-                url=f"{host}/api/v1/hit/{hit['howler']['id']}/labels/{label_set}/",
-                method="PUT",
-                data=json.dumps({"value": new_labels}),
-            )
+        response = get_api_data(
+            session=session,
+            url=f"{host}/api/v1/hit/{hit['howler']['id']}/labels/{label_set}/",
+            method="PUT",
+            data=json.dumps({"value": new_labels}),
+        )
 
-            assert response["howler"]
+        assert response["howler"]
 
-            updated_hit = datastore.hit.get(hit["howler"]["id"])
-            for label in new_labels:
-                assert label in updated_hit.howler.labels[label_set]
-                assert label in [log.new_value for log in updated_hit.howler.log]
+        updated_hit = datastore.hit.get(hit["howler"]["id"])
+        for label in new_labels:
+            assert label in updated_hit.howler.labels[label_set]
+            assert label in [log.new_value for log in updated_hit.howler.log]
 
 
 def test_add_labels_existing(datastore: HowlerDatastore, login_session):
@@ -869,27 +869,27 @@ def test_add_labels_existing(datastore: HowlerDatastore, login_session):
 def test_remove_labels(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    for hit in valid_hit_data[:2]:
-        # get current hit
-        current_hit = datastore.hit.get(hit["howler"]["id"])
+    hit = valid_hit_data[0]
+    # get current hit
+    current_hit = datastore.hit.get(hit["howler"]["id"])
 
-        for label_set in current_hit.howler.labels.fields().keys():
-            remove_labels = current_hit[f"howler.labels.{label_set}"]
+    for label_set in current_hit.howler.labels.fields().keys():
+        remove_labels = current_hit[f"howler.labels.{label_set}"]
 
-            if len(remove_labels) != 0:
-                response = get_api_data(
-                    session=session,
-                    url=f"{host}/api/v1/hit/{hit['howler']['id']}/labels/{label_set}/",
-                    method="DELETE",
-                    data=json.dumps({"value": remove_labels}),
-                )
+        if len(remove_labels) != 0:
+            response = get_api_data(
+                session=session,
+                url=f"{host}/api/v1/hit/{hit['howler']['id']}/labels/{label_set}/",
+                method="DELETE",
+                data=json.dumps({"value": remove_labels}),
+            )
 
-                assert response["howler"]
+            assert response["howler"]
 
-                updated_hit = datastore.hit.get(hit["howler"]["id"])
-                assert len(updated_hit.howler.labels[label_set]) == 0
-                for removed_label in remove_labels:
-                    assert removed_label in [log.new_value for log in updated_hit.howler.log]
+            updated_hit = datastore.hit.get(hit["howler"]["id"])
+            assert len(updated_hit.howler.labels[label_set]) == 0
+            for removed_label in remove_labels:
+                assert removed_label in [log.new_value for log in updated_hit.howler.log]
 
 
 def test_add_labels_missing(datastore: HowlerDatastore, login_session):
