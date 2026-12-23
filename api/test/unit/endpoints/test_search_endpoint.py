@@ -1745,3 +1745,259 @@ class TestV1AnnotationSearchPolicy:
         )
 
         assert result.get_json()["api_response"]["items"] == [hit_record]
+
+
+# ---------------------------------------------------------------------------
+# v1 routes returning case records filter items by classification
+# ---------------------------------------------------------------------------
+
+
+def _case_record(*, include_classification: bool = True) -> dict[str, Any]:
+    items = [
+        {"id": "item-u", "name": "public", "classification": "UNRESTRICTED"},
+        {"id": "item-r", "name": "secret", "classification": "RESTRICTED"},
+        {"id": "item-n", "name": "unclassified"},
+    ]
+    if not include_classification:
+        items = [{k: v for k, v in item.items() if k != "classification"} for item in items]
+    return {"case_id": "case-1", "title": "Example", "items": items}
+
+
+def _v1_case_request(route: str, user, request_context: Flask, json_body: dict[str, Any]):
+    from howler.api.v1 import search as v1_search
+
+    with request_context.test_request_context(method="POST", json=json_body, headers={"Authorization": "Bearer ."}):
+        handler = getattr(v1_search, route)
+        if route == "group_search":
+            return handler(index="case", group_field="status", user=user)
+        return handler(index="case", user=user)
+
+
+def _mock_case_collection():
+    from howler.odm.models.case import Case
+
+    collection_instance = MagicMock()
+    collection_instance.model_class = Case
+    collection_instance.stored_fields = {name: field for name, field in Case.flat_fields().items() if field.store}
+    collection_instance.index_name = "howler-case"
+    return collection_instance
+
+
+def _restricted_user() -> User:
+    user = _build_user(user_type=["user"])
+    user.classification = "UNRESTRICTED"
+    return user
+
+
+class TestV1CaseSearchPolicy:
+    """Every v1 route that returns case records filters items above the reader's classification."""
+
+    SIGMA_RULE = (
+        "title: test\n"
+        "logsource:\n"
+        "  category: test\n"
+        "detection:\n"
+        "  selection:\n"
+        "    case_id: case-1\n"
+        "  condition: selection\n"
+    )
+
+    @patch("howler.api.v1.search.get_default_sort", return_value="created desc")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    def test_v1_search_filters_case_items_by_classification(
+        self, mock_quota_tracker, mock_auth_service, mock_get_collection, mock_default_sort, request_context: Flask
+    ):
+        user = _restricted_user()
+        _mock_auth(mock_auth_service, user)
+        mock_quota_tracker.begin.return_value = True
+        collection = _mock_case_collection()
+        collection.search.side_effect = lambda *args, **kwargs: {"total": 1, "items": [_case_record()]}
+        mock_get_collection.return_value = lambda: collection
+
+        result = _v1_case_request("search", user, request_context, {"query": "id:*"})
+
+        assert result.status_code == 200
+        assert result.get_json()["api_response"]["items"] == [
+            {
+                "case_id": "case-1",
+                "title": "Example",
+                "items": [
+                    {"id": "item-u", "name": "public", "classification": "UNRESTRICTED"},
+                    {"id": "item-n", "name": "unclassified"},
+                ],
+            }
+        ]
+
+    @pytest.mark.parametrize("fl", ["items.name", "items.n*", "*name"])
+    @patch("howler.api.v1.search.get_default_sort", return_value="created desc")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    def test_v1_search_fetches_and_strips_items_classification_when_omitted(
+        self,
+        mock_quota_tracker,
+        mock_auth_service,
+        mock_get_collection,
+        mock_default_sort,
+        request_context: Flask,
+        fl: str,
+    ):
+        user = _restricted_user()
+        _mock_auth(mock_auth_service, user)
+        mock_quota_tracker.begin.return_value = True
+        collection = _mock_case_collection()
+        collection.search.side_effect = lambda *args, **kwargs: {
+            "total": 1,
+            "items": [
+                {
+                    "items": [
+                        {"name": "public", "classification": "UNRESTRICTED"},
+                        {"name": "secret", "classification": "RESTRICTED"},
+                    ]
+                }
+            ],
+        }
+        mock_get_collection.return_value = lambda: collection
+
+        result = _v1_case_request("search", user, request_context, {"query": "id:*", "fl": fl})
+
+        assert result.status_code == 200
+        assert collection.search.call_args.kwargs["fl"] == f"{fl},items.classification"
+        assert result.get_json()["api_response"]["items"] == [{"items": [{"name": "public"}]}]
+
+    @patch("howler.api.v1.search.get_default_sort", return_value="created desc")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    def test_v1_search_keeps_items_classification_when_wildcard_requested(
+        self, mock_quota_tracker, mock_auth_service, mock_get_collection, mock_default_sort, request_context: Flask
+    ):
+        user = _restricted_user()
+        _mock_auth(mock_auth_service, user)
+        mock_quota_tracker.begin.return_value = True
+        collection = _mock_case_collection()
+        collection.search.side_effect = lambda *args, **kwargs: {"total": 1, "items": [_case_record()]}
+        mock_get_collection.return_value = lambda: collection
+
+        result = _v1_case_request("search", user, request_context, {"query": "id:*", "fl": "items.*"})
+
+        assert result.status_code == 200
+        assert collection.search.call_args.kwargs["fl"] == "items.*"
+        assert result.get_json()["api_response"]["items"][0]["items"] == [
+            {"id": "item-u", "name": "public", "classification": "UNRESTRICTED"},
+            {"id": "item-n", "name": "unclassified"},
+        ]
+
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    def test_v1_eql_filters_case_items_in_items_and_sequences(
+        self, mock_quota_tracker, mock_auth_service, mock_get_collection, request_context: Flask
+    ):
+        user = _restricted_user()
+        _mock_auth(mock_auth_service, user)
+        mock_quota_tracker.begin.return_value = True
+        collection = _mock_case_collection()
+        collection.raw_eql_search.side_effect = lambda *args, **kwargs: {
+            "rows": 1,
+            "total": 1,
+            "items": [
+                {
+                    "items": [
+                        {"name": "public", "classification": "UNRESTRICTED"},
+                        {"name": "secret", "classification": "RESTRICTED"},
+                    ]
+                }
+            ],
+            "sequences": [
+                [
+                    {
+                        "items": [
+                            {"name": "public", "classification": "UNRESTRICTED"},
+                            {"name": "secret", "classification": "RESTRICTED"},
+                        ]
+                    }
+                ]
+            ],
+        }
+        mock_get_collection.return_value = lambda: collection
+
+        result = _v1_case_request(
+            "eql_search", user, request_context, {"eql_query": "any where true", "fl": "items.name"}
+        )
+
+        assert result.status_code == 200
+        assert collection.raw_eql_search.call_args.kwargs["fl"] == "items.name,items.classification"
+        body = result.get_json()["api_response"]
+        assert body["items"] == [{"items": [{"name": "public"}]}]
+        assert body["sequences"] == [[{"items": [{"name": "public"}]}]]
+
+    @patch("howler.api.v1.search.get_default_sort", return_value="created desc")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    def test_v1_sigma_filters_case_items_and_strips_added_classification(
+        self, mock_quota_tracker, mock_auth_service, mock_get_collection, mock_default_sort, request_context: Flask
+    ):
+        user = _restricted_user()
+        _mock_auth(mock_auth_service, user)
+        mock_quota_tracker.begin.return_value = True
+        collection = _mock_case_collection()
+        collection.search.side_effect = lambda *args, **kwargs: {
+            "total": 1,
+            "items": [
+                {
+                    "items": [
+                        {"name": "public", "classification": "UNRESTRICTED"},
+                        {"name": "secret", "classification": "RESTRICTED"},
+                    ]
+                }
+            ],
+        }
+        mock_get_collection.return_value = lambda: collection
+
+        result = _v1_case_request("sigma_search", user, request_context, {"sigma": self.SIGMA_RULE, "fl": "items.name"})
+
+        assert result.status_code == 200
+        assert collection.search.call_args.kwargs["fl"] == "items.name,items.classification"
+        assert result.get_json()["api_response"]["items"] == [{"items": [{"name": "public"}]}]
+
+    @patch("howler.api.v1.search.get_default_sort", return_value="created desc")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    def test_v1_grouped_search_filters_case_items_and_strips_added_classification(
+        self, mock_quota_tracker, mock_auth_service, mock_get_collection, mock_default_sort, request_context: Flask
+    ):
+        user = _restricted_user()
+        _mock_auth(mock_auth_service, user)
+        mock_quota_tracker.begin.return_value = True
+        collection = _mock_case_collection()
+        collection.grouped_search.side_effect = lambda *args, **kwargs: {
+            "offset": 0,
+            "rows": 1,
+            "total": 1,
+            "items": [
+                {
+                    "value": "open",
+                    "total": 1,
+                    "items": [
+                        {
+                            "items": [
+                                {"name": "public", "classification": "UNRESTRICTED"},
+                                {"name": "secret", "classification": "RESTRICTED"},
+                            ]
+                        }
+                    ],
+                }
+            ],
+        }
+        mock_get_collection.return_value = lambda: collection
+
+        result = _v1_case_request("group_search", user, request_context, {"query": "id:*", "fl": "items.name"})
+
+        assert result.status_code == 200
+        assert collection.grouped_search.call_args.kwargs["fl"] == "items.name,items.classification"
+        assert result.get_json()["api_response"]["items"][0]["items"] == [{"items": [{"name": "public"}]}]

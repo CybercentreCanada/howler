@@ -307,7 +307,7 @@ def delete_cases(
     return ds.case.delete_by_query(f"case_id:({' OR '.join(case_ids)})", access_control=access_control, refresh=refresh)
 
 
-def filter_case_items_by_classification(case_data: dict | Case, user_classification: str):
+def filter_case_items_by_classification(case_data: dict[str, Any] | Case, user_classification: str):
     """Remove items from a case dict that exceed the user's classification.
 
     Items without a ``classification`` value are always included. Items with a
