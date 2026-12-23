@@ -172,7 +172,6 @@ class ESCollection(Generic[ModelType]):
     # Bulk item results that mean the document was created or changed ("noop" and "deleted" don't count).
     BULK_WRITE_RESULTS = frozenset({"created", "updated"})
     MAX_SEARCH_ROWS = 500
-    RETRY_NORMAL = 1
     RETRY_NONE = 0
     RETRY_INFINITY = -1
     SCROLL_TIMEOUT = "5m"
@@ -1757,10 +1756,7 @@ class ESCollection(Generic[ModelType]):
                     return normalize_output(doc["_source"]), self._version_token(cast("ABCMapping[str, Any]", doc))
                 return normalize_output(doc["_source"])
 
-            if retries > 0:
-                time.sleep(0.05)
-                retries -= 1
-            elif retries < 0:
+            if retries < 0:
                 time.sleep(0.05)
             else:
                 done = True
@@ -1790,46 +1786,52 @@ class ESCollection(Generic[ModelType]):
 
     @overload
     def get(
-        self: Self, key, as_obj: Literal[True], version: Literal[True]
+        self: Self, key: Any, as_obj: Literal[True], version: Literal[True]
     ) -> tuple[ModelType | None, str]: ...  # codeql[py/ineffectual-statement]
 
     @overload
     def get(
-        self: Self, key, as_obj: Literal[True], version: Literal[False]
+        self: Self, key: Any, as_obj: Literal[True], version: Literal[False]
     ) -> ModelType | None: ...  # codeql[py/ineffectual-statement]
 
     @overload
-    def get(self: Self, key, as_obj: Literal[True]) -> ModelType | None: ...  # codeql[py/ineffectual-statement]
+    def get(self: Self, key: Any, as_obj: Literal[True]) -> ModelType | None: ...  # codeql[py/ineffectual-statement]
 
     @overload
-    def get(self: Self, key) -> ModelType | None: ...  # codeql[py/ineffectual-statement]
+    def get(self: Self, key: Any) -> ModelType | None: ...  # codeql[py/ineffectual-statement]
 
     @overload
     def get(
-        self: Self, key, as_obj: Literal[False], version: Literal[True]
+        self: Self, key: Any, as_obj: Literal[False], version: Literal[True]
     ) -> tuple[dict[str, Any] | None, str]: ...  # codeql[py/ineffectual-statement]
 
     @overload
     def get(
-        self: Self, key, as_obj: Literal[False], version: Literal[False]
+        self: Self, key: Any, as_obj: Literal[False], version: Literal[False]
     ) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
 
     @overload
-    def get(self: Self, key, as_obj: Literal[False]) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
+    def get(
+        self: Self, key: Any, as_obj: Literal[False]
+    ) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
 
-    def get(self: Self, key, as_obj=True, version=False):
-        """Get a document from the datastore, retry a few times if not found and normalize the
-        document with the model provided with the collection.
+    def get(self: Self, key: Any, as_obj=True, version=False):
+        """Get a document from the datastore with a single real-time lookup and normalize it
+        with the model provided with the collection.
 
-        This is the normal way to get data of the system.
+        This is the normal way to get data of the system. A missing document is reported
+        immediately; use ``require`` to wait indefinitely for a document to appear.
 
-        :param archive_access: Temporary sets access value to archive during this call
-        :param as_obj: Should the data be returned as an ODM object
-        :param key: key of the document to get from the datastore
-        :param version: should the version number be returned by the call
-        :return: an instance of the model class loaded with the document data
+        Args:
+            key: ID of the document to get from the datastore.
+            as_obj: Whether to return the data as an ODM object rather than a dict.
+            version: Whether to also return the version token of the document.
+
+        Returns:
+            The document, or None if it does not exist. When ``version`` is True, a tuple of
+            that value and the version token, which is ``CREATE_TOKEN`` for a missing document.
         """
-        data = self._get(key, self.RETRY_NORMAL, version=version)
+        data = self._get(key, self.RETRY_NONE, version=version)
         if version:
             data, version = data
             return self.normalize(data, as_obj=as_obj), version
@@ -1867,23 +1869,17 @@ class ESCollection(Generic[ModelType]):
     ) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
 
     def get_if_exists(self: Self, key: str, as_obj=True, version=False):
-        """Get a document from the datastore but do not retry if not found.
+        """Deprecated alias of ``get``, kept while callers are migrated.
 
-        Use this more in caching scenarios because eventually consistent database may lead
-        to have document reported as missing even if they exist.
+        Args:
+            key: ID of the document to get from the datastore.
+            as_obj: Whether to return the data as an ODM object rather than a dict.
+            version: Whether to also return the version token of the document.
 
-        :param archive_access: Temporary sets access value to archive during this call
-        :param as_obj: Should the data be returned as an ODM object
-        :param key: key of the document to get from the datastore
-        :param version: should the version number be returned by the call
-        :return: an instance of the model class loaded with the document data
+        Returns:
+            The result of ``get`` for the same arguments.
         """
-        data = self._get(key, self.RETRY_NONE, version=version)
-        if version:
-            data, version = data
-            return self.normalize(data, as_obj=as_obj), version
-
-        return self.normalize(data, as_obj=as_obj)
+        return self.get(key, as_obj=as_obj, version=version)
 
     def require(self: Self, key, as_obj=True, version=False) -> tuple[dict[str, Any] | ModelType | None, str] | (
         dict[str, Any] | ModelType | None
