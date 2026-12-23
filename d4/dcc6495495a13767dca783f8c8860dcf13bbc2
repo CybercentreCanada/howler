@@ -1,0 +1,655 @@
+api/test/unit/services/test_search_service_user_fields.py
+  s_a3d3f6bb0ae769::t_cee4e3b4173c79 13,544-545,548
+api/howler/app.py
+  s_50423fc50a2c50::t_8fcf14a55933e0 51,165
+api/howler/services/task_service.py
+  s_050daaf8c7bb07::t_2c68666a3d1b5b 12
+  s_9ce83253624134::t_2f607e012f6ad6 40,48
+  s_050daaf8c7bb07::t_59a6c02281afb9 39
+  s_ee1e55b65dfd3b::t_3b3fb14937cbbf 8
+api/howler/api/v2/ingest.py
+  s_68799d832e2f48::t_8c9ebd8109ee1f 380-382
+  s_71b9874a2e49d5::t_6ca01a9cc054da 318
+  s_abe2b40a2cbdbf::t_b67cb543567974 188-190
+  s_f3e44effe1d5b2::t_dfafa854077135 317,319,326
+  s_050daaf8c7bb07::t_aa9c99fedb01ea 164
+  s_050daaf8c7bb07::t_07e896ff5e5017 429
+  s_050daaf8c7bb07::t_c59c1de13aa396 28
+  s_68799d832e2f48::t_019cedfe1e3e1c 163,165
+  s_ee1e55b65dfd3b::t_f48ec6bbe9d8e7 24
+api/howler/security/login.py
+  s_50423fc50a2c50::t_ba5f1f75012918 181-182
+  s_50423fc50a2c50::t_f2eb3c9aa8f0d1 56,76,179-180
+  s_68799d832e2f48::t_d3ef33c91bef5b 131-132,175-176
+api/test/unit/test_ilm_and_cleanup.py
+  s_abe2b40a2cbdbf::t_f3415a9e6930bc 8,89-108,196
+  s_132d25ecc94767::t_5480c663c5748e 58-59
+  s_abe2b40a2cbdbf::t_96ef677cb4a48b 83-84
+  s_abe2b40a2cbdbf::t_a453f0f1079779 67-71,73,78,80-82
+  s_abe2b40a2cbdbf::t_3eba6cd6be90fc 162-163,165-167,198
+  s_abe2b40a2cbdbf::t_c05f0d1bca882c 138-139,161,164,168-173
+  s_68799d832e2f48::t_bc4a343fedec54 140-160,174-179,181-195,197
+  s_68799d832e2f48::t_a518ede053f599 3
+  s_abe2b40a2cbdbf::t_b67cb543567974 180
+  s_68799d832e2f48::t_f4440aa41a4f63 1,4-7,9-10,12-57,60-66,72,74-77,79,85-88,109-137
+  s_132d25ecc94767::t_45bd8675d52d24 2,11
+api/test/unit/odm/test_mixins.py
+  s_ee1e55b65dfd3b::t_54e82fc99a00d4 64-65,67,73
+api/test/unit/ai_triage/test_service.py
+  s_9ce83253624134::t_82c9d30465d2df 93-103,108,114-128
+api/test/unit/endpoints/test_case_endpoint.py
+  s_9ce83253624134::t_6fa0f14c2790b7 41
+api/howler/helper/search.py
+  s_a2336a8c83d1fd::t_e42d42ca1249b1 18
+  s_a2336a8c83d1fd::t_e366be0d971309 91
+  s_50423fc50a2c50::t_ac5c8eceeb3b58 9,36
+  s_412c896ce1d56e::t_05d668f25303e5 11,15,44
+api/howler/actions/add_to_bundle.py
+  s_4ca1dc3e4b6bc4::t_218328a2906b63 115
+  s_ee1e55b65dfd3b::t_607068d6644d71 114
+api/test/unit/endpoints/test_dossier_endpoint.py
+  s_9ce83253624134::t_5ed28b16e9f03d 26
+api/howler/datastore/constants.py
+  s_50423fc50a2c50::t_b6be6c3ee68953 95
+  s_50423fc50a2c50::t_acf1546207d915 17,40
+api/howler/services/jwt_service.py
+  s_412c896ce1d56e::t_13e81938fe955c 148
+api/howler/odm/models/annotation.py
+  s_50423fc50a2c50::t_608bc64a2ee641 179-180,198
+  s_50423fc50a2c50::t_20a521a958d49f 127-130,133-134
+  s_68799d832e2f48::t_a4ea828fab2837 3-4,126,131,201
+  s_50423fc50a2c50::t_7c7052049ff619 87-89,161-164,170
+  s_50423fc50a2c50::t_4c809a128ab95b 132
+  s_50423fc50a2c50::t_9c025aacd38557 1-2,5-86,90-125,135-160,165-169,171-178,181-197,199-200,202-206
+api/test/unit/endpoints/test_search_endpoint.py
+  s_9ce83253624134::t_32456ff1729598 41
+api/howler/services/user_service.py
+  s_abe2b40a2cbdbf::t_78afca35ce2824 325-332,334,352,394,400,410
+  s_abe2b40a2cbdbf::t_6b427cc6737f22 364,377-381,386,401,407-409
+  s_71b9874a2e49d5::t_19f9bf680ff715 477
+  s_9ce83253624134::t_630b41801f7955 361,384
+  s_ee1e55b65dfd3b::t_192ed48e68385a 431,445
+  s_4ca1dc3e4b6bc4::t_7b9b93c6ca6d0b 366,388,397
+  s_71b9874a2e49d5::t_0454462dc2727e 295-296,299-300,303-304,351,415-423
+  s_9ce83253624134::t_1e2fe001b9d194 1-2,15,18-20,359-360,362-363,365,367-376,382-383,385,387,389-393,395-396,398-399,402-406,411-412
+  s_71b9874a2e49d5::t_a324e63c1dce01 277-278,281-285,309-310,312-324,335-337,342-350,357-358
+  s_4ca1dc3e4b6bc4::t_7adb86c98e6c11 338-341,353-356
+  s_71b9874a2e49d5::t_9908579c0f6435 287-288,290,292,311
+  s_71b9874a2e49d5::t_51fd5adddd8e8e 467-468
+  s_9ce83253624134::t_216ef83e69f2f9 413-414
+api/pyproject.toml
+  s_45a8cfbe9ffc3e::t_bd59a4baf77086 191
+  s_68799d832e2f48::t_a4ea828fab2837 104-109
+  s_412c896ce1d56e::t_caf499175651dd 176,183,187-189
+api/howler/api/search_utils.py
+  s_71b9874a2e49d5::t_e7bb81dae05661 62
+  s_71b9874a2e49d5::t_692d7e64e73e5c 63
+  s_50423fc50a2c50::t_f4fd44b504521c 93,96,133,136
+  s_412c896ce1d56e::t_4c97478fb2942f 94,99
+  s_ee1e55b65dfd3b::t_8f760a5200c111 16
+api/test/unit/services/test_task_service.py
+  s_a3d3f6bb0ae769::t_cee4e3b4173c79 10
+  s_9ce83253624134::t_a2dfdf33304804 29,32,173-174,182-194
+  s_a3d3f6bb0ae769::t_a760a934ce165c 118
+api/howler/odm/mixins.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 104,110
+api/howler/services/search_service.py
+  s_50423fc50a2c50::t_ac5c8eceeb3b58 177-179,278-283
+  s_c6b6d4b67af4fd::t_9a4d598726c664 35,207,486
+  s_4bcd61bfa42afa::t_dc977de5ae240a 394
+  s_50423fc50a2c50::t_df159250c87314 4,180-185
+  s_71b9874a2e49d5::t_b11e56c7463b34 208,487
+api/test/unit/services/test_user_service.py
+  s_abe2b40a2cbdbf::t_bdbfe89237e4a3 366-384,393
+  s_abe2b40a2cbdbf::t_0d3b832f394353 285-298,300
+  s_71b9874a2e49d5::t_bf0647185e746d 15
+  s_71b9874a2e49d5::t_6216dcbfc6f441 201-202,205,253-255,257,260,263-274,280-283,301,304,308-315,417-419,421-437,439-441,456
+  s_71b9874a2e49d5::t_638574c03b1762 14,438
+  s_abe2b40a2cbdbf::t_f975a613ba64ca 178
+  s_71b9874a2e49d5::t_f8f32e55360501 420
+  s_9ce83253624134::t_d676e9b8004fe0 302,305,324-330,333-343,345-351,353-358,360,362,385-389,391,394-400,402-408,411,415-416
+  s_abe2b40a2cbdbf::t_1895b340f3c860 17,179-184,186-191,193-194,197-200,203-204,206-252,256,258-259,261-262
+  s_4ca1dc3e4b6bc4::t_1b61e4f3889ac9 275-279
+  s_c93a5aab7d9f67::t_b63fdb94bdc957 363-365,412-414
+  s_abe2b40a2cbdbf::t_8d38f59001e2bc 284,299,303,306-307
+  s_9ce83253624134::t_aab40eca6bc503 331-332,344,359,361,392,409-410
+  s_a2336a8c83d1fd::t_6af0925aa8eb66 176-177,185,192,195-196
+  s_abe2b40a2cbdbf::t_00898c58bda7f2 316-323,352,390,401,442-455,457-459
+  s_ee1e55b65dfd3b::t_ddc52eef7aecd1 19
+api/test/unit/test_retention_unit.py
+  s_fdb500552cebe9::t_8a699886c09005 80-82
+  s_fdb500552cebe9::t_c2bae39d623b95 168
+  s_257c3867eb3e16::t_30281ae810e1c0 119
+  s_fdb500552cebe9::t_40a19a88980478 113-115
+api/test/integration/service/test_search_service.py
+  s_4bcd61bfa42afa::t_7fa9dff1432ebd 981,986,1013,1026,1055
+  s_71b9874a2e49d5::t_e1a2b3137e7236 305,312,316-324,327-328,330-333
+  s_4ca1dc3e4b6bc4::t_1b61e4f3889ac9 292,350
+api/test/unit/services/test_correlation_service.py
+  s_4ca1dc3e4b6bc4::t_258d70847f9ae5 718,720,1206-1207,1667,1669
+  s_4ca1dc3e4b6bc4::t_2e58cdb07987a8 719,1668
+api/howler/api/v2/fuzzy.py
+  s_71b9874a2e49d5::t_ed7b7503772b58 25
+  s_71b9874a2e49d5::t_e5f25ef2cd6620 11
+  s_71b9874a2e49d5::t_1fee0936c78a1d 1-2
+  s_ee1e55b65dfd3b::t_5155a4edcf8b2a 13,105
+api/test/unit/test_socket.py
+  s_68799d832e2f48::t_c66da0fe07b5ae 1
+  s_68799d832e2f48::t_82105a7e22ce3f 5,7-8
+  s_4ca1dc3e4b6bc4::t_5d64e053fe15b2 164
+  s_68799d832e2f48::t_edb7de1b62ef88 45-56
+  s_68799d832e2f48::t_1649fd73197396 135,141-142,154-156
+  s_68799d832e2f48::t_09ca5e3cd15c7c 44,309
+  s_68799d832e2f48::t_9fbdea97741c44 271
+  s_4ca1dc3e4b6bc4::t_258d70847f9ae5 165-187,216
+  s_a3d3f6bb0ae769::t_cee4e3b4173c79 14
+  s_abe2b40a2cbdbf::t_bdbfe89237e4a3 191-196,202-205
+  s_68799d832e2f48::t_30aa21fd512268 9
+  s_68799d832e2f48::t_3595dad0502de4 2
+  s_68799d832e2f48::t_60a371a9ab9694 21-23
+  s_9ce83253624134::t_276da4e97dbf3c 250-251
+  s_68799d832e2f48::t_0d79d0acf542c0 3
+  s_68799d832e2f48::t_6d252c2cdca24e 58-59
+  s_68799d832e2f48::t_004063ccc0d2b2 19-20,40,43,57,100-101,134,136-140,146-153,157,161-163,252-270,272-284,308,310,313-318,329-331
+  s_a3d3f6bb0ae769::t_a760a934ce165c 215,234,238,249
+  s_68799d832e2f48::t_bb145acbc73ab7 18
+  s_68799d832e2f48::t_cdd702015d37fc 143-145,158-160
+  s_68799d832e2f48::t_c37a24299333eb 10,13,113,115,118-125,127-129,131-133,285-306,332-337,339-345,347,349-381
+  s_9ce83253624134::t_f53779c4a67b6a 188-190,197-201,206-214,217-233,235-237,239-248
+  s_abe2b40a2cbdbf::t_5d3bfd8bd02356 6,34,41-42,102-110,114,116-117,126,130,307,311-312,319-328,338,346,348
+  s_ee1e55b65dfd3b::t_eea599433c77f3 24-33,35-39,111-112
+api/test/unit/services/test_bundle_compat_service.py
+  s_4ca1dc3e4b6bc4::t_258d70847f9ae5 60
+api/howler/api/v1/hit.py
+  s_68799d832e2f48::t_8c9ebd8109ee1f 529,556,569
+  s_f3e44effe1d5b2::t_29093d139d48ae 359-360
+  s_c6b6d4b67af4fd::t_db6369b09b8a72 41
+  s_050daaf8c7bb07::t_c3a3e9442178b5 558
+  s_71b9874a2e49d5::t_43702e3f557020 345
+  s_050daaf8c7bb07::t_fe758190e8ca0c 45-46
+  s_71b9874a2e49d5::t_f9a0121d354b9f 346-348,353
+  s_050daaf8c7bb07::t_44068b9c6fd013 515
+api/test/unit/test_annotation_service.py
+  s_abe2b40a2cbdbf::t_2d6c75f98fd289 2,6-10,13,224-225,232,236-238,242,245-246,249,251,254-287,293,300,314,316-319,323,328,330,350
+  s_c93a5aab7d9f67::t_0e29da78bc3c3b 11,334,336,338-340,356-357,360-362
+  s_f3e44effe1d5b2::t_7ba980ff161842 292
+  s_c93a5aab7d9f67::t_615933d0bac48d 250,363
+  s_412c896ce1d56e::t_24ef12594238e6 77-79
+  s_68799d832e2f48::t_5072879ef5784a 294-297,299,301-313,315,320-322,324-327
+  s_fdb500552cebe9::t_60b021d1b161ce 222-223,226-231,233-235,239-241,243-244,247-248,253,288,290-291
+  s_abe2b40a2cbdbf::t_96ef677cb4a48b 298
+  s_9ce83253624134::t_5a4cd55fd761c7 329,331-333,335,337,341-349,351-355,358-359
+  s_f3e44effe1d5b2::t_daf4827cf5d45e 289
+  s_4bcd61bfa42afa::t_57b3fb9553bc5e 64-67,203-205
+  s_abe2b40a2cbdbf::t_116e41f774811a 21-26,28-30,33
+  s_4bcd61bfa42afa::t_ec609775ee5323 206
+  s_ee1e55b65dfd3b::t_6dfd5dc96543d0 252
+api/test/unit/endpoints/test_notebook.py
+  s_9ce83253624134::t_3be703b9fecb37 10,39-48
+api/howler/api/v2/notification.py
+  s_a2336a8c83d1fd::t_ba0abdf8ff2969 14
+api/howler/actions/add_to_case.py
+  s_4ca1dc3e4b6bc4::t_4757e67f31fc8d 150
+  s_ee1e55b65dfd3b::t_607068d6644d71 139
+api/howler/api/v2/search.py
+  s_412c896ce1d56e::t_0731700ce9c07d 301
+  s_412c896ce1d56e::t_d8c8cc9c9e16ab 265
+  s_412c896ce1d56e::t_24e0d98d08827e 238
+  s_412c896ce1d56e::t_e72b476b013a6a 335
+  s_ee1e55b65dfd3b::t_95e9b5d3ca639f 17,282
+api/test/unit/test_rest_active_auth.py
+  s_68799d832e2f48::t_d3ef33c91bef5b 1-166
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_71b9874a2e49d5::t_d594b3739d7ec3 12
+  s_f3e44effe1d5b2::t_44cc907ae9001e 965-969,972-996
+  s_9ce83253624134::t_92d01925a12a28 53
+  s_7c01ae0982e89c::t_b51637b5db685f 1027
+  s_71b9874a2e49d5::t_9ad3d2d7552d98 970-971,997-1022,1024-1026
+  s_71b9874a2e49d5::t_0e14789baae6df 1023
+api/test/unit/services/test_ingest_correlation.py
+  s_4ca1dc3e4b6bc4::t_258d70847f9ae5 154,366
+api/howler/api/v2/task.py
+  s_a2336a8c83d1fd::t_f9ca894dcbd723 16
+api/howler/datastore/utils.py
+  s_50423fc50a2c50::t_ac5c8eceeb3b58 207-208,216-220,227-234
+api/test/unit/endpoints/test_action_endpoint.py
+  s_45a8cfbe9ffc3e::t_1551cf1c253442 336
+  s_9ce83253624134::t_592616a2b9bb27 10,35-44
+api/howler/common/classification.py
+  s_412c896ce1d56e::t_2a1d83cc0593bc 697
+api/howler/services/auth_service.py
+  s_68799d832e2f48::t_d3ef33c91bef5b 259-266,306,313,318-321,378,382,411
+api/test/integration/api/test_user.py
+  s_71b9874a2e49d5::t_83a0838ef5795c 7,55-56
+docs/adr/0014-annotation-classification-independent-of-target.md
+  s_68799d832e2f48::t_dd9c9c5588d377 1-16
+api/test/unit/test_ilm_collection.py
+  s_abe2b40a2cbdbf::t_4161e4a2b380ed 282-284,296
+  s_abe2b40a2cbdbf::t_a0cffd06f11520 285-295
+api/test/integration/api/test_annotation_api.py
+  s_abe2b40a2cbdbf::t_96f3ca08857469 652-653,664-666
+  s_132d25ecc94767::t_5480c663c5748e 20,73,444,809
+  s_abe2b40a2cbdbf::t_2b6d8d7b054939 383-385,405-407
+  s_abe2b40a2cbdbf::t_d90610768b6271 24-26
+  s_abe2b40a2cbdbf::t_981d923fbbd6ce 248-259
+  s_abe2b40a2cbdbf::t_f1177466b54d4c 409,411-412,432
+  s_abe2b40a2cbdbf::t_036d58f8737618 77-79,261-269
+  s_abe2b40a2cbdbf::t_bd0f4e5637574d 299-304
+  s_abe2b40a2cbdbf::t_31d7cf897032bd 94,118,120,170,178,260,270,274,298,361,433,443,445,643,673,738-779,785-792,810
+  s_abe2b40a2cbdbf::t_a90a6928e197aa 784
+  s_c93a5aab7d9f67::t_615933d0bac48d 654
+  s_4ca1dc3e4b6bc4::t_0430d5f38449b6 393,410,422-431,434-435,464-465
+  s_abe2b40a2cbdbf::t_aee9203a222454 793
+  s_abe2b40a2cbdbf::t_098ccff42780c0 121-124
+  s_abe2b40a2cbdbf::t_3496c9e73e0744 674-677
+  s_abe2b40a2cbdbf::t_6198886796ac00 813
+  s_c93a5aab7d9f67::t_7868fecb15b76d 194-195,197-198,200-201,203-213,216
+  s_132d25ecc94767::t_b645a3921557a0 17-19
+  s_abe2b40a2cbdbf::t_572c57a569fce3 70-71
+  s_abe2b40a2cbdbf::t_0fb7f14ec71ab1 119
+  s_abe2b40a2cbdbf::t_d37058c4f11e3d 69,72,125,247,305-321,342,381-382,389,408,460-461,570,614,619-629,650-651,667,678,794-796,800-808,811-812,816-822
+  s_abe2b40a2cbdbf::t_8ef0a3af8d2a0b 171-177
+  s_abe2b40a2cbdbf::t_2b39995af57bb3 41-68
+  s_abe2b40a2cbdbf::t_a7eaaf99c3d631 615-618
+  s_abe2b40a2cbdbf::t_ab46ac7a824756 23,682-729
+  s_abe2b40a2cbdbf::t_ccb96926883a55 322-341
+  s_abe2b40a2cbdbf::t_da9cb0fc0560a1 569,571-613
+  s_abe2b40a2cbdbf::t_447272f451b906 730-737
+  s_abe2b40a2cbdbf::t_494d90bc5d5077 343-360
+  s_abe2b40a2cbdbf::t_068c1eff6c9be4 780-783,814-815
+  s_abe2b40a2cbdbf::t_7900686a15ceda 179-181,229,244-246
+  s_abe2b40a2cbdbf::t_4d8b48ab21c780 275-297
+  s_abe2b40a2cbdbf::t_9dfcbe0fa0e7ab 436-442
+  s_abe2b40a2cbdbf::t_d6101e97d8bca0 27-40
+  s_abe2b40a2cbdbf::t_5f74e4f84b2022 192,223,362-380
+  s_9ce83253624134::t_04248aabb20644 236,515-567
+  s_abe2b40a2cbdbf::t_197c82656313fa 126-169
+  s_abe2b40a2cbdbf::t_10698719d903cf 271-273
+  s_abe2b40a2cbdbf::t_b916ecd1ce49ec 95-117
+  s_abe2b40a2cbdbf::t_b3c85de15ec3d2 446-459
+  s_abe2b40a2cbdbf::t_9018159829d26a 74,93,630-642
+  s_abe2b40a2cbdbf::t_448b1d062d2f42 419,644-649
+  s_abe2b40a2cbdbf::t_5bd25ff057c6e3 668-672
+  s_abe2b40a2cbdbf::t_5c5ea4ffe824de 679-681
+  s_abe2b40a2cbdbf::t_130fcce47ea618 797-799
+  s_ee1e55b65dfd3b::t_c3d904c90a37d8 1-16,21-22,75-76,80-92,182-191,193,196,199,202,214-215,217-222,224-228,230-235,237-243,386-388,390-392,394-404,413-418,420-421,462-463,466-514,568,655-663
+api/howler/security/utils.py
+  s_68799d832e2f48::t_8c9ebd8109ee1f 70,76,80,90,96
+  s_abe2b40a2cbdbf::t_70fa1f27545f12 97-98,104,107-109
+api/howler/api/__init__.py
+  s_412c896ce1d56e::t_6f7274ea46aae8 26,165,170
+api/howler/api/v2/case.py
+  s_4ca1dc3e4b6bc4::t_a8242648e0c58f 273,432
+  s_ee1e55b65dfd3b::t_607068d6644d71 272,431
+api/howler/odm/random_data.py
+  s_50423fc50a2c50::t_be902144926165 51,53,652-656,658,660-688,1045
+  s_50423fc50a2c50::t_2f0e0e3e946505 651,657,659
+api/howler/api/v2/annotation.py
+  s_50423fc50a2c50::t_8fcf14a55933e0 1-2,4-6,8-11,13-26,28-29,32-43,51,54,57-60,63-67,69,71-77,85-88
+  s_a2336a8c83d1fd::t_3526b5eb0c6806 68
+  s_412c896ce1d56e::t_97dd92fe6e540e 70
+  s_412c896ce1d56e::t_6752fed469fcaf 3,27
+  s_4ca1dc3e4b6bc4::t_0430d5f38449b6 30-31
+  s_50423fc50a2c50::t_2f0e0e3e946505 7,12,61-62
+  s_50423fc50a2c50::t_3ad22fbc78a7ba 52-53,55-56
+  s_50423fc50a2c50::t_f090f8e3884b34 44-50,78-84
+api/howler/services/annotation_service.py
+  s_412c896ce1d56e::t_b0a7e5b7bfe640 288
+  s_c6b6d4b67af4fd::t_b335742cf00999 18,450,532
+  s_4bcd61bfa42afa::t_60bc4e77be511c 454
+  s_ee1e55b65dfd3b::t_192ed48e68385a 487,507
+  s_abe2b40a2cbdbf::t_f148ec94ba93fa 579-580
+  s_9ce83253624134::t_5bccdd2ff81074 529-531,533
+  s_c93a5aab7d9f67::t_615933d0bac48d 445,493,540
+  s_f3e44effe1d5b2::t_6487a5e6fed534 32
+  s_412c896ce1d56e::t_9f79b166b4a29b 7
+  s_fdb500552cebe9::t_07d688d4397dfd 536,604
+  s_fdb500552cebe9::t_8e3eed9d65e226 19
+  s_412c896ce1d56e::t_37aafe2886ecc2 443,446,526,528
+  s_68799d832e2f48::t_5072879ef5784a 429-432,502-506
+  s_4bcd61bfa42afa::t_1df63c0821d8fe 75-76
+  s_50423fc50a2c50::t_f4474953562248 179,456,476-477
+  s_fdb500552cebe9::t_7ff13481c6aed1 440,488,501,525,527,535,537-539,541,543-544,546-547,581-603,605-614
+  s_abe2b40a2cbdbf::t_5975b1fab30893 5-6,548-570,576
+  s_1c68612d89c02d::t_8600913e293188 266-267,278-281,291-299,302,316,326-328,330,333,348
+  s_bbacc9dd2912cb::t_0a2a487299445d 412-417,496,498-500
+  s_68799d832e2f48::t_21e7e51266ca8d 508
+  s_50423fc50a2c50::t_3ad22fbc78a7ba 387-404,408-411,421
+  s_50423fc50a2c50::t_5dea69a891a06c 405-407
+  s_9ce83253624134::t_b59e2f629a6521 447-449,451
+  s_bbacc9dd2912cb::t_fbd0f56fdfffe8 490-492,542
+  s_4bcd61bfa42afa::t_6b7d33fbabbcd9 331-332
+  s_050daaf8c7bb07::t_3199fd683fa4ea 486
+  s_50423fc50a2c50::t_acf1546207d915 1,8-10,12-17,20,23-30,35,119,170,173-177,184,187,197,234,255-261,263-265,268-273,275-276,282-287,300-301,303-315,317-325,329,334-347,349-372,420,422-428,433-439,441-442,452-453,455,457-475,478-484,509-524,534,545
+  s_4bcd61bfa42afa::t_8ee65d0311550e 237
+  s_50423fc50a2c50::t_ac5c8eceeb3b58 373-386
+  s_412c896ce1d56e::t_9c766c697301ab 262
+  s_412c896ce1d56e::t_f7a7c1b3001fcb 485
+  s_f3e44effe1d5b2::t_19d1d4b8dddca5 11,489,494-495,497
+  s_412c896ce1d56e::t_01475d2bedf7f7 56-57,61
+  s_f3e44effe1d5b2::t_1447a2cd50b7a8 418-419
+  s_4bcd61bfa42afa::t_830d891eb8467f 444
+  s_fdb500552cebe9::t_f86583693c1d18 274,277
+  s_abe2b40a2cbdbf::t_3eba6cd6be90fc 571-575,577-578
+  s_ee1e55b65dfd3b::t_cc82c3d34ec52c 31,289-290
+api/howler/services/case_service.py
+  s_050daaf8c7bb07::t_8a86fd2b23660c 232,296
+  s_ee1e55b65dfd3b::t_607068d6644d71 214,488,873,892,1518,1561,1638
+  s_050daaf8c7bb07::t_c4788a5ca171c4 37
+  s_050daaf8c7bb07::t_94ca2189f67df5 216
+  s_4ca1dc3e4b6bc4::t_eed835e497b866 490,724,874,877,893,895,1422-1423,1519,1562,1639
+  s_45a8cfbe9ffc3e::t_63d478de8bdd2c 33
+api/test/unit/endpoints/test_auth_endpoint.py
+  s_9ce83253624134::t_554f8096e201f4 58
+docs/adr/0015-automation-accounts-can-create-annotations.md
+  s_4ca1dc3e4b6bc4::t_0430d5f38449b6 1-14
+api/howler/security/socket.py
+  s_68799d832e2f48::t_d291ea2351781b 23
+  s_68799d832e2f48::t_81602c9665081f 30-32,35-38,42-46,48-55,67-81,83-86
+  s_412c896ce1d56e::t_32e9d38ef52ba5 199
+  s_50423fc50a2c50::t_4d096eb3cf5273 7,87-90,96-101,103-104,106-108,112-115
+  s_50423fc50a2c50::t_f090f8e3884b34 12-13,16-17
+  s_4bcd61bfa42afa::t_c69aa7f56b9df1 91,95,109,111
+  s_50423fc50a2c50::t_21aaf0e66afda5 200
+  s_abe2b40a2cbdbf::t_a314df2813a199 18,33
+  s_abe2b40a2cbdbf::t_e78d24ba490580 182
+  s_68799d832e2f48::t_c37a24299333eb 4,28-29,34,39-41,47,56-66,82,92-94,102,105,110,121,126,183-185,201-209
+api/howler/datastore/collection.py
+  s_50423fc50a2c50::t_fd27be37c7ab13 1764-1767,1897-1898,1902,1949
+  s_4bcd61bfa42afa::t_f4d10a7e5bbe7d 1903
+  s_412c896ce1d56e::t_574c55e3028a8c 2967-2969
+  s_412c896ce1d56e::t_f57bfdf2c1d802 1927
+  s_50423fc50a2c50::t_fa437a25dc4e7a 2989
+  s_412c896ce1d56e::t_bca68dead8ac08 2571,2590
+  s_abe2b40a2cbdbf::t_fd093cbf7b5dcf 1483-1488,1498-1507
+  s_abe2b40a2cbdbf::t_9481f55e433650 1519,1524,1528
+  s_412c896ce1d56e::t_875a1a439017df 2982,2984,2986-2988,2990,2996
+  s_c93a5aab7d9f67::t_615933d0bac48d 1984
+  s_ee1e55b65dfd3b::t_607068d6644d71 1914,1966
+  s_50423fc50a2c50::t_ba5f1f75012918 1763
+  s_a2336a8c83d1fd::t_cede2a5e400870 1747
+  s_68799d832e2f48::t_f4440aa41a4f63 1983,1985-1988
+  s_50423fc50a2c50::t_4c809a128ab95b 1900-1901
+  s_50423fc50a2c50::t_f4474953562248 1899
+  s_412c896ce1d56e::t_d0e8340d93fd1a 237-239,241-243
+  s_412c896ce1d56e::t_a34216eb4f3af7 64-65
+  s_abe2b40a2cbdbf::t_ff8df7a88536f8 1508
+  s_412c896ce1d56e::t_2fcfbb46c542da 240
+api/test/unit/endpoints/test_classification_access_control.py
+  s_9ce83253624134::t_01e1b7c36a0d01 753,756-757,772-773
+  s_a3d3f6bb0ae769::t_a760a934ce165c 732-733,749
+  s_9ce83253624134::t_be8ab580ea69c6 125
+api/howler/utils/dispatch_context.py
+  s_68799d832e2f48::t_c37a24299333eb 1-34
+api/howler/cronjobs/retention.py
+  s_fdb500552cebe9::t_ae3cf606d03286 237
+  s_68799d832e2f48::t_f4440aa41a4f63 200-201,218-220,231-232,247,265-282
+  s_fdb500552cebe9::t_caa520c6898403 233-236
+api/howler/services/comms_service.py
+  s_68799d832e2f48::t_c37a24299333eb 10,50,97,99-102
+  s_412c896ce1d56e::t_d06ecb1e75b5b4 15,126
+  s_1c68612d89c02d::t_2661e631f8ffa1 98
+  s_4bcd61bfa42afa::t_5890989b5e8488 51-55
+  s_412c896ce1d56e::t_8cfa55272ca482 111
+api/howler/services/ai_service.py
+  s_050daaf8c7bb07::t_eb11f4f19ebce1 23
+  s_050daaf8c7bb07::t_d70e98ce706baa 110
+  s_ee1e55b65dfd3b::t_ac0dae106cf895 19
+api/howler/api/socket.py
+  s_4ca1dc3e4b6bc4::t_192e1b92aaa674 114-119,166,194
+  s_50423fc50a2c50::t_f090f8e3884b34 6,80,87,183
+  s_68799d832e2f48::t_b24f5dcec95f7a 101,107-108,121,124,129-130,132,137-138,140,145,148-149,154-155,169-170,173,178-180,185,203-204,206
+  s_9ce83253624134::t_57f187d9f2bf73 15,109-112,123,158-159,167-168,176,181-182,186-187,195-198
+  s_050daaf8c7bb07::t_d0815297dd5699 161-165
+  s_50423fc50a2c50::t_2f0e0e3e946505 184
+  s_c6b6d4b67af4fd::t_9dfc5718b2e228 22,113,160,188
+  s_412c896ce1d56e::t_691aad90c71f07 81-84,86
+  s_68799d832e2f48::t_c37a24299333eb 85,102,106,128,136,144,153,157,177,202,223
+  s_68799d832e2f48::t_bc1abeb4812d70 224-226,243,249,276
+  s_50423fc50a2c50::t_457f5c06814605 210
+  s_68799d832e2f48::t_f25b9eceff9c1f 20
+  s_abe2b40a2cbdbf::t_6b427cc6737f22 120,189-193
+  s_50423fc50a2c50::t_be902144926165 175,218,267
+  s_ee1e55b65dfd3b::t_2b8080fccb63e7 174
+api/test/unit/services/test_fuzzy_service.py
+  s_9ce83253624134::t_5c090d5e2a05c8 377-389,416-428
+api/howler/services/bundle_compat_service.py
+  s_4ca1dc3e4b6bc4::t_effb98e65261ae 207,273
+  s_ee1e55b65dfd3b::t_607068d6644d71 205,272
+api/test/unit/test_acl_and_id_immutability.py
+  s_abe2b40a2cbdbf::t_16df7ace4fa561 133-143
+  s_68799d832e2f48::t_8c9ebd8109ee1f 1-2,4-55,59,63-64,81-83,87,90-92,94-132,144-160,164-166,169,172-174,176-214,217-236
+  s_abe2b40a2cbdbf::t_ac5acc6582abb1 3,56-58,60-62,65-80,84-86,88-89,93,161-163,167-168,170-171,175
+  s_132d25ecc94767::t_70e0e1cfa6ddee 215-216
+api/howler/services/correlation_service.py
+  s_4ca1dc3e4b6bc4::t_cab4150ff6e0f7 682,685-686
+  s_4ca1dc3e4b6bc4::t_2e58cdb07987a8 684
+api/howler/api/v1/user.py
+  s_a2336a8c83d1fd::t_71daaa3162eca0 146
+  s_a2336a8c83d1fd::t_40d4ba3478a1ce 81
+  s_ee1e55b65dfd3b::t_607068d6644d71 149,315
+  s_a2336a8c83d1fd::t_7da7653b0b3440 3
+  s_71b9874a2e49d5::t_995b6292495a2e 147-148
+api/howler/datastore/support/build.py
+  s_50423fc50a2c50::t_acf1546207d915 10,72,161
+api/test/integration/test_hit_mixin.py
+  s_ee1e55b65dfd3b::t_607068d6644d71 135
+api/howler/datastore/howler_store.py
+  s_81a23ef265e081::t_d9fb1ce7133abc 111
+  s_412c896ce1d56e::t_454581dd16cf89 1,110
+  s_50423fc50a2c50::t_9c025aacd38557 9,31,108-109
+api/howler/services/event_service.py
+  s_ee1e55b65dfd3b::t_192ed48e68385a 207,221
+api/howler/helper/ws.py
+  s_412c896ce1d56e::t_746854e62ddac1 95
+api/test/unit/services/test_comms_service.py
+  s_68799d832e2f48::t_c37a24299333eb 123-146
+api/howler/services/ingest_service.py
+  s_abe2b40a2cbdbf::t_bfa1bcf7c7748f 117-118
+  s_abe2b40a2cbdbf::t_5b76f9faefe497 146,149,152
+  s_68799d832e2f48::t_8c9ebd8109ee1f 2,145,147-148,151,153-156
+  s_abe2b40a2cbdbf::t_b67cb543567974 1,7,13,93-116
+  s_ee1e55b65dfd3b::t_192ed48e68385a 126,140
+  s_71b9874a2e49d5::t_6a3a4379f66d33 4,141-143,157-158
+  s_132d25ecc94767::t_992ecd392ef89f 150
+api/howler/services/hit_service.py
+  s_ee1e55b65dfd3b::t_192ed48e68385a 451,468
+  s_abe2b40a2cbdbf::t_cf8913c98c6729 855-856,861-866,868
+  s_abe2b40a2cbdbf::t_01f89cf5041763 860
+api/howler/actions/ai_triage.py
+  s_ee1e55b65dfd3b::t_aac15b98f5f71b 11,52
+api/howler/api/v1/search.py
+  s_ee1e55b65dfd3b::t_c285c8ec376e26 18,148,272,343,426,522,583,654,731,788
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d4dcc6495495a13767dca783f8c8860dcf13bbc2",
+  "prompts": {},
+  "sessions": {
+    "s_050daaf8c7bb07": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d613300b4ffeNRsZNXRr2ELFfY",
+        "model": "mai-code-2-flash"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_132d25ecc94767": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61a91be9ffeVP12K7jonHMt7T",
+        "model": "us.anthropic.claude-sonnet-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_1c68612d89c02d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7aad9363ffex12fSwkBvA3L3q",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_257c3867eb3e16": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7a80369dffeV8wbwlAJN1dSs4",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_412c896ce1d56e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7ac843d2ffe239NnR1quHfSC3",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_45a8cfbe9ffc3e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d60a9f8ccffetNq3rX7UmHNS5s",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_4bcd61bfa42afa": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7aa2bb91ffeYIk84wKtPwwDaR",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_4ca1dc3e4b6bc4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5cd034bfffeiZU7uXBxMfDC5Z",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_50423fc50a2c50": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7aebb5eaffe2T6M1YboMyHbXY",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_68799d832e2f48": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d62418d78ffezjVrPXIZhljTyb",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_71b9874a2e49d5": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65dd62edffefa7vVLqDnXJD87",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_7c01ae0982e89c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d65b69648ffeotv7dk9Ps4I3Zs",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_81a23ef265e081": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7b695ddcffe1YcSTtYbW2M3mp",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_9ce83253624134": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61e576a7ffeb1PdBVPyhHB7r0",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_a2336a8c83d1fd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d660d6eaaffe6RmEJ2x7gocOWF",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_a3d3f6bb0ae769": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5c987075ffeVJsmgMVRRg7GU9",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_abe2b40a2cbdbf": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d619bbe7affek65cw6iB0CjGbr",
+        "model": "us.anthropic.claude-opus-5-5"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_bbacc9dd2912cb": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d66293777ffefOQGUweHGbBk5c",
+        "model": "gemini-helium"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_c6b6d4b67af4fd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d6145947fffeYAx9cpil06K8L3",
+        "model": "mai-code-2-flash"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_c93a5aab7d9f67": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5ca9e587ffe8mtERbX0pzrNNa",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_ee1e55b65dfd3b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5c89cfacffeQoLZo1esjCAHVi",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_f3e44effe1d5b2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d671066e9ffeOz5IbyHOlB3149",
+        "model": "gemini-4-hydrogen"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_fdb500552cebe9": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d6750bdd7ffe1K6S2KJzo9VUsv",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
