@@ -101,13 +101,13 @@ class DatastoreMixin(Generic[ModelType]):
         *,
         user: User | None = None,
         cause: WriteCause | None = None,
-    ) -> bool:
+    ) -> str:
         """Persist the current model instance to the datastore.
 
         Determines the target index from the lowercase class name, extracts the
         model's ID from the configured ID field, and saves the instance.
         Returns:
-            bool: True if the save operation succeeded, False otherwise.
+            str: The version token of the successful write. Failed writes raise.
         """
         if refresh is None:
             refresh = "wait_for"

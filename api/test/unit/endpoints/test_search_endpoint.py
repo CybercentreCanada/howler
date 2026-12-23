@@ -3,7 +3,7 @@
 import importlib
 import uuid
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import elasticsearch
@@ -38,6 +38,7 @@ def _build_user(user_type: list[str] | None = None) -> User:
     user_data.type = user_type or ["admin", "user"]
     user_data.uname = f"test_{uuid.uuid4().hex[:12]}"
     user_data.api_quota = 1000
+    user_data.is_active = True
     return user_data
 
 
@@ -715,7 +716,10 @@ class TestGroupedSearch:
         mock_auth_service.bearer_auth.return_value = (user, ["R", "W", "E"])
         mock_quota_tracker.begin.return_value = True
         collection = MagicMock()
-        collection.grouped_search.return_value = {"total": 1, "items": [{"value": "Test User", "total": 1}]}
+        collection.grouped_search.return_value = {
+            "total": 1,
+            "items": [{"value": "Test User", "total": 1, "items": []}],
+        }
         mock_get_collection.return_value = lambda: collection
 
         with request_context.test_request_context(method="GET", headers={"Authorization": "Bearer ."}):
@@ -1562,3 +1566,182 @@ class TestDossierProjectionHitIdPreservation:
         assert body["api_response"]["items"] == [
             {"howler": {}, "event": {"action": "login"}, "__dossiers": [{"dossier_id": "d1"}]}
         ]
+
+
+# ---------------------------------------------------------------------------
+# v1 routes returning annotation records apply the search policy
+# ---------------------------------------------------------------------------
+
+
+def _annotation_record() -> dict[str, Any]:
+    return {
+        "annotation_id": "ann-1",
+        "snapshot": {"original_state": '{"a": 1}', "original_version": "v1", "current": "x"},
+        "source": {"details": '{"b": 2}', "kind": "comment"},
+        "log": [{"message": "hi"}],
+    }
+
+
+def _decoded_annotation_record() -> dict[str, Any]:
+    return {
+        "annotation_id": "ann-1",
+        "snapshot": {"current": "x"},
+        "source": {"details": {"b": 2}, "kind": "comment"},
+    }
+
+
+def _v1_annotation_request(
+    route: str, user, request_context: Flask, json_body: dict[str, Any], index: str = "annotation"
+):
+    from howler.api.v1 import search as v1_search
+
+    with request_context.test_request_context(method="POST", json=json_body, headers={"Authorization": "Bearer ."}):
+        handler = getattr(v1_search, route)
+        if route == "group_search":
+            return handler(index=index, group_field="annotation_id", user=user)
+        return handler(index=index, user=user)
+
+
+class TestV1AnnotationSearchPolicy:
+    """Every v1 route that returns annotation records hides detail fields unless fl names them."""
+
+    SIGMA_RULE = (
+        "title: test\n"
+        "logsource:\n"
+        "  category: test\n"
+        "detection:\n"
+        "  selection:\n"
+        "    annotation_id: ann-1\n"
+        "  condition: selection\n"
+    )
+
+    @patch("howler.api.v1.search.get_default_sort", return_value="created desc")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    def test_v1_search_hides_detail_fields_by_default_and_returns_them_when_named(
+        self, mock_quota_tracker, mock_auth_service, mock_get_collection, mock_default_sort, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        mock_quota_tracker.begin.return_value = True
+        collection = MagicMock()
+        collection.return_value.search.side_effect = lambda *args, **kwargs: {
+            "total": 1,
+            "items": [_annotation_record()],
+        }
+        mock_get_collection.return_value = collection
+
+        default = _v1_annotation_request("search", user, request_context, {"query": "id:*"})
+        requested = _v1_annotation_request(
+            "search", user, request_context, {"query": "id:*", "fl": "snapshot.original_state,log"}
+        )
+
+        assert default.status_code == requested.status_code == 200
+        assert default.get_json()["api_response"]["items"] == [_decoded_annotation_record()]
+        requested_item = requested.get_json()["api_response"]["items"][0]
+        assert requested_item["snapshot"]["original_state"] == {"a": 1}
+        assert requested_item["log"] == [{"message": "hi"}]
+
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    def test_v1_eql_hides_detail_fields_in_items_and_sequences(
+        self, mock_quota_tracker, mock_auth_service, mock_get_collection, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        mock_quota_tracker.begin.return_value = True
+        collection = MagicMock()
+        collection.return_value.raw_eql_search.side_effect = lambda *args, **kwargs: {
+            "rows": 1,
+            "total": 1,
+            "items": [_annotation_record()],
+            "sequences": [[_annotation_record()]],
+        }
+        mock_get_collection.return_value = collection
+
+        default = _v1_annotation_request("eql_search", user, request_context, {"eql_query": "any where true"})
+        requested = _v1_annotation_request(
+            "eql_search", user, request_context, {"eql_query": "any where true", "fl": "log"}
+        )
+
+        body = default.get_json()["api_response"]
+        assert body["items"] == [_decoded_annotation_record()]
+        assert body["sequences"] == [[_decoded_annotation_record()]]
+        assert requested.get_json()["api_response"]["items"][0]["log"] == [{"message": "hi"}]
+
+    @patch("howler.api.v1.search.get_default_sort", return_value="created desc")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    def test_v1_sigma_hides_detail_fields_by_default_and_returns_them_when_named(
+        self, mock_quota_tracker, mock_auth_service, mock_get_collection, mock_default_sort, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        mock_quota_tracker.begin.return_value = True
+        collection = MagicMock()
+        collection.return_value.search.side_effect = lambda *args, **kwargs: {
+            "total": 1,
+            "items": [_annotation_record()],
+        }
+        mock_get_collection.return_value = collection
+
+        default = _v1_annotation_request("sigma_search", user, request_context, {"sigma": self.SIGMA_RULE})
+        requested = _v1_annotation_request(
+            "sigma_search", user, request_context, {"sigma": self.SIGMA_RULE, "fl": "log"}
+        )
+
+        assert default.get_json()["api_response"]["items"] == [_decoded_annotation_record()]
+        assert requested.get_json()["api_response"]["items"][0]["log"] == [{"message": "hi"}]
+
+    @patch("howler.api.v1.search.get_default_sort", return_value="created desc")
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    def test_v1_grouped_search_hides_detail_fields_in_nested_items(
+        self, mock_quota_tracker, mock_auth_service, mock_get_collection, mock_default_sort, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        mock_quota_tracker.begin.return_value = True
+        collection = MagicMock()
+        collection.return_value.grouped_search.side_effect = lambda *args, **kwargs: {
+            "offset": 0,
+            "rows": 1,
+            "total": 1,
+            "items": [{"value": "ann-1", "total": 1, "items": [_annotation_record()]}],
+        }
+        mock_get_collection.return_value = collection
+
+        default = _v1_annotation_request("group_search", user, request_context, {"query": "id:*"})
+        requested = _v1_annotation_request("group_search", user, request_context, {"query": "id:*", "fl": "log"})
+
+        assert default.get_json()["api_response"]["items"][0]["items"] == [_decoded_annotation_record()]
+        assert requested.get_json()["api_response"]["items"][0]["items"][0]["log"] == [{"message": "hi"}]
+
+    @patch("howler.api.v1.search.get_collection")
+    @patch("howler.security.login.auth_service")
+    @patch("howler.security.login.QUOTA_TRACKER")
+    def test_v1_hit_records_are_untouched_by_the_annotation_policy(
+        self, mock_quota_tracker, mock_auth_service, mock_get_collection, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        mock_quota_tracker.begin.return_value = True
+        hit_record = {"howler": {"id": "hit-1"}, "log": "kept", "snapshot": {"original_state": "kept"}}
+        collection = MagicMock()
+        collection.return_value.raw_eql_search.return_value = {
+            "rows": 1,
+            "total": 1,
+            "items": [dict(hit_record)],
+            "sequences": [],
+        }
+        mock_get_collection.return_value = collection
+
+        result = _v1_annotation_request(
+            "eql_search", user, request_context, {"eql_query": "any where true"}, index="hit"
+        )
+
+        assert result.get_json()["api_response"]["items"] == [hit_record]

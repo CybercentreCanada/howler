@@ -9,6 +9,7 @@ from flask import Flask, Response
 
 from howler.datastore.write_context import WriteContext
 from howler.odm import Model
+from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.odm.randomizer import random_model_obj
 
@@ -49,6 +50,7 @@ def _build_user(user_type: list[str] | None = None) -> User:
     user_data.type = user_type or ["admin", "user"]
     user_data.uname = f"test_{uuid.uuid4().hex[:12]}"
     user_data.api_quota = 1000
+    user_data.is_active = True
     return user_data
 
 
@@ -959,6 +961,69 @@ class TestOverwrite:
             result: Response = overwrite(index="hit", id="hit-001", server_version="v1", user=user)
 
             assert result.status_code == 400
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"howler": {"id": "hit-002"}, "classification": "RESTRICTED"},
+            {"howler.id": "hit-002", "classification": "RESTRICTED"},
+            {"howler.id.extra": "changed"},
+            {"howler": {"id": {"extra": "changed"}}},
+        ],
+    )
+    @patch("howler.api.v2.ingest.datastore")
+    @patch("howler.security.login.auth_service")
+    def test_overwrite_mismatched_howler_id_returns_400(
+        self, mock_auth_service, mock_ds, payload, request_context: Flask
+    ):
+        """Returns 400 without saving when embedded howler.id differs from the URL ID."""
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+
+        mock_ds.return_value.__getitem__.return_value.get.return_value = ({"howler": {"id": "hit-001"}}, "v1")
+
+        with request_context.test_request_context(
+            method="PATCH",
+            json=payload,
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v2.ingest import overwrite
+
+            result: Response = overwrite(index="hit", id="hit-001", server_version="v1", user=user)
+
+            assert result.status_code == 400
+            mock_ds.return_value.__getitem__.return_value.save.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"howler": {"id": "hit-002"}},
+            {"howler.id": "hit-002"},
+            {"howler.id.extra": "changed"},
+            {"howler": {"id": {"extra": "changed"}}},
+        ],
+    )
+    @patch("howler.api.v1.hit.hit_service.save_hit")
+    @patch("howler.security.login.auth_service")
+    def test_v1_hit_overwrite_rejects_nested_or_mismatched_howler_id(
+        self, mock_auth_service, mock_save_hit, payload, request_context: Flask
+    ):
+        """Returns 400 without saving when v1 hit overwrite modifies howler.id or howler.id.*."""
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        record = Hit({"howler": {"id": "hit-001", "analytic": "Test", "hash": "a"}})
+
+        with request_context.test_request_context(
+            method="PUT",
+            json=payload,
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v1.hit import overwrite_hit
+
+            result: Response = overwrite_hit("hit-001", user=user, record=record, server_version="v1")
+
+            assert result.status_code == 400
+            mock_save_hit.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

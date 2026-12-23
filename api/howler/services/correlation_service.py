@@ -679,8 +679,13 @@ def process_batch(  # noqa: C901
             raise HowlerRuntimeError("Bulk case update reported errors while flushing correlation batch")
 
     # Notify connected clients after persistence so case views can refresh promptly.
-    for case, _ in modified_cases:
-        comms_service.emit("cases", {"case": case.as_primitives()})
+    # Bulk writes don't return revisions, so reload to send content that matches its revision.
+    if modified_cases:
+        saved_cases = ds.case.multiget(
+            [case.case_id for case, _ in modified_cases], as_obj=True, error_on_missing=False, version=True
+        )
+        for saved_case, new_version in saved_cases.values():
+            comms_service.emit_case(saved_case, new_version)
 
     return changed
 

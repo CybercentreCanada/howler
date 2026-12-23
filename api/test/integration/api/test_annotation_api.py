@@ -1,0 +1,884 @@
+import json
+import struct
+from unittest.mock import Mock
+from uuid import uuid4
+
+import pytest
+import requests
+from flask import Flask
+from websocket import ABNF, create_connection
+
+from howler.api.v2.annotation import annotation_api
+from howler.common import loader
+from howler.config import CLASSIFICATION
+from howler.datastore.exceptions import VersionConflictException
+from howler.odm.models.config import ILMIndexConfig
+from howler.odm.models.event import Event
+from howler.odm.models.hit import Hit
+from howler.odm.models.user import User
+from howler.odm.random_data import create_annotations
+from howler.security.socket import _reader_lookup
+from howler.services import annotation_service, auth_service, comms_service, config_service, user_service
+from howler.services.auth_service import create_token
+from howler.utils.dispatch_context import dispatch_cache_scope
+from howler.utils.uid import get_random_id
+
+
+def _create_target(datastore_connection, message: str = "a😀bc") -> Hit:
+    hit_id = get_random_id()
+    hit = Hit({"howler": {"id": hit_id, "analytic": "Test analytic", "hash": "a"}, "message": message})
+    datastore_connection.hit.save(hit_id, hit, refresh="wait_for")
+    return hit
+
+
+@pytest.fixture
+def annotation_target(datastore_connection):
+    hit_id = _create_target(datastore_connection).howler.id
+    try:
+        yield hit_id
+    finally:
+        datastore_connection.hit.delete(hit_id)
+
+
+@pytest.fixture
+def annotation_reader(datastore_connection):
+    username = f"annotation-reader-{get_random_id()}"
+    user_data = User(
+        {"uname": username, "name": "Annotation reader", "type": ["user"], "password": "unused"}
+    ).as_primitives()
+    user_service.add_access_control(user_data)
+    datastore_connection.user.save(username, user_data)
+    try:
+        token = create_token(username, ["R", "W"])
+        with requests.Session() as session:
+            session.headers["Authorization"] = f"Bearer {username}:{token}"
+            yield session
+    finally:
+        datastore_connection.user.delete(username)
+
+
+def _whole_hit_note(hit_id, **fields):
+    return {"link": f"$hit:{hit_id}", "rationale": "A note", "source": {"method": "analyst"}, **fields}
+
+
+def test_create_and_read_substring_annotation(datastore_connection, login_session, annotation_target):
+    session, host = login_session
+    collection = datastore_connection.annotation
+    hit_id = annotation_target
+
+    annotation_id = None
+    try:
+        response = session.post(
+            f"{host}/api/v2/annotation",
+            params={"refresh": "wait_for"},
+            json={
+                "link": {"type": "hit", "id": hit_id, "field": "message", "start": 1, "end": 3, "ref": "ignored"},
+                "source": {"method": "analyst", "name": "ignored"},
+                "opinion": {
+                    "criteria": "behaviour",
+                    "sentiment": "malicious",
+                    "factor": "Deception",
+                    "rating": {"sign": "assurance", "scale": 4},
+                    "confidence": 0.5,
+                    "label": "ignored",
+                    "weight": "ignored",
+                },
+                "efficacy": {"outcome": "partial", "value": "ignored"},
+                "annotation_id": str(uuid4()),
+                "owner": "ignored",
+                "value": "ignored",
+                "context": "Context kept as supplied",
+                "stale": True,
+                "stale_checked": "ignored",
+            },
+        )
+        assert response.status_code == 201, response.text
+        annotation = response.json()["api_response"]
+        annotation_id = annotation["annotation_id"]
+        assert annotation["classification"] == CLASSIFICATION.UNRESTRICTED
+        assert annotation["link"]["ref"] == f"$hit:{hit_id}:message:1-3"
+        assert annotation["value"] == "😀b"
+        assert annotation["context"] == "Context kept as supplied"
+        assert annotation["owner"] == annotation["modified_by"] == annotation["source"]["name"] == "admin"
+        assert annotation["opinion"]["label"] == "behaviour:malicious.deception"
+        assert annotation["opinion"]["weight"] == -8.0
+        assert annotation["efficacy"]["value"] == 0.8
+        assert annotation["stale"] is False
+        assert annotation["stale_checked"] == annotation["created"] == annotation["timestamp"]
+
+        url = f"{host}/api/v2/annotation/{annotation_id}"
+        response = session.get(url)
+        assert response.status_code == 200, response.text
+        saved = response.json()["api_response"]
+        assert saved["snapshot"]["original_state"] == "a😀bc"
+        assert "original_version" not in saved["snapshot"]
+        assert saved["log"] == []
+        assert session.get(url, headers={"If-Match": response.headers["ETag"]}).status_code == 304
+        response = session.get(
+            f"{host}/api/v2/search/annotation",
+            params={"query": f"annotation_id:{annotation_id}", "fl": "snapshot.original_state"},
+        )
+        assert response.status_code == 200, response.text
+        (item,) = response.json()["api_response"]["items"]
+        assert item["snapshot"]["original_state"] == "a😀bc"
+    finally:
+        if annotation_id:
+            collection.delete(annotation_id)
+
+
+def test_v1_search_hides_snapshot_details_unless_requested(datastore_connection, login_session, annotation_target):
+    session, host = login_session
+    annotation_id = None
+    try:
+        response = session.post(
+            f"{host}/api/v2/annotation",
+            params={"refresh": "wait_for"},
+            json=_whole_hit_note(annotation_target, link=f"$hit:{annotation_target}:message"),
+        )
+        assert response.status_code == 201, response.text
+        annotation_id = response.json()["api_response"]["annotation_id"]
+
+        for path, grouped in (("annotation", False), ("grouped/annotation/annotation_id", True)):
+            for fl in (None, "snapshot.original_state"):
+                params = {"query": f"annotation_id:{annotation_id}", **({"fl": fl} if fl else {})}
+                response = session.get(f"{host}/api/v1/search/{path}", params=params)
+                assert response.status_code == 200, response.text
+                (item,) = response.json()["api_response"]["items"]
+                if grouped:
+                    (item,) = item["items"]
+                if fl:
+                    assert item["snapshot"]["original_state"] == "a😀bc"
+                else:
+                    assert item["annotation_id"] == annotation_id
+                    assert not {"original_state", "original_version"}.intersection(item.get("snapshot", {}))
+                    assert "log" not in item
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+
+
+def test_custom_filter_matches_revision_written_without_refresh(datastore_connection, annotation_target):
+    collection = datastore_connection.hit
+    hit = collection.get(annotation_target)
+    hit.message = "updated"
+    version = collection.save(annotation_target, hit, refresh="false")
+
+    assert collection.exists(annotation_target, access_control='howler.analytic:"Test analytic"', version=version)
+    assert not collection.exists(annotation_target, access_control="howler.analytic:other", version=version)
+
+    collection.save(annotation_target, hit, refresh="true")
+    assert not collection.exists(annotation_target, access_control='howler.analytic:"Test analytic"', version=version)
+
+
+def test_search_count_and_facet_filter_classification(
+    datastore_connection, login_session, annotation_reader, annotation_target
+):
+    admin, host = login_session
+    reader = annotation_reader
+    annotation_ids = []
+    query = f"link.id:{annotation_target}"
+    try:
+        for classification in (CLASSIFICATION.UNRESTRICTED, CLASSIFICATION.RESTRICTED):
+            response = admin.post(
+                f"{host}/api/v2/annotation",
+                params={"refresh": "wait_for"},
+                json=_whole_hit_note(
+                    annotation_target,
+                    source={"method": "analyst", "details": {"batch": 1}},
+                    classification=classification,
+                ),
+            )
+            assert response.status_code == 201, response.text
+            annotation_ids.append(response.json()["api_response"]["annotation_id"])
+
+        visible_id, hidden_id = annotation_ids
+        hidden_url = f"{host}/api/v2/annotation/{hidden_id}"
+        hidden = reader.get(hidden_url, headers={"If-Match": admin.get(hidden_url).headers["ETag"]})
+        missing = reader.get(f"{host}/api/v2/annotation/{get_random_id()}")
+        assert hidden.status_code == missing.status_code == 404
+        assert hidden.json()["api_error_message"] == missing.json()["api_error_message"]
+        assert "ETag" not in hidden.headers
+
+        search_url = f"{host}/api/v2/search/annotation"
+        for extra in ({}, {"include_unstored_fields": "true"}, {"deep_paging_id": "*"}):
+            response = reader.get(search_url, params={"query": query, **extra})
+            assert response.status_code == 200, response.text
+            (item,) = response.json()["api_response"]["items"]
+            assert item["annotation_id"] == visible_id
+            assert item["source"]["details"] == {"batch": 1}
+            assert not {"original_state", "original_version"}.intersection(item.get("snapshot", {}))
+            assert "log" not in item
+
+        response = reader.get(
+            search_url, params={"query": query, "fl": "snapshot.original_state,snapshot.original_version,log"}
+        )
+        assert response.status_code == 200, response.text
+        (item,) = response.json()["api_response"]["items"]
+        assert "original_state" not in item["snapshot"]
+        assert item["log"] == []
+        assert (
+            item["snapshot"]["original_version"]
+            == datastore_connection.hit.get_if_exists(annotation_target, version=True)[1]
+        )
+
+        for session, count in ((admin, 2), (reader, 1)):
+            response = session.get(f"{host}/api/v2/search/count/annotation", params={"query": query})
+            assert response.status_code == 200, response.text
+            assert response.json()["api_response"] == {"count": count}
+            response = session.get(f"{host}/api/v2/search/facet/annotation", params={"query": query, "fields": "owner"})
+            assert response.status_code == 200, response.text
+            assert response.json()["api_response"] == {"owner": {"admin": count}}
+
+        # Existing non-admin account with missing access_control fails closed to its classification.
+        reader_username = reader.headers["Authorization"].split(" ", 1)[1].split(":", 1)[0]
+        reader_user = datastore_connection.user.get(reader_username)
+        original_reader_acl = reader_user.access_control
+        try:
+            reader_user.access_control = None
+            datastore_connection.user.save(reader_username, reader_user, refresh="wait_for")
+            response = reader.get(f"{host}/api/v2/search/annotation", params={"query": query})
+            assert response.status_code == 200, response.text
+            assert [item["annotation_id"] for item in response.json()["api_response"]["items"]] == [visible_id]
+            response = reader.get(f"{host}/api/v2/search/count/annotation", params={"query": query})
+            assert response.status_code == 200, response.text
+            assert response.json()["api_response"] == {"count": 1}
+            response = reader.get(f"{host}/api/v2/search/facet/annotation", params={"query": query, "fields": "owner"})
+            assert response.status_code == 200, response.text
+            assert response.json()["api_response"] == {"owner": {"admin": 1}}
+
+            # A custom filter matching both annotations cannot widen the reader's clearance.
+            reader_user.access_control = "owner:admin"
+            datastore_connection.user.save(reader_username, reader_user, refresh="wait_for")
+            response = reader.get(f"{host}/api/v2/search/annotation", params={"query": query})
+            assert [item["annotation_id"] for item in response.json()["api_response"]["items"]] == [visible_id]
+            response = reader.get(f"{host}/api/v2/search/count/annotation", params={"query": query})
+            assert response.json()["api_response"] == {"count": 1}
+            response = reader.get(f"{host}/api/v2/search/facet/annotation", params={"query": query, "fields": "owner"})
+            assert response.json()["api_response"] == {"owner": {"admin": 1}}
+        finally:
+            reader_user.access_control = original_reader_acl
+            datastore_connection.user.save(reader_username, reader_user, refresh="wait_for")
+
+        # A stored access_control filter applies uniformly across mixed-index requests.
+        admin_user = datastore_connection.user.get("admin")
+        original_filter = admin_user.access_control
+        mixed_params = {"query": f"howler.id:{annotation_target} OR {query}", "sort": "timestamp desc"}
+        mixed_url = f"{host}/api/v2/search/hit,annotation"
+        try:
+            scroll = admin.get(mixed_url, params={**mixed_params, "deep_paging_id": "*", "rows": 1})
+            assert scroll.status_code == 200, scroll.text
+            token = scroll.json()["api_response"]["next_deep_paging_id"]
+
+            admin_user.access_control = f"howler.id:{get_random_id()}"
+            datastore_connection.user.save("admin", admin_user)
+            response = admin.get(mixed_url, params=mixed_params)
+            assert response.status_code == 200, response.text
+            assert response.json()["api_response"]["items"] == []
+            response = admin.get(
+                f"{host}/api/v2/search/facet/hit,annotation",
+                params={"query": mixed_params["query"], "fields": "classification"},
+            )
+            assert response.status_code == 200, response.text
+            assert response.json()["api_response"]["classification"] == {}
+            continued = admin.get(mixed_url, params={**mixed_params, "deep_paging_id": token, "rows": 1})
+            assert continued.status_code == 403, continued.text
+            admin.delete(f"{host}/api/v2/search/scroll", json={"scroll_id": token})
+        finally:
+            admin_user.access_control = original_filter
+            datastore_connection.user.save("admin", admin_user)
+    finally:
+        for annotation_id in annotation_ids:
+            datastore_connection.annotation.delete(annotation_id)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "field"),
+    [
+        ({"link": "missing-prefix"}, "link"),
+        ({"link": ["$hit:id", {"type": "hit", "id": "id"}]}, "link"),
+        ({"link": "$hit:{id}:missing.field"}, "link.field"),
+        ({"link": "$hit:{id}:tags:0-1"}, "link.range"),
+        ({"link": "$hit:{id}:message:0-10"}, "link.range"),
+        ({"descriptor": {"framework": "mitre att&ck", "code": "NOT_A_TECHNIQUE"}}, "descriptor.code"),
+        (
+            {
+                "opinion": {
+                    "criteria": "behaviour",
+                    "sentiment": "malicious",
+                    "factor": "Deception",
+                    "rating": {"sign": "concern", "scale": 1},
+                    "rating.scale": 5,
+                }
+            },
+            "opinion.rating.scale",
+        ),
+        (
+            {"descriptor": {"framework": "MITRE ATT&CK", "code": "TA0001", "code.extra": "bad"}},
+            "descriptor.code.extra",
+        ),
+        ({"source": {"method": "analyst", "name.extra": "forged"}}, "source.name.extra"),
+        ({"entity": {"persona": "threat", "name": "apt", "name.extra": "bad"}}, "entity.name.extra"),
+        ({"presentation": {"icon": "mdi:alert", "style": [], "icon.extra": "bad"}}, "presentation.icon.extra"),
+        ({"rationale": None}, "opinion, descriptor, entity or rationale"),
+    ],
+)
+def test_create_rejects_invalid_annotation(login_session, annotation_target, overrides, field):
+    session, host = login_session
+    data = _whole_hit_note(annotation_target, **overrides)
+    if isinstance(data["link"], str):
+        data["link"] = data["link"].replace("{id}", annotation_target)
+    response = session.post(f"{host}/api/v2/annotation", json=data)
+    assert response.status_code == 400, response.text
+    assert field in response.json()["api_error_message"]
+
+
+def test_create_rejects_both_link_forms_in_one_request(login_session, annotation_target):
+    session, host = login_session
+    response = session.post(
+        f"{host}/api/v2/annotation",
+        data=(
+            f'{{"link":"$hit:{annotation_target}","link":{{"type":"hit","id":"{annotation_target}"}},'
+            '"rationale":"A note","source":{"method":"analyst"}}'
+        ),
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 400, response.text
+    assert "link" in response.json()["api_error_message"]
+
+
+def _mocked_annotation_client(datastore_connection, monkeypatch):
+    app = Flask(__name__)
+    app.secret_key = "test-annotation-key"
+    app.register_blueprint(annotation_api)
+    user = datastore_connection.user.get("admin")
+    monkeypatch.setattr(auth_service, "basic_auth", Mock(return_value=(user, ["R", "W"])))
+    monkeypatch.setattr(annotation_service, "datastore", lambda: datastore_connection)
+    return app.test_client()
+
+
+def test_create_conflict_does_not_emit_annotation(datastore_connection, annotation_target, monkeypatch):
+    client = _mocked_annotation_client(datastore_connection, monkeypatch)
+    monkeypatch.setattr(datastore_connection.annotation, "save", Mock(side_effect=VersionConflictException()))
+    emit = Mock()
+    monkeypatch.setattr(comms_service, "emit", emit)
+
+    response = client.post(
+        "/api/v2/annotation",
+        json=_whole_hit_note(annotation_target),
+        headers={"Authorization": "Basic mocked"},
+    )
+    assert response.status_code == 409, response.text
+    emit.assert_not_called()
+
+
+def test_create_does_not_disclose_unreadable_targets(datastore_connection, login_session, annotation_reader):
+    admin, host = login_session
+    reader = annotation_reader
+    reader_name = reader.headers["Authorization"].removeprefix("Bearer ").partition(":")[0]
+    reader_token = create_token(reader_name, ["R", "W"])
+    reader.headers["Authorization"] = f"Bearer {reader_name}:{reader_token}"
+    event_id = get_random_id()
+    datastore_connection.event.save(
+        event_id,
+        Event({"classification": CLASSIFICATION.RESTRICTED, "howler": {"id": event_id, "hash": "a"}, "tags": ["one"]}),
+        refresh="wait_for",
+    )
+    annotation_id = None
+    try:
+        url = f"{host}/api/v2/annotation"
+        data = {"link": f"$event:{event_id}:tags", "rationale": "A note", "source": {"method": "analyst"}}
+        hidden = reader.post(url, json=data)
+        missing = reader.post(url, json={**data, "link": f"$event:{get_random_id()}"})
+        assert hidden.status_code == missing.status_code == 404
+        assert hidden.json()["api_error_message"] == missing.json()["api_error_message"]
+
+        downgrade = admin.post(url, json={**data, "classification": CLASSIFICATION.UNRESTRICTED})
+        assert downgrade.status_code == 400, downgrade.text
+        assert "classification" in downgrade.json()["api_error_message"]
+
+        # Non-admins cannot create annotations above their own clearance.
+        unrestricted_hit_id = get_random_id()
+        datastore_connection.hit.save(
+            unrestricted_hit_id,
+            Hit({"howler": {"id": unrestricted_hit_id, "analytic": "Test", "hash": "a"}}),
+            refresh="wait_for",
+        )
+        try:
+            exceed = reader.post(
+                url,
+                json=_whole_hit_note(unrestricted_hit_id, classification=CLASSIFICATION.RESTRICTED),
+            )
+            assert exceed.status_code == 400, exceed.text
+            assert "classification" in exceed.json()["api_error_message"]
+        finally:
+            datastore_connection.hit.delete(unrestricted_hit_id)
+
+        response = admin.post(url, json=data)
+        assert response.status_code == 201, response.text
+        annotation = response.json()["api_response"]
+        annotation_id = annotation["annotation_id"]
+        assert annotation["classification"] == CLASSIFICATION.RESTRICTED
+        assert annotation["value"] == '["one"]'
+        assert annotation["snapshot"]["original_state"] == ["one"]
+        assert "timestamp" in annotation["target"]
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.event.delete(event_id)
+
+
+def test_create_requires_read_and_write_privilege(datastore_connection, login_session, annotation_target):
+    admin, host = login_session
+    url = f"{host}/api/v2/annotation"
+    data = _whole_hit_note(annotation_target)
+    created_ids = []
+    try:
+        for privileges, status in ((["W"], 403), (["R"], 403), (["R", "W"], 201)):
+            token = create_token("admin", privileges)
+            response = admin.post(
+                url, json=data, headers={"Authorization": f"Bearer admin:{token}"}, params={"refresh": "wait_for"}
+            )
+            assert response.status_code == status, response.text
+            if status == 201:
+                created_ids.append(response.json()["api_response"]["annotation_id"])
+        assert datastore_connection.annotation.search(f"link.id:{annotation_target}", rows=0)["total"] == len(
+            created_ids
+        )
+    finally:
+        for annotation_id in created_ids:
+            datastore_connection.annotation.delete(annotation_id)
+
+
+def test_create_reserves_analyst_source_and_requires_write_privilege(
+    datastore_connection, login_session, annotation_target
+):
+    admin, host = login_session
+    url = f"{host}/api/v2/annotation"
+    automation_only_data = User(
+        {"uname": "annotation-bot-only", "name": "Annotation bot", "type": ["automation_basic"], "password": "unused"}
+        | {"classification": CLASSIFICATION.RESTRICTED}
+    ).as_primitives()
+    user_service.add_access_control(automation_only_data)
+    automation_reader_data = User(
+        {
+            "uname": "annotation-bot",
+            "name": "Annotation bot reader",
+            "type": ["user", "automation_basic"],
+            "classification": CLASSIFICATION.RESTRICTED,
+            "password": "unused",
+        }
+    ).as_primitives()
+    user_service.add_access_control(automation_reader_data)
+    datastore_connection.user.save(automation_only_data["uname"], automation_only_data)
+    datastore_connection.user.save(automation_reader_data["uname"], automation_reader_data)
+    annotation_id = None
+    write_annotation_id = None
+    only_annotation_id = None
+    try:
+        analyst = _whole_hit_note(annotation_target)
+        read_write_token = create_token("admin", ["R", "W"])
+        response = admin.post(url, json=analyst, headers={"Authorization": f"Bearer admin:{read_write_token}"})
+        assert response.status_code == 201, response.text
+        write_annotation_id = response.json()["api_response"]["annotation_id"]
+
+        # An automation_basic-only account can create non-analyst annotations, but cannot search.
+        only_token = create_token(automation_only_data["uname"], ["R", "W"])
+        only_headers = {"Authorization": f"Bearer {automation_only_data['uname']}:{only_token}"}
+        response = admin.post(url, json=analyst, headers=only_headers)
+        assert response.status_code == 400, response.text
+        assert "source.method" in response.json()["api_error_message"]
+
+        response = admin.post(
+            url,
+            json=_whole_hit_note(annotation_target, source={"method": "routine", "name": "Feed"}),
+            headers=only_headers,
+        )
+        assert response.status_code == 201, response.text
+        only_annotation_id = response.json()["api_response"]["annotation_id"]
+
+        # An automation account with user role and RESTRICTED clearance can create routine annotations.
+        reader_token = create_token(automation_reader_data["uname"], ["R", "W"])
+        reader_headers = {"Authorization": f"Bearer {automation_reader_data['uname']}:{reader_token}"}
+        response = admin.post(
+            url,
+            json=_whole_hit_note(annotation_target, source={"method": "routine", "name": "Feed"}),
+            headers=reader_headers,
+            params={"refresh": "wait_for"},
+        )
+        assert response.status_code == 201, response.text
+        annotation = response.json()["api_response"]
+        annotation_id = annotation["annotation_id"]
+        assert annotation["owner"] == automation_reader_data["uname"]
+        assert annotation["source"]["name"] == "Feed"
+
+        # automation_basic-only is denied annotation and hit search without user/admin role.
+        query = {"query": f"annotation_id:{annotation_id}"}
+        assert admin.get(f"{host}/api/v2/search/annotation", headers=only_headers, params=query).status_code == 403
+        assert admin.get(f"{host}/api/v2/search/hit", headers=only_headers, params=query).status_code == 403
+        response = admin.get(f"{host}/api/v2/search/annotation", headers=reader_headers, params=query)
+        assert response.status_code == 200, response.text
+        assert response.json()["api_response"]["total"] == 1
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+        if write_annotation_id:
+            datastore_connection.annotation.delete(write_annotation_id)
+        if only_annotation_id:
+            datastore_connection.annotation.delete(only_annotation_id)
+        datastore_connection.user.delete(automation_only_data["uname"])
+        datastore_connection.user.delete(automation_reader_data["uname"])
+
+
+def _connect(host, username, token=None):
+    ws = create_connection(f"{host.replace('http', 'ws', 1)}/socket/v1/connect", timeout=5)
+    ws.send(f"{username}:{token or create_token(username, ['R'])}")
+    assert json.loads(ws.recv())["username"] == username
+    # A broadcast round trip confirms the server registered the connection's listeners.
+    ws.send(json.dumps({"id": get_random_id(), "action": "test", "broadcast": True}))
+    assert json.loads(ws.recv())["type"] == "broadcast"
+    return ws
+
+
+def _next_annotation(ws, target_id):
+    while True:
+        event = json.loads(ws.recv())
+        if event["type"] == "annotations" and event["annotation"]["link"]["id"] == target_id:
+            return event
+
+
+def _assert_annotation_skipped(admin, reader, annotation_id):
+    marker = get_random_id()
+    admin.send(json.dumps({"id": marker, "action": "test", "broadcast": True}))
+    while True:
+        msg = json.loads(reader.recv())
+        if msg["type"] == "broadcast" and msg["event"]["id"] == marker:
+            return
+        assert msg["type"] != "annotations" or msg["annotation"]["annotation_id"] != annotation_id
+
+
+def _assert_closed_unauthorized(reader, annotation_id):
+    while True:
+        frame = reader.recv_frame()
+        if frame.opcode == ABNF.OPCODE_CLOSE:
+            close_code = struct.unpack("!H", frame.data[:2])[0]
+            close_payload = json.loads(frame.data[2:].decode("utf-8"))
+            assert close_code == 1008
+            assert close_payload["status"] == 401
+            assert close_payload["error"] is True
+            return
+        msg = json.loads(frame.data.decode("utf-8"))
+        assert msg["type"] != "annotations" or msg["annotation"]["annotation_id"] != annotation_id
+
+
+def test_socket_only_delivers_readable_annotations(datastore_connection, login_session, annotation_target):
+    session, host = login_session
+    reader_user = datastore_connection.user.get("huey")
+    original_clearance = reader_user.classification
+    original_access_control = reader_user.access_control
+    reader_user.classification = CLASSIFICATION.RESTRICTED
+    _, reader_user.access_control = user_service.build_access_control(CLASSIFICATION.RESTRICTED)
+    datastore_connection.user.save("huey", reader_user)
+    reader_token = create_token("huey", ["R"])
+    annotation_ids = []
+    admin = reader = None
+    try:
+        admin = _connect(host, "admin")
+        reader = _connect(host, "huey", reader_token)
+        for classification, access in (
+            (CLASSIFICATION.RESTRICTED, "allowed"),
+            (CLASSIFICATION.RESTRICTED, "restricted"),
+            (CLASSIFICATION.UNRESTRICTED, "allowed"),
+        ):
+            if access == "restricted":
+                reader_user.classification = CLASSIFICATION.UNRESTRICTED
+                _, reader_user.access_control = user_service.build_access_control(CLASSIFICATION.UNRESTRICTED)
+                datastore_connection.user.save("huey", reader_user)
+            response = session.post(
+                f"{host}/api/v2/annotation",
+                json=_whole_hit_note(annotation_target, classification=classification),
+            )
+            assert response.status_code == 201, response.text
+            annotation = response.json()["api_response"]
+            annotation_ids.append(annotation["annotation_id"])
+            event = _next_annotation(admin, annotation_target)
+            assert event["action"] == "created"
+            assert event["annotation"] == annotation
+            assert event["version"] == response.headers["ETag"]
+
+            if access == "allowed":
+                assert _next_annotation(reader, annotation_target)["annotation"]["annotation_id"] == annotation_ids[-1]
+            elif access == "restricted":
+                _assert_annotation_skipped(admin, reader, annotation_ids[-1])
+
+        # When the connection credential expires or is revoked, the server closes the socket with 1008 / 401.
+        auth_service._get_token_store("huey").remove(reader_token)
+        response = session.post(
+            f"{host}/api/v2/annotation",
+            json=_whole_hit_note(annotation_target, classification=CLASSIFICATION.UNRESTRICTED),
+        )
+        assert response.status_code == 201, response.text
+        annotation_ids.append(response.json()["api_response"]["annotation_id"])
+        assert _next_annotation(admin, annotation_target)["annotation"]["annotation_id"] == annotation_ids[-1]
+        _assert_closed_unauthorized(reader, annotation_ids[-1])
+    finally:
+        if admin:
+            admin.close()
+        if reader:
+            reader.close()
+        reader_user.classification = original_clearance
+        reader_user.access_control = original_access_control
+        datastore_connection.user.save("huey", reader_user)
+        for annotation_id in annotation_ids:
+            datastore_connection.annotation.delete(annotation_id)
+
+
+def test_random_data_can_seed_annotations(datastore_connection, login_session, annotation_target):
+    session, host = login_session
+    try:
+        create_annotations(datastore_connection, hit_query=f"howler.id:{annotation_target}")
+        response = session.get(f"{host}/api/v2/search/annotation", params={"query": f"link.id:{annotation_target}"})
+        assert response.status_code == 200, response.text
+        (item,) = response.json()["api_response"]["items"]
+        assert item["source"]["method"] == "routine"
+        assert item["link"]["type"] == "hit"
+    finally:
+        datastore_connection.annotation.delete_by_query(f"link.id:{annotation_target}")
+
+
+def test_create_accepts_hyphenated_uuid_hit_and_dotted_source_details(datastore_connection, login_session):
+    session, host = login_session
+    uuid_hit_id = str(uuid4())
+    datastore_connection.hit.save(
+        uuid_hit_id,
+        Hit({"howler": {"id": uuid_hit_id, "analytic": "Sentinel analytic", "hash": "a"}, "message": "hello"}),
+        refresh="wait_for",
+    )
+    annotation_ids = []
+    try:
+        for link in (f"$hit:{uuid_hit_id}:message", {"type": "hit", "id": uuid_hit_id, "field": "message"}):
+            response = session.post(
+                f"{host}/api/v2/annotation",
+                params={"refresh": "wait_for"},
+                json={
+                    "link": link,
+                    "rationale": "UUID target",
+                    "source": {"method": "analyst", "details": {"nested.key": "preserved"}},
+                },
+            )
+            assert response.status_code == 201, response.text
+            created = response.json()["api_response"]
+            annotation_ids.append(created["annotation_id"])
+            assert created["link"]["id"] == uuid_hit_id
+            assert created["value"] == "hello"
+            assert created["source"]["details"] == {"nested.key": "preserved"}
+    finally:
+        for annotation_id in annotation_ids:
+            datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.hit.delete(uuid_hit_id)
+
+
+def test_create_reuses_loaded_lookups_for_mitre_descriptor(datastore_connection, annotation_target, monkeypatch):
+    client = _mocked_annotation_client(datastore_connection, monkeypatch)
+    monkeypatch.setattr(
+        config_service,
+        "lookups",
+        {"tactics": {"TA0001": {"key": "TA0001", "name": "Initial Access"}}, "techniques": {}},
+    )
+    monkeypatch.setattr(loader, "get_lookups", Mock(side_effect=AssertionError("should reuse config_service.lookups")))
+
+    annotation_id = None
+    try:
+        response = client.post(
+            "/api/v2/annotation",
+            json={
+                "link": f"$hit:{annotation_target}",
+                "descriptor": {
+                    "framework": "mitre att&ck",
+                    "code": "TA0001",
+                    "scope": "tactic",
+                    "version": "15",
+                    "definition": "Initial access tactic",
+                },
+                "source": {"method": "analyst"},
+            },
+            headers={"Authorization": "Basic mocked"},
+        )
+        assert response.status_code == 201, response.text
+        assert response.json is not None
+        created = response.json["api_response"]
+        annotation_id = created["annotation_id"]
+        assert created["descriptor"]["title"] == "Initial Access"
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+
+
+def test_ilm_annotation_create_records_target_index_and_waits_for_refresh(
+    datastore_connection, annotation_target, monkeypatch
+):
+    admin_user = datastore_connection.user.get("admin")
+    hit_col = datastore_connection.hit
+    ann_col = datastore_connection.annotation
+
+    monkeypatch.setattr(hit_col, "ilm_config", ILMIndexConfig(enabled=True))
+    monkeypatch.setattr(ann_col, "ilm_config", ILMIndexConfig(enabled=True))
+    save_spy = Mock(wraps=ann_col.save)
+    monkeypatch.setattr(ann_col, "save", save_spy)
+    monkeypatch.setattr(comms_service, "emit", Mock())
+
+    annotation_id = None
+    try:
+        created, _ = annotation_service.create_annotation(
+            _whole_hit_note(annotation_target),
+            user=admin_user,
+            ds=datastore_connection,
+        )
+        annotation_id = created["annotation_id"]
+        assert save_spy.call_args.kwargs["refresh"] == "wait_for"
+        assert created["snapshot"]["original_version"].startswith(f"{hit_col.index_name}---")
+    finally:
+        if annotation_id:
+            ann_col.delete(annotation_id)
+
+
+def test_dispatch_cache_scope_deduplicates_identical_credentials_per_event(datastore_connection, monkeypatch):
+    app = Flask(__name__)
+    token = create_token("admin", ["R"])
+    credential = f"admin:{token}"
+    user_get_spy = Mock(wraps=datastore_connection.user.get_if_exists)
+    monkeypatch.setattr(datastore_connection.user, "get_if_exists", user_get_spy)
+    monkeypatch.setattr("howler.security.socket.datastore", lambda: datastore_connection)
+
+    lookup_a = _reader_lookup(app, "admin", credential)
+    lookup_b = _reader_lookup(app, "admin", credential)
+
+    with dispatch_cache_scope():
+        assert lookup_a() is not None
+        assert lookup_b() is not None
+    assert user_get_spy.call_count == 1
+
+    with dispatch_cache_scope():
+        assert lookup_a() is not None
+    assert user_get_spy.call_count == 2
+
+
+def test_reader_lookup_jwt_revalidation_and_error_caching(datastore_connection, monkeypatch):
+    from jwt import InvalidTokenError
+
+    from howler.common.exceptions import HowlerException
+    from howler.services import jwt_service
+
+    app = Flask(__name__)
+    jwt_credential = "header.payload.signature"
+    user_get_spy = Mock(wraps=datastore_connection.user.get_if_exists)
+    monkeypatch.setattr(datastore_connection.user, "get_if_exists", user_get_spy)
+    monkeypatch.setattr("howler.security.socket.datastore", lambda: datastore_connection)
+
+    decode_mock = Mock(return_value={"sub": "admin"})
+    monkeypatch.setattr(jwt_service, "decode", decode_mock)
+
+    lookup = _reader_lookup(app, "admin", jwt_credential)
+    with dispatch_cache_scope():
+        assert lookup() is not None
+        assert lookup() is not None
+    decode_mock.assert_called_once_with(jwt_credential, validate_audience=True)
+    assert user_get_spy.call_count == 1
+
+    for exc in (InvalidTokenError("expired"), HowlerException("bad jwks")):
+        decode_mock = Mock(side_effect=exc)
+        monkeypatch.setattr(jwt_service, "decode", decode_mock)
+        user_get_spy.reset_mock()
+        with dispatch_cache_scope():
+            assert lookup() is None
+            assert lookup() is None
+        decode_mock.assert_called_once_with(jwt_credential, validate_audience=True)
+        user_get_spy.assert_not_called()
+
+
+def test_target_reclassification_preserves_annotation_classification(datastore_connection, login_session):
+    admin, host = login_session
+    hit_id = _create_target(datastore_connection, "Sensitive telemetry").howler.id
+    reader_uname = f"reader-{get_random_id()}"
+    datastore_connection.user.save(
+        reader_uname,
+        User(
+            {
+                "uname": reader_uname,
+                "name": "Unrestricted Reader",
+                "type": ["user"],
+                "classification": CLASSIFICATION.UNRESTRICTED,
+                "password": "unused",
+            }
+        ),
+    )
+    reader_headers = {"Authorization": f"Bearer {reader_uname}:{create_token(reader_uname, ['R'])}"}
+    annotation_id = None
+
+    def assert_reader_sees_annotation():
+        response = admin.get(f"{host}/api/v2/annotation/{annotation_id}", headers=reader_headers)
+        assert response.status_code == 200
+        assert response.json()["api_response"]["classification"] == CLASSIFICATION.UNRESTRICTED
+        assert response.json()["api_response"]["value"] == "Sensitive telemetry"
+        search = admin.get(
+            f"{host}/api/v2/search/annotation",
+            headers=reader_headers,
+            params={"query": f"annotation_id:{annotation_id}"},
+        )
+        assert search.status_code == 200
+        assert search.json()["api_response"]["total"] == 1
+
+    try:
+        create_resp = admin.post(
+            f"{host}/api/v2/annotation",
+            json=_whole_hit_note(hit_id, link=f"$hit:{hit_id}:message"),
+            params={"refresh": "wait_for"},
+        )
+        assert create_resp.status_code == 201, create_resp.text
+        annotation_id = create_resp.json()["api_response"]["annotation_id"]
+        assert_reader_sees_annotation()
+
+        # Mismatched embedded howler.id is rejected during overwrite.
+        mismatch = {"howler": {"id": "other-id"}, "classification": CLASSIFICATION.RESTRICTED}
+        mismatch_v1 = admin.put(f"{host}/api/v1/hit/{hit_id}/overwrite", json=mismatch)
+        assert mismatch_v1.status_code == 400
+        mismatch_v2 = admin.patch(f"{host}/api/v2/ingest/hit/{hit_id}/overwrite", json=mismatch)
+        assert mismatch_v2.status_code == 400
+
+        # Reclassifying the target leaves the annotation's own classification readable.
+        overwrite_resp = admin.put(
+            f"{host}/api/v1/hit/{hit_id}/overwrite",
+            json={"classification": CLASSIFICATION.RESTRICTED},
+            params={"refresh": "wait_for"},
+        )
+        assert overwrite_resp.status_code == 200, overwrite_resp.text
+        assert_reader_sees_annotation()
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.hit.delete(hit_id)
+        datastore_connection.user.delete(reader_uname)
+
+
+@pytest.mark.parametrize("delete_path", ["/api/v1/hit", "/api/v2/ingest/hit"])
+def test_hit_deletion_removes_linked_annotations(datastore_connection, login_session, delete_path):
+    admin, host = login_session
+    hit_id = _create_target(datastore_connection).howler.id
+    annotation_id = None
+    try:
+        resp = admin.post(
+            f"{host}/api/v2/annotation",
+            json=_whole_hit_note(hit_id, link=f"$hit:{hit_id}:message"),
+            params={"refresh": "wait_for"},
+        )
+        assert resp.status_code == 201, resp.text
+        annotation_id = resp.json()["api_response"]["annotation_id"]
+
+        delete_resp = admin.delete(f"{host}{delete_path}", json=[hit_id], params={"refresh": "wait_for"})
+        assert delete_resp.status_code == 204
+        assert admin.get(f"{host}/api/v2/annotation/{annotation_id}").status_code == 404
+        search = admin.get(f"{host}/api/v2/search/annotation", params={"query": f"annotation_id:{annotation_id}"})
+        assert search.json()["api_response"]["total"] == 0
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.hit.delete(hit_id)

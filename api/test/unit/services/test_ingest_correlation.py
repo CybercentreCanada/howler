@@ -151,7 +151,7 @@ class TestIngestedAlertsCorrelation:
         assert hit_item.value == "ingested-hit-1"
         assert hit_item.name == "incoming"
 
-        mock_ds.case.get.assert_called_once_with("case-1", as_obj=True, version=True)
+        mock_ds.case.get.assert_called_with("case-1", as_obj=True, version=True)
         mock_ds.hit.get.assert_called_once_with("ingested-hit-1", as_obj=True, version=True)
         assert hit.howler.related == ["case-1"]
         mock_ds.hit.get_bulk_plan.return_value.add_script_update_operation.assert_called_once_with(
@@ -363,7 +363,7 @@ class TestIngestedEventsCorrelation:
         event_item = next(i for i in case.items if i.type == "event")
         assert event_item.value == "obs-1"
 
-        mock_ds.case.get.assert_called_once_with("case-1", as_obj=True, version=True)
+        mock_ds.case.get.assert_called_with("case-1", as_obj=True, version=True)
         mock_ds.event.get.assert_called_once_with(key="obs-1", as_obj=True, version=True)
         assert event.howler.related == ["case-1"]
         mock_ds.event.get_bulk_plan.return_value.add_script_update_operation.assert_called_once_with(

@@ -197,8 +197,8 @@ def _delete_hit_page(ds: HowlerDatastore, page_ids: list[str], predicate: dict, 
         deleted.extend(hit_id for hit_id in ids if hit_id not in survivors)
 
 
-def _clean_references(ds: HowlerDatastore, deleted_ids: list[str], affected_cases: set[str]) -> None:
-    """Remove case items and howler.related entries that point at deleted hits."""
+def _clean_case_items(ds: HowlerDatastore, deleted_ids: list[str], affected_cases: set[str]) -> None:
+    """Remove case items that point at deleted hits."""
     deleted = set(deleted_ids)
     case_ids: set[str] = set()
     for ids in chunk(deleted_ids, QUERY_CHUNK_SIZE):
@@ -215,6 +215,9 @@ def _clean_references(ds: HowlerDatastore, deleted_ids: list[str], affected_case
             )
             affected_cases.add(case_id)
 
+
+def _clean_related_hits(ds: HowlerDatastore, deleted_ids: list[str]) -> None:
+    """Remove howler.related entries that point at deleted hits."""
     for ids in chunk(deleted_ids, UPDATE_CHUNK_SIZE):
         updated = ds.hit.update_by_query(
             _id_query("howler.related", ids),
@@ -223,6 +226,13 @@ def _clean_references(ds: HowlerDatastore, deleted_ids: list[str], affected_case
         )
         if updated is False:
             raise RuntimeError("Failed to remove howler.related references for retention page")
+
+
+def _clean_annotations(ds: HowlerDatastore, deleted_ids: list[str]) -> None:
+    """Remove annotations that point at deleted hits."""
+    from howler.services import annotation_service
+
+    annotation_service.delete_target_annotations("hit", deleted_ids, refresh="true", ds=ds)
 
 
 def _process_hit_page(
@@ -234,7 +244,7 @@ def _process_hit_page(
     affected_cases: set[str],
     outcome: _Outcome,
 ) -> None:
-    """Delete one page of hits and clean references for all confirmed deletions."""
+    """Delete one page of hits and independently clean references for confirmed deletions."""
     logger.info("Processing retention page %d (%d hit(s))", page_num, len(page_ids))
     deleted_ids: list[str] = []
     page_failed = False
@@ -252,17 +262,24 @@ def _process_hit_page(
 
     if deleted_ids:
         outcome.deleted += len(deleted_ids)
-        try:
-            _clean_references(ds, deleted_ids, affected_cases)
-        except Exception:
-            page_failed = True
-            logger.error(
-                "Retention reference cleanup failed for page %d (%d hit(s)) — continuing. query=%s",
-                page_num,
-                len(deleted_ids),
-                query,
-                exc_info=True,
-            )
+        cleanup_steps = (
+            ("case-item", lambda: _clean_case_items(ds, deleted_ids, affected_cases)),
+            ("related-hit", lambda: _clean_related_hits(ds, deleted_ids)),
+            ("annotation", lambda: _clean_annotations(ds, deleted_ids)),
+        )
+        for step_name, cleanup in cleanup_steps:
+            try:
+                cleanup()
+            except Exception:
+                page_failed = True
+                logger.error(
+                    "Retention %s cleanup failed for page %d (%d hit(s)) — continuing. query=%s",
+                    step_name,
+                    page_num,
+                    len(deleted_ids),
+                    query,
+                    exc_info=True,
+                )
 
     if page_failed:
         outcome.failed_pages += 1

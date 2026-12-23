@@ -279,6 +279,58 @@ class TestExists:
             track_total_hits=True,
         )
 
+    @pytest.mark.parametrize(
+        ("version", "expected"), [("testcol-000002---7---2", True), ("testcol-000002---6---2", False)]
+    )
+    def test_exists_with_version_only_matches_that_searchable_revision(
+        self, mock_datastore: MagicMock, version: str, expected: bool
+    ):
+        """A filtered check bound to a version fails closed when the searchable revision differs."""
+        col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
+        mock_datastore.client.search.return_value = {
+            "hits": {"hits": [{"_index": "testcol-000002", "_id": "doc", "_seq_no": 7, "_primary_term": 2}]}
+        }
+
+        assert col.exists("doc", access_control="howler.analytic:allowed", version=version) is expected
+        assert mock_datastore.client.search.call_args.kwargs["seq_no_primary_term"] is True
+
+    def test_exists_refreshes_only_when_requested_revision_is_not_searchable(self, mock_datastore: MagicMock):
+        """A just-written revision is refreshed into search before the filter is applied."""
+        col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
+        revision = {"hits": {"hits": [{"_index": "testcol-000002", "_id": "doc", "_seq_no": 7, "_primary_term": 2}]}}
+        unsearchable = {"hits": {"hits": []}}
+        mock_datastore.client.search.side_effect = [unsearchable, revision]
+
+        with patch.object(col, "refresh_all") as mock_refresh:
+            assert col.exists("doc", access_control="howler.analytic:allowed", version="testcol-000002---7---2") is True
+
+        mock_refresh.assert_called_once_with()
+        assert mock_datastore.client.search.call_count == 2
+        first, second = mock_datastore.client.search.call_args_list
+        assert "bool" not in first.kwargs["query"]
+        assert second.kwargs["query"]["bool"]["filter"] == [{"query_string": {"query": "howler.analytic:allowed"}}]
+
+        mock_datastore.client.search.reset_mock(side_effect=True)
+        mock_datastore.client.search.side_effect = [revision, revision]
+        with patch.object(col, "refresh_all") as mock_refresh:
+            assert col.exists("doc", access_control="howler.analytic:allowed", version="testcol-000002---7---2") is True
+
+        mock_refresh.assert_not_called()
+
+    def test_exists_denies_newer_revision_after_refresh(self, mock_datastore: MagicMock):
+        """A revision that never matches the requested version is still denied after refreshing."""
+        col: Any = _make_collection(mock_datastore, ilm_config=ILMIndexConfig(warm="30d"))
+        newer = {"hits": {"hits": [{"_index": "testcol-000002", "_id": "doc", "_seq_no": 8, "_primary_term": 2}]}}
+        mock_datastore.client.search.return_value = newer
+
+        with patch.object(col, "refresh_all") as mock_refresh:
+            assert (
+                col.exists("doc", access_control="howler.analytic:allowed", version="testcol-000002---7---2") is False
+            )
+
+        mock_refresh.assert_called_once_with()
+        assert mock_datastore.client.search.call_count == 2
+
     def test_exists_falls_back_to_search_after_bad_request(self, mock_datastore, caplog):
         """Unexpected multi-index alias errors recover through the alias-safe search."""
         col = _make_collection(mock_datastore)

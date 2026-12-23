@@ -374,8 +374,19 @@ class TestFuzzyEndpointAudit:
     def test_audits_search_with_trimmed_query_and_indexes(self, monkeypatch, request_context):
         """Fuzzy endpoint should emit an audit event with normalized query and index list."""
         from howler.api.v2.fuzzy import fuzzy_search as fuzzy_endpoint
+        from howler.odm.models.user import User
 
-        user = {"uname": "audit_user", "type": ["admin", "user"], "api_quota": 1000, "access_control": "ac:TLP:W"}
+        user = User(
+            {
+                "uname": "audit_user",
+                "name": "Audit User",
+                "type": ["admin", "user"],
+                "api_quota": 1000,
+                "access_control": "ac:TLP:W",
+                "password": "unused",
+                "is_active": True,
+            }
+        )
         audit_mock = MagicMock()
         fuzzy_search_mock = MagicMock(return_value={"offset": 0, "rows": 0, "total": 0, "items": []})
 
@@ -402,8 +413,19 @@ class TestFuzzyEndpointAudit:
     def test_does_not_audit_when_query_missing_or_empty(self, monkeypatch, request_context):
         """Invalid empty query should fail before the endpoint emits an audit event."""
         from howler.api.v2.fuzzy import fuzzy_search as fuzzy_endpoint
+        from howler.odm.models.user import User
 
-        user = {"uname": "audit_user", "type": ["admin", "user"], "api_quota": 1000, "access_control": "ac:TLP:W"}
+        user = User(
+            {
+                "uname": "audit_user",
+                "name": "Audit User",
+                "type": ["admin", "user"],
+                "api_quota": 1000,
+                "access_control": "ac:TLP:W",
+                "password": "unused",
+                "is_active": True,
+            }
+        )
         audit_mock = MagicMock()
 
         monkeypatch.setattr("howler.security.login.auth_service.bearer_auth", lambda *_args, **_kwargs: (user, ["R"]))

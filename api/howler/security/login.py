@@ -126,6 +126,8 @@ class api_login:  # noqa: D101, N801
 
                 if not user:
                     raise AuthenticationException("No authenticated user found")
+                if not user.is_active:
+                    raise AuthenticationException("User account is inactive")
 
                 # User impersonation. Basically, we want to allow a user (read: a service account) to authenticate as
                 # another user. A use case for this would be, for example, writing alerts to howler on behalf of a
@@ -168,9 +170,11 @@ class api_login:  # noqa: D101, N801
                     )
                     impersonator = user
                     user, priv = impersonated_user, impersonated_priv
+                    if not user.is_active:
+                        raise AuthenticationException("User account is inactive")
 
                 # Ensure that the provided api key allows access to this API
-                if not priv or not set(self.required_priv) & set(priv):
+                if not set(self.required_priv) & set(priv or []):
                     raise AccessDeniedException("You do not have access to this API.")
 
                 # Make sure the user has the correct type for this endpoint

@@ -120,3 +120,43 @@ class TestEmitDebugInProcess:
         finally:
             comms_service.handlers.clear()
             comms_service.handlers.update(original)
+
+    @patch("howler.services.comms_service.logger")
+    @patch("howler.services.comms_service._get_sender")
+    @patch("howler.services.comms_service.DEBUG", True)
+    @patch("howler.services.comms_service._watcher_started", False)
+    def test_emit_isolates_handler_errors_and_still_publishes(self, mock_get_sender, mock_logger):
+        """A failing in-process handler does not stop other handlers or Redis publishing."""
+        mock_sender = MagicMock()
+        mock_get_sender.return_value = mock_sender
+        bad_handler = MagicMock(side_effect=RuntimeError("boom"))
+        good_handler = MagicMock()
+        payload = {"key": "value"}
+        original = comms_service.handlers.copy()
+        try:
+            comms_service.handlers["test_event"] = [bad_handler, good_handler]
+
+            comms_service.emit("test_event", payload)
+
+            mock_logger.exception.assert_called_once_with("Error in event handler for %s", "test_event")
+            good_handler.assert_called_once_with(payload)
+            mock_sender.send.assert_called_once_with("test_event", {"__event__": "test_event", "__payload__": payload})
+        finally:
+            comms_service.handlers.clear()
+            comms_service.handlers.update(original)
+
+
+class TestEmitCase:
+    """Tests for comms_service.emit_case."""
+
+    @patch("howler.services.comms_service.emit")
+    def test_emit_case_emits_cases_event_with_primitives_and_version(self, mock_emit):
+        """emit_case publishes the case primitives and version under the 'cases' event."""
+        case = MagicMock()
+        case.as_primitives.return_value = {"case_id": "case-1", "title": "T"}
+
+        comms_service.emit_case(case, "case-1-version")
+
+        mock_emit.assert_called_once_with(
+            "cases", {"case": {"case_id": "case-1", "title": "T"}, "version": "case-1-version"}
+        )

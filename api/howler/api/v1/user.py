@@ -1,6 +1,6 @@
 import re
 from hashlib import sha256
-from typing import Any
+from typing import Any, Literal
 
 from flask import request
 
@@ -78,7 +78,7 @@ def who_am_i(**kwargs):
 @user_api.route("/<username>", methods=["POST"])
 @api_login(required_type=["admin"])
 @parse_parameters(refresh=parse_refresh)
-def add_user_account(username, **kwargs):
+def add_user_account(username: str, refresh: Literal["true", "false", "wait_for"] | None = None, **kwargs: Any):
     """Add a user to the system
 
     Variables:
@@ -107,7 +107,6 @@ def add_user_account(username, **kwargs):
      "success": true             # Saving the user info succeded
     }
     """
-    refresh = kwargs.get("refresh")
     data = request.json
     if not isinstance(data, dict):
         return bad_request(err="Invalid data format")
@@ -144,7 +143,9 @@ def add_user_account(username, **kwargs):
         storage.user_avatar.save(username, avatar)
 
     try:
-        return ok({"success": storage.user.save(username, User(data), refresh=refresh)})
+        user_data = User(data).as_primitives()
+        user_service.apply_default_access_control(user_data)
+        return ok({"success": bool(storage.user.save(username, user_data, refresh=refresh))})
     except ValueError as e:
         return bad_request(err=str(e))
 
@@ -310,7 +311,7 @@ def set_user_account(username: str, **kwargs):  # noqa: C901
         data["classification"] = user_service.get_dynamic_classification(data)
 
         ret_val = user_service.save_user_account(username, data, kwargs["user"], refresh=refresh)
-        return ok({"success": ret_val})
+        return ok({"success": bool(ret_val)})
     except AccessDeniedException as e:
         return forbidden(err=str(e))
     except (InvalidDataException, HowlerValueError) as e:

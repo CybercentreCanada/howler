@@ -31,6 +31,7 @@ The following indexes can be populated with test data:
 - **overviews** - Markdown-based overview templates with Handlebars support
 - **views** - Saved search queries and filters
 - **hits** - Alert data
+- **annotations** - Annotations on existing hits (hits must exist first)
 - **analytics** - Analytic definitions with rules and triage settings
 - **actions** - Automated action configurations
 - **dossiers** - Investigation case files

@@ -55,6 +55,7 @@ def _build_user() -> User:
     # real fixture users whose Redis quota slots get exhausted by integration
     # tests. Force a unique uname so this ephemeral test user never collides.
     user_data.uname = f"test_{uuid.uuid4().hex[:12]}"
+    user_data.is_active = True
 
     return user_data
 

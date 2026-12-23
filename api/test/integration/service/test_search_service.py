@@ -289,6 +289,7 @@ def test_search_access_control_added_to_filters(datastore):
     user = MagicMock()
     user.access_control = "__access_lvl__:[0 TO 100]"
     user.classification = None
+    user.type = ["admin"]
 
     with patch.object(client, "search", side_effect=capture_search):
         search_service.search("hit", query="howler.id:*", user=user)
@@ -301,25 +302,35 @@ def test_search_access_control_added_to_filters(datastore):
 
 
 def test_search_access_control_none_adds_no_extra_filter(datastore):
-    """When a user has no access_control, no extra filter is appended."""
+    """When an admin has no access_control no filter is added; non-admins fail closed."""
     client = search_service.datastore().ds.client
 
     captured_kwargs = {}
     original_search = client.search
 
     def capture_search(**kwargs):
+        captured_kwargs.clear()
         captured_kwargs.update(kwargs)
         return original_search(**kwargs)
 
-    user = MagicMock()
-    user.access_control = None
-    user.classification = None
+    admin_user = MagicMock()
+    admin_user.access_control = None
+    admin_user.classification = None
+    admin_user.type = ["admin", "user"]
+
+    reader_user = MagicMock()
+    reader_user.access_control = None
+    reader_user.classification = None
+    reader_user.type = ["user"]
 
     with patch.object(client, "search", side_effect=capture_search):
-        search_service.search("hit", query="howler.id:*", user=user)
+        search_service.search("hit", query="howler.id:*", user=admin_user)
+        assert len(captured_kwargs["query"]["bool"]["filter"]) == 0
 
-    query_body_filter = captured_kwargs["query"]["bool"]["filter"]
-    assert len(query_body_filter) == 0
+        search_service.search("hit", query="howler.id:*", user=reader_user)
+        reader_filters = captured_kwargs["query"]["bool"]["filter"]
+        assert len(reader_filters) == 1
+        assert "__access_lvl__:[0 TO 100]" in reader_filters[0]["query_string"]["query"]
 
 
 def test_search_access_control_combined_with_filters(datastore):
@@ -336,6 +347,7 @@ def test_search_access_control_combined_with_filters(datastore):
     user = MagicMock()
     user.access_control = "__access_lvl__:[0 TO 200]"
     user.classification = None
+    user.type = ["admin"]
 
     with patch.object(client, "search", side_effect=capture_search):
         search_service.search(
@@ -966,16 +978,17 @@ class TestFacet:
         user = _build_user()
 
         hit_collection = MagicMock()
+        hit_collection.return_value.name = "howler-hit"
         hit_collection.return_value.index_name = "howler-hit_hot"
         hit_collection.return_value.fields.return_value = {"howler.analytic": {}}
 
         event_collection = MagicMock()
+        event_collection.return_value.name = "howler-event"
         event_collection.return_value.index_name = "howler-event_hot"
         event_collection.return_value.fields.return_value = {"howler.analytic": {}}
 
         get_collection_mock = MagicMock(side_effect=[hit_collection, event_collection])
         monkeypatch.setattr(search_service, "get_collection", get_collection_mock)
-        monkeypatch.setattr(search_service, "has_access_control", lambda _index: False)
 
         search_mock = MagicMock(
             return_value={"aggregations": {"howler.analytic": {"buckets": [{"key": "AnalyticA", "doc_count": 8}]}}}
@@ -997,7 +1010,7 @@ class TestFacet:
         assert get_collection_mock.call_count == 2
 
         search_kwargs = search_mock.call_args.kwargs
-        assert search_kwargs["index"] == "howler-hit_hot,howler-event_hot"
+        assert search_kwargs["index"] == "howler-hit,howler-event"
 
     def test_facet_invalid_index_raises_search_exception(self, monkeypatch):
         user = _build_user()
@@ -1010,10 +1023,10 @@ class TestFacet:
         user = _build_user()
 
         collection = MagicMock()
+        collection.return_value.name = "howler-hit"
         collection.return_value.index_name = "howler-hit_hot"
         collection.return_value.fields.return_value = {"howler.analytic": {}}
         monkeypatch.setattr(search_service, "get_collection", lambda _index, _user: collection)
-        monkeypatch.setattr(search_service, "has_access_control", lambda _index: False)
 
         search_mock = MagicMock(
             return_value={"aggregations": {"howler.analytic": {"buckets": [{"key": "AnalyticA", "doc_count": 5}]}}}
@@ -1039,10 +1052,10 @@ class TestFacet:
         user = _build_user()
 
         collection = MagicMock()
+        collection.return_value.name = "howler-hit"
         collection.return_value.index_name = "howler-hit_hot"
         collection.return_value.fields.return_value = {"howler.analytic": {}}
         monkeypatch.setattr(search_service, "get_collection", lambda _index, _user: collection)
-        monkeypatch.setattr(search_service, "has_access_control", lambda _index: True)
 
         search_mock = MagicMock(return_value={"aggregations": {"howler.analytic": {"buckets": []}}})
         monkeypatch.setattr(

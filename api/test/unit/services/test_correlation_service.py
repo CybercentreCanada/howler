@@ -632,6 +632,9 @@ def _setup_ds(
     mock_ds.case.get.side_effect = lambda cid, *args, **kwargs: versioned_get(
         cases, case_versions, cid, *args, **kwargs
     )
+    mock_ds.case.multiget.side_effect = lambda case_ids, **kwargs: {
+        case_id: versioned_get(cases, case_versions, case_id, **kwargs) for case_id in case_ids if cases.get(case_id)
+    }
     mock_ds.hit.get.side_effect = lambda *args, **kwargs: versioned_get(hits, hit_versions, *args, **kwargs)
     mock_ds.event.get.side_effect = lambda *args, **kwargs: versioned_get(events, event_versions, *args, **kwargs)
     mock_ds.__getitem__.side_effect = lambda item_type: getattr(mock_ds, item_type)
@@ -715,7 +718,7 @@ class TestProcessBatch:
             "case-1", case, index="howler-case", fields=["items", "targets", "threats", "indicators"]
         )
         mock_ds.case.bulk.assert_called_once_with(mock_ds.case.get_bulk_plan.return_value, refresh="wait_for")
-        mock_comms.emit.assert_called_once_with("cases", {"case": case.as_primitives()})
+        mock_comms.emit_case.assert_called_once_with(case, "case-1-seq---case-1-term")
 
     @patch("howler.services.correlation_service.comms_service")
     @patch("howler.services.correlation_service.search_service")
@@ -1157,7 +1160,7 @@ class TestCorrelationBulkRouting:
         mock_ds.hit.bulk.side_effect = _bulk_hit
         mock_ds.event.bulk.side_effect = _bulk_event
         mock_ds.case.bulk.side_effect = lambda _plan, refresh=None: (persisted.append(f"case:{refresh}"), True)[1]
-        mock_comms.emit.side_effect = lambda *_args, **_kwargs: persisted.append("notify")
+        mock_comms.emit_case.side_effect = lambda *_args, **_kwargs: persisted.append("notify")
 
         with patch.object(correlation_service.case_service, "datastore", return_value=mock_ds):
             added = correlation_service.process_batch([hit_old_id, hit_current_id, event_old_id, event_current_id])
@@ -1201,7 +1204,11 @@ class TestCorrelationBulkRouting:
             for operation in plan.operations
         )
 
+        # Each case is read once to plan the write; one multi-get reloads the saved revisions to emit.
         assert mock_ds.case.get.call_count == 2
+        mock_ds.case.multiget.assert_called_once()
+        assert len(mock_ds.case.multiget.call_args.args[0]) == 2
+        assert mock_ds.case.multiget.call_args.kwargs == {"as_obj": True, "error_on_missing": False, "version": True}
         assert all(call.kwargs == {"as_obj": True, "version": True} for call in mock_ds.case.get.call_args_list)
         versioned_hit_reads = [read for read in mock_ds.hit.get.call_args_list if read.kwargs.get("version")]
         versioned_event_reads = [read for read in mock_ds.event.get.call_args_list if read.kwargs.get("version")]
@@ -1404,7 +1411,7 @@ class TestCorrelationBulkRouting:
             }
         }
         mock_ds.case.bulk.assert_not_called()
-        mock_comms.emit.assert_not_called()
+        mock_comms.emit_case.assert_not_called()
 
 
 class TestCorrelationUnreachableBranches:
@@ -1661,7 +1668,7 @@ class TestAddOrMove:
         mock_ds.hit.bulk.assert_not_called()
         mock_ds.case.bulk.assert_called_once()
         correlation_env.recompute.assert_not_called()
-        correlation_env.comms.emit.assert_called_once_with("cases", {"case": case.as_primitives()})
+        correlation_env.comms.emit_case.assert_called_once_with(case, "case-1-seq---case-1-term")
 
         # Re-evaluating the item at its destination writes nothing and emits no event.
         mock_ds, changed = self._run(correlation_env, case, [rule], results, trigger="demote")
@@ -1795,7 +1802,7 @@ class TestAddOrMove:
         assert changed == 0
         assert existing_hit.parent == folder_a.id
         mock_ds.case.bulk.assert_not_called()
-        correlation_env.comms.emit.assert_not_called()
+        correlation_env.comms.emit_case.assert_not_called()
 
     def test_adds_hit_not_yet_in_case_on_non_create_trigger(self, correlation_env: CorrelationEnv):
         """A hit not yet in the case is added when a rule matches on a configured non-create trigger."""
@@ -1830,4 +1837,4 @@ class TestAddOrMove:
         actioned_folder = next(ci for ci in case.items if ci.type == "folder" and ci.name == "actioned")
         assert existing_hit.parent == actioned_folder.id
         mock_ds.case.bulk.assert_called_once()
-        correlation_env.comms.emit.assert_called_once()
+        correlation_env.comms.emit_case.assert_called_once()

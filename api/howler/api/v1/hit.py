@@ -38,7 +38,7 @@ from howler.odm.models.log import LogOperationType
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import comms_service, hit_service, ingest_service, post_write_service
+from howler.services import comms_service, hit_service, ingest_service, post_write_service, user_service
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.str_utils import sanitize_lucene_query
 
@@ -340,16 +340,20 @@ def overwrite_hit(
         return bad_request(err="The JSON payload must be a subset of a valid Hit object.")
 
     try:
+        flattened_new_fields = cast(dict[str, Any], cast(Any, hit_service.flatten)(new_fields))
+        ingest_service.validate_howler_id_unchanged(flattened_new_fields, id)
+
         new_hit = cast(
             dict[str, Any],
             merge(
                 hit_service.flatten(record.as_primitives(), odm=Hit),
-                hit_service.flatten(new_fields),
+                flattened_new_fields,
                 strategy=Strategy.REPLACE
                 if bool(request.args.get("replace", False, type=lambda v: v.lower() == "true"))
                 else Strategy.ADDITIVE,
             ),
         )
+        ingest_service.validate_howler_id_unchanged({"howler.id": new_hit.get("howler.id")}, id)
 
         if not is_classification_accessible(user, new_hit.get("classification")):
             return bad_request(err=f"Cannot set classification to {new_hit.get('classification')}")
@@ -504,7 +508,7 @@ def update_by_query(user: User, refresh: Literal["true", "false", "wait_for"] | 
         datastore().hit.update_by_query(
             query,
             operations,
-            access_control=user.access_control or None,
+            access_control=user_service.resolve_user_access_control(user),
             refresh=refresh,
         )
 
@@ -518,7 +522,7 @@ def update_by_query(user: User, refresh: Literal["true", "false", "wait_for"] | 
 @generate_swagger_docs()
 @hit_api.route("/user", methods=["GET"])
 @api_login(audit=True, required_priv=["R"])
-def get_assigned_hits(user, **kwargs):
+def get_assigned_hits(user: User, **kwargs: Any):
     """Get hits assigned to the user.
 
     Variables:
@@ -545,8 +549,9 @@ def get_assigned_hits(user, **kwargs):
 
     https://github.com/CybercentreCanada/howler-api/blob/main/howler/odm/models/hit.py
     """
-    uname = user["uname"]
+    uname = user.uname
     query = f"howler.assignment:{sanitize_lucene_query(uname)}"
+    access_control = user_service.resolve_user_access_control(user)
 
     try:
         result = hit_service.search(
@@ -557,7 +562,7 @@ def get_assigned_hits(user, **kwargs):
             sort=request.args.get("sort", None, type=str),
             fl=request.args.get("fl", None, type=str),
             timeout=request.args.get("timeout", None, type=int),
-            filters=[user.access_control] if user.access_control else None,
+            filters=[access_control] if access_control else None,
             as_obj=False,
         )
     except InvalidScrollTokenException:

@@ -67,16 +67,17 @@ def is_classification_accessible(
         return False
 
 
-# Fields that must never be modified through bulk/script-based update endpoints.
+# Fields that must never be modified through operation-based update endpoints.
 # ``classification`` is protected because script updates bypass ODM serialization,
 # so the derived access-control bookkeeping fields (``__access_lvl__``, etc.) would
 # silently diverge from the new classification string. The bookkeeping fields
 # themselves are protected because the search-time access filter is built directly
 # on them (``__access_lvl__:[0 TO <user_lvl>]``); rewriting them rewrites who can
-# see a document.
+# see a document. ``howler.id`` is the datastore identity and is immutable.
 PROTECTED_UPDATE_FIELDS = frozenset(
     {
         "classification",
+        "howler.id",
         "__access_lvl__",
         "__access_req__",
         "__access_grp1__",
@@ -86,22 +87,26 @@ PROTECTED_UPDATE_FIELDS = frozenset(
 
 
 def validate_bulk_operation_targets(operations: Iterable[tuple[str, str, Any] | OdmUpdateOperation]) -> None:
-    """Reject bulk update operations that target protected fields.
+    """Reject update operations that target protected fields.
 
     Bulk update endpoints execute operations as datastore scripts, which bypass
     ODM serialization. Operations on ``classification`` or its derived
     ``__access_*`` bookkeeping fields cannot be applied safely through this path
     and would allow users to alter document visibility (their own or others').
+    Operations on ``howler.id`` would change the record's datastore identity.
+    Operations on a parent (``SET howler``, ``DELETE howler id``) or child path of a
+    protected field are rejected too, since they can rewrite the protected value.
 
     Args:
         operations: List of ``(operation, key, value)`` tuples from the request.
 
     Raises:
-        HowlerValueError: If any operation targets a protected field.
+        HowlerValueError: If any operation targets a protected field or its parent or child paths.
     """
     for _, key, _ in operations:
-        if key in PROTECTED_UPDATE_FIELDS:
-            raise HowlerValueError(f"Cannot modify protected field {key} through bulk updates")
+        for field in PROTECTED_UPDATE_FIELDS:
+            if key == field or field.startswith(f"{key}.") or key.startswith(f"{field}."):
+                raise HowlerValueError(f"Cannot modify protected field {field} through bulk updates")
 
 
 UPPERCASE = r"[A-Z]"

@@ -90,18 +90,42 @@ def test_response_size_limit_defaults_to_one_megabyte_and_must_be_positive():
         AITriage(max_response_bytes=0)
 
 
-@pytest.mark.parametrize(("enforce", "outcome"), [(False, "success"), (True, "error")])
-def test_action_requires_access_control_only_when_classification_is_enforced(settings, monkeypatch, enforce, outcome):
+@pytest.mark.parametrize(
+    ("roles", "enforce", "outcome"),
+    [
+        (["user", "actionrunner_basic"], False, "success"),
+        (["user", "actionrunner_basic"], True, "success"),
+        (["admin"], True, "error"),
+    ],
+)
+def test_action_requires_access_control_only_when_classification_is_enforced(
+    settings, monkeypatch, roles, enforce, outcome
+):
     monkeypatch.setattr(CLASSIFICATION, "enforce", enforce)
     enqueue = Mock(return_value=1)
     monkeypatch.setattr(service, "enqueue_alerts", enqueue)
     user = make_user()
+    user.type = roles
     user.access_control = None
 
     result = ai_triage.execute("event.kind:alert", user, auth_token="qa-token")
 
     assert result[0]["outcome"] == outcome
-    assert enqueue.called == (not enforce)
+    assert enqueue.called == (outcome == "success")
+
+
+def test_selection_derives_access_control_when_missing_and_enforced(settings, monkeypatch):
+    monkeypatch.setattr(CLASSIFICATION, "enforce", True)
+    user = make_user()
+    user.access_control = None
+    storage = Mock()
+    storage.hit.search.return_value = {"items": []}
+    monkeypatch.setattr(service, "datastore", lambda: storage)
+    monkeypatch.setattr(service.user_service, "resolve_user_access_control", lambda _u: "derived-acl")
+
+    service._eligible_targets("event.kind:alert", user, max_hits=10)
+
+    assert storage.hit.search.call_args.kwargs["access_control"] == "derived-acl"
 
 
 @pytest.mark.parametrize(

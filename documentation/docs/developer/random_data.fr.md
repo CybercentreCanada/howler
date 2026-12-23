@@ -31,6 +31,7 @@ Les index suivants peuvent être remplis avec des données de test :
 - **overviews** - Modèles de vue d'ensemble basés sur Markdown avec support Handlebars
 - **views** - Requêtes de recherche et filtres sauvegardés
 - **hits** - Données d'alertes/détections
+- **annotations** - Annotations sur des hits existants (les hits doivent exister au préalable)
 - **analytics** - Définitions d'analytiques avec règles et paramètres de triage
 - **actions** - Configurations d'actions automatisées
 - **dossiers** - Dossiers d'enquête

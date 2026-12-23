@@ -136,7 +136,7 @@ def execute(  # noqa: C901
 
     if len(case.items) != original_item_count:
         try:
-            case.save(refresh="wait_for", version=version)
+            new_version = case.save(refresh="wait_for", version=version)
         except (DataStoreException, VersionConflictException):
             logger.exception("Exception on save:")
             return [
@@ -147,7 +147,7 @@ def execute(  # noqa: C901
                     "message": "There was a datastore error or version conflict when updating the case.",
                 }
             ]
-        comms_service.emit("cases", {"case": case.as_primitives()})
+        comms_service.emit_case(case, new_version)
 
     if added:
         report.append(

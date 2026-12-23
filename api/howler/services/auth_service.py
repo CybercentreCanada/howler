@@ -256,6 +256,14 @@ def validate_token(username: str, token: str) -> list[str] | None:
     return None
 
 
+def _require_active_user(user: User | None) -> User | None:
+    """Reject inactive users without changing the behavior for missing users."""
+    if user is not None and not user.is_active:
+        raise AuthenticationException("User account is inactive")
+
+    return user
+
+
 def get_token() -> str | None:
     """Return only the credential from a well-formed Bearer authorization header.
 
@@ -295,19 +303,22 @@ def bearer_auth(data: str, skip_jwt: bool = False, skip_internal: bool = False) 
             cur_user = user_service.parse_user_data(jwt_data, jwt_service.get_provider(data))
 
             if cur_user:
-                return cur_user, ["R", "W", "E"]
+                return _require_active_user(cur_user), ["R", "W", "E"]
 
             return None, None
         else:
             raise InvalidDataException("Not a valid authentication type for this endpoint.")
     else:
         if not skip_internal:
-            [username, token] = data.split(":", maxsplit=1)
+            username, token = data.split(":", maxsplit=1)
 
             privs = validate_token(username, token)
 
             if privs is not None:
-                return datastore().user.get(username), privs
+                user = datastore().user.get(username)
+                if user is not None:
+                    _require_active_user(user)
+                return user, privs
 
             return None, None
         else:
@@ -364,10 +375,11 @@ def validate_apikey(  # noqa: C901
                 # Key = username:key_name, Value = HMAC-SHA256(username:key_name:secret) via _hash_secret
                 if _is_apikey_cached(username, name, apikey_password):
                     logger.debug("API key validated from cache for user %s", username)
-                    return user_data, key.acl
+                    return _require_active_user(user_data), key.acl
 
                 # If the key can be used for whichever purpose, actually validate the secret data
                 if verify_password(apikey_password, key.password):
+                    _require_active_user(user_data)
                     _cache_apikey_verification(username, name, apikey_password)
                     return user_data, key.acl
             except ValueError:
@@ -396,7 +408,7 @@ def validate_userpass(username: str, password: str) -> tuple[User | None, list[s
         user = datastore().user.get(username)
         if user:
             if verify_password(password, user.password):
-                return user, ["R", "W", "E"]
+                return _require_active_user(user), ["R", "W", "E"]
 
         return None, None
     else:

@@ -6,15 +6,16 @@ from howler.datastore.collection import ESCollection
 from howler.odm.models.user import User
 
 # List of indices where queries are protected with classification access control
-ACCESS_CONTROLLED_INDICES: set[str] = {"hit", "event", "case"}
+ACCESS_CONTROLLED_INDICES: set[str] = {"hit", "event", "case", "annotation"}
 
-ADMIN_INDEX_MAP: dict[str, Callable[[], ESCollection]] = {}
+ADMIN_INDEX_MAP: dict[str, Callable[[], ESCollection[Any]]] = {}
 
 ADMIN_INDEX_ORDER_MAP: dict[str, str] = {}
 
-INDEX_MAP: dict[str, Callable[[], ESCollection]] = {
+INDEX_MAP: dict[str, Callable[[], ESCollection[Any]]] = {
     "action": lambda: datastore().action,
     "analytic": lambda: datastore().analytic,
+    "annotation": lambda: datastore().annotation,
     "dossier": lambda: datastore().dossier,
     "hit": lambda: datastore().hit,
     "event": lambda: datastore().event,
@@ -32,6 +33,7 @@ INDEX_ORDER_MAP: dict[str, str] = {
     "hit": "event.created desc",
     "event": "event.created desc",
     "case": "created desc",
+    "annotation": "created desc",
     "overview": "overview_id asc",
     "template": "template_id asc",
     "user": "id asc",
@@ -39,7 +41,7 @@ INDEX_ORDER_MAP: dict[str, str] = {
 }
 
 
-def get_collection(index: str, user: User | dict[str, Any]) -> Callable[[], ESCollection] | None:
+def get_collection(index: str, user: User | dict[str, Any]) -> Callable[[], ESCollection[Any]] | None:
     """Get the ESCollection for a given index
 
     Args:
@@ -86,7 +88,7 @@ def has_access_control(index: str | list[str]) -> bool:
     return any(_index in ACCESS_CONTROLLED_INDICES for _index in index)
 
 
-def list_all_fields(is_admin: bool = False) -> dict[str, dict]:
+def list_all_fields(is_admin: bool = False) -> dict[str, dict[str, Any]]:
     """Generate a list of all fields in each index
 
     Args:

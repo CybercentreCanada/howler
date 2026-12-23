@@ -7,6 +7,7 @@ from flask import Flask
 from flask import Response as FlaskResponse
 
 from howler.config import cache
+from howler.odm.models.user import User
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -35,7 +36,16 @@ def mock_auth_service():
     ):
         auth_service.bearer_auth = MagicMock(
             return_value=(
-                {"uname": "test", "type": ["user"], "api_quota": 1000},
+                User(
+                    {
+                        "uname": "test",
+                        "name": "Test",
+                        "type": ["user"],
+                        "api_quota": 1000,
+                        "password": "unused",
+                        "is_active": True,
+                    }
+                ),
                 ["R"],
             )
         )

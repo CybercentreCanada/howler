@@ -269,8 +269,8 @@ def append_item(  # noqa: C901
 
         case_service.append_case_item(record, CaseItem(body), user=user)
 
-        record.save(refresh=refresh, version=server_version)
-        comms_service.emit("cases", {"case": record.as_primitives()})
+        new_version = record.save(refresh=refresh, version=server_version)
+        comms_service.emit_case(record, new_version)
 
         case_service.filter_case_items_by_classification(record, user.classification)
 
@@ -428,7 +428,8 @@ def rename_item(
         if not result:
             return bad_request(err="At least one of 'name' or 'parent' is required.")
 
-        result.save(refresh=refresh, version=server_version)
+        new_version = result.save(refresh=refresh, version=server_version)
+        comms_service.emit_case(result, new_version)
 
         case_service.filter_case_items_by_classification(result, user.classification)
 

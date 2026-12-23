@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, cast
 
 import elasticsearch
 from elasticsearch import Elasticsearch
@@ -31,7 +32,7 @@ from howler.datastore.utils import (
 )
 from howler.helper.search import INDEX_MAP, get_collection, get_default_sort, has_access_control
 from howler.odm.models.user import User
-from howler.services import case_service
+from howler.services import annotation_service, case_service, user_service
 from howler.utils.indexes import get_logical_index_name, normalize_indexes
 
 DEFAULT_OFFSET = 0
@@ -44,6 +45,78 @@ USER_STORED_FIELDS: frozenset[str] = frozenset(stored_field_paths(User.flat_fiel
 _USER_ALLOWED_FIELD_PATHS = frozenset(field_paths_with_parents(USER_STORED_FIELDS))
 
 logger = get_logger(__file__)
+
+
+def _decode_annotation(item: dict[str, Any]) -> None:
+    """Decode the JSON detail fields of an annotation item, skipping blocks that are absent or null.
+
+    Args:
+        item: Annotation search item to update in place.
+    """
+    present = {block: item[block] for block in ("snapshot", "source") if isinstance(item.get(block), dict)}
+    annotation_service.serialize_details(present)
+
+
+@dataclass(frozen=True)
+class SearchPolicy:
+    """Per-index rules for hiding and shaping records returned by search.
+
+    Attributes:
+        default_excludes: Source paths hidden unless the caller names fields explicitly.
+        whole_fields: Stored list fields fetched in full when the caller names a matching field.
+        format_item: Optional post-processing applied to each returned record.
+    """
+
+    default_excludes: frozenset[str] = frozenset()
+    whole_fields: frozenset[str] = frozenset()
+    format_item: Callable[[dict[str, Any]], Any] | None = None
+
+
+SEARCH_POLICIES: dict[str, SearchPolicy] = {
+    "annotation": SearchPolicy(
+        default_excludes=annotation_service.SEARCH_DETAIL_FIELDS,
+        whole_fields=frozenset({"log"}),
+        format_item=_decode_annotation,
+    ),
+}
+
+
+def _drop_path(item: dict[str, Any], path: str) -> None:
+    """Remove a dotted source path from an item in place, if it is present."""
+    *parents, leaf = path.split(".")
+    node = item
+    for key in parents:
+        child = node.get(key)
+        if not isinstance(child, dict):
+            return
+        node = cast(dict[str, Any], child)
+    node.pop(leaf, None)
+
+
+def _apply_policy_to_item(item: dict[str, Any], policy: SearchPolicy, fl_requested: bool) -> None:
+    """Hide default-excluded paths when no fields were named, then run the policy formatter."""
+    if not fl_requested:
+        for path in policy.default_excludes:
+            _drop_path(item, path)
+    if policy.format_item is not None:
+        policy.format_item(item)
+
+
+def apply_search_policy(items: list[dict[str, Any]], index: str, fl: str | list[str] | None) -> None:
+    """Apply the registered search policy for an index to already-fetched records, in place.
+
+    Args:
+        items: Records returned for a single logical index.
+        index: Logical index name the records belong to.
+        fl: Field selection the caller requested; an empty selection counts as not requested.
+    """
+    policy = SEARCH_POLICIES.get(index)
+    if policy is None:
+        return
+
+    fl_requested = bool(normalize_field_list(fl))
+    for item in items:
+        _apply_policy_to_item(item, policy, fl_requested)
 
 
 def _resolve_search_collections(index_list: list[str], user: User | None) -> dict[str, ESCollection]:
@@ -173,7 +246,12 @@ def search(  # noqa: C901
         allowed_fields_by_index: dict[str, list[str]] = {}
         selected_id = False
     else:
-        source_fields, allowed_fields_by_index, selected_id = select_stored_fields(search_collections, fl)
+        source_fields, allowed_fields_by_index, selected_id = select_stored_fields(
+            search_collections,
+            fl,
+            default_excludes={index: policy.default_excludes for index, policy in SEARCH_POLICIES.items()},
+            whole_fields={index: policy.whole_fields for index, policy in SEARCH_POLICIES.items()},
+        )
     include_id = include_id or selected_id
 
     if source_fields is not None and user and user.classification and "case" in allowed_fields_by_index:
@@ -195,8 +273,8 @@ def search(  # noqa: C901
     # NOTE: This means index searches must be either ALL access controlled or none of them have access control.
     # Otherwise, the access control requirements on one index will cause the other index to return no items.
     # This is pretty reasonable constraint, as all the relevant, searchable items support classifications.
-    if user and user.access_control and has_access_control(index_list):
-        parsed_filters.append(user.access_control)
+    if has_access_control(index_list) and (access_control := user_service.resolve_user_access_control(user)):
+        parsed_filters.append(access_control)
 
     if query is None:
         query = "id:*"
@@ -266,6 +344,11 @@ def search(  # noqa: C901
     items = _format_items(hits, user.classification if user else None, include_id=include_id)
     if not include_all_source:
         items = project_stored_fields(items, allowed_fields_by_index, include_id, fields=fl)
+    fl_requested = bool(normalize_field_list(fl))
+    for item in items:
+        policy = SEARCH_POLICIES.get(item.get("__index", ""))
+        if policy is not None:
+            _apply_policy_to_item(item, policy, fl_requested)
 
     response: SearchResult[dict[str, Any]] = {
         "offset": int(offset),
@@ -376,7 +459,7 @@ def _resolve_facet_context(index_list: list[str], user: User | None) -> tuple[li
             raise SearchException(f"Not a valid index to search in: {index}")
 
         resolved_collection = collection()
-        normalized_indexes.append(resolved_collection.index_name)
+        normalized_indexes.append(resolved_collection.name)
         index_fields.append(set(resolved_collection.fields().keys()))
 
     return normalized_indexes, index_fields
@@ -468,8 +551,8 @@ def facet(
 
     parsed_filters = _parse_filters(filters)
 
-    if user and user.access_control and has_access_control(index_list):
-        parsed_filters.append(user.access_control)
+    if has_access_control(index_list) and (access_control := user_service.resolve_user_access_control(user)):
+        parsed_filters.append(access_control)
 
     effective_query = query or "id:*"
 

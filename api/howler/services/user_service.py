@@ -1,17 +1,27 @@
-from typing import Any, Literal, overload
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 from authlib.integrations.flask_client import OAuth
 from flask import current_app, request
 from opentelemetry import trace
 
-from howler.common.exceptions import AccessDeniedException, HowlerValueError, InvalidDataException
+from howler.common.exceptions import (
+    AccessDeniedException,
+    HowlerValueError,
+    InvalidClassification,
+    InvalidDataException,
+)
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION, config
 from howler.helper.oauth import fetch_avatar, parse_profile
 from howler.odm.models.user import User
 from howler.odm.models.view import View
+from howler.utils.dispatch_context import get_dispatch_cache_value, set_dispatch_cache_value
 from howler.utils.str_utils import safe_str
+
+if TYPE_CHECKING:
+    from howler.datastore.collection import ESCollection
 
 ACCOUNT_USER_MODIFIABLE = ["name", "email", "avatar", "password", "dashboard", "refresh_rate"]
 
@@ -269,44 +279,181 @@ def parse_user_data(  # noqa: C901
     return User(current_user)
 
 
+def build_access_control(classification: str | None) -> tuple[dict[str, Any], str]:
+    """Build access-control fields and the derived Lucene filter for a classification.
+
+    Args:
+        classification (str | None): User classification marking; defaults to
+            ``CLASSIFICATION.UNRESTRICTED`` when missing or empty.
+
+    Returns:
+        tuple[dict[str, Any], str]: The derived ``__access_*`` fields and Lucene filter string.
+    """
+    parts = cast(
+        dict[str, Any],
+        CLASSIFICATION.get_access_control_parts(
+            classification or CLASSIFICATION.UNRESTRICTED,
+            user_classification=True,
+        ),
+    )
+
+    grp2: list[str] = cast(list[str], parts["__access_grp2__"])
+    gl2_query = " OR ".join(["__access_grp2__:__EMPTY__", *[f'__access_grp2__:"{x}"' for x in sorted(grp2)]])
+    gl2_query = f"({gl2_query}) AND "
+
+    grp1: list[str] = cast(list[str], parts["__access_grp1__"])
+    gl1_query = " OR ".join(["__access_grp1__:__EMPTY__", *[f'__access_grp1__:"{x}"' for x in sorted(grp1)]])
+    gl1_query = f"({gl1_query}) AND "
+
+    access_req: list[str] = cast(list[str], parts["__access_req__"])
+    req = sorted(set(CLASSIFICATION.get_access_control_req()).difference(access_req))
+    req_query = " OR ".join([f'__access_req__:"{r}"' for r in req])
+    if req_query:
+        req_query = f"-({req_query}) AND "
+
+    lvl_query = f"__access_lvl__:[0 TO {parts['__access_lvl__']}]"
+
+    return parts, cast(str, safe_str(f"{gl2_query}{gl1_query}{req_query}{lvl_query}"))
+
+
 def add_access_control(user: dict[str, Any]):
     """Add access control to the specified user.
 
     Args:
         user (dict[str, Any]): The user to add access control information to.
     """
-    user.update(
-        CLASSIFICATION.get_access_control_parts(
-            user.get("classification", CLASSIFICATION.UNRESTRICTED),
-            user_classification=True,
-        )
+    parts, query = build_access_control(user.get("classification"))
+    user.update(parts)
+    user["access_control"] = query
+
+
+def _derived_access_control(user: User | dict[str, Any]) -> str | None:
+    """Return the classification-derived filter for a non-admin when classification is enforced."""
+    user_types = cast(list[str] | None, user.get("type") if isinstance(user, dict) else user.type)
+    if "admin" in (user_types or ()) or not cast(bool, CLASSIFICATION.enforce):
+        return None
+
+    classification = user.get("classification") if isinstance(user, dict) else user.classification
+    return build_access_control(str(classification) if classification is not None else None)[1]
+
+
+def resolve_user_access_control(user: User | dict[str, Any] | None) -> str | None:
+    """Return the effective search access-control filter for a user.
+
+    Non-admins are always limited to their classification (defaulting to
+    ``CLASSIFICATION.UNRESTRICTED``) while classification enforcement is enabled;
+    a custom stored ``access_control`` predicate only narrows that filter. Admins
+    are limited by their stored predicate alone.
+
+    Args:
+        user (User | dict[str, Any] | None): Requesting user object or dict.
+
+    Returns:
+        str | None: The Lucene access-control filter string, or ``None`` if no filter applies.
+    """
+    if user is None:
+        return None
+
+    stored = cast(str | None, user.get("access_control") if isinstance(user, dict) else user.access_control)
+    derived = _derived_access_control(user)
+    if not stored or not derived or stored == derived:
+        return stored or derived
+    return f"({derived}) AND ({stored})"
+
+
+def matches_access_control(
+    user: User | dict[str, Any] | None,
+    collection_factory: "Callable[[], ESCollection[Any]]",
+    doc_id: str | None,
+    *,
+    version: str | None = None,
+    use_dispatch_cache: bool = False,
+    require_version: bool = False,
+) -> bool:
+    """Return whether a document satisfies the user's non-default access-control filter.
+
+    When the effective filter from ``resolve_user_access_control`` is ``None`` or
+    identical to the standard derived filter for ``user.classification`` (for a
+    non-admin while classification enforcement is enabled), this returns ``True``
+    so callers can rely on ``is_classification_accessible`` without an extra
+    datastore query. Otherwise, it evaluates the effective Lucene filter against
+    Elasticsearch and fails closed when ``doc_id`` is missing. A stored filter is
+    always evaluated for admins, or while enforcement is disabled, because
+    ``is_classification_accessible`` does not restrict those users.
+
+    Pass ``version`` when the caller holds a specific revision (for example a captured
+    record or an emitted event). The filter is then evaluated only against that
+    revision, and access is denied while the searchable revision differs, so a stale
+    or newer revision can never authorize the content the caller holds.
+
+    Args:
+        user: Requesting user object or dict.
+        collection_factory: Lazy factory returning the datastore collection for the document.
+        doc_id: Document ID to evaluate against the effective filter.
+        version: Version token of the revision being authorized, if any.
+        use_dispatch_cache: Cache results inside the active event dispatch scope.
+        require_version: Deny access under a custom filter when ``version`` is missing.
+
+    Returns:
+        bool: ``True`` if no custom filter applies or the document matches it.
+    """
+    access_control = resolve_user_access_control(user)
+    if not access_control or (user is not None and access_control == _derived_access_control(user)):
+        return True
+
+    if not doc_id or (require_version and not version):
+        return False
+
+    collection = collection_factory()
+    cache_key = ("access_control", collection.name, doc_id, access_control, version)
+    if use_dispatch_cache:
+        cache_hit, cached = get_dispatch_cache_value(cache_key)
+        if cache_hit:
+            return bool(cached)
+
+    allowed = bool(
+        cast("Callable[..., bool]", collection.exists)(doc_id, access_control=access_control, version=version)
     )
+    if use_dispatch_cache:
+        set_dispatch_cache_value(cache_key, allowed)
+    return allowed
 
-    gl2_query = " OR ".join(
-        [
-            "__access_grp2__:__EMPTY__",
-            *[f'__access_grp2__:"{x}"' for x in user["__access_grp2__"]],
-        ],
-    )
-    gl2_query = f"({gl2_query}) AND "
 
-    gl1_query = " OR ".join(
-        [
-            "__access_grp1__:__EMPTY__",
-            *[f'__access_grp1__:"{x}"' for x in user["__access_grp1__"]],
-        ],
-    )
-    gl1_query = f"({gl1_query}) AND "
+def apply_default_access_control(user: dict[str, Any]) -> None:
+    """Derive access_control for a non-admin user that has no explicit filter.
 
-    req = list(set(CLASSIFICATION.get_access_control_req()).difference(set(user["__access_req__"])))
-    req_query = " OR ".join([f'__access_req__:"{r}"' for r in req])
-    if req_query:
-        req_query = f"-({req_query}) AND "
+    Args:
+        user (dict[str, Any]): The user primitives to update in place.
+    """
+    if _is_admin(user) or user.get("access_control"):
+        return
+    add_access_control(user)
 
-    lvl_query = f"__access_lvl__:[0 TO {user['__access_lvl__']}]"
 
-    query = f"{gl2_query}{gl1_query}{req_query}{lvl_query}"
-    user["access_control"] = safe_str(query)
+def _is_admin(user: dict[str, Any]) -> bool:
+    """Return whether a user dict has the admin type."""
+    return "admin" in user.get("type", [])
+
+
+def _sync_user_access_control(data: dict[str, Any], current: dict[str, Any]) -> None:
+    """Derive a missing filter, or refresh the previous derived one, without replacing a custom filter."""
+    if _is_admin(data):
+        return
+
+    access_control = data.get("access_control")
+    if access_control:
+        if access_control != current.get("access_control") or data.get("classification") == current.get(
+            "classification"
+        ):
+            return
+        try:
+            _, previous_derived = build_access_control(current.get("classification"))
+        except InvalidClassification:
+            return
+        if access_control != previous_derived:
+            return
+
+    add_access_control(data)
 
 
 def save_user_account(
@@ -314,7 +461,7 @@ def save_user_account(
     data: dict[str, Any],
     user: dict[str, Any],
     refresh: Literal["true", "false", "wait_for"] | None = None,
-) -> bool:
+) -> str:
     """Create or update a user in the database
 
     Args:
@@ -328,7 +475,7 @@ def save_user_account(
         InvalidDataException: The username in question doesn't match any existing users
 
     Returns:
-        bool: If the save operation was successful
+        str: The version token of the saved user
     """
     # Clear non user account data
     avatar = data.pop("avatar", None)
@@ -350,6 +497,8 @@ def save_user_account(
             for key in current.keys():
                 if data[key] != current[key] and key not in ACCOUNT_USER_MODIFIABLE:
                     raise AccessDeniedException(f"Only Administrators can change the value of the field [{key}].")
+            if data.get("access_control") != current.get("access_control"):
+                raise AccessDeniedException("Only Administrators can change the value of the field [access_control].")
     else:
         raise InvalidDataException(f"You cannot save a user that does not exists [{username}].")
 
@@ -358,6 +507,7 @@ def save_user_account(
     elif avatar is not None:
         storage.user_avatar.save(username, avatar)
 
+    _sync_user_access_control(data, current)
     return storage.user.save(username, data, refresh=refresh)
 
 

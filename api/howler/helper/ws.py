@@ -92,7 +92,7 @@ class Base:
         # to be implemented by subclasses
         pass
 
-    def send(self, data):
+    def send(self, data: Any):
         """Send data over the WebSocket connection.
 
         :param data: The data to send. If ``data`` is of type ``bytes``, then

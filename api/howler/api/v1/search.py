@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, cast
 
 from elasticsearch import BadRequestError
 from flask import request
@@ -15,8 +15,8 @@ from howler.datastore.utils import append_id_field, needs_internal_id_for_dossie
 from howler.helper.search import get_collection, get_default_sort, has_access_control, list_all_fields
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import hit_service, lucene_service, search_service
-from howler.services.search_service import SensitiveUserFieldsException
+from howler.services import hit_service, lucene_service, search_service, user_service
+from howler.services.search_service import SensitiveUserFieldsException, apply_search_policy
 from howler.utils.net_utils import generate_params
 
 SUB_API = "search"
@@ -145,10 +145,11 @@ def search(index: str, user: User, **kwargs):  # noqa: C901
             result = search_service.scroll_search(index, query, user, params, scroll)
         else:
             if has_access_control(index):
-                params.update({"access_control": user.access_control})
+                params.update({"access_control": user_service.resolve_user_access_control(user)})
             if strip_internal_id:
                 params["fl"] = append_id_field(params["fl"])
             result = collection().search(query, as_obj=False, **params)
+            apply_search_policy(result["items"], index, params.get("fl"))
 
         if index == "hit" and len(metadata) > 0:
             hit_service.augment_metadata(result["items"], metadata, user)
@@ -269,7 +270,7 @@ def eql_search(index: str, user: User, **kwargs):
     params, req_data = generate_params(request, fields, multi_fields)
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     params["as_obj"] = False
 
@@ -281,7 +282,11 @@ def eql_search(index: str, user: User, **kwargs):
         return forbidden(err="Invalid fields to retrieve.")
 
     try:
-        return ok(collection().raw_eql_search(**params))
+        result = collection().raw_eql_search(**params)
+        apply_search_policy(result["items"], index, params.get("fl"))
+        for sequence in result["sequences"]:
+            apply_search_policy(sequence, index, params.get("fl"))
+        return ok(result)
     except (SearchException, BadRequestError) as e:
         logger.error("SearchException: %s", str(e), exc_info=True)
         return bad_request(err=f"SearchException: {e}")
@@ -340,7 +345,7 @@ def sigma_search(index: str, user: User, **kwargs):
     params, req_data = generate_params(request, fields, multi_fields)
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     params["as_obj"] = False
     params.update({"sort": (params.get("sort", None) or default_sort).split(",")})
@@ -365,7 +370,9 @@ def sigma_search(index: str, user: User, **kwargs):
         return forbidden(err="Invalid fields to retrieve.")
 
     try:
-        return ok(es_collection.search("*:*", **params, filters=[*params.get("filters", []), *lucene_queries]))
+        result = es_collection.search("*:*", **params, filters=[*params.get("filters", []), *lucene_queries])
+        apply_search_policy(result["items"], index, params.get("fl"))
+        return ok(result)
     except (SearchException, BadRequestError) as e:
         logger.error("SearchException: %s", str(e), exc_info=True)
         return bad_request(err=f"SearchException: {e}")
@@ -423,7 +430,7 @@ def group_search(index: str, group_field: str, user: User, **kwargs):
     params = generate_params(request, fields, multi_fields)[0]
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     params["as_obj"] = False
     params.setdefault("sort", default_sort)
@@ -442,7 +449,10 @@ def group_search(index: str, group_field: str, user: User, **kwargs):
         return forbidden(err="Invalid field to group on or retrieve.")
 
     try:
-        return ok(collection().grouped_search(group_field, **params))
+        result = cast("dict[str, Any]", cast(Any, collection()).grouped_search(group_field, **params))
+        for group in cast("list[dict[str, Any]]", result["items"]):
+            apply_search_policy(group["items"], index, params.get("fl"))
+        return ok(result)
     except (SearchException, BadRequestError) as e:
         logger.error("SearchException: %s", str(e), exc_info=True)
         return bad_request(err=f"SearchException: {e}")
@@ -519,7 +529,7 @@ def count(index: str, user: User, **kwargs):
     params, req_data = generate_params(request, [], [])
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     query = req_data.get("query", None)
     filters = req_data.get("filters", [])
@@ -580,7 +590,7 @@ def facet(index: str, user: User, **kwargs):
     params = generate_params(request, fields, multi_fields)[0]
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     try:
         fields = params.pop("fields")
@@ -651,7 +661,7 @@ def facet_field(index: str, field: str, user: User, **kwargs):
     params = generate_params(request, fields, multi_fields)[0]
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     try:
         return ok(collection().facet(field, **params))
@@ -728,7 +738,7 @@ def histogram(index: str, field: str, user: User, **kwargs):
 
     # Make sure access control is enforced
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     try:
         return ok(collection().histogram(field, **params))
@@ -785,7 +795,7 @@ def stats(index: str, int_field: str, user: User, **kwargs):
     params = generate_params(request, fields, multi_fields)[0]
 
     if has_access_control(index):
-        params.update({"access_control": user.access_control})
+        params.update({"access_control": user_service.resolve_user_access_control(user)})
 
     try:
         return ok(collection().stats(int_field, **params))

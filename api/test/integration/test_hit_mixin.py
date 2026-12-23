@@ -132,7 +132,7 @@ class TestSaveMethod:
         try:
             result = hit.save(cause="update")
             datastore.hit.commit()
-            assert result is True
+            assert result
         finally:
             datastore.hit.delete(hit_id)
 

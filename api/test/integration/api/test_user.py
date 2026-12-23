@@ -4,6 +4,7 @@ import random
 import pytest
 
 from howler.odm.random_data import create_users, wipe_users
+from howler.services import user_service
 from test.conftest import get_api_data
 
 AVATAR = "AVATAR!"
@@ -51,6 +52,8 @@ def test_add_user(datastore, login_session):
 
     datastore.user.commit()
     new_user = datastore.user.get(u.uname)
+    _, expected_access_control = user_service.build_access_control(str(u.classification))
+    u.access_control = expected_access_control
     assert new_user == u
 
 
