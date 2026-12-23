@@ -1,0 +1,25 @@
+api/test/unit/services/test_correlation_service.py
+  s_84ca72993bc07f::t_8f22cb368cca9c 635-637,1207-1211
+api/howler/services/correlation_service.py
+  s_84ca72993bc07f::t_b69517c86c2fb9 683-687
+api/howler/services/user_service.py
+  s_84ca72993bc07f::t_b69517c86c2fb9 331-332,371-373,375-377,396
+api/test/unit/services/test_user_service.py
+  s_84ca72993bc07f::t_8f22cb368cca9c 349-350,352,360,362
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d8de905acd67cd293c2e2d45ad23143da695eb9e",
+  "prompts": {},
+  "sessions": {
+    "s_84ca72993bc07f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5c64b675ffeOrrHDSGVbkPOfc",
+        "model": "us.anthropic.claude-opus-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
