@@ -1,6 +1,6 @@
 import typing
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlparse
 
 from authlib.integrations.base_client import OAuthError
@@ -74,7 +74,7 @@ def add_apikey(**kwargs):  # noqa: C901
     """
     user = kwargs["user"]
     storage = datastore()
-    user_data = storage.user.get_if_exists(user["uname"])
+    user_data = cast("User", storage.user.get(user["uname"]))
     apikey_data = request.json
     if not isinstance(apikey_data, dict):
         return bad_request(err="Invalid data format")
@@ -168,7 +168,7 @@ def delete_apikey(name, **kwargs):
     """
     user = kwargs["user"]
     storage = datastore()
-    user_data: User = storage.user.get_if_exists(user["uname"])
+    user_data = cast("User", storage.user.get(user["uname"]))
 
     if name not in user_data.apikeys:
         return not_found("Api key does not exist")

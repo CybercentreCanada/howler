@@ -103,7 +103,7 @@ def _reader_lookup(app: Flask, username: str, credential: str) -> Callable[[], U
             set_dispatch_cache_value(cache_key, None)
             return None
 
-        reader = datastore().user.get_if_exists(username)
+        reader = datastore().user.get(username)
         result = reader if reader and reader.is_active else None
         set_dispatch_cache_value(cache_key, result)
         return result

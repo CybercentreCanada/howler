@@ -1,3 +1,5 @@
+from typing import cast
+
 from flask import request
 
 from howler.api import (
@@ -143,7 +145,7 @@ def delete_overview(id: str, user: User, **kwargs):
     if not storage.overview.exists(id):
         return not_found(err="This overview does not exist")
 
-    existing_overview: Overview = storage.overview.get_if_exists(id)
+    existing_overview = cast("Overview", storage.overview.get(id))
 
     if existing_overview.owner != user.uname and "admin" not in user.type:
         return forbidden(err="You cannot delete an overview that is not owned by you.")
@@ -192,13 +194,13 @@ def update_overview_content(id: str, user: User, **kwargs):
 
     content = data["content"]
 
-    existing_overview: Overview = storage.overview.get_if_exists(id)
+    existing_overview = cast("Overview", storage.overview.get(id))
 
     existing_overview.content = content
 
     storage.overview.save(existing_overview.overview_id, existing_overview, refresh=refresh)
 
     try:
-        return ok(storage.overview.get_if_exists(existing_overview.overview_id, as_obj=False))
+        return ok(storage.overview.get(existing_overview.overview_id, as_obj=False))
     except HowlerException as e:
         return bad_request(err=str(e))

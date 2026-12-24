@@ -178,7 +178,7 @@ class TestParseUserDataAccessControl:
 def _save_user_account(existing: dict[str, Any], updated: dict[str, Any], actor: dict[str, Any], **aac_kwargs: Any):
     """Run save_user_account with mocked storage and return (result, add_access_control mock, saved doc)."""
     storage = MagicMock()
-    storage.user.get_if_exists.return_value = existing
+    storage.user.get.return_value = existing
     storage.user.save.return_value = True
     fake_user_cls = MagicMock()
     fake_user_cls.return_value.as_primitives.return_value = dict(updated)
@@ -459,7 +459,7 @@ class TestAddUserAccountAccessControl:
         from howler.api.v1 import user as user_api
 
         storage = MagicMock()
-        storage.user.get_if_exists.return_value = None
+        storage.user.get.return_value = None
         storage.user.save.return_value = True
 
         app = Flask(__name__)

@@ -68,7 +68,7 @@ def get_user(
     user: User | None = None,
 ):
     """Return hit object as either an ODM or Dict"""
-    return datastore().user.get_if_exists(key=id, as_obj=as_odm, version=version)
+    return datastore().user.get(key=id, as_obj=as_odm, version=version)
 
 
 def convert_user(user: User) -> dict[str, Any]:
@@ -102,10 +102,10 @@ def convert_user(user: User) -> dict[str, Any]:
 
     user_data["apikeys"] = [
         (key, value["acl"], value["expiry_date"])
-        for key, value in datastore().user.get_if_exists(user.uname).apikeys.items()
+        for key, value in cast("User", datastore().user.get(user.uname)).apikeys.items()
     ]
 
-    user_data["avatar"] = datastore().user_avatar.get_if_exists(user.uname)
+    user_data["avatar"] = datastore().user_avatar.get(user.uname)
     user_data["username"] = user_data.pop("uname")
     user_data["is_admin"] = "admin" in user_data["type"]
     user_data["roles"] = list(set(user_data.pop("type")))
@@ -491,7 +491,7 @@ def save_user_account(
         raise AccessDeniedException("You are not allowed to change another user than yourself.")
 
     storage = datastore()
-    current = storage.user.get_if_exists(username, as_obj=False)
+    current = storage.user.get(username, as_obj=False)
     if current:
         if "admin" not in user["type"]:
             for key in current.keys():

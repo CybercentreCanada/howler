@@ -66,7 +66,7 @@ def test_bearer_auth_checks_jwt_user(monkeypatch: pytest.MonkeyPatch, is_active:
 def test_apikey_auth_checks_user(monkeypatch: pytest.MonkeyPatch, is_active: bool, cached: bool) -> None:
     user = _make_user(is_active)
     datastore = MagicMock()
-    datastore.user.get_if_exists.return_value = user
+    datastore.user.get.return_value = user
     monkeypatch.setattr(auth_service, "datastore", lambda: datastore)
     monkeypatch.setattr(auth_service.config.auth, "allow_apikeys", True)
     monkeypatch.setattr(auth_service, "_is_apikey_cached", lambda *_args: cached)

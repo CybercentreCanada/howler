@@ -1,6 +1,6 @@
 """In-memory stand-in for the datastore, so unit tests can assert on saved state instead of on calls.
 
-Only ``get``, ``get_if_exists``, ``save`` and ``delete`` are implemented, including optimistic-concurrency conflicts
+Only ``get``, ``save`` and ``delete`` are implemented, including optimistic-concurrency conflicts
 for indexes without ILM. Stub anything else, such as searches, on the collection that needs it.
 
 ``test/integration/test_fake_datastore_contract.py`` runs the same expectations against this fake and Elasticsearch.
@@ -69,7 +69,7 @@ class FakeCollection:
         self.writes.append(Write(key, version, refresh))
         return new_version
 
-    def get_if_exists(self, key: str, as_obj: bool = True, version: bool = False) -> Any:
+    def get(self, key: str, as_obj: bool = True, version: bool = False) -> Any:
         """Return a copy of a document.
 
         Args:
@@ -93,8 +93,6 @@ class FakeCollection:
             document = self.model_class(document)
 
         return (document, current_version) if version else document
-
-    get = get_if_exists
 
     def delete(self, key: str, refresh: str | None = None, version: str | None = None) -> bool:
         """Delete a document, enforcing the version token.

@@ -632,7 +632,7 @@ def test_create_with_howler_data_field(datastore: HowlerDatastore, login_session
     assert len(response["valid"]) == 2
 
     for new_hit in response["valid"]:
-        for entry in datastore.hit.get_if_exists(new_hit["howler"]["id"])["howler"]["data"]:
+        for entry in datastore.hit.get(new_hit["howler"]["id"])["howler"]["data"]:
             assert isinstance(entry, str)
             assert json.loads(entry)["extra"]
 

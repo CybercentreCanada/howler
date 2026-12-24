@@ -216,10 +216,7 @@ def test_search_count_and_facet_filter_classification(
         (item,) = response.json()["api_response"]["items"]
         assert "original_state" not in item["snapshot"]
         assert item["log"] == []
-        assert (
-            item["snapshot"]["original_version"]
-            == datastore_connection.hit.get_if_exists(annotation_target, version=True)[1]
-        )
+        assert item["snapshot"]["original_version"] == datastore_connection.hit.get(annotation_target, version=True)[1]
 
         for session, count in ((admin, 2), (reader, 1)):
             response = session.get(f"{host}/api/v2/search/count/annotation", params={"query": query})
@@ -745,8 +742,8 @@ def test_dispatch_cache_scope_deduplicates_identical_credentials_per_event(datas
     app = Flask(__name__)
     token = create_token("admin", ["R"])
     credential = f"admin:{token}"
-    user_get_spy = Mock(wraps=datastore_connection.user.get_if_exists)
-    monkeypatch.setattr(datastore_connection.user, "get_if_exists", user_get_spy)
+    user_get_spy = Mock(wraps=datastore_connection.user.get)
+    monkeypatch.setattr(datastore_connection.user, "get", user_get_spy)
     monkeypatch.setattr("howler.security.socket.datastore", lambda: datastore_connection)
 
     lookup_a = _reader_lookup(app, "admin", credential)
@@ -770,8 +767,8 @@ def test_reader_lookup_jwt_revalidation_and_error_caching(datastore_connection, 
 
     app = Flask(__name__)
     jwt_credential = "header.payload.signature"
-    user_get_spy = Mock(wraps=datastore_connection.user.get_if_exists)
-    monkeypatch.setattr(datastore_connection.user, "get_if_exists", user_get_spy)
+    user_get_spy = Mock(wraps=datastore_connection.user.get)
+    monkeypatch.setattr(datastore_connection.user, "get", user_get_spy)
     monkeypatch.setattr("howler.security.socket.datastore", lambda: datastore_connection)
 
     decode_mock = Mock(return_value={"sub": "admin"})

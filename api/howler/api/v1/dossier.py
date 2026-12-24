@@ -196,7 +196,7 @@ def delete_dossier(id: str, user: User, **kwargs):
 
     storage = datastore()
 
-    existing_dossier: Dossier = storage.dossier.get_if_exists(id)
+    existing_dossier: Dossier | None = storage.dossier.get(id)
     if not existing_dossier:
         return not_found(err="This dossier does not exist")
 
