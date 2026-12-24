@@ -41,7 +41,7 @@ def cleanup(client: elasticsearch.Elasticsearch, prefix: str) -> list[str]:
             try:
                 delete_one(name)
             except elasticsearch.NotFoundError:
-                pass
+                pass  # Already gone, which is the outcome we want.
             except (elasticsearch.ApiError, elasticsearch.TransportError) as e:
                 failures.append(f"Could not delete {kind} {name}: {e}")
 
@@ -72,11 +72,8 @@ def main():
     if not re.fullmatch(rf"{TEST_PREFIX}(-[0-9a-f]+)?", prefix):
         sys.exit(f"Refusing to delete resources outside of {TEST_PREFIX}-*: {prefix}")
 
-    store = ESStore()
-    try:
+    with ESStore() as store:
         failures = cleanup(store.client, prefix)
-    finally:
-        store.close()
 
     if failures:
         sys.exit("\n".join(failures))
