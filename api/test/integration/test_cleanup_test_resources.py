@@ -94,3 +94,19 @@ def test_refuses_to_remove_non_test_resources(client, argument: str):
         assert len(_existing_resources(client, prefix)) == 4
     finally:
         _delete_resources(client, prefix)
+
+
+def test_keeps_a_non_test_index_that_has_an_alias_under_the_prefix(client):
+    prefix = f"howler-test-{uuid4().hex}"
+    other_index = f"howler-ci-{uuid4().hex}"
+
+    try:
+        client.indices.create(index=other_index, settings={"number_of_replicas": 0})
+        client.indices.put_alias(index=other_index, name=f"{prefix}-hit")
+
+        result = _cleanup(prefix)
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert client.indices.exists(index=other_index).body
+    finally:
+        client.options(ignore_status=404).indices.delete(index=other_index)

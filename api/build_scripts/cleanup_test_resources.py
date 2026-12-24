@@ -48,7 +48,10 @@ def cleanup(client: elasticsearch.Elasticsearch, prefix: str) -> list[str]:
     delete(
         "index",
         lambda name: client.indices.delete(index=name),
-        lambda: list(client.indices.get(index=pattern, expand_wildcards="all")),
+        # The pattern also matches aliases, which can point at indices outside the prefix.
+        lambda: [
+            name for name in client.indices.get(index=pattern, expand_wildcards="all") if name.startswith(f"{prefix}-")
+        ],
     )
     delete(
         "index template",
