@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.3.0](https://github.com/CybercentreCanada/howler/compare/ui-v3.2.0...ui-v3.3.0) (2026-12-24)
+
+- **Case Rule Triggers** _(new feature)_: Case rules can now run on selected hit events, including creation, promotion, demotion, and label changes, giving users control over when matching hits are added to or moved into a case ([#894](https://github.com/CybercentreCanada/howler/pull/894)).
+- **Hit Assignment Notifications** _(new feature)_: Notifications now identify hits assigned to you, show the assigning analyst when available, and link directly to the hit ([#940](https://github.com/CybercentreCanada/howler/pull/940)).
+- **Clue Action Forms** _(bugfix)_: Pinned JSON Forms to version 3.8 to prevent enum fields in clue action forms from crashing with MUI 7.
+
 ## [3.2.0](https://github.com/CybercentreCanada/howler/compare/ui-v3.1.0...ui-v3.2.0) (2026-12-21)
 
 - **Resizable Case Panes** _(new feature)_: Case panes can now be resized and collapsed, with an activity bar and keyboard shortcuts (Alt+Shift+1 and Alt+Shift+2) for toggling the items and details panes ([#890](https://github.com/CybercentreCanada/howler/pull/890)).
