@@ -11,6 +11,8 @@ import time
 import uuid
 from pathlib import Path
 
+TEST_PREFIX = "howler-test"
+
 
 def prep_command(cmd: str):
     print(">", cmd)
@@ -58,6 +60,7 @@ def _stop_server(server: subprocess.Popen[bytes] | None) -> None:
     try:
         server.wait(timeout=30)
     except subprocess.TimeoutExpired:
+        print("WARN: Background server did not stop, killing it; its coverage data may be lost")
         server.kill()
         server.wait()
 
@@ -68,7 +71,7 @@ def _stop_pytest(pytest: subprocess.Popen[str] | None) -> None:
         return
 
     # Ctrl+C reaches pytest directly, so give it a chance to exit before signalling it a second time.
-    for signum, timeout in ((None, 5), (signal.SIGINT, 10), (signal.SIGKILL, None)):
+    for signum, timeout in ((None, 5), (signal.SIGINT, 10), (signal.SIGKILL, 10)):
         if signum is not None:
             pytest.send_signal(signum)
         try:
@@ -77,6 +80,7 @@ def _stop_pytest(pytest: subprocess.Popen[str] | None) -> None:
             continue
         sys.stdout.write(output or "")
         return
+    print("WARN: pytest is still holding its output open; continuing with cleanup")
 
 
 def _cleanup_test_resources(env: dict[str, str]) -> None:
@@ -99,6 +103,8 @@ def main():  # noqa: C901
     test_env: dict[str, str] = {}
     # Treat termination like Ctrl+C so that cleanup still runs.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:  # Leave runs under nohup alone.
+        signal.signal(signal.SIGHUP, signal.default_int_handler)
     try:
         run_id = uuid.uuid4().hex
         api_port = get_available_port()
@@ -106,7 +112,7 @@ def main():  # noqa: C901
         test_env = {
             **os.environ,
             "FLASK_RUN_PORT": str(api_port),
-            "HWL_DATASTORE_INDEX_PREFIX": f"howler-test-{run_id}",
+            "HWL_DATASTORE_INDEX_PREFIX": f"{TEST_PREFIX}-{run_id}",
             "HWL_TEST_API_HOST": f"http://localhost:{api_port}",
             "TESTING": "true",
             "HWL_START_BACKGROUND_SERVICES": "false",
@@ -227,6 +233,7 @@ def main():  # noqa: C901
         # A second interrupt must not abandon cleanup. The cleanup process inherits this.
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
         _stop_pytest(pytest)
         _stop_server(background_server)
         if background_server:

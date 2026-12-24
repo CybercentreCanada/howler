@@ -10,6 +10,7 @@ from datemath import dm
 from retrying import retry
 
 from howler import odm
+from howler.common.loader import DATASTORE_INDEX_PREFIX
 from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import DataStoreException, VersionConflictException
 from howler.datastore.store import ESStore
@@ -737,7 +738,7 @@ def test_fix_shards(es_connection: ESCollection, shards: int, monkeypatch: pytes
         incorrect_shards = 2
 
         # Manually create an index with incorrect shard count
-        test_index_name = f"howler-{test_collection_name}"
+        test_index_name = f"{DATASTORE_INDEX_PREFIX}-{test_collection_name}"
 
         # Create index with incorrect number of shards
         index_settings = {
@@ -842,7 +843,7 @@ def test_fix_replicas(es_connection: ESCollection, replicas: int, monkeypatch: p
         incorrect_replicas = 1 if replicas != 1 else 2  # Make sure it's different from target
 
         # Manually create an index with incorrect replica count
-        test_index_name = f"howler-{test_collection_name}"
+        test_index_name = f"{DATASTORE_INDEX_PREFIX}-{test_collection_name}"
 
         # Create index with incorrect number of replicas
         index_settings = {

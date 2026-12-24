@@ -71,6 +71,7 @@ run_server()
         helpers
         + """
 record("pytest", sys.argv[1:])
+record("pytest_started", [time.time()])
 record("run_prefix", [os.environ["HWL_DATASTORE_INDEX_PREFIX"]])
 print("UTF-8 output: café 🧪", flush=True)
 time.sleep(float(os.environ.get("FAKE_PYTEST_DELAY", "0")))
@@ -130,7 +131,7 @@ def _read_commands(log_path: Path) -> list[tuple[str, list[str]]]:
 
 def test_waits_for_test_api_readiness_without_fixed_startup_sleep(tmp_path: Path) -> None:
     bin_dir, log_path = _create_fake_commands(tmp_path)
-    started = time.monotonic()
+    started = time.time()
 
     result = _run_test_runner(
         tmp_path,
@@ -139,10 +140,11 @@ def test_waits_for_test_api_readiness_without_fixed_startup_sleep(tmp_path: Path
         extra_env={"FAKE_SERVER_MODE": "delayed", "FAKE_SERVER_DELAY": "0.2"},
     )
 
-    elapsed = time.monotonic() - started
     assert result.returncode == 0, result.stdout + result.stderr
-    assert elapsed < 1.5
-    assert any(command == "pytest" for command, _ in _read_commands(log_path))
+    pytest_started = next(
+        arguments[0] for command, arguments in _read_commands(log_path) if command == "pytest_started"
+    )
+    assert pytest_started - started < 1.5
 
 
 def test_reports_test_api_crash_before_starting_pytest(tmp_path: Path) -> None:
@@ -241,6 +243,7 @@ def test_coverage_mode_applies_to_server_and_pytest(
 
 
 def _cleanup_commands(log_path: Path) -> list[list[str]]:
+    """Return the arguments of each cleanup command the runner started."""
     return [arguments for command, arguments in _read_commands(log_path) if command == "python"]
 
 
@@ -257,8 +260,8 @@ def test_cleans_up_only_its_own_resources_after_the_run(tmp_path: Path, pytest_e
 
 @pytest.mark.parametrize(
     ("signum", "whole_group"),
-    [(signal.SIGINT, True), (signal.SIGTERM, False)],
-    ids=("ctrl-c", "terminated"),
+    [(signal.SIGINT, True), (signal.SIGTERM, False), (signal.SIGHUP, True)],
+    ids=("ctrl-c", "terminated", "terminal-closed"),
 )
 def test_cleans_up_when_the_run_is_interrupted(tmp_path: Path, signum: signal.Signals, whole_group: bool) -> None:
     bin_dir, log_path = _create_fake_commands(tmp_path)

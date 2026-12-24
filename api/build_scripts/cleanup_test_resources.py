@@ -4,18 +4,26 @@
 before they could clean up, run it without arguments while no other test run is active.
 """
 
+import re
 import sys
 from collections.abc import Callable, Iterable
 
 import elasticsearch
 
+from build_scripts.run_tests import TEST_PREFIX
 from howler.datastore.store import ESStore
-
-TEST_PREFIX = "howler-test"
 
 
 def cleanup(client: elasticsearch.Elasticsearch, prefix: str) -> list[str]:
-    """Delete the indices, index templates and ILM policies under a prefix, returning any failures."""
+    """Delete the indices, index templates and ILM policies under a prefix.
+
+    Args:
+        client: Connection to the Elasticsearch cluster to clean.
+        prefix: Resources named `<prefix>-*` are deleted.
+
+    Returns:
+        A message for each resource that could not be listed or deleted.
+    """
     pattern = f"{prefix}-*"
     failures: list[str] = []
 
@@ -58,8 +66,10 @@ def cleanup(client: elasticsearch.Elasticsearch, prefix: str) -> list[str]:
 
 
 def main():
+    """Clean up the prefix given as the only argument, or every test run's leftovers without one."""
     prefix = sys.argv[1] if len(sys.argv) > 1 else TEST_PREFIX
-    if prefix != TEST_PREFIX and not prefix.startswith(f"{TEST_PREFIX}-"):
+    # Elasticsearch reads commas and wildcards in a name, so only accept a plain run prefix.
+    if not re.fullmatch(rf"{TEST_PREFIX}(-[0-9a-f]+)?", prefix):
         sys.exit(f"Refusing to delete resources outside of {TEST_PREFIX}-*: {prefix}")
 
     store = ESStore()
