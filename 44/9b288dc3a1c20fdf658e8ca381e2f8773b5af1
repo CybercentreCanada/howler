@@ -1,0 +1,29 @@
+api/test/integration/test_cleanup_test_resources.py
+  s_22948c10e49a9c::t_df5674c57cff7a 14,26,34,47,85,91
+  s_22948c10e49a9c::t_6f62434554efc1 84
+api/test/integration/test_datastore.py
+  s_22948c10e49a9c::t_6f62434554efc1 13,741,846
+api/build_scripts/run_tests.py
+  s_22948c10e49a9c::t_6f62434554efc1 14-15,63,74,83,106-107,115,236
+api/test/unit/test_run_tests.py
+  s_22948c10e49a9c::t_54d5ffe775abc3 74,134,144-147
+  s_22948c10e49a9c::t_df5674c57cff7a 246,263-264
+api/build_scripts/cleanup_test_resources.py
+  s_22948c10e49a9c::t_6f62434554efc1 7,13,18-26,69,71-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "449b288dc3a1c20fdf658e8ca381e2f8773b5af1",
+  "prompts": {},
+  "sessions": {
+    "s_22948c10e49a9c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d579c8fd9ffe6zb9HripV4AZEj",
+        "model": "claude-sonnet-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
