@@ -1,0 +1,21 @@
+api/test/unit/odm/test_mixins.py
+  s_cf2c3fd33e3927::t_d15c875c7e0517 43,55
+api/howler/datastore/collection.py
+  s_cf2c3fd33e3927::t_d15c875c7e0517 1900,1937,1948,2160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dea0bd1ecec61996903a2e610926805a1e19f133",
+  "prompts": {},
+  "sessions": {
+    "s_cf2c3fd33e3927": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d57a0d93bffeIhXKMDQ50SSd4A",
+        "model": "claude-sonnet-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
