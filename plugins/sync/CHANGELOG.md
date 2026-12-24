@@ -2,11 +2,7 @@
 
 ## [0.1.0](https://github.com/CybercentreCanada/howler/compare/sync-v0.0.2...sync-v0.1.0) (2026-12-24)
 
-
-### Features
-
-* **client,api:** added elasticsearch scroll support ([#652](https://github.com/CybercentreCanada/howler/issues/652)) ([2d7cf10](https://github.com/CybercentreCanada/howler/commit/2d7cf109e34e324c659d1eef6d2ff34e098db7c0))
-* migrating to basedpyright from pyright ([#876](https://github.com/CybercentreCanada/howler/issues/876)) ([9391080](https://github.com/CybercentreCanada/howler/commit/93910808a869d4aa66e60bf93f8c6a8c24df6711))
+- **Sync Interval Queries** _(bugfix)_: Kept sync timestamp interval queries compatible by importing the date format constant directly from the ODM constants module ([#652](https://github.com/CybercentreCanada/howler/pull/652)).
 
 ## [0.0.2](https://github.com/CybercentreCanada/howler/compare/sync-v0.0.1...sync-v0.0.2) (2026-10-08)
 
