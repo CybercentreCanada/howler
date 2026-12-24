@@ -2,39 +2,14 @@
 
 ## [4.3.0](https://github.com/CybercentreCanada/howler/compare/api-v4.2.0...api-v4.3.0) (2026-12-24)
 
-
-### Features
-
-* add configurable triggers and add-or-move to case rules ([#894](https://github.com/CybercentreCanada/howler/issues/894)) ([8e15680](https://github.com/CybercentreCanada/howler/commit/8e15680e91d0d1c5ffa1ca6b3f422ecfea00bf8f))
-* **api:** create, read and search single annotations ([#895](https://github.com/CybercentreCanada/howler/issues/895)) ([6810f6a](https://github.com/CybercentreCanada/howler/commit/6810f6a8a3d5cb4575bd0b37db97c4e4dc03e0b2))
-* **api:** replace id-based searches and single-get loops with get/multiget ([#924](https://github.com/CybercentreCanada/howler/issues/924)) ([d657634](https://github.com/CybercentreCanada/howler/commit/d6576340cc634a50398320683b1d2331f549bad8))
-* **api:** replace search-backed ilm lookups with real-time multi-get ([#909](https://github.com/CybercentreCanada/howler/issues/909)) ([cfe9693](https://github.com/CybercentreCanada/howler/commit/cfe96930afb7d241a8339e95eea79b621f44f57b))
-* send notification on hit assignment ([#940](https://github.com/CybercentreCanada/howler/issues/940)) ([6e9e436](https://github.com/CybercentreCanada/howler/commit/6e9e436c464445401908190bbe6b62c151aeb9ff))
-
-
-### Bug Fixes
-
-* **api:** move case item classification filtering into search policy ([#936](https://github.com/CybercentreCanada/howler/issues/936)) ([a5961d7](https://github.com/CybercentreCanada/howler/commit/a5961d71a43778f15587908569584415ec7fddb7))
-* **api:** move case item classification filtering into search policy ([#939](https://github.com/CybercentreCanada/howler/issues/939)) ([a5961d7](https://github.com/CybercentreCanada/howler/commit/a5961d71a43778f15587908569584415ec7fddb7))
-* **api:** pass eql access control via filters ([#937](https://github.com/CybercentreCanada/howler/issues/937)) ([aa2d3e7](https://github.com/CybercentreCanada/howler/commit/aa2d3e7391f7159b94e1ced9901c95a5aa92d069))
-* **api:** pass eql access control via filters ([#941](https://github.com/CybercentreCanada/howler/issues/941)) ([aa2d3e7](https://github.com/CybercentreCanada/howler/commit/aa2d3e7391f7159b94e1ced9901c95a5aa92d069))
-* **api:** retry correlation link conflicts ([#900](https://github.com/CybercentreCanada/howler/issues/900)) ([2a4c5b1](https://github.com/CybercentreCanada/howler/commit/2a4c5b1e3d39a5c202e820975a05a65a61bb6747))
-
-
-### Performance Improvements
-
-* **api:** make escollection.get default to no-retry reads ([#945](https://github.com/CybercentreCanada/howler/issues/945)) ([62f141d](https://github.com/CybercentreCanada/howler/commit/62f141dd8a0849cbf1bee15b1acd0b9b3684f54a))
-
-
-### Code Refactoring
-
-* **api:** remove get_if_exists ([#946](https://github.com/CybercentreCanada/howler/issues/946)) ([0f4c52a](https://github.com/CybercentreCanada/howler/commit/0f4c52aaa594d0cad899ecc873b6b89d14d35f78))
-
-
-### Tests
-
-* **api:** assert on saved state with an in-memory fake datastore ([#943](https://github.com/CybercentreCanada/howler/issues/943)) ([68e75b7](https://github.com/CybercentreCanada/howler/commit/68e75b7f0edb06940f0b69077580bc5c6812e359))
-* **api:** consolidate redundant tests and speed up action tests ([#927](https://github.com/CybercentreCanada/howler/issues/927)) ([a9f2d78](https://github.com/CybercentreCanada/howler/commit/a9f2d7808b28269e5029c1f2ca365a0d84c9a996))
+- **Annotation API** _(new feature)_: Added authenticated API endpoints to create and retrieve annotations on hits and events, and made annotations searchable so analysts can find context attached to records ([#895](https://github.com/CybercentreCanada/howler/pull/895)).
+- **Configurable Case Rule Triggers** _(new feature)_: Case rules can now run on selected events such as record creation, promotion, demotion, or label changes, and move matching records to their configured case location ([#894](https://github.com/CybercentreCanada/howler/pull/894)).
+- **Case Search Classification Filtering** _(bugfix)_: Case search results now omit embedded items above the requester's classification, including when searches select only specific fields, preventing restricted items from appearing in results ([#936](https://github.com/CybercentreCanada/howler/pull/936), [#939](https://github.com/CybercentreCanada/howler/pull/939)).
+- **EQL Access Control** _(bugfix)_: EQL searches now apply effective access-control filters alongside caller-provided filters, consistently limiting results to records the user may access ([#937](https://github.com/CybercentreCanada/howler/pull/937), [#941](https://github.com/CybercentreCanada/howler/pull/941)).
+- **Hit Assignment Notifications** _(new feature)_: Assigning a hit now sends a notification to the assigned user, making ownership changes easier to track ([#940](https://github.com/CybercentreCanada/howler/pull/940)).
+- **Reliable Correlation Links** _(bugfix)_: Concurrent correlation updates now retry version conflicts and append only missing case links, preventing one update from overwriting another's links ([#900](https://github.com/CybercentreCanada/howler/pull/900)).
+- **Batched Datastore Lookups** _(backend improvement)_: Case and bundle operations now use batch reads instead of repeated single-record lookups, while ILM-backed lookups use real-time multi-get to reduce datastore work and avoid search visibility delays ([#924](https://github.com/CybercentreCanada/howler/pull/924), [#909](https://github.com/CybercentreCanada/howler/pull/909)).
+- **Faster Missing-Record Reads** _(backend improvement)_: Datastore `get` now returns missing records immediately without retrying, reducing latency for lookups that cannot find a record ([#945](https://github.com/CybercentreCanada/howler/pull/945)).
 
 ## [4.2.0](https://github.com/CybercentreCanada/howler/compare/api-v4.1.0...api-v4.2.0) (2026-12-17)
 
