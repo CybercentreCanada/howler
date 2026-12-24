@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.3.0](https://github.com/CybercentreCanada/howler/compare/ui-v3.2.0...ui-v3.3.0) (2026-12-24)
+
+
+### Features
+
+* add configurable triggers and add-or-move to case rules ([#894](https://github.com/CybercentreCanada/howler/issues/894)) ([8e15680](https://github.com/CybercentreCanada/howler/commit/8e15680e91d0d1c5ffa1ca6b3f422ecfea00bf8f))
+* send notification on hit assignment ([#940](https://github.com/CybercentreCanada/howler/issues/940)) ([6e9e436](https://github.com/CybercentreCanada/howler/commit/6e9e436c464445401908190bbe6b62c151aeb9ff))
+
+
+### Bug Fixes
+
+* **ui:** pin jsonforms to 3.8 until mui v9 ([8aaf5e3](https://github.com/CybercentreCanada/howler/commit/8aaf5e32b398fba767e16983ca92adde28229c64))
+
 ## [3.2.0](https://github.com/CybercentreCanada/howler/compare/ui-v3.1.0...ui-v3.2.0) (2026-12-21)
 
 - **Resizable Case Panes** _(new feature)_: Case panes can now be resized and collapsed, with an activity bar and keyboard shortcuts (Alt+Shift+1 and Alt+Shift+2) for toggling the items and details panes ([#890](https://github.com/CybercentreCanada/howler/pull/890)).
