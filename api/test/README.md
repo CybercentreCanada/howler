@@ -19,6 +19,19 @@ assert notification.call_args.args[0].recipient == "analyst"
 
 Avoid `assert_called_once_with` on `save()` and `get()`, and avoid asserting how many times a record was read.
 
+## Test resources in Elasticsearch
+
+Each `poetry run test` run uses its own `howler-test-<run_id>` index prefix, and deletes the indices, index templates
+and ILM policies under it when the run passes, fails or is interrupted.
+
+A run that was killed outright (for example with `kill -9`) cannot clean up. Leftovers eventually exhaust the
+cluster's shard limit, which shows up as many unrelated `validation_exception` errors. Everything named `howler-test-*`
+is disposable, so remove it all while no other test run is active:
+
+```bash
+poetry run python -m build_scripts.cleanup_test_resources
+```
+
 ## The fake datastore
 
 `test/utils/fake_datastore.py` keeps documents in memory for `analytic`, `case`, `event`,

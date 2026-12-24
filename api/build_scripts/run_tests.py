@@ -2,6 +2,7 @@ import os
 import platform
 import re
 import shlex
+import signal
 import socket
 import subprocess
 import sys
@@ -53,8 +54,38 @@ def _stop_server(server: subprocess.Popen[bytes] | None) -> None:
 
     if server.poll() is None:
         print("Shutting down background server")
-        server.send_signal(2)
-    server.wait()
+        server.send_signal(signal.SIGINT)
+    try:
+        server.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        server.kill()
+        server.wait()
+
+
+def _stop_pytest(pytest: subprocess.Popen[str] | None) -> None:
+    """Stop an interrupted pytest run, draining its output so it cannot block on a full pipe."""
+    if pytest is None or pytest.returncode is not None:
+        return
+
+    # Ctrl+C reaches pytest directly, so give it a chance to exit before signalling it a second time.
+    for signum, timeout in ((None, 5), (signal.SIGINT, 10), (signal.SIGKILL, None)):
+        if signum is not None:
+            pytest.send_signal(signum)
+        try:
+            output, _ = pytest.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            continue
+        sys.stdout.write(output or "")
+        return
+
+
+def _cleanup_test_resources(env: dict[str, str]) -> None:
+    """Delete what this run created in Elasticsearch, without affecting the test result."""
+    command = f"python -m build_scripts.cleanup_test_resources {env['HWL_DATASTORE_INDEX_PREFIX']}"
+    try:
+        subprocess.check_call(prep_command(command), env=env, cwd=Path(__file__).parent.parent, timeout=300)
+    except (subprocess.SubprocessError, OSError) as e:
+        print("WARN: Could not clean up test resources:", e)
 
 
 def _coverage_enabled() -> bool:
@@ -64,6 +95,10 @@ def _coverage_enabled() -> bool:
 
 def main():  # noqa: C901
     background_server = None
+    pytest = None
+    test_env: dict[str, str] = {}
+    # Treat termination like Ctrl+C so that cleanup still runs.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         run_id = uuid.uuid4().hex
         api_port = get_available_port()
@@ -182,10 +217,20 @@ def main():  # noqa: C901
                 prep_command("coverage combine --data-file=.coverage .coverage.server .coverage.pytest"),
             )
 
+    except KeyboardInterrupt:
+        print("Test run interrupted")
+        sys.exit(130)
     except (subprocess.SubprocessError, OSError) as e:
         print("Error occurred while running script:", e)
-        _stop_server(background_server)
         sys.exit(e.returncode if isinstance(e, subprocess.CalledProcessError) else 1)
+    finally:
+        # A second interrupt must not abandon cleanup. The cleanup process inherits this.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        _stop_pytest(pytest)
+        _stop_server(background_server)
+        if background_server:
+            _cleanup_test_resources(test_env)
 
 
 if __name__ == "__main__":
