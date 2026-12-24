@@ -2,20 +2,10 @@
 
 ## [0.3.0](https://github.com/CybercentreCanada/howler/compare/sentinel-v0.2.0...sentinel-v0.3.0) (2026-12-24)
 
-
-### Features
-
-* add configurable triggers and add-or-move to case rules ([#894](https://github.com/CybercentreCanada/howler/issues/894)) ([8e15680](https://github.com/CybercentreCanada/howler/commit/8e15680e91d0d1c5ffa1ca6b3f422ecfea00bf8f))
-* **api:** implement post write hook ([#871](https://github.com/CybercentreCanada/howler/issues/871)) ([66fbf21](https://github.com/CybercentreCanada/howler/commit/66fbf21f4c80c39521350b1c697d5ba5e77a9e57))
-* **api:** replace id-based searches and single-get loops with get/multiget ([#924](https://github.com/CybercentreCanada/howler/issues/924)) ([d657634](https://github.com/CybercentreCanada/howler/commit/d6576340cc634a50398320683b1d2331f549bad8))
-* migrating to basedpyright from pyright ([#876](https://github.com/CybercentreCanada/howler/issues/876)) ([9391080](https://github.com/CybercentreCanada/howler/commit/93910808a869d4aa66e60bf93f8c6a8c24df6711))
-* **sentinel:** added configuration step for setting the tenant to organization name mapping ([#685](https://github.com/CybercentreCanada/howler/issues/685)) ([ed87f67](https://github.com/CybercentreCanada/howler/commit/ed87f674bb871b2f378ce96e47ecbfbef36fca55))
-* **sentinel:** update sentinel plugin to use cases ([#687](https://github.com/CybercentreCanada/howler/issues/687)) ([3a119f4](https://github.com/CybercentreCanada/howler/commit/3a119f4694918faa36c652a4a27c8adf7a6961b1))
-
-
-### Code Refactoring
-
-* **api:** route hit and event writes through one post-write hook ([#860](https://github.com/CybercentreCanada/howler/issues/860)) ([68bbbb2](https://github.com/CybercentreCanada/howler/commit/68bbbb2af5416ac7219d03fe46c4cea815e13af2))
+- **Sentinel Case Ingestion** _(new feature)_: Sentinel incidents are now ingested as native Howler cases containing the incident, alert, and evidence hits, with stable IDs preventing duplicates on replay. Existing Sentinel records are not migrated or backfilled ([#687](https://github.com/CybercentreCanada/howler/pull/687)).
+- **Tenant Organization Mapping** _(new feature)_: Sentinel ingestion now maps each incident's exact `tenantId` to a configured Howler organization and rejects missing or unmapped tenants. Configure `tenant_mapping` for every tenant before sending incidents ([#685](https://github.com/CybercentreCanada/howler/pull/685)).
+- **Reliable Post-Write Processing** _(backend improvement)_: Sentinel incident creates and status updates now use Howler's post-write processing; correlation enqueue failures are retained for retry, and processing warnings are returned with the ingest response ([#871](https://github.com/CybercentreCanada/howler/pull/871), [#860](https://github.com/CybercentreCanada/howler/pull/860)).
+- **Batched Incident Replay Lookups** _(backend improvement)_: Sentinel now loads existing case hits in bounded multi-get batches during incident replay, reducing index search work while preserving case order ([#924](https://github.com/CybercentreCanada/howler/pull/924)).
 
 ## Changelog
 
