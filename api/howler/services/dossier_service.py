@@ -109,7 +109,7 @@ def get_dossier(
     Raises:
         NotFoundException: If the dossier doesn't exist
     """
-    return datastore().dossier.get_if_exists(key=id, as_obj=as_odm, version=version)
+    return datastore().dossier.get(key=id, as_obj=as_odm, version=version)
 
 
 def create_dossier(  # noqa: C901

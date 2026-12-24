@@ -35,7 +35,7 @@ def mock_auth_dependencies(monkeypatch: pytest.MonkeyPatch) -> dict[str, User]:
 
     storage = MagicMock()
     storage.user.save.side_effect = save_user
-    storage.user.get_if_exists.side_effect = get_user
+    storage.user.get.side_effect = get_user
     quota_tracker = MagicMock()
     quota_tracker.begin.return_value = True
     monkeypatch.setattr("howler.api.v1.auth.datastore", lambda: storage)

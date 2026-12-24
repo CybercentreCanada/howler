@@ -70,7 +70,7 @@ def classified_hits(datastore: HowlerDatastore):
     # We read each user record, compute the Lucene filter from their
     # classification, write it back, then commit so the API server sees it.
     for uname in ["huey", "user"]:
-        user_doc = datastore.user.get_if_exists(uname, as_obj=False)
+        user_doc = datastore.user.get(uname, as_obj=False)
         if user_doc:
             user_service.add_access_control(user_doc)
             datastore.user.save(uname, user_doc)

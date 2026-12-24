@@ -40,7 +40,7 @@ class TestSaveMethod:
         instance.save()
 
         mock_ds.__getitem__.assert_called_once_with("_fakemodel")
-        collection.get_if_exists.assert_not_called()
+        collection.get.assert_not_called()
         collection.save.assert_called_once_with("my-id", instance, version=None, refresh="wait_for")
 
     @patch("howler.odm.mixins.datastore")
@@ -52,7 +52,7 @@ class TestSaveMethod:
         instance.save(version="howler-case-000001---5---2")
 
         collection = mock_ds.__getitem__.return_value
-        collection.get_if_exists.assert_not_called()
+        collection.get.assert_not_called()
         collection.save.assert_called_once_with(
             "my-id",
             instance,

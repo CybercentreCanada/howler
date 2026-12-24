@@ -441,7 +441,7 @@ def create_annotation(
     target_collection = _target_collection(ds, link)
     record, target_version = cast(
         "tuple[dict[str, Any] | None, str]",
-        target_collection.get_if_exists(link.id, as_obj=False, version=True),
+        target_collection.get(link.id, as_obj=False, version=True),
     )
     if (
         record is None
@@ -489,7 +489,7 @@ def create_annotation(
         # Guard against concurrent target deletion while the annotation was being created.
         latest_record = cast(
             "dict[str, Any] | None",
-            target_collection.get_if_exists(link.id, as_obj=False, version=False),
+            target_collection.get(link.id, as_obj=False, version=False),
         )
     except Exception:
         _rollback_annotation(ds, annotation_id, version)
@@ -523,7 +523,7 @@ def get_annotation(
     """
     ds = datastore()
     annotation, token = cast(
-        "tuple[Annotation | None, str | None]", ds.annotation.get_if_exists(id, as_obj=as_odm, version=version)
+        "tuple[Annotation | None, str | None]", ds.annotation.get(id, as_obj=as_odm, version=version)
     )
     if (
         annotation is None
@@ -533,7 +533,7 @@ def get_annotation(
         return None, None
 
     link = annotation.link
-    target = _target_collection(ds, link).get_if_exists(link.id, as_obj=False, version=False)
+    target = _target_collection(ds, link).get(link.id, as_obj=False, version=False)
     if target is None:
         return None, None
 

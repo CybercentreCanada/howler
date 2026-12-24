@@ -383,7 +383,7 @@ class TestILMVersionedOperations:
             ]
         }
 
-        data, version = col.get_if_exists("document-id", as_obj=False, version=True)
+        data, version = col.get("document-id", as_obj=False, version=True)
 
         assert data == {"value": "original"}
         assert version == f"{newer_index}---5---2"
@@ -418,7 +418,7 @@ class TestILMVersionedOperations:
         mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
         mock_datastore.client.mget.return_value = {"docs": [_doc(concrete_index, "missing-document", found=False)]}
 
-        data, version = col.get_if_exists("missing-document", as_obj=False, version=True)
+        data, version = col.get("missing-document", as_obj=False, version=True)
 
         assert data is None
         assert version == "create"
@@ -604,7 +604,7 @@ class TestILMMultiGet:
             {"docs": [_doc(second_index, "rolled-doc", "after-rollover", seq_no=12, primary_term=4)]},
         ]
 
-        data, version = col.get_if_exists("rolled-doc", as_obj=False, version=True)
+        data, version = col.get("rolled-doc", as_obj=False, version=True)
 
         assert data == {"value": "after-rollover"}
         assert version == f"{second_index}---12---4"
@@ -648,9 +648,9 @@ class TestILMMultiGet:
         mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
         mock_datastore.client.mget.return_value = {"docs": [_doc(concrete_index, "missing", found=False)]}
 
-        assert col.get_if_exists("missing", as_obj=False) is None
+        assert col.get("missing", as_obj=False) is None
         now = 100.0 + col.ILM_ALIAS_REFRESH_INTERVAL / 2
-        assert col.get_if_exists("missing", as_obj=False) is None
+        assert col.get("missing", as_obj=False) is None
 
         # Only the initial cold-start discovery ran; both misses within the window skipped refresh.
         mock_datastore.client.indices.get_alias.assert_called_once_with(name=col.name)
@@ -666,7 +666,7 @@ class TestILMMultiGet:
         mock_datastore.client.indices.get_alias.return_value = _alias(col.name, concrete_index)
         mock_datastore.client.mget.return_value = {"docs": [_doc(concrete_index, "missing", found=False)]}
 
-        assert col.get_if_exists("missing", as_obj=False) is None
+        assert col.get("missing", as_obj=False) is None
         assert mock_datastore.client.indices.get_alias.call_count == 2
         assert mock_datastore.client.mget.call_count == 1
 
@@ -704,7 +704,7 @@ class TestILMMultiGet:
             "_source": {"id": "doc-1", "value": "direct"},
         }
 
-        data, version = col.get_if_exists("doc-1", as_obj=False, version=True)
+        data, version = col.get("doc-1", as_obj=False, version=True)
 
         assert data == {"value": "direct"}
         assert version == "3---1"
@@ -736,7 +736,7 @@ class TestILMMultiGet:
             {"docs": [_doc(fresh_index, "doc-1", "recovered", seq_no=9, primary_term=1)]},
         ]
 
-        data, version = col.get_if_exists("doc-1", as_obj=False, version=True)
+        data, version = col.get("doc-1", as_obj=False, version=True)
 
         assert data == {"value": "recovered"}
         assert version == f"{fresh_index}---9---1"
@@ -760,7 +760,7 @@ class TestILMMultiGet:
             ]
         }
 
-        assert col.get_if_exists("doc-1", as_obj=False) is None
+        assert col.get("doc-1", as_obj=False) is None
         assert mock_datastore.client.indices.get_alias.call_count == 2
         assert mock_datastore.client.mget.call_count == 1
 
@@ -779,7 +779,7 @@ class TestILMMultiGet:
         }
 
         with pytest.raises(DataStoreException, match="index_not_found_exception"):
-            col.get_if_exists("doc-1", as_obj=False, version=True)
+            col.get("doc-1", as_obj=False, version=True)
 
     def test_unresolved_index_not_found_after_refresh_raises(
         self, mock_datastore: MagicMock, monkeypatch: pytest.MonkeyPatch
@@ -793,12 +793,12 @@ class TestILMMultiGet:
         }
 
         with pytest.raises(DataStoreException, match="index_not_found_exception"):
-            col.get_if_exists("doc-1", as_obj=False)
+            col.get("doc-1", as_obj=False)
 
     @pytest.mark.parametrize(
         ("method", "kwargs", "error_type", "reason"),
         [
-            ("get_if_exists", {"as_obj": False}, "security_exception", "action denied"),
+            ("get", {"as_obj": False}, "security_exception", "action denied"),
             ("exists", {}, "shard_not_available_exception", "shard down"),
         ],
     )

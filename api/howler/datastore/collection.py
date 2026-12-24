@@ -1839,50 +1839,6 @@ class ESCollection(Generic[ModelType]):
             return self.normalize(data, as_obj=as_obj), version
         return self.normalize(data, as_obj=as_obj)
 
-    @overload
-    def get_if_exists(
-        self: Self, key: str, as_obj: Literal[True], version: Literal[True]
-    ) -> tuple[ModelType, str]: ...  # codeql[py/ineffectual-statement]
-
-    @overload
-    def get_if_exists(
-        self: Self, key: str, as_obj: Literal[True], version: Literal[False]
-    ) -> ModelType: ...  # codeql[py/ineffectual-statement]
-
-    @overload
-    def get_if_exists(self: Self, key: str, as_obj: Literal[True]) -> ModelType: ...  # codeql[py/ineffectual-statement]
-
-    @overload
-    def get_if_exists(self: Self, key: str) -> ModelType: ...  # codeql[py/ineffectual-statement]
-
-    @overload
-    def get_if_exists(
-        self: Self, key: str, as_obj: Literal[False], version: Literal[True]
-    ) -> tuple[dict[str, Any], str]: ...  # codeql[py/ineffectual-statement]
-
-    @overload
-    def get_if_exists(
-        self: Self, key: str, as_obj: Literal[False], version: Literal[False]
-    ) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
-
-    @overload
-    def get_if_exists(
-        self: Self, key: str, as_obj: Literal[False]
-    ) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
-
-    def get_if_exists(self: Self, key: str, as_obj=True, version=False):
-        """Deprecated alias of ``get``, kept while callers are migrated.
-
-        Args:
-            key: ID of the document to get from the datastore.
-            as_obj: Whether to return the data as an ODM object rather than a dict.
-            version: Whether to also return the version token of the document.
-
-        Returns:
-            The result of ``get`` for the same arguments.
-        """
-        return self.get(key, as_obj=as_obj, version=version)
-
     def require(self: Self, key, as_obj=True, version=False) -> tuple[dict[str, Any] | ModelType | None, str] | (
         dict[str, Any] | ModelType | None
     ):
@@ -1941,7 +1897,7 @@ class ESCollection(Generic[ModelType]):
         primary_term = None
 
         if version is None and self.ilm_config:
-            _, version = self.get_if_exists(key, as_obj=False, version=True)
+            _, version = self.get(key, as_obj=False, version=True)
 
         if version == CREATE_TOKEN:
             operation = "create"
@@ -1978,7 +1934,7 @@ class ESCollection(Generic[ModelType]):
         It should return true if the document was in fact properly deleted.
 
         :param key: id of the document to delete
-        :param version: version token returned by ``get_if_exists(..., version=True)`` for an atomic delete
+        :param version: version token returned by ``get(..., version=True)`` for an atomic delete
         :return: True is delete successful
         """
         index = self.name
@@ -1989,7 +1945,7 @@ class ESCollection(Generic[ModelType]):
             index, seq_no, primary_term = self.get_version_write_target(version)
             kwargs.update({"index": index, "if_seq_no": seq_no, "if_primary_term": primary_term})
         elif self.ilm_config:
-            _, current_version = cast("tuple[Any, str]", self.get_if_exists(key, as_obj=False, version=True))
+            _, current_version = cast("tuple[Any, str]", self.get(key, as_obj=False, version=True))
             if current_version == CREATE_TOKEN:
                 return False
             index, _, _ = self.get_version_write_target(current_version)
@@ -2201,7 +2157,7 @@ class ESCollection(Generic[ModelType]):
         primary_term = None
 
         if version is None and self.ilm_config:
-            _, version = self.get_if_exists(key, as_obj=False, version=True)
+            _, version = self.get(key, as_obj=False, version=True)
 
         if version:
             index, seq_no, primary_term = self.get_version_write_target(version)

@@ -85,7 +85,6 @@ Once you've setup your own datastore object, you can start using the different f
 - `multiget(id_list)`: Get multiple documents for the id_list
 - `exists(id)`: Check if a document matching this id exists
 - `get(id)`: Get a document matching the id (returns `None` immediately if missing)
-- `get_if_exists(id)`: Deprecated alias of `get`
 - `require(id)`: Try to get a document matching the id and retry forever until it exists
 - `save(id, doc)`: Save a document to this id and overrite it if it exists
 - `delete(id)`: Delete the document matching this id

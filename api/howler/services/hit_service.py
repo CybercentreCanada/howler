@@ -410,7 +410,7 @@ def get_hit(id: str, as_odm=False, version=False, user: User | None = None):
     hit_version: str | None = None
     obj: Hit | dict[str, Any] | None = None
 
-    hit = datastore().hit.get_if_exists(key=id, as_obj=as_odm, version=version)
+    hit = datastore().hit.get(key=id, as_obj=as_odm, version=version)
     if user is None:
         return hit
 

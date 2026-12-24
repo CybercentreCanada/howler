@@ -261,7 +261,7 @@ def _create_ds(*target_reads, saves=("v1",)):
     ds = MagicMock()
     ds.annotation.ilm_config = None
     ds.annotation.save.side_effect = list(saves)
-    ds.hit.get_if_exists.side_effect = list(target_reads)
+    ds.hit.get.side_effect = list(target_reads)
     return ds
 
 
@@ -360,7 +360,7 @@ def test_get_annotation_hides_record_excluded_by_custom_access_control(monkeypat
     """get_annotation returns (None, None) when the annotation fails the caller's access_control filter."""
     ds = MagicMock()
     ds.annotation.name = "annotation"
-    ds.annotation.get_if_exists.return_value = (
+    ds.annotation.get.return_value = (
         {"annotation_id": "ann-1", "classification": CLASSIFICATION.UNRESTRICTED, "link": {"type": "hit", "id": "t1"}},
         "v1",
     )
@@ -374,4 +374,4 @@ def test_get_annotation_hides_record_excluded_by_custom_access_control(monkeypat
     ds.annotation.exists.assert_called_once_with(
         "ann-1", access_control=user_service.resolve_user_access_control(user), version="v1"
     )
-    ds.hit.get_if_exists.assert_not_called()
+    ds.hit.get.assert_not_called()

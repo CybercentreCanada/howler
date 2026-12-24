@@ -58,8 +58,8 @@ def _notification() -> Notification:
 def test_missing_document(collection):
     key = str(uuid4())
 
-    assert collection.get_if_exists(key) is None
-    assert collection.get_if_exists(key, version=True) == (None, CREATE_TOKEN)
+    assert collection.get(key) is None
+    assert collection.get(key, version=True) == (None, CREATE_TOKEN)
 
 
 def test_saved_document_is_read_back_with_the_returned_version(collection):
@@ -122,7 +122,7 @@ def test_delete_reports_whether_a_document_was_removed(collection):
     removed_again = collection.delete(case.case_id)
 
     assert (removed, removed_again) == (True, False)
-    assert collection.get_if_exists(case.case_id) is None
+    assert collection.get(case.case_id) is None
 
 
 def test_delete_with_the_current_version(collection):
@@ -132,7 +132,7 @@ def test_delete_with_the_current_version(collection):
     deleted = collection.delete(case.case_id, version=version)
 
     assert deleted
-    assert collection.get_if_exists(case.case_id) is None
+    assert collection.get(case.case_id) is None
 
 
 def test_delete_with_a_stale_version_is_refused(collection):
@@ -143,7 +143,7 @@ def test_delete_with_a_stale_version_is_refused(collection):
     with pytest.raises(VersionConflictException):
         collection.delete(case.case_id, version=stale)
 
-    assert collection.get_if_exists(case.case_id) is not None
+    assert collection.get(case.case_id) is not None
 
 
 def test_versioned_delete_of_a_missing_document_is_refused(collection):
