@@ -2159,6 +2159,9 @@ class ESCollection(Generic[ModelType]):
         if version is None and self.ilm_config:
             _, version = self.get(key, as_obj=False, version=True)
 
+        if version == CREATE_TOKEN:
+            return False
+
         if version:
             index, seq_no, primary_term = self.get_version_write_target(version)
 
