@@ -176,6 +176,32 @@ class TestHowlerIdOperationProtection:
         validator.assert_called_once()
         update_by_query(datastore).assert_not_called()
 
+    @pytest.mark.parametrize("api", ["v1_hit", "v2_ingest"])
+    @pytest.mark.parametrize(
+        "operation",
+        [
+            ["SET", "howler.aim.score", 5],
+            ["SET", "howler.aim", {"score": 5}],
+            ["SET", "howler", {"aim": {"score": 5}}],
+            ["SET", "howler", {"assignment": "analyst"}],
+            ["DELETE", "howler", "aim"],
+        ],
+    )
+    def test_bulk_update_rejects_aim_in_every_field_form(
+        self, monkeypatch, request_context: Flask, api: str, operation: list[Any]
+    ):
+        module, call, update_by_query = _update_by_query_target(api)
+        user = _make_user()
+        datastore = MagicMock()
+        monkeypatch.setattr(module, "datastore", datastore)
+        payload = {"query": "howler.id:*", "operations": [operation]}
+
+        with _authorized_request(request_context, user, "PUT", payload):
+            response: Response = call(user)
+
+        assert response.status_code == 400
+        update_by_query(datastore).assert_not_called()
+
 
 @pytest.fixture
 def ingest_datastore(monkeypatch):

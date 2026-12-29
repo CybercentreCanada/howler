@@ -18,10 +18,11 @@ from howler.datastore.operations import OdmHelper, OdmUpdateOperation
 from howler.helper.search import has_access_control
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
+from howler.odm.models.log import LogOperationType
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import event_service, hit_service, ingest_service, post_write_service, user_service
+from howler.services import aim_service, event_service, hit_service, ingest_service, post_write_service, user_service
 from howler.utils.dict_utils import flatten
 
 MAX_COMMENT_LEN = 5000
@@ -311,6 +312,7 @@ def overwrite(
     new_fields = request.json
     if not isinstance(new_fields, dict):
         return bad_request(err="The JSON payload must be a subset of a valid record.")
+    record_data = record
 
     try:
         odm = INDEXES[index]
@@ -328,6 +330,33 @@ def overwrite(
                 else Strategy.ADDITIVE,
             ),
         )
+
+        new_record, override_changed = aim_service.prepare_aim_overwrite(
+            record_data, cast(dict[str, Any], new_fields), new_record, allow_tier_override=True
+        )
+        if override_changed:
+            howler_data = cast(dict[str, Any], record_data.get("howler") or {})
+            current_aim = cast(dict[str, Any], howler_data.get("aim") or {})
+            current_override = cast(int | None, current_aim.get("tier_override"))
+            new_override = cast(int | None, new_record.get("howler.aim.tier_override"))
+            reason = cast(str | None, new_record.get("howler.aim.tier_override_reason"))
+            explanation = (
+                f"Tier override cleared from {current_override}."
+                if new_override is None
+                else f"Tier override set to {new_override}: {reason}"
+            )
+            new_record.setdefault("howler.log", []).append(
+                {
+                    "timestamp": "NOW",
+                    "previous_version": server_version,
+                    "key": "howler.aim.tier_override",
+                    "explanation": explanation,
+                    "new_value": str(new_override) if new_override is not None else "None",
+                    "previous_value": str(current_override) if current_override is not None else "None",
+                    "type": LogOperationType.SET if new_override is not None else LogOperationType.REMOVED,
+                    "user": user.uname,
+                }
+            )
 
         if has_access_control(index) and not is_classification_accessible(user, new_record.get("classification")):
             return bad_request(err=f"Cannot set classification to {new_record.get('classification')}")

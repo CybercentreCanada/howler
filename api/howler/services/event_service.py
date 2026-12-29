@@ -15,7 +15,7 @@ from howler.odm.models.event import Event
 from howler.odm.models.event import Log as EventLog
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
-from howler.services import ingest_service, post_write_service
+from howler.services import aim_service, ingest_service, post_write_service
 from howler.utils.dict_utils import extra_keys, flatten
 from howler.utils.uid import get_random_id
 
@@ -136,6 +136,7 @@ def convert_event(  # noqa: C901
         ResourceExists: If unique=True and an event with the generated ID already exists
     """
     data = flatten(data, odm=Event)
+    aim_service.validate_aim_create(data)
 
     if "howler.hash" not in data:
         hash_contents = {

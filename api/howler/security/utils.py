@@ -86,27 +86,39 @@ PROTECTED_UPDATE_FIELDS = frozenset(
 )
 
 
-def validate_bulk_operation_targets(operations: Iterable[tuple[str, str, Any] | OdmUpdateOperation]) -> None:
+def validate_bulk_operation_targets(
+    operations: Iterable[tuple[str, str, Any] | OdmUpdateOperation], *, allow_aim_override: bool = False
+) -> None:
     """Reject update operations that target protected fields.
 
     Bulk update endpoints execute operations as datastore scripts, which bypass
     ODM serialization. Operations on ``classification`` or its derived
     ``__access_*`` bookkeeping fields cannot be applied safely through this path
     and would allow users to alter document visibility (their own or others').
-    Operations on ``howler.id`` would change the record's datastore identity.
+    Operations on ``howler.id`` would change the record's datastore identity. Bulk
+    scripts may not write ``howler.aim`` because those fields are server-managed.
     Operations on a parent (``SET howler``, ``DELETE howler id``) or child path of a
     protected field are rejected too, since they can rewrite the protected value.
 
     Args:
         operations: List of ``(operation, key, value)`` tuples from the request.
+        allow_aim_override: Skip the bulk AIM guard for the single-record update route,
+            which applies its stricter tier-override validation before writing.
 
     Raises:
-        HowlerValueError: If any operation targets a protected field or its parent or child paths.
+        HowlerValueError: If any operation targets a protected field or an AIM field not
+            accepted by a bulk update.
     """
-    for _, key, _ in operations:
+    operation_list = list(operations)
+    for _, key, _ in operation_list:
         for field in PROTECTED_UPDATE_FIELDS:
             if key == field or field.startswith(f"{key}.") or key.startswith(f"{field}."):
                 raise HowlerValueError(f"Cannot modify protected field {field} through bulk updates")
+
+    if not allow_aim_override:
+        from howler.services.aim_service import validate_aim_bulk_update_operations
+
+        validate_aim_bulk_update_operations(operation_list)
 
 
 UPPERCASE = r"[A-Z]"
