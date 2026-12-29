@@ -7,7 +7,6 @@ from howler.common.exceptions import HowlerValueError
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.config import config
-from howler.datastore.exceptions import SearchException
 from howler.datastore.howler_store import HowlerDatastore
 from howler.datastore.operations import OdmUpdateOperation
 from howler.odm.models.analytic import Analytic, TriageOptions
@@ -149,6 +148,36 @@ def merge_aim_profile(
     return merged_override or None
 
 
+def aim_profile_override_would_change(
+    current_override: dict[str, Any] | None,
+    requested_override: Any,
+) -> bool:
+    """Report whether a partial update changes an analytic's stored profile override.
+
+    Args:
+        current_override: Previously stored partial analytic override.
+        requested_override: Partial update, or None to clear all overrides.
+    """
+    current_values = {key: value for key, value in (current_override or {}).items() if value is not None}
+    if requested_override is None:
+        return bool(current_values)
+    if not isinstance(requested_override, dict):
+        return True
+
+    requested_values = cast(dict[str, Any], requested_override)
+    valid_fields = set(cast(dict[str, Any], AimProfile.model_fields))
+    if set(requested_values) - valid_fields:
+        return True
+
+    merged_override = dict(current_values)
+    for field, value in requested_values.items():
+        if value is None:
+            merged_override.pop(field, None)
+        else:
+            merged_override[field] = value
+    return merged_override != current_values
+
+
 def update_analytic_from_request(
     analytic: Analytic,
     update: dict[str, Any],
@@ -186,8 +215,8 @@ def update_analytic_from_request(
 
     if "aim_profile" in update:
         current_override = analytic.aim_profile.as_primitives() if analytic.aim_profile is not None else None
-        updated_override = merge_aim_profile(current_override, update["aim_profile"])
-        if updated_override != current_override:
+        if aim_profile_override_would_change(current_override, update["aim_profile"]):
+            updated_override = merge_aim_profile(current_override, update["aim_profile"])
             values["aim_profile"] = updated_override
             changes.append(("aim_profile", current_override, updated_override))
 
@@ -250,12 +279,18 @@ def notify_owner_of_comment(analytic: Analytic, commenter: str) -> Notification 
         return None
 
 
-def get_matching_analytics(hits: list[Hit] | list[dict[str, Any]], ds: HowlerDatastore | None = None) -> list[Analytic]:
+def get_matching_analytics(
+    hits: list[Hit] | list[dict[str, Any]],
+    ds: HowlerDatastore | None = None,
+    *,
+    raise_on_error: bool = False,
+) -> list[Analytic]:
     """Get a list of matching analytics for the given list of hits.
 
     Args:
         hits (Union[list[Hit], list[dict[str, Any]]]): A list of Hit objects or dictionaries representing hits.
         ds: Optional datastore override for callers already processing a batch.
+        raise_on_error: Propagate search failures instead of returning an empty list.
     Returns:
         list[Analytic]: A list of Analytic objects that match the analytics referenced in the hits.
     """
@@ -265,18 +300,21 @@ def get_matching_analytics(hits: list[Hit] | list[dict[str, Any]], ds: HowlerDat
     storage = ds if ds is not None else datastore()
 
     analytic_names: set[str] = set()
+    normalized_analytic_names: set[str] = set()
     for hit in hits:
-        analytic_names.add(f'"{sanitize_lucene_query(hit["howler"]["analytic"])}"')
+        name = cast(str, hit["howler"]["analytic"])
+        analytic_names.add(f'"{sanitize_lucene_query(name)}"')
+        normalized_analytic_names.add(name.lower())
 
     try:
-        existing_analytics: list[Analytic] = storage.analytic.search(
-            f"name:({' OR '.join(analytic_names)})", as_obj=True
-        )["items"]
-
-        return existing_analytics
-    except SearchException:
+        existing_analytics = list(storage.analytic.stream_search(f"name:({' OR '.join(analytic_names)})", as_obj=True))
+    except Exception:
+        if raise_on_error:
+            raise
         logger.exception("Exception on analytic matching")
         return []
+
+    return [analytic for analytic in existing_analytics if analytic.name.lower() in normalized_analytic_names]
 
 
 def save_from_hits(

@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from math import prod
 from typing import Any, Literal, cast
 
@@ -20,6 +20,7 @@ from howler.utils.isotime import now_as_iso
 logger = get_logger(__file__)
 
 AimRecordType = Literal["hit", "event"]
+AnalyticMatches = Mapping[str, Sequence[Analytic]]
 AIM_CALCULATED_FIELDS = (
     "concern",
     "assurance",
@@ -103,7 +104,9 @@ if (howler == null) {
 """
 
 
-def matching_analytics_by_name(records: list[dict[str, Any]], ds: HowlerDatastore | None = None) -> dict[str, Analytic]:
+def matching_analytics_by_name(
+    records: list[dict[str, Any]], ds: HowlerDatastore | None = None
+) -> dict[str, list[Analytic]]:
     """Load matching hit analytics once and index them using hit-service name matching.
 
     Args:
@@ -113,17 +116,19 @@ def matching_analytics_by_name(records: list[dict[str, Any]], ds: HowlerDatastor
     hits = [
         record
         for record in records
-        if isinstance(record.get("howler"), dict) and isinstance(record["howler"].get("analytic"), str)
+        if isinstance(record.get("howler"), dict)
+        and isinstance(record["howler"].get("analytic"), str)
+        and record["howler"]["analytic"]
     ]
     if not hits:
         return {}
 
     from howler.services import analytic_service
 
-    matched_analytics = analytic_service.get_matching_analytics(hits, ds=ds)
-    analytics_by_name: dict[str, Analytic] = {}
+    matched_analytics = analytic_service.get_matching_analytics(hits, ds=ds, raise_on_error=True)
+    analytics_by_name: dict[str, list[Analytic]] = {}
     for analytic in matched_analytics:
-        analytics_by_name.setdefault(analytic.name.lower(), analytic)
+        analytics_by_name.setdefault(analytic.name.lower(), []).append(analytic)
     return analytics_by_name
 
 
@@ -131,7 +136,7 @@ def resolve_effective_profile(
     record: dict[str, Any] | None = None,
     *,
     record_type: AimRecordType = "hit",
-    matching_analytics: Mapping[str, Analytic] | None = None,
+    matching_analytics: AnalyticMatches | None = None,
 ) -> AimProfile:
     """Return the profile applied to a record.
 
@@ -152,7 +157,10 @@ def resolve_effective_profile(
     analytics = matching_analytics
     if analytics is None:
         analytics = matching_analytics_by_name([record])
-    analytic = analytics.get(analytic_name.lower())
+    candidates = analytics.get(analytic_name.lower(), ())
+    analytic = next((candidate for candidate in candidates if candidate.name == analytic_name), None)
+    if analytic is None and candidates:
+        analytic = candidates[0]
     if analytic is None:
         return default_profile
 
@@ -192,7 +200,7 @@ def calculate_aim(
     record: dict[str, Any] | None = None,
     *,
     record_type: AimRecordType = "hit",
-    matching_analytics: Mapping[str, Analytic] | None = None,
+    matching_analytics: AnalyticMatches | None = None,
 ) -> dict[str, Any] | None:
     """Calculate an AIM score and tier from the annotations for one record.
 

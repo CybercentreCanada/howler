@@ -10,7 +10,6 @@ from howler.common.logging import get_logger
 from howler.config import ANNOTATION_QUEUE_NAME, config
 from howler.datastore.exceptions import VersionConflictException
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.models.analytic import Analytic
 from howler.odm.models.annotation import Annotation, AnnotationLink, TargetType
 from howler.odm.models.log import Log
 from howler.remote.datatypes.queues.named import NamedQueue
@@ -151,12 +150,23 @@ def _process_target_batch(ds: HowlerDatastore, targets: list[AnnotationTarget]) 
         logger.exception("Unable to load target or annotation records for a target batch")
         return targets
 
-    records_for_profile_lookup = [
-        target_records[target_key][0]
+    targets_for_profile_lookup = [
+        target
         for target in targets_with_annotations
-        if target["type"] == "hit" and (target_key := _target_key(target)) in target_records
+        if target["type"] == "hit"
+        and (target_record := target_records.get(_target_key(target))) is not None
+        and _record_has_analytic(target_record[0])
     ]
-    matching_analytics = aim_service.matching_analytics_by_name(records_for_profile_lookup, ds=ds)
+    records_for_profile_lookup = [target_records[_target_key(target)][0] for target in targets_for_profile_lookup]
+    profile_lookup_target_keys = {_target_key(target) for target in targets_for_profile_lookup}
+    matching_analytics: aim_service.AnalyticMatches = {}
+    failed_profile_lookup_keys: set[TargetKey] = set()
+    if records_for_profile_lookup:
+        try:
+            matching_analytics = aim_service.matching_analytics_by_name(records_for_profile_lookup, ds=ds)
+        except Exception:
+            logger.exception("Unable to load analytic profiles for a target batch")
+            failed_profile_lookup_keys = profile_lookup_target_keys
 
     failed_target_keys: set[TargetKey] = set()
     aim_updates: dict[TargetRecordType, list[AimUpdate]] = {"hit": [], "event": []}
@@ -175,6 +185,7 @@ def _process_target_batch(ds: HowlerDatastore, targets: list[AnnotationTarget]) 
             annotations_by_target.get(target_key, []),
             annotations,
             matching_analytics,
+            target_key in failed_profile_lookup_keys,
         )
         if target_failed:
             failed_target_keys.add(target_key)
@@ -211,7 +222,8 @@ def _process_loaded_target(
     record_version: str,
     annotation_ids: list[str],
     annotations: Mapping[str, tuple[Annotation, str]],
-    matching_analytics: Mapping[str, Analytic],
+    matching_analytics: aim_service.AnalyticMatches,
+    profile_lookup_failed: bool,
 ) -> tuple[bool, AimUpdate | None]:
     """Refresh one target's annotations and prepare its calculated AIM fields."""
     target_annotations: list[Annotation] = []
@@ -230,6 +242,9 @@ def _process_loaded_target(
                 target["id"],
             )
             failed = True
+
+    if profile_lookup_failed:
+        return True, None
 
     try:
         calculated_aim = aim_service.calculate_aim(
@@ -353,22 +368,7 @@ def targets_with_stale_mismatches(ds: HowlerDatastore, annotations: list[dict[st
         ds: Datastore used to multi-get the annotated targets.
         annotations: One bounded stream page of annotation staleness fields.
     """
-    targets_by_key: dict[TargetKey, AnnotationTarget] = {}
-    annotation_rows_by_target: dict[TargetKey, list[dict[str, Any]]] = {}
-    for annotation in annotations:
-        link = annotation.get("link")
-        if not isinstance(link, dict):
-            continue
-        link = cast("dict[str, Any]", link)
-
-        target_type, target_id = link.get("type"), link.get("id")
-        if target_type not in ("hit", "event") or not isinstance(target_id, str) or not target_id:
-            continue
-
-        target: AnnotationTarget = {"type": target_type, "id": target_id}
-        target_key = _target_key(target)
-        targets_by_key[target_key] = target
-        annotation_rows_by_target.setdefault(target_key, []).append(annotation)
+    targets_by_key, annotation_rows_by_target = _group_annotation_rows_by_target(annotations)
 
     if not targets_by_key:
         return []
@@ -389,12 +389,20 @@ def targets_with_stale_mismatches(ds: HowlerDatastore, annotations: list[dict[st
         else {}
     )
 
-    records_for_profile_lookup = [
-        record
+    profile_lookup_target_keys = {
+        target_key
         for target_key, (record, _version) in target_records.items()
-        if target_key[0] == "hit" and annotations_by_target.get(target_key)
-    ]
-    matching_analytics = aim_service.matching_analytics_by_name(records_for_profile_lookup, ds=ds)
+        if target_key[0] == "hit" and annotations_by_target.get(target_key) and _record_has_analytic(record)
+    }
+    records_for_profile_lookup = [target_records[target_key][0] for target_key in profile_lookup_target_keys]
+    matching_analytics: aim_service.AnalyticMatches = {}
+    failed_profile_lookup_keys: set[TargetKey] = set()
+    if records_for_profile_lookup:
+        try:
+            matching_analytics = aim_service.matching_analytics_by_name(records_for_profile_lookup, ds=ds)
+        except Exception:
+            logger.exception("Unable to load analytic profiles during annotation reconciliation")
+            failed_profile_lookup_keys = profile_lookup_target_keys
 
     mismatches: list[AnnotationTarget] = []
     for target_key, target in targets_by_key.items():
@@ -404,6 +412,10 @@ def targets_with_stale_mismatches(ds: HowlerDatastore, annotations: list[dict[st
         stale_mismatch = any(
             _annotation_staleness_mismatch(annotation, record) for annotation in annotation_rows_by_target[target_key]
         )
+        if target_key in failed_profile_lookup_keys:
+            mismatches.append(target)
+            continue
+
         target_annotations = [
             current_annotations[annotation_id]
             for annotation_id in annotations_by_target.get(target_key, [])
@@ -419,6 +431,30 @@ def targets_with_stale_mismatches(ds: HowlerDatastore, annotations: list[dict[st
             mismatches.append(target)
 
     return mismatches
+
+
+def _group_annotation_rows_by_target(
+    annotations: list[dict[str, Any]],
+) -> tuple[dict[TargetKey, AnnotationTarget], dict[TargetKey, list[dict[str, Any]]]]:
+    """Group streamed annotation rows by their linked target."""
+    targets_by_key: dict[TargetKey, AnnotationTarget] = {}
+    rows_by_target: dict[TargetKey, list[dict[str, Any]]] = {}
+    for annotation in annotations:
+        link = annotation.get("link")
+        if not isinstance(link, dict):
+            continue
+        link = cast("dict[str, Any]", link)
+
+        target_type, target_id = link.get("type"), link.get("id")
+        if target_type not in ("hit", "event") or not isinstance(target_id, str) or not target_id:
+            continue
+
+        target: AnnotationTarget = {"type": target_type, "id": target_id}
+        target_key = _target_key(target)
+        targets_by_key[target_key] = target
+        rows_by_target.setdefault(target_key, []).append(annotation)
+
+    return targets_by_key, rows_by_target
 
 
 def targets_with_unannotated_aim_mismatches(
@@ -466,6 +502,13 @@ def _annotation_staleness_mismatch(annotation: dict[str, Any], record: dict[str,
 def _target_key(target: AnnotationTarget) -> TargetKey:
     """Return the stable compound key for a hit or event reference."""
     return target["type"], target["id"]
+
+
+def _record_has_analytic(record: dict[str, Any]) -> bool:
+    """Return whether a hit document has a usable analytic name."""
+    howler = cast("dict[str, Any] | None", record.get("howler"))
+    analytic_name = howler.get("analytic") if isinstance(howler, dict) else None
+    return isinstance(analytic_name, str) and bool(analytic_name)
 
 
 def _unique_targets(targets: Iterable[AnnotationTarget]) -> list[AnnotationTarget]:

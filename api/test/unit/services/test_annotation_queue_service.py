@@ -1,16 +1,17 @@
 from typing import Any
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 
 from howler.config import CLASSIFICATION
-from howler.datastore.exceptions import VersionConflictException
+from howler.datastore.exceptions import SearchException, VersionConflictException
 from howler.odm.models.analytic import Analytic
 from howler.odm.models.annotation import Annotation
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
 from howler.odm.randomizer import random_model_obj
-from howler.services import aim_service, annotation_queue_service
+from howler.services import aim_service, analytic_service, annotation_queue_service
 from test.utils.fake_datastore import FakeDatastore
 
 
@@ -87,7 +88,7 @@ def _stub_annotation_search(ds, *annotations: Annotation) -> None:
     ds.annotation.name = "annotation-index"
     ds.annotation.refresh_all = MagicMock()
     ds.annotation.scan_with_retry = MagicMock(side_effect=lambda *_args, **_kwargs: iter(documents))
-    ds.analytic.search = MagicMock(return_value={"items": []})
+    ds.analytic.stream_search = MagicMock(return_value=iter([]))
     for collection, name in ((ds.hit, "hit-index"), (ds.event, "event-index")):
         collection.name = name
         collection.scan_with_retry = MagicMock(return_value=iter([]))
@@ -203,7 +204,7 @@ def test_worker_loads_matching_analytic_profiles_once_for_a_hit_batch(monkeypatc
             "aim_profile": {"score_thresholds": [1, 2, 3, 4, 5]},
         }
     )
-    matching = MagicMock(return_value={"batch profile": analytic})
+    matching = MagicMock(return_value={"batch profile": [analytic]})
     monkeypatch.setattr(aim_service, "matching_analytics_by_name", matching, raising=False)
     monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
     monkeypatch.setattr(annotation_queue_service.comms_service, "emit", MagicMock())
@@ -223,6 +224,42 @@ def test_worker_loads_matching_analytic_profiles_once_for_a_hit_batch(monkeypatc
     assert resolved.efficacy == aim_service.config.system.aim.default_profile.efficacy
 
 
+def test_worker_applies_profiles_for_more_than_the_default_search_page(monkeypatch):
+    ds = FakeDatastore()
+    hits = [_hit("before", target_id=f"hit-{index}") for index in range(30)]
+    annotations = []
+    analytics = []
+    for index, hit in enumerate(hits):
+        analytic_name = f"analytic{index}"
+        hit.howler.analytic = analytic_name
+        ds.hit.save(hit.howler.id, hit)
+        annotations.append(_annotation(target_id=hit.howler.id, annotation_id=f"ann-{index}", weight=4))
+        analytics.append(
+            Analytic(
+                {
+                    "analytic_id": str(uuid4()),
+                    "name": analytic_name,
+                    "aim_profile": {"score_thresholds": [1, 2, 3, 4, 5]},
+                }
+            )
+        )
+    for annotation in annotations:
+        ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, *annotations)
+    analytic_lookup = MagicMock(return_value=iter(analytics))
+    ds.analytic.stream_search = analytic_lookup
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+    monkeypatch.setattr(annotation_queue_service.comms_service, "emit", MagicMock())
+
+    failed = annotation_queue_service.process_targets([{"type": "hit", "id": hit.howler.id} for hit in hits])
+
+    assert failed == []
+    assert analytic_lookup.call_count == 1
+    assert '"analytic29"' in analytic_lookup.call_args.args[0]
+    assert all(ds.hit.get(f"hit-{index}", as_obj=False)["howler"]["aim"]["score_tier"] == 4 for index in range(30))
+
+
 def test_events_always_use_the_default_profile_even_with_a_matching_analytic():
     from howler.config import config
 
@@ -239,10 +276,40 @@ def test_events_always_use_the_default_profile_even_with_a_matching_analytic():
     profile = aim_service.resolve_effective_profile(
         {"howler": {"analytic": "EVENT PROFILE"}},
         record_type="event",
-        matching_analytics={"event profile": analytic},
+        matching_analytics={"event profile": [analytic]},
     )
 
     assert profile == config.system.aim.default_profile
+
+
+def test_hit_profile_matching_prefers_exact_case_when_analytics_differ_only_by_case(monkeypatch):
+    exact_case = Analytic(
+        {
+            "analytic_id": "analytic-exact",
+            "name": "powershell",
+            "aim_profile": {"score_thresholds": [1, 2, 3, 4, 5]},
+        }
+    )
+    other_case = Analytic(
+        {
+            "analytic_id": "analytic-other-case",
+            "name": "PowerShell",
+            "aim_profile": {"score_thresholds": [10, 20, 30, 40, 50]},
+        }
+    )
+    record = {"howler": {"analytic": "powershell"}}
+    differently_cased_record = {"howler": {"analytic": "PowerShell"}}
+    monkeypatch.setattr(analytic_service, "get_matching_analytics", MagicMock(return_value=[other_case, exact_case]))
+
+    matched_analytics = aim_service.matching_analytics_by_name([record, differently_cased_record])
+    profile = aim_service.resolve_effective_profile(record, matching_analytics=matched_analytics)
+    differently_cased_profile = aim_service.resolve_effective_profile(
+        differently_cased_record,
+        matching_analytics=matched_analytics,
+    )
+
+    assert profile.score_thresholds == [1, 2, 3, 4, 5]
+    assert differently_cased_profile.score_thresholds == [10, 20, 30, 40, 50]
 
 
 def test_worker_falls_back_to_default_for_an_invalid_stored_analytic_profile(monkeypatch):
@@ -265,7 +332,7 @@ def test_worker_falls_back_to_default_for_an_invalid_stored_analytic_profile(mon
             },
         }
     )
-    ds.analytic.search.return_value = {"items": [analytic]}
+    ds.analytic.stream_search.return_value = iter([analytic])
     _stub_aim_updates(monkeypatch, ds)
     new_default = AimProfile(score_thresholds=[2, 4, 6, 8, 10])
     monkeypatch.setattr(aim_service.config.system, "aim", AimSettings(default_profile=new_default))
@@ -278,6 +345,76 @@ def test_worker_falls_back_to_default_for_an_invalid_stored_analytic_profile(mon
     aim = ds.hit.get("hit-1", as_obj=False)["howler"]["aim"]
     assert aim["score_tier"] == 2
     assert aim["profile_hash"] == aim_service.profile_hash(new_default)
+
+
+def test_worker_retries_failed_analytic_lookup_without_changing_aim_and_still_refreshes_staleness(monkeypatch):
+    ds = FakeDatastore()
+    hit = _hit("changed")
+    hit.howler.analytic = "target profile"
+    annotation = _annotation(target_id="hit-1", weight=4)
+    analytic = Analytic(
+        {
+            "analytic_id": "analytic-target",
+            "name": "target profile",
+            "aim_profile": {"score_thresholds": [1, 2, 3, 4, 5]},
+        }
+    )
+    calculated_aim = aim_service.calculate_aim(
+        [annotation], hit.as_primitives(hidden_fields=True), matching_analytics={"target profile": [analytic]}
+    )
+    assert calculated_aim is not None
+    hit.howler.aim = {**calculated_aim, "calculated": "2026-01-01T00:00:00Z"}
+    ds.hit.save("hit-1", hit)
+    ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, annotation)
+    ds.analytic.stream_search.side_effect = SearchException("analytic index unavailable")
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+    monkeypatch.setattr(annotation_queue_service.comms_service, "emit", MagicMock())
+
+    failed = annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+
+    assert failed == [{"type": "hit", "id": "hit-1"}]
+    updated_hit = ds.hit.get("hit-1", as_obj=False)
+    assert updated_hit["howler"]["aim"]["profile_hash"] == calculated_aim["profile_hash"]
+    assert updated_hit["howler"]["aim"]["score_tier"] == 4
+    assert ds.annotation.get(annotation.annotation_id).stale is True
+
+
+def test_reconciliation_retries_hits_when_analytic_lookup_fails_and_checks_staleness(monkeypatch):
+    ds = FakeDatastore()
+    stale_hit = _hit("changed", target_id="hit-stale")
+    stale_hit.howler.analytic = "stale analytic"
+    current_hit = _hit("before", target_id="hit-current")
+    current_hit.howler.analytic = "current analytic"
+    stale_event = _event("changed")
+    annotations = [
+        _annotation(target_id="hit-stale", annotation_id="ann-stale", weight=4),
+        _annotation(target_id="hit-current", annotation_id="ann-current", weight=4),
+        _annotation("event", "event-1", "ann-event", weight=4),
+    ]
+    calculated_aim = aim_service.calculate_aim(
+        [annotations[1]], current_hit.as_primitives(hidden_fields=True), matching_analytics={}
+    )
+    assert calculated_aim is not None
+    current_hit.howler.aim = {**calculated_aim, "calculated": "2026-01-01T00:00:00Z"}
+    for hit in (stale_hit, current_hit):
+        ds.hit.save(hit.howler.id, hit)
+    ds.event.save("event-1", stale_event)
+    for annotation in annotations:
+        ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, *annotations)
+    ds.analytic.stream_search.side_effect = SearchException("analytic index unavailable")
+
+    targets = annotation_queue_service.targets_with_stale_mismatches(
+        ds,
+        [annotation.as_primitives(hidden_fields=True) for annotation in annotations],
+    )
+
+    assert targets == [
+        {"type": "hit", "id": "hit-stale"},
+        {"type": "hit", "id": "hit-current"},
+        {"type": "event", "id": "event-1"},
+    ]
 
 
 def test_aim_update_skips_when_only_the_calculated_timestamp_would_change(monkeypatch):
@@ -640,7 +777,7 @@ def test_target_batches_search_with_chunked_terms_and_multiget_only_annotated_ta
     ds.annotation.refresh_all = MagicMock()
     ds.annotation.name = "annotation-index"
     ds.hit.name = "hit-index"
-    ds.analytic.search = MagicMock(return_value={"items": []})
+    ds.analytic.stream_search = MagicMock(return_value=iter([]))
     ds.hit.scan_with_retry = MagicMock(return_value=iter([]))
     hit_multiget = MagicMock(wraps=ds.hit.multiget)
     ds.hit.multiget = hit_multiget
@@ -885,7 +1022,7 @@ def test_reconciliation_finds_missing_and_outdated_aim_with_batched_reads(monkey
     assert targets == [{"type": "hit", "id": "hit-1"}, {"type": "hit", "id": "hit-3"}]
     assert [call.args[0] for call in hit_multiget.call_args_list] == [["hit-1", "hit-2", "hit-3"]]
     assert [call.args[0] for call in annotation_multiget.call_args_list] == [["ann-1", "ann-2", "ann-3"]]
-    assert ds.analytic.search.call_count == 1
+    assert ds.analytic.stream_search.call_count == 1
     assert len(ds.hit.writes) == len(records)
     assert len(ds.annotation.writes) == len(annotations)
 

@@ -162,7 +162,8 @@ def test_unpermitted_aim_profile_update_does_not_save_other_fields(datastore: Ho
     analytic.owner = "huey"
     analytic.contributors = []
     analytic.description = "before denied request"
-    analytic.aim_profile = None
+    stored_profile = {"score_thresholds": [1, 2, 3, 4, 5]}
+    analytic.aim_profile = stored_profile
     analytic.log = []
     datastore.analytic.save(analytic.analytic_id, analytic, refresh="wait_for")
 
@@ -173,7 +174,7 @@ def test_unpermitted_aim_profile_update_does_not_save_other_fields(datastore: Ho
         data=json.dumps(
             {
                 "description": "must not be saved",
-                "aim_profile": {"score_thresholds": [1, 2, 3, 4, 5]},
+                "aim_profile": {"score_thresholds": [2, 3, 4, 5, 6]},
             }
         ),
         raw=True,
@@ -182,14 +183,20 @@ def test_unpermitted_aim_profile_update_does_not_save_other_fields(datastore: Ho
     assert response.status_code == 403
     saved = datastore.analytic.get(analytic.analytic_id, as_obj=False)
     assert saved["description"] == "before denied request"
-    assert saved.get("aim_profile") is None
+    assert saved["aim_profile"] == stored_profile
     assert saved["log"] == []
 
     allowed = get_api_data(
         user_session,
         f"{host}/api/v1/analytic/{analytic.analytic_id}?refresh=wait_for",
         method="PUT",
-        data=json.dumps({"description": "regular edit", "triage_settings": {"skip_rationale": True}}),
+        data=json.dumps(
+            {
+                "description": "regular edit",
+                "triage_settings": {"skip_rationale": True},
+                "aim_profile": stored_profile,
+            }
+        ),
         raw=True,
     )
     assert allowed.status_code == 200
