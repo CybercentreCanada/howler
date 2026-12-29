@@ -1,0 +1,57 @@
+api/howler/services/annotation_queue_service.py
+  s_e085a459a60524::t_0c1d98f94ea071 335,342,354-356,362-365,372-375,377-379,381-394,397-414,416-421,423,426-427,436
+  s_e085a459a60524::t_7b15e2dd5808cd 195
+  s_e085a459a60524::t_131928fedf765c 320-321
+  s_e085a459a60524::t_bd517e058c049d 366
+  s_e085a459a60524::t_05a925965d3f17 367-371,415
+  s_e085a459a60524::t_3bdcf775ee9a59 37,157-158,160,166,202,205,230,307-309,311,326
+api/howler/services/aim_service.py
+  s_e085a459a60524::t_df465c505cbfa5 313-316
+  s_e085a459a60524::t_39eab39e3eea74 46-48,56-62,82-84,224,237,242,251-252,276-278
+  s_e085a459a60524::t_f0fd87c07fb5a4 321-330
+api/test/integration/test_ilm.py
+  s_e085a459a60524::t_9b8117c82dfb4a 449-450,468
+  s_e085a459a60524::t_28be1cb7f59446 427-429
+  s_e085a459a60524::t_0480190577c47f 27,419,421-426,430-433,435-448,451-467,469-474
+  s_e085a459a60524::t_4616b3ad1bd733 420,434
+  s_e085a459a60524::t_363eb95697cf76 475-476
+api/test/unit/services/test_annotation_queue_service.py
+  s_e085a459a60524::t_232977ef051b45 732-734
+  s_e085a459a60524::t_9db3b70e6337aa 801
+  s_e085a459a60524::t_a0fa16b4adbd5c 117,198-200
+  s_e085a459a60524::t_cd328b44efca8d 709,736,738,822-823
+  s_e085a459a60524::t_b705fe1296ba45 209-218
+  s_e085a459a60524::t_dd3f19bd4198d9 92,753-800,802-812
+  s_e085a459a60524::t_7c93a8ff272946 731
+  s_e085a459a60524::t_215dbaaa7fe8b2 813-814
+api/howler/api/socket.py
+  s_e085a459a60524::t_4fc92502d04026 149-163,258,308
+api/howler/cronjobs/annotation_reconciliation.py
+  s_e085a459a60524::t_954d2019bb2c81 18,28,46-47,62-65,67-74,77-90,92-101
+  s_e085a459a60524::t_fe0192f3a792ff 15,66,91
+  s_e085a459a60524::t_d9d89a4bc3d055 75-76
+  s_e085a459a60524::t_90d479e66570ce 102-103
+api/test/unit/test_socket.py
+  s_e085a459a60524::t_91d99f5702ccc2 106-109
+  s_e085a459a60524::t_d27f984ca53730 148-153,210-218,274-293
+  s_e085a459a60524::t_ee5276fd6e26e6 180
+  s_e085a459a60524::t_b609493361d5f1 294-295
+api/test/integration/service/test_annotation_aim.py
+  s_e085a459a60524::t_c861534d665852 76-81,99-100,109,146-170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c5864aad56745497ffe4fd3c4f316b064b5dc4c9",
+  "prompts": {},
+  "sessions": {
+    "s_e085a459a60524": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3dc6029effek6bY3VeT4o9qQe",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
