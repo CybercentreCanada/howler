@@ -1,0 +1,46 @@
+api/howler/services/aim_service.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 11,39-346
+api/howler/services/hit_service.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 39,279,544,571-579,698,726-729,735
+api/test/unit/actions/test_aim_write_protection.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 1-20
+api/howler/odm/models/howler_data.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 135-164
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 4,92-118,365-396,989-1172
+  s_a4aef1f22504f1::t_c9af6241b29318 1173
+api/test/unit/test_acl_and_id_immutability.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 179-204
+api/howler/datastore/collection.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 2245-2249
+api/test/integration/api/test_aim_overrides.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 1-251
+api/howler/api/v2/ingest.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 21,25,315,334-359
+  s_a4aef1f22504f1::t_eae56571a045c2 360
+api/howler/services/event_service.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 18,139
+api/test/integration/service/test_annotation_aim.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 101,112
+api/howler/security/utils.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 89-91,98-99,105-106,109-110,112-113,118-121
+  s_a4aef1f22504f1::t_4dac512d993a28 122
+api/howler/api/v1/hit.py
+  s_a4aef1f22504f1::t_98fd05b4db08df 41,341,357-359,411,440
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a4abe1f00203445d7064e4b5c1f89ca06275c65f",
+  "prompts": {},
+  "sessions": {
+    "s_a4aef1f22504f1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3d8d021cffeAayiegdi780He0",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
