@@ -1,0 +1,19 @@
+api/build_scripts/generate_classes.py
+  s_e5a1e1e8d59b3d::t_ad9474c7da8430 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "56566735409dbda61beda97a744cd49067304644",
+  "prompts": {},
+  "sessions": {
+    "s_e5a1e1e8d59b3d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3d195fc3ffeekwDi7yJZyYXWm",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
