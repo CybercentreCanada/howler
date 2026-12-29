@@ -1,0 +1,21 @@
+api/test/integration/api/test_aim_overrides.py
+  s_22281dba940bf5::t_5c997323b1f86e 145
+api/test/unit/test_socket.py
+  s_22281dba940bf5::t_c8061accf1f890 289
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bc064ba873ba823dbc53566573179e8432669aa9",
+  "prompts": {},
+  "sessions": {
+    "s_22281dba940bf5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_22281dba940bf5",
+        "model": "unknown"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
