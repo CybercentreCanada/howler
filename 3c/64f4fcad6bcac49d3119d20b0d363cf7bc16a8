@@ -1,0 +1,46 @@
+api/test/unit/test_annotation_service.py
+  s_3047f79438f6e5::t_0bef60d52ef606 391,407
+  s_3047f79438f6e5::t_71aa76f41eb089 378-390,392-406,408-410
+api/test/integration/cronjobs/test_retention.py
+  s_3047f79438f6e5::t_5b15410dbd39a0 19-20,267-321
+  s_8ec9ee7c133b20::t_fb2ae6070e0e13 322-323
+api/test/integration/api/test_annotation_api.py
+  s_3047f79438f6e5::t_b282ed763b5307 34-40,870-871,881-888,894-933,937-969,978-987,989-1003
+  s_3047f79438f6e5::t_7c00b699662bd1 988
+  s_3047f79438f6e5::t_e7ee007cb3ad0d 970-977
+api/howler/services/annotation_service.py
+  s_3047f79438f6e5::t_dce71bfda66243 662-669
+  s_3047f79438f6e5::t_d92b596eb34c08 605-616,671,679,689-690,694
+  s_3047f79438f6e5::t_97ce3e0304252d 591
+  s_3047f79438f6e5::t_7f5b8365a0ca43 577-582,588,592-596,598-602
+  s_3047f79438f6e5::t_39892bafb7f7f9 617-623,625-638,672-678,691-693
+  s_3047f79438f6e5::t_9424c6cf30d086 624
+  s_3047f79438f6e5::t_24f2cae1db16ed 29,583-587,589-590,597,603-604,661,670,680-688,695
+api/howler/api/socket.py
+  s_3047f79438f6e5::t_19bf473fe7c689 209-216,225-226
+  s_3047f79438f6e5::t_c08e3dc200b44c 208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3c64f4fcad6bcac49d3119d20b0d363cf7bc16a8",
+  "prompts": {},
+  "sessions": {
+    "s_3047f79438f6e5": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3de8f1f6ffezrgaaFTeFHWAdH",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_8ec9ee7c133b20": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3de90b8cffe281d5KcbbISKk7",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
