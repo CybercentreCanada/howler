@@ -57,6 +57,8 @@ class ParsedAnnotation(NamedTuple):
 
 logger = get_logger(__file__)
 
+STALE_SAVE_ATTEMPTS = 3
+
 
 def _rollback_annotation(ds: HowlerDatastore, annotation_id: str, version: str) -> None:
     """Delete a pending annotation at the saved version, logging any rollback failure."""
@@ -64,6 +66,34 @@ def _rollback_annotation(ds: HowlerDatastore, annotation_id: str, version: str) 
         cast("Any", ds.annotation.delete)(annotation_id, refresh="wait_for", version=version)
     except Exception:
         logger.exception("Failed to roll back pending annotation %s after verification failure", annotation_id)
+
+
+def _save_if_stale(
+    ds: HowlerDatastore,
+    annotation: Annotation,
+    version: str,
+    latest_record: dict[str, Any],
+    *,
+    refresh: Literal["true", "false", "wait_for"],
+) -> tuple[Annotation, str]:
+    """Mark a new annotation stale if its target changed, reloading it when another writer updated it first."""
+    annotation_id = cast(str, annotation["annotation_id"])
+    for attempts_left in reversed(range(STALE_SAVE_ATTEMPTS)):
+        captured = cast(str | None, annotation.value)
+        if annotation["stale"] or not annotation_link_service.is_stale(annotation.link, captured, latest_record):
+            break
+
+        annotation["stale"] = True
+        annotation["stale_checked"] = now_as_iso()
+        try:
+            return annotation, ds.annotation.save(annotation_id, annotation, version=version, refresh=refresh)
+        except VersionConflictException:
+            stored, stored_version = ds.annotation.get(annotation_id, as_obj=True, version=True)
+            if stored is None or not attempts_left:
+                raise
+            annotation, version = stored, stored_version
+
+    return annotation, version
 
 
 def _target_collection(ds: HowlerDatastore, link: AnnotationLink) -> Any:
@@ -176,12 +206,11 @@ def create_annotation(
         _rollback_annotation(store, annotation_id, version)
         raise NotFoundException("link.id: target does not exist")
 
-    if annotation_link_service.is_stale(annotation.link, cast(str | None, annotation.value), latest_record):
-        annotation["stale"] = True
-        annotation["stale_checked"] = now_as_iso()
-        # The version check must succeed before emitting; a conflict propagates so
-        # clients never receive a stale=False event for a changed target.
-        version = store.annotation.save(annotation_id, annotation, version=version, refresh=effective_refresh)
+    try:
+        annotation, version = _save_if_stale(store, annotation, version, latest_record, refresh=effective_refresh)
+    except Exception:
+        _rollback_annotation(store, annotation_id, version)
+        raise
 
     result = annotation_link_service.serialize_details(annotation.as_primitives())
     comms_service.emit("annotations", {"action": "created", "annotation": result, "version": version})
@@ -448,22 +477,21 @@ def _mark_stale_bulk_annotations(
     refresh: Literal["true", "false", "wait_for"],
     ds: HowlerDatastore,
 ) -> None:
-    """Save annotations whose target changed during the bulk write as stale, updating their versions."""
+    """Save annotations whose target changed during the bulk write as stale, updating `prepared` and `versions`."""
     any_stale = False
-    for item in prepared:
-        annotation = item.annotation
-        latest_record = latest_targets[(annotation.link.type, annotation.link.id)]
-        if not annotation_link_service.is_stale(annotation.link, cast(str | None, annotation.value), latest_record):
-            continue
-
-        annotation["stale"] = True
-        annotation["stale_checked"] = now_as_iso()
-        annotation_id = cast(str, annotation["annotation_id"])
+    for index, item in enumerate(prepared):
+        annotation_id = cast(str, item.annotation["annotation_id"])
         # Refresh once below, since waiting for each save could take a second per annotation.
-        versions[annotation_id] = ds.annotation.save(
-            annotation_id, annotation, version=versions[annotation_id], refresh="false"
+        annotation, version = _save_if_stale(
+            ds,
+            item.annotation,
+            versions[annotation_id],
+            latest_targets[(item.annotation.link.type, item.annotation.link.id)],
+            refresh="false",
         )
-        any_stale = True
+        any_stale = any_stale or version != versions[annotation_id]
+        prepared[index] = item._replace(annotation=annotation)
+        versions[annotation_id] = version
 
     if any_stale and refresh != "false":
         ds.annotation.commit()

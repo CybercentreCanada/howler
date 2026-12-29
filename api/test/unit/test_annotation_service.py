@@ -7,6 +7,7 @@ from howler.common.exceptions import HowlerValueError, InvalidClassification, No
 from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import VersionConflictException
+from howler.odm.models.annotation import Annotation
 from howler.odm.models.user import User
 from howler.services import (
     annotation_deletion_service,
@@ -358,17 +359,44 @@ def test_create_annotation_does_not_fail_when_queue_processing_raises(emit_mock,
     emit_mock.assert_called_once()
 
 
-def test_create_annotation_does_not_emit_fresh_state_if_staleness_save_conflicts(emit_mock):
-    """A stale-state version conflict must not emit the initially fresh annotation."""
+@pytest.mark.parametrize("already_stale", [True, False])
+def test_create_annotation_publishes_stale_state_after_a_concurrent_annotation_write(
+    emit_mock, enqueue_mock, already_stale
+):
+    """A conflict on the stale-state save is resolved against the stored annotation."""
     ds = _create_ds(
         (_target(message="before"), "target-v1"),
         _target(message="after"),
-        saves=("v1", VersionConflictException()),
+        saves=("v1", VersionConflictException(), "v3"),
     )
 
-    with pytest.raises(VersionConflictException):
+    def stored_annotation(annotation_id, **_kwargs):
+        created = ds.annotation.save.call_args_list[0].args[1].as_primitives()
+        return Annotation({**created, "context": "concurrent edit", "stale": already_stale}), "v2"
+
+    ds.annotation.get.side_effect = stored_annotation
+
+    result, version = annotation_service.create_annotation(FIELD_HIT, user=_analyst(), ds=ds)
+
+    assert result["stale"] is True
+    assert result["context"] == "concurrent edit"
+    assert version == ("v2" if already_stale else "v3")
+    emit_mock.assert_called_once_with("annotations", {"action": "created", "annotation": result, "version": version})
+    enqueue_mock.assert_called_once_with([{"type": "hit", "id": "target1"}])
+    ds.annotation.delete.assert_not_called()
+
+
+def test_create_annotation_is_rolled_back_when_its_stale_state_cannot_be_saved(emit_mock):
+    """A failed create must not leave an annotation that the client was never told about."""
+    ds = _create_ds(
+        (_target(message="before"), "target-v1"), _target(message="after"), saves=("v1", RuntimeError("save failed"))
+    )
+
+    with pytest.raises(RuntimeError, match="save failed"):
         annotation_service.create_annotation(FIELD_HIT, user=_analyst(), ds=ds)
 
+    annotation_id = ds.annotation.save.call_args_list[0].args[0]
+    ds.annotation.delete.assert_called_once_with(annotation_id, refresh="wait_for", version="v1")
     emit_mock.assert_not_called()
 
 
