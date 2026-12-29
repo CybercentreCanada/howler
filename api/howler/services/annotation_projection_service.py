@@ -11,8 +11,7 @@ from howler.odm.models.annotation import Annotation
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
-from howler.services import user_service
-from howler.services.annotation_link_service import serialize_details
+from howler.services import annotation_link_service, user_service
 
 SEARCH_DETAIL_FIELDS = frozenset({"snapshot.original_state", "snapshot.original_version", "log"})
 
@@ -31,7 +30,7 @@ def format_annotation_search_result(
     """
     requested_fields = [field.strip() for field in fl.split(",")] if fl else []
     for annotation in result["items"]:
-        serialize_details(annotation)
+        annotation_link_service.serialize_details(annotation)
         for detail_field in SEARCH_DETAIL_FIELDS:
             parent, _, leaf = detail_field.partition(".")
             if not _search_field_requested(detail_field, requested_fields):
@@ -94,7 +93,7 @@ def annotations_by_target(
         if key not in target_set:
             continue
 
-        data = serialize_details(annotation.as_primitives())
+        data = annotation_link_service.serialize_details(annotation.as_primitives())
         snapshot = data.get("snapshot")
         if isinstance(snapshot, dict):
             snapshot_fields = cast(dict[str, Any], snapshot)
