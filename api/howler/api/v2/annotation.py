@@ -88,10 +88,21 @@ def delete_annotations(
 ):
     """Delete annotations individually after checking each owner/admin permission.
 
-    Args:
-        user: Authenticated owner or administrator.
-        refresh: Datastore refresh policy.
-        kwargs: Additional request arguments injected by decorators.
+    Variables:
+    None
+
+    Optional Arguments:
+    refresh => Refresh the annotation index after writing
+
+    Data Block:
+    {
+        "ids": ["annotationId1", "annotationId2"]
+    }
+
+    Result Example:
+    {
+        "results": [{"annotation_id": "annotationId1", "success": true}]
+    }
     """
     if not request.is_json:
         return bad_request(err="annotation: expected an object with an ids list")
@@ -153,10 +164,13 @@ def list_target_annotations(target_type: str, target_id: str, user: User, **kwar
     fl => Comma-separated annotation fields to return
     field => Exact link field to filter by
 
-    Args:
-        target_type: The target type (hit or event).
-        target_id: The target record ID.
-        user: Authenticated reader.
+    Result Example:
+    {
+        "offset": 0,
+        "rows": 25,
+        "total": 1,
+        "items": [{...annotation}]
+    }
     """
     if target_type not in ("hit", "event"):
         return not_found(err="Target does not exist")
@@ -199,13 +213,22 @@ def update_annotation(
 ):
     """Edit an annotation's editable fields.
 
-    Args:
-        id: Annotation identifier.
-        user: Authenticated owner or administrator.
-        record: The readable annotation loaded with its version by the ETag decorator.
-        server_version: Current annotation version from the ETag decorator.
-        refresh: Datastore refresh policy.
-        kwargs: Additional request arguments injected by decorators.
+    Variables:
+    id => The annotation ID
+
+    Optional Arguments:
+    refresh => Refresh the annotation index after writing
+
+    Data Block:
+    {
+        "rationale": "Updated rationale",
+        ...    # Any other editable annotation fields
+    }
+
+    Result Example:
+    {
+        ...annotation    # The updated annotation
+    }
     """
     if not request.is_json:
         return bad_request(err="annotation: must be a JSON object")
@@ -237,13 +260,22 @@ def vote_annotation(
 ):
     """Add or replace the caller's verdict on an annotation.
 
-    Args:
-        id: Annotation identifier.
-        user: Authenticated voter.
-        record: The readable annotation loaded with its version by the ETag decorator.
-        server_version: Current annotation version from the ETag decorator.
-        refresh: Datastore refresh policy.
-        kwargs: Additional request arguments injected by decorators.
+    Variables:
+    id => The annotation ID
+
+    Optional Arguments:
+    refresh => Refresh the annotation index after writing
+
+    Data Block:
+    {
+        "vote": "support",    # or "refute"
+        "rationale": "Why the caller agrees or disagrees"
+    }
+
+    Result Example:
+    {
+        ...annotation    # The updated annotation
+    }
     """
     if not request.is_json:
         return bad_request(err="verdict: must be a JSON object")
@@ -284,13 +316,16 @@ def delete_own_verdict(
 ):
     """Remove the caller's own verdict from an annotation.
 
-    Args:
-        id: Annotation identifier.
-        user: Authenticated voter.
-        record: The readable annotation loaded with its version by the ETag decorator.
-        server_version: Current annotation version from the ETag decorator.
-        refresh: Datastore refresh policy.
-        kwargs: Additional request arguments injected by decorators.
+    Variables:
+    id => The annotation ID
+
+    Optional Arguments:
+    refresh => Refresh the annotation index after writing
+
+    Result Example:
+    {
+        ...annotation    # The updated annotation
+    }
     """
     updated, version = annotation_service.delete_verdict(
         cast(Annotation, record), cast(str, server_version), user=user, refresh=refresh
@@ -316,14 +351,17 @@ def delete_voter_verdict(
 ):
     """Remove a voter's verdict as an administrator.
 
-    Args:
-        id: Annotation identifier.
-        voter: Username whose verdict is being removed.
-        user: Authenticated administrator.
-        record: The readable annotation loaded with its version by the ETag decorator.
-        server_version: Current annotation version from the ETag decorator.
-        refresh: Datastore refresh policy.
-        kwargs: Additional request arguments injected by decorators.
+    Variables:
+    id => The annotation ID
+    voter => The user whose verdict is removed
+
+    Optional Arguments:
+    refresh => Refresh the annotation index after writing
+
+    Result Example:
+    {
+        ...annotation    # The updated annotation
+    }
     """
     updated, version = annotation_service.delete_verdict(
         cast(Annotation, record), cast(str, server_version), user=user, voter=voter, refresh=refresh
@@ -348,13 +386,19 @@ def lock_annotation(
 ):
     """Lock an annotation as its owner.
 
-    Args:
-        id: Annotation identifier.
-        user: Authenticated owner or administrator.
-        record: The readable annotation loaded with its version by the ETag decorator.
-        server_version: Current annotation version from the ETag decorator.
-        refresh: Datastore refresh policy.
-        kwargs: Additional request arguments injected by decorators.
+    Variables:
+    id => The annotation ID
+
+    Optional Arguments:
+    refresh => Refresh the annotation index after writing
+
+    Data Block:
+    None
+
+    Result Example:
+    {
+        ...annotation    # The updated annotation
+    }
     """
     updated, version = annotation_service.lock_annotation(
         cast(Annotation, record), cast(str, server_version), user=user, refresh=refresh
@@ -379,13 +423,16 @@ def unlock_annotation(
 ):
     """Unlock an annotation as an administrator.
 
-    Args:
-        id: Annotation identifier.
-        user: Authenticated administrator.
-        record: The readable annotation loaded with its version by the ETag decorator.
-        server_version: Current annotation version from the ETag decorator.
-        refresh: Datastore refresh policy.
-        kwargs: Additional request arguments injected by decorators.
+    Variables:
+    id => The annotation ID
+
+    Optional Arguments:
+    refresh => Refresh the annotation index after writing
+
+    Result Example:
+    {
+        ...annotation    # The updated annotation
+    }
     """
     updated, version = annotation_service.unlock_annotation(
         cast(Annotation, record), cast(str, server_version), user=user, refresh=refresh
@@ -410,13 +457,22 @@ def recapture_annotation(
 ):
     """Refresh an annotation's captured value and optionally replace its range.
 
-    Args:
-        id: Annotation identifier.
-        user: Authenticated owner or administrator.
-        record: The readable annotation loaded with its version by the ETag decorator.
-        server_version: Current annotation version from the ETag decorator.
-        refresh: Datastore refresh policy.
-        kwargs: Additional request arguments injected by decorators.
+    Variables:
+    id => The annotation ID
+
+    Optional Arguments:
+    refresh => Refresh the annotation index after writing
+
+    Data Block:
+    {
+        "start": 0,    # Optional; replaces the range together with "end"
+        "end": 10
+    }
+
+    Result Example:
+    {
+        ...annotation    # The updated annotation
+    }
     """
     new_range = annotation_link_service.parse_recapture_body(request.get_data(), is_json=request.is_json)
     updated, version = annotation_service.recapture_annotation(
