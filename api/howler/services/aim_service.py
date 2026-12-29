@@ -2,12 +2,16 @@
 
 import hashlib
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from math import prod
 from typing import Any, Literal, cast
 
+from pydantic import ValidationError
+
 from howler.common.logging import get_logger
 from howler.config import config
+from howler.datastore.howler_store import HowlerDatastore
+from howler.odm.models.analytic import Analytic
 from howler.odm.models.annotation import Annotation
 from howler.odm.models.config import AimProfile
 from howler.services import comms_service
@@ -99,16 +103,76 @@ if (howler == null) {
 """
 
 
-def resolve_effective_profile(record: dict[str, Any] | None = None) -> AimProfile:
-    """Return the profile applied to a record.
-
-    Analytic-level profile resolution is intentionally centralized here for the follow-up that adds it.
+def matching_analytics_by_name(records: list[dict[str, Any]], ds: HowlerDatastore | None = None) -> dict[str, Analytic]:
+    """Load matching hit analytics once and index them using hit-service name matching.
 
     Args:
-        record: Raw hit or event document whose analytic may eventually select an override.
+        records: Raw hit records from one worker or reconciliation batch.
+        ds: Optional datastore override for the batch already being processed.
     """
-    del record
-    return config.system.aim.default_profile
+    hits = [
+        record
+        for record in records
+        if isinstance(record.get("howler"), dict) and isinstance(record["howler"].get("analytic"), str)
+    ]
+    if not hits:
+        return {}
+
+    from howler.services import analytic_service
+
+    matched_analytics = analytic_service.get_matching_analytics(hits, ds=ds)
+    analytics_by_name: dict[str, Analytic] = {}
+    for analytic in matched_analytics:
+        analytics_by_name.setdefault(analytic.name.lower(), analytic)
+    return analytics_by_name
+
+
+def resolve_effective_profile(
+    record: dict[str, Any] | None = None,
+    *,
+    record_type: AimRecordType = "hit",
+    matching_analytics: Mapping[str, Analytic] | None = None,
+) -> AimProfile:
+    """Return the profile applied to a record.
+
+    Args:
+        record: Raw hit or event document whose analytic may select an override.
+        record_type: Record type; events always use the system default profile.
+        matching_analytics: Optional batch-loaded analytics indexed by lowercase name.
+    """
+    default_profile = config.system.aim.default_profile
+    if record is None or record_type != "hit":
+        return default_profile
+
+    howler = cast("dict[str, Any] | None", record.get("howler"))
+    analytic_name = howler.get("analytic") if isinstance(howler, dict) else None
+    if not isinstance(analytic_name, str) or not analytic_name:
+        return default_profile
+
+    analytics = matching_analytics
+    if analytics is None:
+        analytics = matching_analytics_by_name([record])
+    analytic = analytics.get(analytic_name.lower())
+    if analytic is None:
+        return default_profile
+
+    analytic_values = analytic.as_primitives()
+    override = cast("dict[str, Any] | None", analytic_values.get("aim_profile"))
+    if not isinstance(override, dict) or not override:
+        return default_profile
+
+    profile_fields = set(AimProfile.model_fields)
+    if set(override) - profile_fields:
+        logger.warning("Ignoring invalid AIM profile override for analytic %s", analytic.analytic_id)
+        return default_profile
+
+    effective_profile = default_profile.model_dump(mode="python")
+    effective_profile.update({field: value for field, value in override.items() if value is not None})
+    try:
+        return AimProfile.model_validate(effective_profile)
+    except ValidationError as exc:
+        logger.warning("Ignoring invalid AIM profile override for analytic %s: %s", analytic.analytic_id, exc)
+        return default_profile
 
 
 def profile_hash(profile: AimProfile | None = None, record: dict[str, Any] | None = None) -> str:
@@ -123,17 +187,24 @@ def profile_hash(profile: AimProfile | None = None, record: dict[str, Any] | Non
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
-def calculate_aim(annotations: Iterable[Annotation], record: dict[str, Any] | None = None) -> dict[str, Any] | None:
+def calculate_aim(
+    annotations: Iterable[Annotation],
+    record: dict[str, Any] | None = None,
+    *,
+    record_type: AimRecordType = "hit",
+    matching_analytics: Mapping[str, Analytic] | None = None,
+) -> dict[str, Any] | None:
     """Calculate an AIM score and tier from the annotations for one record.
 
     Args:
         annotations: Current annotations linked to the record.
         record: Raw record used to resolve profile and effective tier.
+        record_type: Record type; events always use the system default profile.
+        matching_analytics: Optional batch-loaded analytics indexed by lowercase name.
 
     Returns:
         The calculated AIM fields, or ``None`` when no annotation has an opinion.
     """
-    profile = resolve_effective_profile(record)
     concern = 0.0
     assurance = 0.0
     eligible_efficacies: list[tuple[str, float]] = []
@@ -154,6 +225,11 @@ def calculate_aim(annotations: Iterable[Annotation], record: dict[str, Any] | No
     if count == 0:
         return None
 
+    profile = resolve_effective_profile(
+        record,
+        record_type=record_type,
+        matching_analytics=matching_analytics,
+    )
     efficacy = _combine_efficacies(eligible_efficacies, profile.efficacy)
     score = (concern + assurance) * efficacy
     ambiguity = min(concern, abs(assurance)) * efficacy

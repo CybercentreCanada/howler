@@ -735,6 +735,8 @@ def create_analytics(ds: HowlerDatastore, num_analytics: int = 10):
     users = [user.uname for user in ds.user.search("*:*")["items"]]
 
     for analytic in ds.analytic.search("*:*")["items"]:
+        analytic.aim_profile = None
+        analytic.log = []
         for detection in analytic.detections:
             analytic.comment.append(
                 Comment(
@@ -782,6 +784,8 @@ def create_analytics(ds: HowlerDatastore, num_analytics: int = 10):
         a.rule = None
         a.rule_crontab = None
         a.rule_type = None
+        a.aim_profile = None
+        a.log = []
 
         cast(TriageOptions, a.triage_settings).valid_assessments = list(
             set(random.sample(assessments, counts=([3] * len(assessments)), k=random.randint(1, len(assessments) * 3)))
@@ -794,6 +798,8 @@ def create_analytics(ds: HowlerDatastore, num_analytics: int = 10):
     for rule_type in ["lucene", "eql", "sigma"]:
         a = random_model_obj(cast(Any, Analytic))
         a.rule_type = rule_type
+        a.aim_profile = None
+        a.log = []
         a.name = " ".join([get_random_word().capitalize() for _ in range(random.randint(1, 3))])
         a.detections = ["Rule"]
         a.owner = random.choice(users)

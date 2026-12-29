@@ -13,7 +13,7 @@ from howler.datastore.exceptions import SearchException, VersionConflictExceptio
 from howler.odm.models.annotation import Annotation
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import annotation_service
+from howler.services import annotation_service, etag_service
 
 annotation_api = make_subapi_blueprint("annotation", api_version=2)
 annotation_api._doc = "Create and read annotations on hits and events"  # type: ignore
@@ -194,7 +194,7 @@ def update_annotation(
     if record is None or server_version is None:
         return not_found(err="Annotation does not exist")
     try:
-        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
     except VersionConflict as exc:
         return conflict(err=exc.message)
     if not request.is_json:
@@ -246,7 +246,7 @@ def vote_annotation(
     if record is None or server_version is None:
         return not_found(err="Annotation does not exist")
     try:
-        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
     except VersionConflict as exc:
         return conflict(err=exc.message)
     if not request.is_json:
@@ -307,7 +307,7 @@ def delete_own_verdict(
     if record is None or server_version is None:
         return not_found(err="Annotation does not exist")
     try:
-        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
     except VersionConflict as exc:
         return conflict(err=exc.message)
 
@@ -351,7 +351,7 @@ def delete_voter_verdict(
     if record is None or server_version is None:
         return not_found(err="Annotation does not exist")
     try:
-        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
     except VersionConflict as exc:
         return conflict(err=exc.message)
 
@@ -386,7 +386,7 @@ def lock_annotation(
     if record is None or server_version is None:
         return not_found(err="Annotation does not exist")
     try:
-        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
     except VersionConflict as exc:
         return conflict(err=exc.message)
 
@@ -419,7 +419,7 @@ def unlock_annotation(
     if record is None or server_version is None:
         return not_found(err="Annotation does not exist")
     try:
-        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
     except VersionConflict as exc:
         return conflict(err=exc.message)
 
@@ -452,7 +452,7 @@ def recapture_annotation(
     if record is None or server_version is None:
         return not_found(err="Annotation does not exist")
     try:
-        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
     except VersionConflict as exc:
         return conflict(err=exc.message)
 

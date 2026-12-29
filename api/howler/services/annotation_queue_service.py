@@ -10,6 +10,7 @@ from howler.common.logging import get_logger
 from howler.config import ANNOTATION_QUEUE_NAME, config
 from howler.datastore.exceptions import VersionConflictException
 from howler.datastore.howler_store import HowlerDatastore
+from howler.odm.models.analytic import Analytic
 from howler.odm.models.annotation import Annotation, AnnotationLink, TargetType
 from howler.odm.models.log import Log
 from howler.remote.datatypes.queues.named import NamedQueue
@@ -150,6 +151,13 @@ def _process_target_batch(ds: HowlerDatastore, targets: list[AnnotationTarget]) 
         logger.exception("Unable to load target or annotation records for a target batch")
         return targets
 
+    records_for_profile_lookup = [
+        target_records[target_key][0]
+        for target in targets_with_annotations
+        if target["type"] == "hit" and (target_key := _target_key(target)) in target_records
+    ]
+    matching_analytics = aim_service.matching_analytics_by_name(records_for_profile_lookup, ds=ds)
+
     failed_target_keys: set[TargetKey] = set()
     aim_updates: dict[TargetRecordType, list[AimUpdate]] = {"hit": [], "event": []}
     for target in targets_to_process:
@@ -166,6 +174,7 @@ def _process_target_batch(ds: HowlerDatastore, targets: list[AnnotationTarget]) 
             version,
             annotations_by_target.get(target_key, []),
             annotations,
+            matching_analytics,
         )
         if target_failed:
             failed_target_keys.add(target_key)
@@ -202,6 +211,7 @@ def _process_loaded_target(
     record_version: str,
     annotation_ids: list[str],
     annotations: Mapping[str, tuple[Annotation, str]],
+    matching_analytics: Mapping[str, Analytic],
 ) -> tuple[bool, AimUpdate | None]:
     """Refresh one target's annotations and prepare its calculated AIM fields."""
     target_annotations: list[Annotation] = []
@@ -222,7 +232,12 @@ def _process_loaded_target(
             failed = True
 
     try:
-        calculated_aim = aim_service.calculate_aim(target_annotations, record)
+        calculated_aim = aim_service.calculate_aim(
+            target_annotations,
+            record,
+            record_type=target["type"],
+            matching_analytics=matching_analytics,
+        )
     except Exception:
         logger.exception("Unable to recalculate AIM for target type=%s id=%s", target["type"], target["id"])
         return True, None
@@ -374,6 +389,13 @@ def targets_with_stale_mismatches(ds: HowlerDatastore, annotations: list[dict[st
         else {}
     )
 
+    records_for_profile_lookup = [
+        record
+        for target_key, (record, _version) in target_records.items()
+        if target_key[0] == "hit" and annotations_by_target.get(target_key)
+    ]
+    matching_analytics = aim_service.matching_analytics_by_name(records_for_profile_lookup, ds=ds)
+
     mismatches: list[AnnotationTarget] = []
     for target_key, target in targets_by_key.items():
         if not (record_data := target_records.get(target_key)):
@@ -387,7 +409,12 @@ def targets_with_stale_mismatches(ds: HowlerDatastore, annotations: list[dict[st
             for annotation_id in annotations_by_target.get(target_key, [])
             if annotation_id in current_annotations
         ]
-        calculated_aim = aim_service.calculate_aim(target_annotations, record)
+        calculated_aim = aim_service.calculate_aim(
+            target_annotations,
+            record,
+            record_type=target_key[0],
+            matching_analytics=matching_analytics,
+        )
         if stale_mismatch or not aim_service.aim_matches_calculation(record, calculated_aim):
             mismatches.append(target)
 

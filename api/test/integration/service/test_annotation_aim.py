@@ -4,11 +4,13 @@ from uuid import uuid4
 import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
+from howler.odm.models.analytic import Analytic
 from howler.odm.models.annotation import Annotation
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
+from howler.odm.models.log import Log
 from howler.odm.randomizer import random_model_obj
-from howler.services import annotation_queue_service, post_write_service
+from howler.services import analytic_service, annotation_queue_service, post_write_service
 
 
 def _record(record_type: str) -> Hit | Event:
@@ -168,3 +170,74 @@ def test_worker_keeps_manual_tier_when_clearing_calculated_aim_fields(
 
     stored = ds.hit.get(hit.howler.id, as_obj=False)["howler"]["aim"]
     assert stored == {"tier_override": 6, "tier_override_reason": "human override", "tier": 6}
+
+
+def test_analytic_profile_change_is_reconciled_for_existing_hits(monkeypatch, datastore_connection: HowlerDatastore):
+    ds = datastore_connection
+    analytic_name = "AIM Profile Reconciliation"
+    analytic = Analytic(
+        {
+            "analytic_id": str(uuid4()),
+            "name": analytic_name,
+            "owner": "admin",
+            "aim_profile": None,
+            "log": [],
+        }
+    )
+    ds.analytic.save(analytic.analytic_id, analytic, refresh="wait_for")
+    hit = _record("hit")
+    hit.howler.analytic = analytic_name.lower()
+    ds.hit.save(hit.howler.id, hit, refresh="wait_for")
+    annotation = _annotation("hit", hit.howler.id)
+    ds.annotation.save(annotation.annotation_id, annotation, refresh="wait_for")
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+    monkeypatch.setattr(annotation_queue_service.comms_service, "emit", MagicMock())
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": hit.howler.id}])
+    before = ds.hit.get(hit.howler.id, as_obj=False)["howler"]["aim"]
+
+    analytic = ds.analytic.get(analytic.analytic_id)
+    analytic.aim_profile = {
+        "score_thresholds": [1, 2, 3, 4, 5],
+        "ambiguity_thresholds": [13, 25, 41, 58, 82],
+    }
+    ds.analytic.save(analytic.analytic_id, analytic, refresh="wait_for")
+
+    mismatches = annotation_queue_service.targets_with_stale_mismatches(
+        ds,
+        [annotation.as_primitives(hidden_fields=True)],
+    )
+    assert mismatches == [{"type": "hit", "id": hit.howler.id}]
+
+    annotation_queue_service.process_targets(mismatches)
+
+    recalculated = ds.hit.get(hit.howler.id, as_obj=False)["howler"]["aim"]
+    assert recalculated["score"] == 4
+    assert recalculated["score_tier"] == 4
+    assert recalculated["profile_hash"] != before["profile_hash"]
+
+
+def test_save_from_hits_preserves_analytic_profile_and_log(datastore_connection: HowlerDatastore):
+    ds = datastore_connection
+    profile = {"score_thresholds": [1, 2, 3, 4, 5]}
+    audit_log = Log({"timestamp": "2026-01-01T00:00:00Z", "explanation": "Existing profile change", "user": "admin"})
+    analytic = Analytic(
+        {
+            "analytic_id": str(uuid4()),
+            "name": "AIM Profile Save From Hits",
+            "owner": "admin",
+            "contributors": [],
+            "aim_profile": profile,
+            "log": [audit_log],
+        }
+    )
+    ds.analytic.save(analytic.analytic_id, analytic, refresh="wait_for")
+    hit = _record("hit")
+    hit.howler.analytic = analytic.name
+    user = ds.user.get("admin")
+
+    analytic_service.save_from_hits(hit, user, refresh="wait_for")
+
+    saved = ds.analytic.get(analytic.analytic_id, as_obj=False)
+    assert saved["aim_profile"] == profile
+    assert saved["log"][0]["explanation"] == "Existing profile change"

@@ -1,15 +1,24 @@
-from typing import Any, Literal, overload
+import json
+from typing import Any, Literal, cast, overload
 
+from pydantic import ValidationError
+
+from howler.common.exceptions import HowlerValueError
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
+from howler.config import config
 from howler.datastore.exceptions import SearchException
+from howler.datastore.howler_store import HowlerDatastore
 from howler.datastore.operations import OdmUpdateOperation
-from howler.odm.models.analytic import Analytic
+from howler.odm.models.analytic import Analytic, TriageOptions
+from howler.odm.models.config import AimProfile
 from howler.odm.models.hit import Hit
 from howler.odm.models.howler_data import Assessment
+from howler.odm.models.log import Log
 from howler.odm.models.notification import Notification
 from howler.odm.models.user import User
 from howler.services import notification_service
+from howler.utils.isotime import now_as_iso
 from howler.utils.str_utils import sanitize_lucene_query
 
 logger = get_logger(__file__)
@@ -65,6 +74,25 @@ def get_analytic(
     return datastore().analytic.get(key=id, as_obj=as_odm, version=version)
 
 
+def get_analytic_for_etag(
+    id: str,
+    *,
+    as_odm: Literal[True],
+    version: Literal[True],
+    user: User | None = None,
+) -> tuple[Analytic | None, str | None]:
+    """Fetch an analytic and its version for the ETag decorator.
+
+    Args:
+        id: Analytic ID.
+        as_odm: Required by the ETag getter contract.
+        version: Required by the ETag getter contract.
+        user: Authenticated caller, unused for analytics.
+    """
+    del as_odm, version, user
+    return datastore().analytic.get(key=id, as_obj=True, version=True)
+
+
 def update_analytic(
     analytic_id: str,
     operations: list[OdmUpdateOperation],
@@ -75,6 +103,124 @@ def update_analytic(
     result = storage.analytic.update(analytic_id, operations)
 
     return result
+
+
+def merge_aim_profile(
+    current_override: dict[str, Any] | None,
+    requested_override: Any,
+) -> dict[str, Any] | None:
+    """Merge partial override fields and validate the resulting effective profile.
+
+    Args:
+        current_override: Previously stored partial analytic override.
+        requested_override: Partial update, or None to clear all overrides.
+
+    Raises:
+        HowlerValueError: If the update is not an object or its merged profile is invalid.
+    """
+    if requested_override is None:
+        return None
+    if not isinstance(requested_override, dict):
+        raise HowlerValueError("aim_profile: must be an object or null")
+
+    requested_values = cast(dict[str, Any], requested_override)
+    valid_fields = set(cast(dict[str, Any], AimProfile.model_fields))
+    unknown_fields = set(requested_values) - valid_fields
+    if unknown_fields:
+        field = sorted(unknown_fields)[0]
+        raise HowlerValueError(f"aim_profile.{field}: unknown field")
+
+    merged_override = {
+        field: value for field, value in (current_override or {}).items() if field in valid_fields and value is not None
+    }
+    for field, value in requested_values.items():
+        if value is None:
+            merged_override.pop(field, None)
+        else:
+            merged_override[field] = value
+
+    effective_profile = config.system.aim.default_profile.model_dump(mode="python")
+    effective_profile.update(merged_override)
+    try:
+        AimProfile.model_validate(effective_profile)
+    except ValidationError as exc:
+        raise HowlerValueError(f"aim_profile: {exc}") from exc
+
+    return merged_override or None
+
+
+def update_analytic_from_request(
+    analytic: Analytic,
+    update: dict[str, Any],
+    user: User,
+    version: str,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[Analytic, str]:
+    """Apply supported analytic PUT fields, audit changes and save optimistically.
+
+    Args:
+        analytic: Analytic fetched with the current datastore version.
+        update: JSON object submitted to the existing analytic PUT route.
+        user: Authenticated user making the change.
+        version: Current datastore version used to protect the save.
+        refresh: Datastore refresh policy.
+    """
+    values = analytic.as_primitives()
+    changes: list[tuple[str, Any, Any]] = []
+
+    if "description" in update and update["description"] != analytic.description:
+        values["description"] = update["description"]
+        changes.append(("description", analytic.description, update["description"]))
+
+    if "triage_settings" in update:
+        triage_updates = update["triage_settings"]
+        if not isinstance(triage_updates, dict):
+            raise HowlerValueError("triage_settings: must be an object")
+
+        current_triage = analytic.triage_settings.as_primitives() if analytic.triage_settings is not None else {}
+        updated_triage = TriageOptions({**current_triage, **triage_updates})
+        triage_values = updated_triage.as_primitives()
+        if triage_values != current_triage:
+            values["triage_settings"] = triage_values
+            changes.append(("triage_settings", current_triage, triage_values))
+
+    if "aim_profile" in update:
+        current_override = analytic.aim_profile.as_primitives() if analytic.aim_profile is not None else None
+        updated_override = merge_aim_profile(current_override, update["aim_profile"])
+        if updated_override != current_override:
+            values["aim_profile"] = updated_override
+            changes.append(("aim_profile", current_override, updated_override))
+
+    if not changes:
+        return analytic, version
+
+    timestamp = now_as_iso()
+    logs = list(values.get("log") or [])
+    for key, previous_value, new_value in changes:
+        logs.append(
+            Log(
+                {
+                    "timestamp": timestamp,
+                    "key": key,
+                    "previous_value": json.dumps(previous_value, sort_keys=True),
+                    "new_value": json.dumps(new_value, sort_keys=True),
+                    "previous_version": version,
+                    "type": "set",
+                    "explanation": f"Updated analytic {key}",
+                    "user": user.uname,
+                }
+            ).as_primitives()
+        )
+    values["log"] = logs
+
+    updated_analytic = Analytic(values)
+    new_version = datastore().analytic.save(
+        updated_analytic.analytic_id,
+        updated_analytic,
+        version=version,
+        refresh=refresh,
+    )
+    return updated_analytic, new_version
 
 
 def notify_owner_of_comment(analytic: Analytic, commenter: str) -> Notification | None:
@@ -104,18 +250,19 @@ def notify_owner_of_comment(analytic: Analytic, commenter: str) -> Notification 
         return None
 
 
-def get_matching_analytics(hits: list[Hit] | list[dict[str, Any]]) -> list[Analytic]:
+def get_matching_analytics(hits: list[Hit] | list[dict[str, Any]], ds: HowlerDatastore | None = None) -> list[Analytic]:
     """Get a list of matching analytics for the given list of hits.
 
     Args:
         hits (Union[list[Hit], list[dict[str, Any]]]): A list of Hit objects or dictionaries representing hits.
+        ds: Optional datastore override for callers already processing a batch.
     Returns:
         list[Analytic]: A list of Analytic objects that match the analytics referenced in the hits.
     """
     if len(hits) < 1:
         return []
 
-    storage = datastore()
+    storage = ds if ds is not None else datastore()
 
     analytic_names: set[str] = set()
     for hit in hits:

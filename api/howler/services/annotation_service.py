@@ -996,20 +996,6 @@ def delete_verdict(
     )
 
 
-def validate_if_match(version: str, if_match: str | None) -> None:
-    """Reject a stale optional If-Match value before a single-annotation mutation.
-
-    Args:
-        version: Current annotation version from the ETag getter.
-        if_match: Optional If-Match header supplied by the caller.
-
-    Raises:
-        VersionConflict: If the caller supplied a version other than the current one.
-    """
-    if if_match is not None and if_match != version:
-        raise VersionConflict("Annotation version conflict")
-
-
 def _enqueue_annotation_target(annotation: Annotation) -> None:
     """Queue the target affected by a successfully saved annotation mutation."""
     link = annotation.link
