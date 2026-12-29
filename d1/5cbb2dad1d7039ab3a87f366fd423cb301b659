@@ -1,0 +1,74 @@
+api/test/utils/fake_datastore.py
+  s_3a4db657cca982::t_5c3373fd515ec0 9
+  s_3a4db657cca982::t_3e06339c2206bd 15,99-136
+  s_3a4db657cca982::t_656d23d414fedd 137
+api/howler/services/post_write_service.py
+  s_3a4db657cca982::t_81a3b4fe75b02a 224-227
+api/howler/services/annotation_queue_service.py
+  s_3a4db657cca982::t_bd9861b967316a 13,232-238,240-248,250-266,268-287,289-293
+  s_3a4db657cca982::t_3f8cba56f426d4 73,94,299-310
+  s_3a4db657cca982::t_49c6461b019128 330-332,337-342,351-352
+  s_3a4db657cca982::t_4ba0bb9ab357a4 44,88,96,103,105,167-168
+  s_3a4db657cca982::t_6dad072cbe5e98 6-7,107,109,111-130,132-142,144-149,151-166,171,187-188,249,267,288
+  s_3a4db657cca982::t_e2c897fc9eca8b 18,25-36,89,98-102,106,110,131,143,150,169-170,172-186,189-231,296-298,314-319,323-324,347-348
+  s_a60d4b1bda826e::t_0f2808cb068729 294-295
+api/test/integration/test_fake_datastore_contract.py
+  s_3a4db657cca982::t_1c8bafc42f888e 192-204,208-209
+  s_3a4db657cca982::t_6672aac4360c5e 205-207
+api/howler/cronjobs/annotation_reconciliation.py
+  s_3a4db657cca982::t_1a93349e5ff28e 12-17,21-22,26-35,37-51,55
+  s_3a4db657cca982::t_849dceb3e5e97a 36
+api/howler/cronjobs/annotation_queue_worker.py
+  s_3a4db657cca982::t_c606d717578f43 15,39-40,42-43,51-67
+  s_3a4db657cca982::t_aa0d9cc9f8a6eb 8,50
+  s_a60d4b1bda826e::t_4101fe14e5775e 68-69
+api/test/unit/services/test_post_write_hook.py
+  s_3a4db657cca982::t_5f72b649759dc3 149-167
+api/test/unit/test_annotation_service.py
+  s_3a4db657cca982::t_f66766888319fb 344-355
+api/test/unit/services/test_annotation_queue_service.py
+  s_3a4db657cca982::t_1a9591b0e53a05 15,17
+  s_3a4db657cca982::t_562c4e118c926b 429
+  s_3a4db657cca982::t_4972f554a97711 382
+  s_3a4db657cca982::t_d4a798a7425b19 307-312
+  s_3a4db657cca982::t_2bf5bf381ad469 363,372
+  s_3a4db657cca982::t_d64bc8ee27ec03 56-65,69-71,102-104,118-120,132-134,249-251,290-292
+  s_3a4db657cca982::t_839c4e5f4d2843 30,33,144-172,174-188,190-201
+  s_3a4db657cca982::t_b5a551864a309f 356-362,365-371,373-374
+  s_3a4db657cca982::t_8e505a69295961 204-233
+  s_3a4db657cca982::t_4a08712e1a69b2 234-245
+  s_3a4db657cca982::t_73fabff39b2f45 325-336,338-339,341-351,353-355
+  s_3a4db657cca982::t_5c3373fd515ec0 364
+  s_3a4db657cca982::t_8dae39b9207f1f 99-101,105-114
+  s_3a4db657cca982::t_88a95bf891a130 173
+  s_3a4db657cca982::t_0fca1693179420 189
+  s_3a4db657cca982::t_0cf18aa8b00c83 337,340,352
+  s_3a4db657cca982::t_d89cf8d081ffde 392-428
+  s_3a4db657cca982::t_5a0aa54661225b 202-203
+api/howler/services/annotation_service.py
+  s_3a4db657cca982::t_8d195cff14402a 512-515
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d15cbb2dad1d7039ab3a87f366fd423cb301b659",
+  "prompts": {},
+  "sessions": {
+    "s_3a4db657cca982": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3de8d8faffeV3ztHnFKsdAior",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_a60d4b1bda826e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3de9275affe29qbm05FR0NXmG",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
