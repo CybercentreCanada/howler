@@ -286,7 +286,7 @@ def test_create_response_contains_correlation_warning(monkeypatch):
     monkeypatch.setattr(ingest_service, "_create_mapped_hit", lambda *_args: root_hit)
     monkeypatch.setattr(ingest_service, "_ensure_incident_case", lambda *_args, **_kwargs: (case, None, None))
     monkeypatch.setattr(ingest_service, "_reconcile_alerts", lambda *_args: (None, None, []))
-    monkeypatch.setattr(ingest_service, "_save_reconciled_case", lambda *_args: (case, None, []))
+    monkeypatch.setattr(ingest_service, "_save_reconciled_case", lambda *_args: (case, "version", None, []))
     monkeypatch.setattr(
         ingest_service,
         "datastore",

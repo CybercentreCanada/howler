@@ -120,6 +120,11 @@ def _api_response(response):
     return response.json["api_response"]
 
 
+def _stored_case_version(case_id: str) -> str:
+    _, version = datastore().case.get(case_id, as_obj=True, version=True)
+    return version
+
+
 def _case_for_root(root_hit):
     assert root_hit.howler.related, "Incident summary hit should link to its case"
     case = datastore().case.get(root_hit.howler.related[0])
@@ -235,6 +240,7 @@ def test_initial_ingest_emits_final_case_after_persistence_barrier(client, tenan
     from sentinel.services import ingest_service
 
     events = []
+    versions = []
     milestones = []
     ds = datastore()
     original_commit = ds.case.commit
@@ -248,6 +254,7 @@ def test_initial_ingest_emits_final_case_after_persistence_barrier(client, tenan
         if event == "cases":
             case = copy.deepcopy(data["case"])
             events.append(case)
+            versions.append(data.get("version"))
             hit_count = sum(item["type"] == "hit" for item in case["items"])
             milestones.append(f"case-event-hits:{hit_count}")
 
@@ -265,6 +272,8 @@ def test_initial_ingest_emits_final_case_after_persistence_barrier(client, tenan
     final_items = events[1]["items"]
     assert len([item for item in final_items if item["type"] == "hit"]) == 7
     assert milestones.index("case-commit") < milestones.index("case-event-hits:7")
+    assert all(versions)
+    assert versions[-1] == _stored_case_version(response_data["case_id"])
 
 
 @pytest.mark.parametrize(
@@ -1227,6 +1236,8 @@ def test_case_creation_version_conflict_retries_same_deterministic_id(client, te
 
 
 def test_initial_case_save_conflict_preserves_concurrent_analyst_edits(client, tenant_mapping, monkeypatch):
+    from sentinel.services import ingest_service
+
     incident = _incident("initial-case-save-conflict")
     original_save = Case.save
     conflict_pending = True
@@ -1242,11 +1253,17 @@ def test_initial_case_save_conflict_preserves_concurrent_analyst_edits(client, t
             raise VersionConflictException("simulated overlapping analyst update")
         return original_save(case, *args, **kwargs)
 
+    emitted_versions = []
     monkeypatch.setattr(Case, "save", save_with_concurrent_analyst_edit)
+    monkeypatch.setattr(
+        ingest_service.comms_service, "emit", lambda event, data: emitted_versions.append(data.get("version"))
+    )
     response = _post(client, incident)
 
     assert response.status_code == 201
     response_data = _api_response(response)
+    assert all(emitted_versions)
+    assert emitted_versions[-1] == _stored_case_version(response_data["case_id"])
     case = datastore().case.get(response_data["case_id"])
     assert case
     assert case.title == "Analyst-edited title"
@@ -1294,11 +1311,13 @@ def test_zero_alert_incident_reconciles_alerts_after_case_conflict(
         return original_save(case, *args, **kwargs)
 
     emitted_cases = []
-    monkeypatch.setattr(
-        ingest_service.comms_service,
-        "emit",
-        lambda event, data: emitted_cases.append((event, copy.deepcopy(data["case"]))),
-    )
+    emitted_versions = []
+
+    def record_emit(event, data):
+        emitted_cases.append((event, copy.deepcopy(data["case"])))
+        emitted_versions.append(data.get("version"))
+
+    monkeypatch.setattr(ingest_service.comms_service, "emit", record_emit)
     monkeypatch.setattr(Case, "save", save_with_concurrent_edit)
     second = _post(client, later)
 
@@ -1316,6 +1335,7 @@ def test_zero_alert_incident_reconciles_alerts_after_case_conflict(
     assert len(emitted_cases) == 1
     assert emitted_cases[0][0] == "cases"
     emitted_case = emitted_cases[0][1]
+    assert emitted_versions == [_stored_case_version(case.case_id)]
     assert emitted_case["case_id"] == case.case_id
     assert emitted_case["title"] == case.title
     assert any(item["type"] == "folder" and item["name"] == "Analyst notes" for item in emitted_case["items"])

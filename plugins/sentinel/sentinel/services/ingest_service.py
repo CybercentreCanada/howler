@@ -700,20 +700,21 @@ def _save_reconciled_case(
     tenant_id: str,
     incident_identity: str,
     tenant_mapping: dict[str, str],
-) -> tuple[Case, bool, list[Any]]:
+) -> tuple[Case, str, bool, list[Any]]:
     """Persist updates to an existing case using its loaded datastore version.
 
     Both first-delivery ingestion, after case creation, and ordinary replays
     use this update path rather than recreating the case. On a version conflict,
     reload the latest case and reapply missing Sentinel items once, preserving
     concurrent analyst edits and additions. Never fall back to an unconditional
-    replacement save. The returned boolean reports whether this helper saved
-    case changes; callers track reconciliation separately because a competing
-    writer may already have persisted every required item.
+    replacement save. The returned version matches the returned case. The
+    returned boolean reports whether this helper saved case changes; callers
+    track reconciliation separately because a competing writer may already have
+    persisted every required item.
     """
     try:
-        case.save(version=case_version)
-        return case, True, []
+        case_version = case.save(version=case_version)
+        return case, case_version, True, []
     except VersionConflictException:
         case, case_version = datastore().case.get(case.case_id, as_obj=True, version=True)  # ty: ignore[invalid-assignment]
         if case is None or case_version is None:
@@ -739,8 +740,8 @@ def _save_reconciled_case(
             )
         changed = _case_item_membership(case) != case_items_before
         if changed:
-            case.save(version=case_version)
-        return case, changed, retry_created_hits
+            case_version = case.save(version=case_version)
+        return case, case_version, changed, retry_created_hits
 
 
 def _update_existing_incident(
@@ -778,7 +779,7 @@ def _update_existing_incident(
     # the conflict path the returned case is the latest persisted membership,
     # including items added by a concurrent analyst or writer.
     if case_reconciliation_needed:
-        case, _case_saved, retry_created_hits = _save_reconciled_case(
+        case, case_version, _case_saved, retry_created_hits = _save_reconciled_case(
             case,
             case_version,
             existing_hit,
@@ -831,7 +832,7 @@ def _update_existing_incident(
     if correlation_warnings:
         response_body["warnings"] = correlation_warnings
     if case_reconciliation_needed:
-        comms_service.emit("cases", {"case": case.as_primitives()})
+        comms_service.emit_case(case, case_version)
     return response_body, 200
 
 
@@ -861,7 +862,7 @@ def _create_new_incident(
         root_hit,
         XDRAlert(tid_mapping=tenant_mapping),
     )
-    case, _, retry_created_hits = _save_reconciled_case(
+    case, case_version, _, retry_created_hits = _save_reconciled_case(
         case,
         case_version,
         root_hit,
@@ -891,5 +892,5 @@ def _create_new_incident(
     }
     if correlation_warnings:
         response_body["warnings"] = correlation_warnings
-    comms_service.emit("cases", {"case": case.as_primitives()})
+    comms_service.emit_case(case, case_version)
     return response_body, 201
