@@ -7,7 +7,7 @@ from flask import request
 from howler.api import bad_request, conflict, created, forbidden, make_subapi_blueprint, not_found, ok
 from howler.api.v1.utils.etag import add_etag
 from howler.api.v1.utils.params import parse_parameters, parse_refresh
-from howler.common.exceptions import ForbiddenException, HowlerValueError, NotFoundException
+from howler.common.exceptions import ForbiddenException, HowlerValueError, NotFoundException, VersionConflict
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import VersionConflictException
 from howler.odm.models.annotation import Annotation
@@ -124,6 +124,7 @@ def get_annotation(id: str, user: User, record: Annotation | None = None, **kwar
 @generate_swagger_docs()
 @annotation_api.route("/<id>", methods=["PATCH"])
 @api_login(required_priv=["W"])
+@api_login(required_priv=["R"], audit=False, enforce_quota=False)
 @add_etag(getter=annotation_service.get_annotation, check_if_match=False)
 @parse_parameters(refresh=parse_refresh)
 def update_annotation(
@@ -137,6 +138,10 @@ def update_annotation(
     """Edit an annotation's editable fields."""
     if record is None or server_version is None:
         return not_found(err="Annotation does not exist")
+    try:
+        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
     if not request.is_json:
         return bad_request(err="annotation: must be a JSON object")
     raw_data: Any = cast(Any, request.get_json(silent=True))
@@ -151,9 +156,9 @@ def update_annotation(
     except ForbiddenException as exc:
         return forbidden(err=str(exc))
     except HowlerValueError as exc:
-        if exc.message == "annotation is locked":
-            return conflict(err=exc.message)
         return bad_request(err=str(exc))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
     except VersionConflictException:
         return conflict(err="Annotation version conflict")
     return ok(updated), version
@@ -162,6 +167,7 @@ def update_annotation(
 @generate_swagger_docs()
 @annotation_api.route("/<id>/lock", methods=["POST"])
 @api_login(required_priv=["W"])
+@api_login(required_priv=["R"], audit=False, enforce_quota=False)
 @add_etag(getter=annotation_service.get_annotation, check_if_match=False)
 @parse_parameters(refresh=parse_refresh)
 def lock_annotation(
@@ -175,11 +181,17 @@ def lock_annotation(
     """Lock an annotation as its owner."""
     if record is None or server_version is None:
         return not_found(err="Annotation does not exist")
+    try:
+        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
 
     try:
         updated, version = annotation_service.lock_annotation(record, server_version, user=user, refresh=refresh)
     except ForbiddenException as exc:
         return forbidden(err=str(exc))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
     except VersionConflictException:
         return conflict(err="Annotation version conflict")
     return ok(updated), version
@@ -188,6 +200,7 @@ def lock_annotation(
 @generate_swagger_docs()
 @annotation_api.route("/<id>/lock", methods=["DELETE"])
 @api_login(required_priv=["W"])
+@api_login(required_priv=["R"], audit=False, enforce_quota=False)
 @add_etag(getter=annotation_service.get_annotation, check_if_match=False)
 @parse_parameters(refresh=parse_refresh)
 def unlock_annotation(
@@ -201,11 +214,17 @@ def unlock_annotation(
     """Unlock an annotation as an administrator."""
     if record is None or server_version is None:
         return not_found(err="Annotation does not exist")
+    try:
+        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
 
     try:
         updated, version = annotation_service.unlock_annotation(record, server_version, user=user, refresh=refresh)
     except ForbiddenException as exc:
         return forbidden(err=str(exc))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
     except VersionConflictException:
         return conflict(err="Annotation version conflict")
     return ok(updated), version
@@ -214,6 +233,7 @@ def unlock_annotation(
 @generate_swagger_docs()
 @annotation_api.route("/<id>/recapture", methods=["POST"])
 @api_login(required_priv=["W"])
+@api_login(required_priv=["R"], audit=False, enforce_quota=False)
 @add_etag(getter=annotation_service.get_annotation, check_if_match=False)
 @parse_parameters(refresh=parse_refresh)
 def recapture_annotation(
@@ -227,15 +247,13 @@ def recapture_annotation(
     """Refresh an annotation's captured value and optionally replace its range."""
     if record is None or server_version is None:
         return not_found(err="Annotation does not exist")
-
-    body: Any = cast(Any, request.get_json(silent=True)) if request.is_json else {}
-    if body is None:
-        body = {}
-    if not isinstance(body, dict):
-        return bad_request(err="annotation: recapture body must be an object")
-    new_range = cast(dict[str, Any], body)
+    try:
+        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
 
     try:
+        new_range = annotation_service.parse_recapture_body(request.get_data(), is_json=request.is_json)
         updated, version = annotation_service.recapture_annotation(
             record, server_version, user=user, new_range=new_range, refresh=refresh
         )
@@ -244,9 +262,9 @@ def recapture_annotation(
     except NotFoundException as exc:
         return not_found(err=str(exc))
     except HowlerValueError as exc:
-        if exc.message == "annotation is locked":
-            return conflict(err=exc.message)
         return bad_request(err=str(exc))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
     except VersionConflictException:
         return conflict(err="Annotation version conflict")
     return ok(updated), version

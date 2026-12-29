@@ -6,7 +6,13 @@ from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
 from typing import Any, Literal, cast
 
-from howler.common.exceptions import ForbiddenException, HowlerValueError, InvalidClassification, NotFoundException
+from howler.common.exceptions import (
+    ForbiddenException,
+    HowlerValueError,
+    InvalidClassification,
+    NotFoundException,
+    VersionConflict,
+)
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION
@@ -597,6 +603,20 @@ def save_annotation(
     return result, new_version
 
 
+def validate_if_match(version: str, if_match: str | None) -> None:
+    """Reject a stale optional If-Match value before a single-annotation mutation.
+
+    Args:
+        version: Current annotation version from the ETag getter.
+        if_match: Optional If-Match header supplied by the caller.
+
+    Raises:
+        VersionConflict: If the caller supplied a version other than the current one.
+    """
+    if if_match is not None and if_match != version:
+        raise VersionConflict("Annotation version conflict")
+
+
 def _require_owner_or_admin(annotation: Annotation, user: User) -> None:
     """Require the annotation owner or an administrator."""
     owner = cast(str, annotation.as_primitives()["owner"])
@@ -713,7 +733,7 @@ def recapture_annotation(
     """
     _require_owner_or_admin(annotation, user)
     if _annotation_is_locked(annotation):
-        raise HowlerValueError("annotation is locked")
+        raise VersionConflict("annotation is locked")
 
     range_data = new_range or {}
     for field in range_data:
@@ -735,12 +755,20 @@ def recapture_annotation(
         link_data["end"] = annotation.link.end
     link = normalize_link(structured=link_data)
 
-    target = _target_collection(datastore(), link).get(link.id, as_obj=False, version=False)
-    if target is None:
+    target_collection = _target_collection(datastore(), link)
+    target, target_version = cast(
+        "tuple[dict[str, Any] | None, str]", target_collection.get(link.id, as_obj=False, version=True)
+    )
+    if (
+        target is None
+        or not is_classification_accessible(user, target.get("classification"))
+        or not user_service.matches_access_control(user, lambda: target_collection, link.id, version=target_version)
+    ):
         raise NotFoundException("link.id: target does not exist")
 
-    value = capture_value(link, target)
     values = annotation.as_primitives()
+    _classification(cast(str, values["classification"]), target.get("classification"), user)
+    value = capture_value(link, target)
     previous_value = cast(str | None, values.get("value"))
     values["link"] = link.as_primitives()
     values["value"] = value
@@ -762,11 +790,32 @@ def recapture_annotation(
     )
 
 
-def emit_deleted(annotation: Annotation, version: str) -> None:
-    """Emit a minimal delete event while its version remains available for socket ACL checks.
+def parse_recapture_body(body: bytes, *, is_json: bool) -> dict[str, Any]:
+    """Parse an optional JSON recapture body, rejecting malformed or non-object payloads.
 
     Args:
-        annotation: The annotation revision about to be deleted.
+        body: Raw request body bytes.
+        is_json: Whether Flask considers the request content type JSON.
+
+    Returns:
+        The requested range fields, or an empty dictionary when no body was sent.
+    """
+    if not body:
+        return {}
+    if not is_json:
+        raise _field_error("annotation", "recapture body must be an object")
+    try:
+        parsed = json.loads(body)
+    except ValueError as exc:
+        raise _field_error("annotation", "recapture body must be valid JSON") from exc
+    return _object(parsed, "annotation")
+
+
+def emit_deleted(annotation: Annotation, version: str) -> None:
+    """Emit the minimal delete event after an annotation deletion succeeds.
+
+    Args:
+        annotation: The captured annotation revision that was deleted.
         version: The revision token carried by the delete event.
     """
     values = annotation.as_primitives()
@@ -814,14 +863,13 @@ def delete_annotations(
             results.append({"annotation_id": annotation_id, "success": False, "error": str(exc)})
             continue
 
-        # Send before deletion so custom access-control filters can evaluate the exact revision.
-        emit_deleted(annotation, version)
         try:
             cast("Any", store.annotation.delete)(annotation_id, version=version, refresh=refresh or "wait_for")
         except VersionConflictException:
             results.append({"annotation_id": annotation_id, "success": False, "error": "Annotation version conflict"})
             continue
 
+        emit_deleted(annotation, version)
         results.append({"annotation_id": annotation_id, "success": True})
 
     return results
@@ -943,7 +991,7 @@ def update_annotation(
     """
     _require_owner_or_admin(annotation, user)
     if _annotation_is_locked(annotation):
-        raise HowlerValueError("annotation is locked")
+        raise VersionConflict("annotation is locked")
 
     patch = _editable_patch(data)
     if not patch:

@@ -352,15 +352,21 @@ def _mocked_annotation_client(datastore_connection, monkeypatch, users=None):
     users = users or {"mocked": datastore_connection.user.get("admin")}
 
     def authenticate(data, **kwargs):
-        return users[data], ["R", "W"]
+        actor = users[data]
+        if isinstance(actor, tuple):
+            return actor
+        return actor, ["R", "W"]
 
     monkeypatch.setattr(auth_service, "basic_auth", Mock(side_effect=authenticate))
     monkeypatch.setattr(annotation_service, "datastore", lambda: datastore_connection)
     return app.test_client()
 
 
-def _save_annotation_user(datastore_connection, username):
-    user_data = User({"uname": username, "name": username, "type": ["user"], "password": "unused"}).as_primitives()
+def _save_annotation_user(datastore_connection, username, classification=None):
+    values = {"uname": username, "name": username, "type": ["user"], "password": "unused"}
+    if classification is not None:
+        values["classification"] = classification
+    user_data = User(values).as_primitives()
     user_service.add_access_control(user_data)
     datastore_connection.user.save(username, user_data)
     return User(user_data)
@@ -858,6 +864,39 @@ def test_delete_returns_per_id_permission_results_and_minimal_socket_payload(
         datastore_connection.user.delete(other_name)
 
 
+def test_delete_does_not_emit_deleted_event_when_versioned_delete_fails(
+    datastore_connection, annotation_target, monkeypatch
+):
+    client = _mocked_annotation_client(datastore_connection, monkeypatch)
+    created, _ = annotation_service.create_annotation(
+        _whole_hit_note(annotation_target),
+        user=datastore_connection.user.get("admin"),
+        ds=datastore_connection,
+    )
+    annotation_id = created["annotation_id"]
+    emit = Mock()
+    original_delete = datastore_connection.annotation.delete
+    monkeypatch.setattr(comms_service, "emit", emit)
+    monkeypatch.setattr(datastore_connection.annotation, "delete", Mock(side_effect=VersionConflictException()))
+
+    try:
+        response = client.delete(
+            "/api/v2/annotation",
+            json={"ids": [annotation_id]},
+            headers={"Authorization": "Basic mocked"},
+        )
+
+        assert response.status_code == 200
+        assert response.json["api_response"]["results"] == [
+            {"annotation_id": annotation_id, "success": False, "error": "Annotation version conflict"}
+        ]
+        assert datastore_connection.annotation.get(annotation_id) is not None
+        emit.assert_not_called()
+    finally:
+        monkeypatch.setattr(datastore_connection.annotation, "delete", original_delete)
+        datastore_connection.annotation.delete(annotation_id)
+
+
 @pytest.mark.parametrize(
     ("operation", "actor", "expected_status", "expected_success"),
     [
@@ -956,6 +995,204 @@ def test_version_conflict_is_a_distinct_409_from_locked_annotation(
     finally:
         monkeypatch.setattr(datastore_connection.annotation, "save", original_save)
         datastore_connection.annotation.delete(annotation_id)
+
+
+@pytest.mark.parametrize("operation", ["patch", "lock", "unlock", "recapture"])
+def test_stale_if_match_rejects_every_single_annotation_mutation_even_noops(
+    datastore_connection, annotation_target, monkeypatch, operation
+):
+    admin = datastore_connection.user.get("admin")
+    client = _mocked_annotation_client(datastore_connection, monkeypatch)
+    emit = Mock()
+    monkeypatch.setattr(comms_service, "emit", emit)
+    created, _ = annotation_service.create_annotation(
+        _whole_hit_note(annotation_target), user=admin, ds=datastore_connection
+    )
+    annotation_id = created["annotation_id"]
+
+    if operation == "lock":
+        annotation, version = datastore_connection.annotation.get(annotation_id, as_obj=True, version=True)
+        annotation_service.lock_annotation(annotation, version, user=admin)
+
+    before, _ = datastore_connection.annotation.get(annotation_id, as_obj=True, version=True)
+    before_values = before.as_primitives()
+    emit.reset_mock()
+    headers = {"Authorization": "Basic mocked", "If-Match": "not-the-current-version"}
+    if operation == "patch":
+        response = client.patch(f"/api/v2/annotation/{annotation_id}", json={}, headers=headers)
+    elif operation == "lock":
+        response = client.post(f"/api/v2/annotation/{annotation_id}/lock", headers=headers)
+    elif operation == "unlock":
+        response = client.delete(f"/api/v2/annotation/{annotation_id}/lock", headers=headers)
+    else:
+        response = client.post(f"/api/v2/annotation/{annotation_id}/recapture", json={}, headers=headers)
+
+    try:
+        assert response.status_code == 409, response.text
+        assert response.json["api_error_message"] == "Annotation version conflict"
+        after = datastore_connection.annotation.get(annotation_id, as_obj=True)
+        assert after.as_primitives() == before_values
+        emit.assert_not_called()
+    finally:
+        datastore_connection.annotation.delete(annotation_id)
+
+
+def test_recapture_rejects_malformed_json_instead_of_treating_it_as_empty(
+    datastore_connection, annotation_target, monkeypatch
+):
+    client = _mocked_annotation_client(datastore_connection, monkeypatch)
+    created, _ = annotation_service.create_annotation(
+        _whole_hit_note(annotation_target, link=f"$hit:{annotation_target}:message"),
+        user=datastore_connection.user.get("admin"),
+        ds=datastore_connection,
+    )
+    annotation_id = created["annotation_id"]
+    before = datastore_connection.annotation.get(annotation_id, as_obj=True).as_primitives()
+
+    try:
+        response = client.post(
+            f"/api/v2/annotation/{annotation_id}/recapture",
+            data="{invalid",
+            headers={"Authorization": "Basic mocked", "Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 400
+        assert datastore_connection.annotation.get(annotation_id, as_obj=True).as_primitives() == before
+    finally:
+        datastore_connection.annotation.delete(annotation_id)
+
+
+@pytest.mark.parametrize("operation", ["patch", "lock", "unlock", "recapture"])
+@pytest.mark.parametrize(("privileges", "expected_status"), [(["R"], 403), (["W"], 403), (["R", "W"], 200)])
+def test_single_annotation_mutations_require_read_and_write_privileges(
+    datastore_connection, annotation_target, monkeypatch, operation, privileges, expected_status
+):
+    owner_name = f"annotation-owner-{get_random_id()}"
+    owner = _save_annotation_user(datastore_connection, owner_name)
+    admin = datastore_connection.user.get("admin")
+    actor = admin if operation == "unlock" else owner
+    client = _mocked_annotation_client(datastore_connection, monkeypatch, {"actor": (actor, privileges)})
+    created, _ = annotation_service.create_annotation(
+        _whole_hit_note(annotation_target, link=f"$hit:{annotation_target}:message"),
+        user=owner,
+        ds=datastore_connection,
+    )
+    annotation_id = created["annotation_id"]
+
+    try:
+        if operation == "unlock":
+            annotation, version = datastore_connection.annotation.get(annotation_id, as_obj=True, version=True)
+            annotation_service.lock_annotation(annotation, version, user=owner)
+
+        headers = {"Authorization": "Basic actor"}
+        if operation == "patch":
+            response = client.patch(
+                f"/api/v2/annotation/{annotation_id}", json={"context": "privilege check"}, headers=headers
+            )
+        elif operation == "lock":
+            response = client.post(f"/api/v2/annotation/{annotation_id}/lock", headers=headers)
+        elif operation == "unlock":
+            response = client.delete(f"/api/v2/annotation/{annotation_id}/lock", headers=headers)
+        else:
+            response = client.post(f"/api/v2/annotation/{annotation_id}/recapture", json={}, headers=headers)
+
+        assert response.status_code == expected_status, response.text
+    finally:
+        datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.user.delete(owner_name)
+
+
+def test_recapture_hides_target_when_caller_cannot_read_its_current_classification(
+    datastore_connection, annotation_target, monkeypatch
+):
+    owner_name = f"annotation-owner-{get_random_id()}"
+    owner = _save_annotation_user(datastore_connection, owner_name)
+    client = _mocked_annotation_client(datastore_connection, monkeypatch, {"owner": owner})
+    created, _ = annotation_service.create_annotation(
+        _whole_hit_note(annotation_target, link=f"$hit:{annotation_target}:message"),
+        user=owner,
+        ds=datastore_connection,
+    )
+    annotation_id = created["annotation_id"]
+    target, target_version = datastore_connection.hit.get(annotation_target, as_obj=False, version=True)
+    target["classification"] = CLASSIFICATION.RESTRICTED
+    datastore_connection.hit.save(annotation_target, target, version=target_version, refresh="wait_for")
+    before = datastore_connection.annotation.get(annotation_id, as_obj=True).as_primitives()
+
+    try:
+        response = client.post(
+            f"/api/v2/annotation/{annotation_id}/recapture",
+            json={},
+            headers={"Authorization": "Basic owner"},
+        )
+
+        assert response.status_code == 404
+        assert datastore_connection.annotation.get(annotation_id, as_obj=True).as_primitives() == before
+    finally:
+        datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.user.delete(owner_name)
+
+
+def test_recapture_honors_target_access_filter_even_when_annotation_is_readable(
+    datastore_connection, annotation_target, monkeypatch
+):
+    owner_name = f"annotation-owner-{get_random_id()}"
+    owner = _save_annotation_user(datastore_connection, owner_name)
+    client = _mocked_annotation_client(datastore_connection, monkeypatch, {"owner": owner})
+    created, _ = annotation_service.create_annotation(
+        _whole_hit_note(annotation_target, link=f"$hit:{annotation_target}:message"),
+        user=owner,
+        ds=datastore_connection,
+    )
+    annotation_id = created["annotation_id"]
+    owner.access_control = f"annotation_id:{annotation_id}"
+    before = datastore_connection.annotation.get(annotation_id, as_obj=True).as_primitives()
+
+    try:
+        response = client.post(
+            f"/api/v2/annotation/{annotation_id}/recapture",
+            json={},
+            headers={"Authorization": "Basic owner"},
+        )
+
+        assert response.status_code == 404
+        assert datastore_connection.annotation.get(annotation_id, as_obj=True).as_primitives() == before
+    finally:
+        datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.user.delete(owner_name)
+
+
+def test_recapture_refuses_to_copy_target_data_into_lower_annotation_classification(
+    datastore_connection, annotation_target, monkeypatch
+):
+    owner_name = f"annotation-owner-{get_random_id()}"
+    owner = _save_annotation_user(datastore_connection, owner_name, CLASSIFICATION.RESTRICTED)
+    client = _mocked_annotation_client(datastore_connection, monkeypatch, {"owner": owner})
+    created, _ = annotation_service.create_annotation(
+        _whole_hit_note(annotation_target, link=f"$hit:{annotation_target}:message"),
+        user=owner,
+        ds=datastore_connection,
+    )
+    annotation_id = created["annotation_id"]
+    target, target_version = datastore_connection.hit.get(annotation_target, as_obj=False, version=True)
+    target["classification"] = CLASSIFICATION.RESTRICTED
+    datastore_connection.hit.save(annotation_target, target, version=target_version, refresh="wait_for")
+    before = datastore_connection.annotation.get(annotation_id, as_obj=True).as_primitives()
+
+    try:
+        response = client.post(
+            f"/api/v2/annotation/{annotation_id}/recapture",
+            json={},
+            headers={"Authorization": "Basic owner"},
+        )
+
+        assert response.status_code == 400
+        assert "classification:" in response.json["api_error_message"]
+        assert "a😀bc" not in response.json["api_error_message"]
+        assert datastore_connection.annotation.get(annotation_id, as_obj=True).as_primitives() == before
+    finally:
+        datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.user.delete(owner_name)
 
 
 def test_create_does_not_disclose_unreadable_targets(datastore_connection, login_session, annotation_reader):
@@ -1219,15 +1456,12 @@ def test_socket_only_delivers_readable_annotations(datastore_connection, login_s
             datastore_connection.annotation.delete(annotation_id)
 
 
-def test_deleted_socket_events_reach_permitted_readers_without_leaking_to_others(
+def test_deleted_socket_events_reach_readers_without_leaking_to_filtered_users(
     datastore_connection, login_session, annotation_reader, annotation_target
 ):
     admin, host = login_session
     allowed_session = annotation_reader
     allowed_name = allowed_session.headers["Authorization"].removeprefix("Bearer ").partition(":")[0]
-    allowed_user = datastore_connection.user.get(allowed_name)
-    allowed_user.access_control = "owner:admin"
-    datastore_connection.user.save(allowed_name, allowed_user, refresh="wait_for")
 
     denied_name = f"annotation-denied-reader-{get_random_id()}"
     denied_user = _save_annotation_user(datastore_connection, denied_name)
