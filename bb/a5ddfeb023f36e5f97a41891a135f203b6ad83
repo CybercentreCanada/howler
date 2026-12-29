@@ -1,0 +1,37 @@
+api/howler/api/v2/annotation.py
+  s_8ec9ee7c133b20::t_f9e836664c3dbb 12,32,50-52,61,63-69
+  s_8ec9ee7c133b20::t_d94895f0eeeda3 134-178
+  s_8ec9ee7c133b20::t_9e59dcb0b62da0 133
+api/howler/services/hit_service.py
+  s_8ec9ee7c133b20::t_f9e836664c3dbb 40,1055-1061,1064-1066,1070,1072-1073,1086-1101
+  s_8ec9ee7c133b20::t_7bfd1847cc6132 1102
+api/test/integration/api/test_annotation_api.py
+  s_8ec9ee7c133b20::t_f9e836664c3dbb 80-463
+api/howler/api/v2/search.py
+  s_8ec9ee7c133b20::t_f9e836664c3dbb 2,17,118-129,132-135,143-144
+api/howler/api/v1/hit.py
+  s_8ec9ee7c133b20::t_f9e836664c3dbb 294
+api/howler/services/annotation_service.py
+  s_8ec9ee7c133b20::t_f9e836664c3dbb 7,19-20,23,33-34,52-53,406-415,422-436,452-453,461,464-486,518-537,540,546,549,552,555,560,566-568,570,576-808,1354-1567
+  s_8ec9ee7c133b20::t_bb4297a1ac6f50 21
+  s_8ec9ee7c133b20::t_d94895f0eeeda3 1306-1353
+  s_8ec9ee7c133b20::t_a06d518a7ee980 1568-1569
+api/howler/odm/models/config.py
+  s_8ec9ee7c133b20::t_f9e836664c3dbb 510-514
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bba5ddfeb023f36e5f97a41891a135f203b6ad83",
+  "prompts": {},
+  "sessions": {
+    "s_8ec9ee7c133b20": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3de90b8cffe281d5KcbbISKk7",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
