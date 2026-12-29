@@ -1,0 +1,20 @@
+api/test/unit/services/test_annotation_queue_service.py
+  s_a4aef1f22504f1::t_bf31f566d932f0 421-422,425-434,436-442,1030,1032
+  s_a4aef1f22504f1::t_ce4ab956a957e5 1010-1011,1013-1016,1020-1029,1031,1057-1059
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5ac9687e3f7c82d5819a172a5000cd1e665ae5e7",
+  "prompts": {},
+  "sessions": {
+    "s_a4aef1f22504f1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3d8d021cffeAayiegdi780He0",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
