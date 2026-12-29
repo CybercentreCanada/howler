@@ -1,0 +1,39 @@
+docs/adr/0015-automation-accounts-can-create-annotations.md
+  s_e5a1e1e8d59b3d::t_d8da58e8fa36da 5,7,9,13,15
+  s_e5a1e1e8d59b3d::t_5408de0347b348 14
+documentation/docs/installation/default_configuration.md
+  s_e5a1e1e8d59b3d::t_1f0fb237333609 176-178,180
+  s_ced6e00bb351a5::t_f4f741f3c27607 179
+api/test/README.md
+  s_e5a1e1e8d59b3d::t_3894b6cdd85b32 37-39
+documentation/docs/odm/class/aimdata.md
+  s_e5a1e1e8d59b3d::t_1f0fb237333609 10-23
+documentation/docs/installation/configuration.md
+  s_e5a1e1e8d59b3d::t_1f0fb237333609 306-307,311,313,315-317,320
+  s_ced6e00bb351a5::t_f4f741f3c27607 310,312,314,318-319
+  s_ced6e00bb351a5::t_7357daffc9cf93 321
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e9be335b725d3ff96221e95b473b2975f8d97061",
+  "prompts": {},
+  "sessions": {
+    "s_ced6e00bb351a5": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3cdf582bfferK7dlgv1A61g86",
+        "model": "claude-sonnet-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_e5a1e1e8d59b3d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3d195fc3ffeekwDi7yJZyYXWm",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
