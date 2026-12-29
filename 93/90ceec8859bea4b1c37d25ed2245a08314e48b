@@ -1,0 +1,19 @@
+api/test/integration/api/test_wait_for_refresh.py
+  s_4f4867b043ee9b::t_94a97806f316d0 40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9390ceec8859bea4b1c37d25ed2245a08314e48b",
+  "prompts": {},
+  "sessions": {
+    "s_4f4867b043ee9b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_4f4867b043ee9b",
+        "model": "unknown"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
