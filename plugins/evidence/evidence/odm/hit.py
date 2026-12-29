@@ -24,7 +24,7 @@ def modify_odm(target: odm.Model):
     )
 
 
-def generate_useful_hit(hit: Hit) -> Hit:
+def generate_useful_hit(hit: Hit) -> tuple[list[str], Hit]:
     "Add cccs-specific changes to hits on generation"
     hit.evidence = [random_model_obj(Evidence) for _ in range(randint(1, 3))]
 

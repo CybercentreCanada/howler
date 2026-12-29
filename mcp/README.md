@@ -168,6 +168,11 @@ Run Ruff linting and formatting from `mcp/`:
 - `poetry run ruff check .`
 - `poetry run ruff format .`
 
+Run the type checks from `mcp/` after `poetry install --with dev`. Both block CI:
+
+- `poetry run type_check` (basedpyright; known errors are recorded in `.basedpyright/baseline.json`)
+- `poetry run ty check`
+
 ## Deployment Notes
 
 Container:

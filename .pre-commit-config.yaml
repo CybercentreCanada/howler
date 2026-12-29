@@ -37,6 +37,41 @@ repos:
         stages: [pre-commit]
         files: ^api/(.*\.pyi?|pyproject\.toml|poetry\.lock)$
         pass_filenames: false
+      - id: ty-client
+        name: ty (client)
+        entry: poetry -C client run ty check --output-format=concise
+        language: system
+        stages: [pre-commit]
+        files: ^client/(.*\.pyi?|pyproject\.toml|poetry\.lock)$
+        pass_filenames: false
+      - id: ty-evidence
+        name: ty (Evidence Plugin)
+        entry: poetry -C plugins/evidence run ty check --output-format=concise
+        language: system
+        stages: [pre-commit]
+        files: ^plugins/evidence/(.*\.pyi?|pyproject\.toml|poetry\.lock)$
+        pass_filenames: false
+      - id: ty-sentinel
+        name: ty (Sentinel Plugin)
+        entry: poetry -C plugins/sentinel run ty check --output-format=concise
+        language: system
+        stages: [pre-commit]
+        files: ^plugins/sentinel/(.*\.pyi?|pyproject\.toml|poetry\.lock)$
+        pass_filenames: false
+      - id: ty-sync
+        name: ty (Sync Plugin)
+        entry: poetry -C plugins/sync run ty check --output-format=concise
+        language: system
+        stages: [pre-commit]
+        files: ^plugins/sync/(.*\.pyi?|pyproject\.toml|poetry\.lock)$
+        pass_filenames: false
+      - id: ty-mcp
+        name: ty (MCP Server)
+        entry: poetry -C mcp run ty check --output-format=concise
+        language: system
+        stages: [pre-commit]
+        files: ^mcp/(.*\.pyi?|pyproject\.toml|poetry\.lock)$
+        pass_filenames: false
       - id: poetry-check-client
         name: Poetry Check (client)
         entry: hooks/check_poetry.sh

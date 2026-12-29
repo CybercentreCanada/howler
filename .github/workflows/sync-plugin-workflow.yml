@@ -75,8 +75,11 @@ jobs:
         run: poetry run ruff format sync --diff
       - name: Run Ruff lint checks
         run: poetry run ruff check sync --output-format=github
-      - name: Run type checking
-        # PyYAML's external stubs are absent; suppress only that missing-stub diagnostic.
+      - name: Run basedpyright
+        run: poetry run type_check
+      - name: Run ty
+        run: poetry run ty check --output-format=github
+      - name: Run mypy
         run: poetry run python -m mypy --disable-error-code=import-untyped sync
 
   test:

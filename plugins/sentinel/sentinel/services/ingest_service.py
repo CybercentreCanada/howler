@@ -715,7 +715,7 @@ def _save_reconciled_case(
         case.save(version=case_version)
         return case, True, []
     except VersionConflictException:
-        case, case_version = datastore().case.get(case.case_id, as_obj=True, version=True)
+        case, case_version = datastore().case.get(case.case_id, as_obj=True, version=True)  # ty: ignore[invalid-assignment]
         if case is None or case_version is None:
             raise ValueError("Sentinel incident case disappeared during replay reconciliation")
         case_items_before = _case_item_membership(case)

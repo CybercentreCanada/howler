@@ -72,8 +72,12 @@ jobs:
         run: poetry run ruff format sentinel --diff
       - name: Run Ruff lint checks
         run: poetry run ruff check sentinel --output-format=github
-      - name: Run type checking
+      - name: Run basedpyright
         run: poetry run type_check
+      - name: Run ty
+        run: poetry run ty check --output-format=github
+      - name: Run mypy
+        run: poetry run mypy_check
 
   test:
     runs-on: ubuntu-latest

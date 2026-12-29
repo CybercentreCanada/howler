@@ -94,3 +94,18 @@ empty default rejects missing, blank, and unmapped tenant IDs with HTTP 400
 before datastore access. This release does not migrate historical Sentinel
 hits, evidence, or case memberships; existing records are not backfilled by
 re-ingestion. Newly ingested incidents use the hierarchy above.
+
+## Validation
+
+Run these from `plugins/sentinel/`:
+
+```bash
+poetry install --with dev,types
+poetry run ruff format sentinel --diff
+poetry run ruff check sentinel --output-format=github
+poetry run type_check
+poetry run ty check
+poetry run mypy_check
+```
+
+`type_check` runs basedpyright. basedpyright, ty and mypy are all blocking in CI.

@@ -13,7 +13,7 @@ logger = get_logger(__file__)
 
 OPERATION_ID = "update_defender_xdr_alert"
 
-properties_map = {
+properties_map: dict[str, dict[str, dict[str | None, str]]] = {
     "graph": {
         "status": {
             Status.OPEN: "new",

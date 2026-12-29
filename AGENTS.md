@@ -79,11 +79,11 @@ pnpm test <specific_test_file_paths>
 
 ## Client, Plugins, And MCP
 
-- Client: from `client/`, run `poetry install --with dev,test,types`, then `poetry run ruff format howler_client --diff`, `poetry run ruff check howler_client --output-format=github`, `poetry run type_check`, and `poetry run test`. A focused test is `poetry run test test/unit/test_case.py -k name`.
+- Client: from `client/`, run `poetry install --with dev,test,types`, then `poetry run ruff format howler_client --diff`, `poetry run ruff check howler_client --output-format=github`, `poetry run type_check`, `poetry run ty check`, `poetry run mypy_check`, and `poetry run test`. A focused test is `poetry run test test/unit/test_case.py -k name`.
 - Client integration tests need the API environment configured as above, an API server, and `docker compose -f client/test/docker-compose.yml up -d` for Elasticsearch and Redis. CI seeds API data with `poetry run python -m howler.odm.random_data`.
-- Evidence and Sentinel: from the plugin directory, install with `poetry install --with dev,types`, run Ruff against `evidence` or `sentinel`, run `poetry run type_check`, and use direct pytest for tests, for example `poetry run pytest test/unit -vv`. Their tests import the API package and may need the API config files and services.
-- Sync: install from `plugins/sync/` with `poetry install --with dev,types`; unit tests are local, but integration tests require Elasticsearch and create/clean randomized Howler users and hits.
-- MCP: from `mcp/`, run `poetry install --with dev`, `poetry run ruff format howler_mcp --diff`, `poetry run ruff check howler_mcp --output-format=github`, and `poetry run test`. Use `poetry run test test/test_tools.py -k name` for a focused unit test.
+- Evidence and Sentinel: from the plugin directory, install with `poetry install --with dev,types`, run Ruff against `evidence` or `sentinel`, run `poetry run type_check`, `poetry run ty check`, and `poetry run mypy_check`, and use direct pytest for tests, for example `poetry run pytest test/unit -vv`. Their tests import the API package and may need the API config files and services.
+- Sync: install from `plugins/sync/` with `poetry install --with dev,types`, then run `poetry run type_check`, `poetry run ty check`, and the mypy command from the CI section; unit tests are local, but integration tests require Elasticsearch and create/clean randomized Howler users and hits.
+- MCP: from `mcp/`, run `poetry install --with dev`, `poetry run ruff format howler_mcp --diff`, `poetry run ruff check howler_mcp --output-format=github`, `poetry run type_check`, `poetry run ty check`, and `poetry run test`. Use `poetry run test test/test_tools.py -k name` for a focused unit test.
 - MCP live tests in `test/test_network.py` are skipped unless `RUN_MCP_NETWORK_TESTS=1`, `TEST_AUTH_USERNAME`, `TEST_AUTH_PASSWORD`, and `TEST_AUTH_EMAIL` are set. They require the `mcp/docker-compose.yml` full stack, seeded API data, and a running MCP server; see `.github/workflows/mcp-workflow.yml` for the exact orchestration.
 
 ## Python CI Workflows
@@ -102,7 +102,7 @@ The Python workflows in `.github/workflows/` are the source of truth for CI. To 
 
 ### Client (`client-workflow.yml`)
 
-- Quality job (Python 3.12, `client/`): CI installs only `--with test`, but ruff and mypy live in the `dev` group. Locally, use `poetry install --with dev,test,types`, then the ruff and `type_check` commands above.
+- Quality job (Python 3.12, `client/`): `poetry install --with dev,test,types`, then the ruff, `type_check`, `ty check`, and `mypy_check` commands above. All three type checks are blocking.
 - Test job (Python 3.10-3.12, `client/`):
   1. From `api/`, apply the API config setup, but copy `../client/test/config/config.ci.yml` to `/etc/howler/conf/config.yml` instead of `test/unit/config.yml`.
   2. From `api/`, run `poetry install --with test,dev`, then `poetry run mitre /etc/howler/lookups` and `poetry run sigma`.
@@ -114,7 +114,8 @@ The Python workflows in `.github/workflows/` are the source of truth for CI. To 
 
 ### MCP (`mcp-workflow.yml`)
 
-- Quality job (Python 3.12, `mcp/`): `poetry install --with dev`, then the ruff format and check commands above. MCP has no type-check job.
+- Quality job (Python 3.12, `mcp/`): `poetry install --with dev`, then the ruff format and check commands above.
+- Type-check job (Python 3.12, `mcp/`): `poetry install --with dev`, then `poetry run type_check` and `poetry run ty check --output-format=github`. Both are blocking.
 - Test job (Python 3.12, `mcp/`) needs the full stack:
   1. From `mcp/`, run `docker compose -f docker-compose.yml --profile full up -d howler-api elasticsearch redis keycloak`.
   2. Seed the API with `docker compose -f docker-compose.yml exec -T howler-api python -m howler.odm.random_data users hits`.
@@ -124,7 +125,7 @@ The Python workflows in `.github/workflows/` are the source of truth for CI. To 
 
 ### Evidence, Sentinel, and Sync Plugins
 
-- Quality jobs (Python 3.12, plugin directory): run `poetry check --lock`, `poetry install --with dev,types`, then ruff format and check on the package. Evidence and Sentinel then run `poetry run type_check`. Sync runs `poetry run python -m mypy --disable-error-code=import-untyped sync` instead; the workflow comment says this is for PyYAML's missing stubs.
+- Quality jobs (Python 3.12, plugin directory): run `poetry check --lock`, `poetry install --with dev,types`, then ruff format and check on the package, `poetry run type_check`, and `poetry run ty check --output-format=github`. Evidence and Sentinel then run `poetry run mypy_check`; Sync runs `poetry run python -m mypy --disable-error-code=import-untyped sync` instead. All three type checks are blocking.
 - Evidence test job (Python 3.10-3.12, `plugins/evidence/`): apply the API config setup, run `poetry install --with dev,types`, `poetry run mitre /etc/howler/lookups`, and `poetry run sigma`, then `poetry run pytest --cov=evidence --cov-branch -rP -vv` and `poetry run python build_scripts/coverage_reports.py`. No services are needed.
 - Sentinel test job (Python 3.10-3.12, `plugins/sentinel/`): run `docker compose -f api/dev/docker-compose.yml up --build -d`, apply the API config setup, and install with mitre and sigma as above. Wait up to 180 seconds for Elasticsearch `_cluster/health` (green or yellow) and Redis `PING`, then run `poetry run pytest --cov=sentinel --cov-branch -rP -vv test/unit` and the coverage report script.
 - Sync test job (Python 3.12, `plugins/sync/`): install JDK 17 (CI uses Temurin, which Spark needs), then use the same services, config, and readiness wait as Sentinel. Run `poetry run pytest --cov=sync --cov-branch -rP -vv test/unit test/integration` and the coverage report script. Integration tests create and clean randomized Howler users and hits in Elasticsearch.

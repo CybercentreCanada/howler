@@ -238,7 +238,9 @@ Voici les vérifications exécutées par l'intégration continue :
 ```bash
 poetry run ruff format howler_client --diff
 poetry run ruff check howler_client --output-format=github
-poetry run type_check # mypy sur howler_client
+poetry run type_check                       # basedpyright
+poetry run ty check                         # ty sur howler_client
+poetry run mypy_check                       # mypy sur howler_client
 ```
 
 ### Tests unitaires
