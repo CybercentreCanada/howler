@@ -3,6 +3,7 @@ import type { Assemblyline } from './Assemblyline';
 import type { Aws } from './Aws';
 import type { Azure } from './Azure';
 import type { Cbs } from './Cbs';
+import type { Clue } from './Clue';
 import type { Container } from './Container';
 import type { Dns } from './Dns';
 import type { Ecs } from './Ecs';
@@ -46,6 +47,7 @@ export interface Hit {
   cbs?: Cbs;
   classification?: string;
   cloud?: HitCloud;
+  clue?: Clue;
   container?: Container;
   destination?: HitDestination;
   dns?: Dns;

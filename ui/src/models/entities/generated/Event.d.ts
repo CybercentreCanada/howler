@@ -4,6 +4,7 @@ import type { Aws } from './Aws';
 import type { Azure } from './Azure';
 import type { Cbs } from './Cbs';
 import type { Cloud } from './Cloud';
+import type { Clue } from './Clue';
 import type { Container } from './Container';
 import type { Destination } from './Destination';
 import type { Dns } from './Dns';
@@ -80,5 +81,6 @@ export interface Event {
   user?: User;
   user_agent?: UserAgent;
   vulnerability?: Vulnerability;
+  clue?: Clue;
   __index: 'event';
 }

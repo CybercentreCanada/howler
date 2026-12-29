@@ -128,12 +128,13 @@ def generate_structure() -> dict[str, Any]:  # noqa: C901
     """Step 1: Generate the type structure based on the ES indexes, and validate it on an example object"""
     headers = {"Authorization": f"Basic {base64.b64encode(b'user:devkey:user').decode('utf-8')}"}
     config_req = requests.get(API_PATH + "configs", headers=headers)
-    indexes: dict[str, dict[str, dict]] = config_req.json()["api_response"]["indexes"]
+    indexes = cast(dict[str, dict[str, dict[str, Any]]], config_req.json()["api_response"]["indexes"])
 
     # This object will actually contain the links between our various generated classes, as well as any primitives
     # in each class.
     structure: dict[str, Any] = dict()
     for index, index_data in indexes.items():
+        compound_list_paths = _compound_list_paths(index_data)
         params = {"query": "*:*"}
         if index == "annotation":
             params["fl"] = "*"
@@ -150,7 +151,7 @@ def generate_structure() -> dict[str, Any]:  # noqa: C901
             log.fatal("400 when pulling validation data! Response: %s", validation_req.json())
             sys.exit(1)
 
-        validation_list = validation_req.json()["api_response"]["items"]
+        validation_list: list[dict[str, Any]] = validation_req.json()["api_response"]["items"]
 
         if len(validation_list) == 0:
             log.critical("No validation object found for index %s, aborting", index)
@@ -195,7 +196,8 @@ def generate_structure() -> dict[str, Any]:  # noqa: C901
             # the validation object. The goal is to keep these in sync so we can easily compare the two and resolve
             # any discrepancies.
             current = structure[index]
-            current_validation = validation_obj
+            current_validation: Any = validation_obj
+            current_path: list[str] = []
 
             indent = "    "
 
@@ -203,6 +205,7 @@ def generate_structure() -> dict[str, Any]:  # noqa: C901
             while len(fields) > 1:
                 # Starting at the top, and working our way downward.
                 current_field = fields.pop(0)
+                current_path.append(current_field)
 
                 if current.get(current_field, None) is None:
                     # If we haven't initialized this node yet, we'll do so now
@@ -212,16 +215,20 @@ def generate_structure() -> dict[str, Any]:  # noqa: C901
                 # Descend down the tree we're creating, and the validation object.
                 current = current[current_field]
                 current["__required"] = required or current.get("__required", False)
-                current_validation = current_validation.get(current_field, None)
+                current_validation = (
+                    cast(Any, current_validation).get(current_field) if isinstance(current_validation, dict) else None
+                )
 
                 # The index information returned by the server doesn't actually tell us if intermediate nodes in the
                 # tree are arrays, so we need to check that ourselves.
                 if isinstance(current_validation, list):
                     # We also need to descend into the array, so we can continue validating the types.
-                    current_validation = current_validation[0]
+                    current_validation = current_validation[0] if current_validation else None
 
                     # We'll annotate the structure we are generating with some private context info. Anything starting
                     # with __ we know we can safely ignore later!
+                    current["__list"] = True
+                elif ".".join(current_path) in compound_list_paths and current_validation is None:
                     current["__list"] = True
 
                 indent = indent + "  "
@@ -235,15 +242,15 @@ def generate_structure() -> dict[str, Any]:  # noqa: C901
             # verify this using the validation object.
             is_list = index_data[key]["list"]
             is_dict = False
+            current_value: Any
             try:
                 if isinstance(current_validation, list):
-                    current_value = current_validation[0].get(current_field)
+                    current_value = cast(Any, current_validation[0]).get(current_field) if current_validation else None
+                elif isinstance(current_validation, dict):
+                    current_value = cast(Any, current_validation).get(current_field)
                 else:
-                    try:
-                        current_value = current_validation.get(current_field)
-                    except Exception:
-                        log.info("\tMissing value at %s.%s, setting to None.", index, key)
-                        current_value = None
+                    log.info("\tMissing value at %s.%s, setting to None.", index, key)
+                    current_value = None
 
                 if isinstance(current_value, list):
                     # Even though the specification claimed the type isn't list, it actually is. We'll reflect that in
@@ -301,6 +308,32 @@ def generate_structure() -> dict[str, Any]:  # noqa: C901
     return structure
 
 
+def _compound_list_paths(index_data: dict[str, dict[str, Any]]) -> set[str]:
+    """Infer missing compound-list nodes without confusing a compound of lists for a list."""
+    descendants: dict[str, list[bool]] = {}
+    for field_path, field_data in index_data.items():
+        parts = field_path.split(".")
+        for depth in range(1, len(parts)):
+            parent = ".".join(parts[:depth])
+            descendants.setdefault(parent, []).append(bool(field_data.get("list", False)))
+
+    candidates = {
+        parent
+        for parent, child_list_flags in descendants.items()
+        if len(child_list_flags) > 1 and all(child_list_flags)
+    }
+    for parent in candidates.copy():
+        child_names = {
+            descendant.removeprefix(f"{parent}.").split(".", 1)[0]
+            for descendant in descendants
+            if descendant.startswith(f"{parent}.")
+        }
+        if child_names and all(f"{parent}.{child}" in candidates for child in child_names):
+            candidates.remove(parent)
+
+    return candidates
+
+
 def _merge_model_structures(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
     """Merge two compatible model trees, making fields absent from either side optional."""
     if "__ts_field_type" in left or "__ts_field_type" in right:
@@ -346,6 +379,11 @@ def _merge_hit_and_event_howler(structure: dict[str, Any]) -> None:
 
     merged_howler = _merge_model_structures(hit_howler, event_howler)
     event_structure["howler"] = deepcopy(merged_howler)
+    # Clue is a runtime record extension for the shared hit/event UI record shape.
+    if "clue" in hit_structure and "clue" not in event_structure:
+        event_clue = deepcopy(hit_structure["clue"])
+        event_clue["__required"] = False
+        event_structure["clue"] = event_clue
 
 
 def dedupe_objects(names: list[str], structure: dict[str, Any], existing_classes: dict[str, dict[str, Any]]) -> None:
@@ -644,6 +682,7 @@ def generate_api_config_types():  # noqa: C901
                 "apps: { alt: string; name: string; img_d: string; img_l: string; route: "
                 "string; classification: string }[];",
             )
+            config_type = re.sub(r"(\w+:\s*)\[\],?", r"\1string[];", config_type)
 
             # Finally, we convert any null values into unknown types.
             config_type = re.sub(r"(.+): null.+", r"\1?: unknown;", config_type)
@@ -672,7 +711,6 @@ def generate_api_config_types():  # noqa: C901
                     "| 'years';",
                     config_type,
                 )
-                config_type = config_type.replace("status_checks: [];", "status_checks: string[];")
             elif key == "c12nDef":
                 config_type = "export interface APIC12Ndef extends ClassificationDefinition {}"
 

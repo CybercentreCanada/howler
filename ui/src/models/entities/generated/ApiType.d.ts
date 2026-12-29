@@ -72,7 +72,7 @@ export interface APIConfiguration {
     oauth_providers: string[];
   };
   clue: {
-    status_checks: [];
+    status_checks: string[];
   };
   features: { [feature: string]: boolean };
   mapping: { [index: string]: string };

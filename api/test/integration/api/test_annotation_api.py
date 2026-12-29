@@ -2161,6 +2161,8 @@ def test_random_data_can_seed_annotations(datastore_connection, login_session, a
         assert item["source"]["details"] == {"seed": "random_data"}
         assert item["presentation"]["style"] == ["bold"]
         assert item["verdicts"][0]["vote"] == "support"
+        assert item["verdicts"][0]["voter"] == "admin"
+        assert item["verdicts"][0]["voter"] != item["owner"]
         assert item["log"][0]["explanation"] == "Synthetic annotation seed"
     finally:
         datastore_connection.annotation.delete_by_query(f"link.id:{annotation_target}")

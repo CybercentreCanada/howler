@@ -13,3 +13,65 @@ Frontend entity interfaces in `ui/src/models/entities/generated/` are generated 
 ## Consequences
 
 - Regenerating UI entity types requires running a local API instance with seeded randomized data, and generated files under `ui/src/models/entities/generated/` must never be edited by hand.
+
+## Regeneration
+
+The generator queries `http://localhost:5000/api/v1/`, so ensure port 5000 is free. Run the API from `api/` with Clue enabled and a private datastore prefix and queue names; do not modify the shared `/etc/howler/conf` files. For example:
+
+```bash
+RUN_ID="$(python -c 'import uuid; print(uuid.uuid4().hex)')"
+export HWL_DATASTORE_INDEX_PREFIX="howler-test-${RUN_ID}"
+export HWL_CORRELATION_QUEUE_NAME="howler.ingestion_queue.test.${RUN_ID}"
+export HWL_ANNOTATION_QUEUE_NAME="howler.annotation_queue.test.${RUN_ID}"
+export HWL_CORE__CLUE__ENABLED=true
+export HWL_START_BACKGROUND_SERVICES=false
+
+poetry run flask --app howler.app run --no-reload --host 127.0.0.1 --port 5000 &
+API_PID=$!
+trap 'kill -INT "$API_PID" 2>/dev/null || true; wait "$API_PID" 2>/dev/null || true' EXIT
+until curl --fail http://localhost:5000/api/v1/configs >/dev/null; do sleep 1; done
+poetry run python -m howler.odm.random_data all
+poetry run python build_scripts/generate_classes.py
+kill -INT "$API_PID"
+wait "$API_PID" || true
+poetry run python -m build_scripts.cleanup_test_resources "$HWL_DATASTORE_INDEX_PREFIX"
+```
+
+Then, from `ui/`, format the generated output (it is excluded from the default formatter scope):
+
+```bash
+pnpm exec oxfmt --no-ignore=config src/models/entities/generated
+```
+
+The cleanup script only removes Elasticsearch indexes, templates and policies under the supplied `howler-test-<hex>` prefix. Remove only the two run-owned Redis queue keys if seeding left either queue non-empty.
+
+## Regeneration
+
+Run the API from `api/` on port 5000 (the generator's configured endpoint), with Clue enabled and a private datastore prefix and queue names. Do not change the shared `/etc/howler/conf` files. For example:
+
+```bash
+RUN_ID="$(python -c 'import uuid; print(uuid.uuid4().hex)')"
+export HWL_DATASTORE_INDEX_PREFIX="howler-test-${RUN_ID}"
+export HWL_CORRELATION_QUEUE_NAME="howler.ingestion_queue.test.${RUN_ID}"
+export HWL_ANNOTATION_QUEUE_NAME="howler.annotation_queue.test.${RUN_ID}"
+export HWL_CORE__CLUE__ENABLED=true
+export HWL_START_BACKGROUND_SERVICES=false
+
+poetry run flask --app howler.app run --no-reload --host 127.0.0.1 --port 5000 &
+API_PID=$!
+trap 'kill -INT "$API_PID" 2>/dev/null || true; wait "$API_PID" 2>/dev/null || true' EXIT
+until curl --fail http://localhost:5000/api/v1/configs >/dev/null; do sleep 1; done
+poetry run python -m howler.odm.random_data all
+poetry run python build_scripts/generate_classes.py
+kill -INT "$API_PID"
+wait "$API_PID" || true
+poetry run python -m build_scripts.cleanup_test_resources "$HWL_DATASTORE_INDEX_PREFIX"
+```
+
+Then, from `ui/`, format the generated output (it is excluded from the default formatter scope):
+
+```bash
+pnpm exec oxfmt --no-ignore=config src/models/entities/generated
+```
+
+The cleanup script only removes Elasticsearch indexes, templates and policies under the supplied `howler-test-<hex>` prefix. Remove only the two run-owned Redis queue keys if seeding left either queue non-empty.

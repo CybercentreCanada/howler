@@ -1,5 +1,5 @@
 import type { CaseLog } from './CaseLog';
-import type { Enrichments } from './Enrichments';
+import type { Enrichment } from './Enrichment';
 import type { Item } from './Item';
 import type { Rule } from './Rule';
 import type { Task } from './Task';
@@ -12,11 +12,11 @@ export interface Case {
   classification?: string;
   created?: string;
   end?: string;
-  enrichments?: Enrichments;
+  enrichments?: Enrichment[];
   escalation?: string;
   indicators?: string[];
   items?: Item[];
-  log?: CaseLog;
+  log?: CaseLog[];
   overview?: string;
   participants?: string[];
   rules?: Rule[];

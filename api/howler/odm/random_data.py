@@ -40,6 +40,7 @@ from howler.odm.helper import generate_useful_case, generate_useful_dossier, gen
 from howler.odm.models.action import Action
 from howler.odm.models.analytic import Analytic, AnalyticAimProfileOverride, Comment, Notebook, TriageOptions
 from howler.odm.models.annotation import Annotation
+from howler.odm.models.case import CaseEnrichment, CaseLog
 from howler.odm.models.dossier import Dossier
 from howler.odm.models.ecs.event import EVENT_CATEGORIES
 from howler.odm.models.hit import Hit
@@ -706,7 +707,7 @@ def create_annotations(ds: HowlerDatastore, num_annotations: int = 20, *, hit_qu
         verdicts.append(
             {
                 "vote": "support",
-                "voter": SYSTEM_USER.uname,
+                "voter": "admin",
                 "rationale": "Synthetic seed vote",
                 "outdated": False,
             }
@@ -758,9 +759,34 @@ def _seed_analytic_aim_fields(analytic: Analytic) -> None:
 def create_cases(ds: HowlerDatastore, num_cases: int = 5):
     """Create random cases using references to random alerts and events."""
     generated_case_ids: list[str] = []
+    annotation_ids: list[str] = []
+    for annotation in ds.annotation.search("*:*", rows=1)["items"]:
+        annotation_data = annotation.as_primitives()
+        annotation_id = annotation_data.get("annotation_id")
+        if isinstance(annotation_id, str):
+            annotation_ids.append(annotation_id)
 
     for _ in range(num_cases):
         case = generate_useful_case(ds, generated_case_ids)
+        case_item_id = case.items[0].id if case.items else get_random_string()
+        case.enrichments = [
+            CaseEnrichment(
+                {
+                    "item": case_item_id,
+                    "annotations": annotation_ids or [get_random_string()],
+                }
+            )
+        ]
+        case.log = [
+            *(case.log or []),
+            CaseLog(
+                {
+                    "timestamp": datetime.now().isoformat(),
+                    "user": SYSTEM_USER.uname,
+                    "explanation": "Synthetic case seed",
+                }
+            ),
+        ]
 
         case = run_modifications("case", case)
 
