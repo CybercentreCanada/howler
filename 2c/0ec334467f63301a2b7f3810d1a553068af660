@@ -1,0 +1,171 @@
+ui/src/models/entities/generated/ApiType.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 25-26,28
+  s_2142a32927e1c8::t_1239eb2dbce3d7 40,53-55,58-60,63,72,74,76,85,87-88,101
+  s_2142a32927e1c8::t_300420a710376c 57,75,77
+  s_2142a32927e1c8::t_03b08220a80cab 70-71,78,95
+ui/src/models/entities/generated/Opinion.d.ts
+  s_2142a32927e1c8::t_ec588f14c73cd5 8,12
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-7,9-11,13-14
+ui/src/models/entities/generated/Dossier.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 8,11
+ui/src/models/entities/generated/CaseLog.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-11
+ui/src/models/entities/generated/Entity.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-5,7
+  s_2142a32927e1c8::t_ec588f14c73cd5 6
+ui/src/models/entities/generated/Dashboard.d.ts
+  s_2142a32927e1c8::t_ec588f14c73cd5 7
+  s_2142a32927e1c8::t_03b08220a80cab 5-6
+ui/src/models/entities/generated/HowlerLink.d.ts
+  s_2142a32927e1c8::t_03b08220a80cab 1-8
+api/test/integration/api/test_annotation_api.py
+  s_2142a32927e1c8::t_9c90942410d645 2149-2152,2157-2164
+ui/src/models/entities/generated/Event.d.ts
+  s_2142a32927e1c8::t_03b08220a80cab 16,72,83
+  s_2142a32927e1c8::t_8d0d34cbbf029d 6,8,11,13,22-23,26-27,31-32,47-48,50,53,55,61-62,67,69,76,78
+ui/src/models/entities/generated/HitEmail.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-30
+ui/src/components/elements/hit/grid/RecordRow.tsx
+  s_2142a32927e1c8::t_a54143abf1e51d 36-37,88-90,93,95-96
+ui/src/models/entities/generated/ThreatEnrichment.d.ts
+  s_2142a32927e1c8::t_03b08220a80cab 1,8
+ui/src/models/entities/generated/HitCloud.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-20
+api/howler/odm/random_data.py
+  s_2142a32927e1c8::t_dbabf84c5f1dd9 31,41,701-703,706,714,716,740-746
+  s_2142a32927e1c8::t_89cb72003336bd 47,667,670-679,687-694,699
+  s_2142a32927e1c8::t_8d3a607859b320 738-739,756-757
+  s_2142a32927e1c8::t_453f76f0eab8f2 42
+  s_2142a32927e1c8::t_abe7992edf41b8 713,722,747-755
+  s_2142a32927e1c8::t_46f4ed6f9ee992 704
+  s_2142a32927e1c8::t_0d073442242a1d 807,855,868
+  s_2142a32927e1c8::t_e0cbad0298cbbb 510,532
+  s_2142a32927e1c8::t_d212e86a03ae80 700,705,707-712,715,717-721,723-725
+ui/src/models/entities/generated/Verdict.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-7,9-10
+  s_2142a32927e1c8::t_ec588f14c73cd5 8
+ui/src/models/entities/generated/Threat.d.ts
+  s_2142a32927e1c8::t_03b08220a80cab 1,13
+ui/src/models/entities/generated/Action.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 8-9
+ui/src/models/entities/generated/View.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 7-9
+ui/src/models/entities/generated/Enrichments.d.ts
+  s_2142a32927e1c8::t_03b08220a80cab 5
+  s_2142a32927e1c8::t_8d0d34cbbf029d 6
+ui/src/models/entities/generated/Presentation.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-6,8-9
+  s_2142a32927e1c8::t_ec588f14c73cd5 7
+ui/src/models/entities/generated/HitSource.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-23
+ui/src/models/entities/generated/Target.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-8
+ui/src/models/entities/generated/HitEvent.d.ts
+  s_2142a32927e1c8::t_ec588f14c73cd5 6,16,19,29
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-5,7-15,17-18,20-28,30-31
+ui/src/models/entities/generated/Aim.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-19
+ui/src/models/entities/generated/Analytic.d.ts
+  s_2142a32927e1c8::t_ec588f14c73cd5 23
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1,3,11,17,21-22
+ui/src/models/entities/generated/Pivot.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 8,10
+api/test/unit/test_generate_classes.py
+  s_2142a32927e1c8::t_9e56d2401cba9c 1-8,10,16-29
+  s_2142a32927e1c8::t_a5f0d6d0c1229f 9,11-15,30-37
+ui/src/models/entities/generated/HitObserver.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-21
+ui/src/models/entities/generated/Annotation.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-39
+ui/src/models/entities/generated/Efficacy.d.ts
+  s_2142a32927e1c8::t_ec588f14c73cd5 5
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-4,6-7
+ui/src/models/entities/generated/AimProfile.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-8
+ui/src/models/entities/generated/HitRule.d.ts
+  s_2142a32927e1c8::t_03b08220a80cab 1-15
+ui/src/models/entities/generated/Hit.d.ts
+  s_2142a32927e1c8::t_03b08220a80cab 23,72,83
+  s_2142a32927e1c8::t_8d0d34cbbf029d 13-16,18-20,22,24-26,48,50,53,55,61-62,67,69,74,76,78
+ui/src/models/entities/generated/Link.d.ts
+  s_2142a32927e1c8::t_ec588f14c73cd5 10
+  s_2142a32927e1c8::t_8d0d34cbbf029d 5-9
+ui/src/models/entities/generated/Source.d.ts
+  s_2142a32927e1c8::t_ec588f14c73cd5 6
+  s_2142a32927e1c8::t_8d0d34cbbf029d 5,7
+ui/src/plugins/clue/utils.ts
+  s_2142a32927e1c8::t_a54143abf1e51d 12-13
+ui/src/models/entities/generated/Case.d.ts
+  s_2142a32927e1c8::t_ec588f14c73cd5 24
+  s_2142a32927e1c8::t_03b08220a80cab 32
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1,12,19,31
+ui/src/models/entities/generated/EventEvent.d.ts
+  s_2142a32927e1c8::t_ec588f14c73cd5 6,16,19,29
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-5,7-15,17-18,20-28,30-31
+ui/src/models/entities/generated/Rating.d.ts
+  s_2142a32927e1c8::t_ec588f14c73cd5 6
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-5,7
+ui/src/models/entities/generated/HitHowler.d.ts
+  s_2142a32927e1c8::t_03b08220a80cab 4,21,30
+  s_2142a32927e1c8::t_093483800c8bb5 16,18
+  s_2142a32927e1c8::t_ec588f14c73cd5 17,24,40,42
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-3,5-15,19-20,22-23,25-29,31-39,41,43-46
+ui/src/models/entities/generated/HitDestination.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-23
+ui/src/components/routes/views/ViewComposer.tsx
+  s_2142a32927e1c8::t_a54143abf1e51d 250-251
+ui/src/models/entities/generated/EventRule.d.ts
+  s_2142a32927e1c8::t_03b08220a80cab 1-15
+ui/src/models/entities/generated/HitThreat.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-21
+ui/src/models/entities/generated/Descriptor.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-11
+ui/src/models/entities/generated/Rule.d.ts
+  s_2142a32927e1c8::t_ec588f14c73cd5 10,14
+  s_2142a32927e1c8::t_8d0d34cbbf029d 7-8,11-13
+ui/src/models/entities/generated/Snapshot.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-8
+ui/src/models/entities/generated/Settings.d.ts
+  s_2142a32927e1c8::t_ec588f14c73cd5 9
+api/build_scripts/generate_classes.py
+  s_2142a32927e1c8::t_a7b1a8cdc6a345 358-361,365,367,370,385,388
+  s_2142a32927e1c8::t_7dc7cda66abab5 256-257
+  s_2142a32927e1c8::t_901cbf57b707f9 476-477,486-498,642-646,657-670,673-677
+  s_2142a32927e1c8::t_bdccb634776a36 137-140,162-173
+  s_2142a32927e1c8::t_9ee4254c6d513d 439-440,708-710
+  s_2142a32927e1c8::t_e48283c08fdbc9 9
+  s_2142a32927e1c8::t_8f60cc062abbc3 304-339,344-347,349-350,707
+  s_2142a32927e1c8::t_fe35b7025b5dc4 525-528
+  s_2142a32927e1c8::t_d245325cc5cba0 12,127,340-343,348,351,399,418,426,435-438,470,521,671-672
+  s_2142a32927e1c8::t_7aa026f8f70afc 678
+  s_2142a32927e1c8::t_0f97d6f972fc2e 711
+ui/src/models/entities/generated/Enrichment.d.ts
+  s_2142a32927e1c8::t_03b08220a80cab 1-10
+ui/src/models/entities/generated/Howler.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1,15
+  s_2142a32927e1c8::t_03b08220a80cab 4,16,18,30
+ui/src/models/entities/generated/Item.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 6,8
+ui/src/models/entities/generated/HitProcess.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-34
+ui/src/models/entities/generated/HitHttp.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-11
+ui/src/models/entities/generated/HitTls.d.ts
+  s_2142a32927e1c8::t_8d0d34cbbf029d 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2c0ec334467f63301a2b7f3810d1a553068af660",
+  "prompts": {},
+  "sessions": {
+    "s_2142a32927e1c8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3d5cea10ffenDa1B1jo42YKUX",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
