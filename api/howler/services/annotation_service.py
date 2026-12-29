@@ -607,6 +607,7 @@ def save_annotation(
     )
     result = serialize_details(updated.as_primitives())
     comms_service.emit("annotations", {"action": "updated", "annotation": result, "version": new_version})
+    _enqueue_annotation_target(updated)
     return result, new_version
 
 
@@ -622,6 +623,18 @@ def validate_if_match(version: str, if_match: str | None) -> None:
     """
     if if_match is not None and if_match != version:
         raise VersionConflict("Annotation version conflict")
+
+
+def _enqueue_annotation_target(annotation: Annotation) -> None:
+    """Queue the target affected by a successfully saved annotation mutation."""
+    link = annotation.link
+    annotation_id = cast(str, annotation.as_primitives()["annotation_id"])
+    try:
+        from howler.services import annotation_queue_service
+
+        annotation_queue_service.enqueue_targets([{"type": cast(Literal["hit", "event"], link.type), "id": link.id}])
+    except Exception:
+        logger.exception("Annotation queue processing failed for annotation %s", annotation_id)
 
 
 def _require_owner_or_admin(annotation: Annotation, user: User) -> None:
@@ -818,28 +831,6 @@ def parse_recapture_body(body: bytes, *, is_json: bool) -> dict[str, Any]:
     return _object(parsed, "annotation")
 
 
-def emit_deleted(annotation: Annotation, version: str) -> None:
-    """Emit the minimal delete event after an annotation deletion succeeds.
-
-    Args:
-        annotation: The captured annotation revision that was deleted.
-        version: The revision token carried by the delete event.
-    """
-    values = annotation.as_primitives()
-    comms_service.emit(
-        "annotations",
-        {
-            "action": "deleted",
-            "annotation": {
-                "annotation_id": values["annotation_id"],
-                "link": values["link"],
-                "classification": values["classification"],
-            },
-            "version": version,
-        },
-    )
-
-
 def delete_annotations(
     annotation_ids: list[str],
     *,
@@ -871,12 +862,25 @@ def delete_annotations(
             continue
 
         try:
-            cast("Any", store.annotation.delete)(annotation_id, version=version, refresh=refresh or "wait_for")
+            events = capture_deleted_annotations([(annotation.as_primitives(), version)], ds=store)
+        except Exception:
+            logger.exception("Unable to capture access filters for deleted annotation %s", annotation_id)
+            events = []
+
+        try:
+            deleted = cast(
+                bool,
+                cast("Any", store.annotation.delete)(annotation_id, version=version, refresh=refresh or "wait_for"),
+            )
         except VersionConflictException:
             results.append({"annotation_id": annotation_id, "success": False, "error": "Annotation version conflict"})
             continue
+        if not deleted:
+            results.append({"annotation_id": annotation_id, "success": False, "error": "Annotation does not exist"})
+            continue
 
-        emit_deleted(annotation, version)
+        emit_deleted_annotations(events, [annotation_id])
+        _enqueue_annotation_target(annotation)
         results.append({"annotation_id": annotation_id, "success": True})
 
     return results

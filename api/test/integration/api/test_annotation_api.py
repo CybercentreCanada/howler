@@ -861,18 +861,16 @@ def test_delete_returns_per_id_permission_results_and_minimal_socket_payload(
         assert results[1]["success"] is False
         assert "does not exist" in results[1]["error"]
         assert datastore_connection.annotation.get(annotation_id) is None
-        assert emit.call_args.args == (
-            "annotations",
-            {
-                "action": "deleted",
-                "annotation": {
-                    "annotation_id": annotation_id,
-                    "link": created["link"],
-                    "classification": created["classification"],
-                },
-                "version": version,
-            },
-        )
+        event_name, event = emit.call_args.args
+        assert event_name == "annotations"
+        assert event["action"] == "deleted"
+        assert event["annotation"] == {
+            "annotation_id": annotation_id,
+            "link": created["link"],
+            "classification": created["classification"],
+        }
+        assert event["version"] == version
+        assert isinstance(event["_authorized_filters"], list)
     finally:
         datastore_connection.annotation.delete(annotation_id)
         datastore_connection.user.delete(owner_name)
@@ -1471,12 +1469,15 @@ def test_socket_only_delivers_readable_annotations(datastore_connection, login_s
             datastore_connection.annotation.delete(annotation_id)
 
 
-def test_deleted_socket_events_reach_readers_without_leaking_to_filtered_users(
+def test_deleted_socket_events_reach_permitted_readers_without_leaking_to_others(
     datastore_connection, login_session, annotation_reader, annotation_target
 ):
     admin, host = login_session
     allowed_session = annotation_reader
     allowed_name = allowed_session.headers["Authorization"].removeprefix("Bearer ").partition(":")[0]
+    allowed_user = datastore_connection.user.get(allowed_name)
+    allowed_user.access_control = "owner:admin"
+    datastore_connection.user.save(allowed_name, allowed_user, refresh="wait_for")
 
     denied_name = f"annotation-denied-reader-{get_random_id()}"
     denied_user = _save_annotation_user(datastore_connection, denied_name)
