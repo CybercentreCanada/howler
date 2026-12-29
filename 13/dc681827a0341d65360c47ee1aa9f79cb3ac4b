@@ -1,0 +1,69 @@
+api/howler/odm/models/analytic.py
+  s_a4aef1f22504f1::t_b28ad6d31d73cc 63-65
+  s_a4aef1f22504f1::t_309cf6a3414c48 67-72,107
+  s_a4aef1f22504f1::t_ebda1a678dbf63 62,66
+  s_a4aef1f22504f1::t_90648b8d9d751c 5,108
+api/test/integration/api/test_analytic.py
+  s_a4aef1f22504f1::t_02176bb13c9d88 122-184,186-187,200-225,227-242,244-251
+  s_a4aef1f22504f1::t_e70527775f1359 7,252-275,277-279
+  s_a4aef1f22504f1::t_011fa474cd961d 188-199
+  s_a4aef1f22504f1::t_f9fddb4dc6e21b 51,58-60
+  s_a4aef1f22504f1::t_234b6c7387f253 68-69
+  s_a4aef1f22504f1::t_1975ec8f2ac55d 81
+  s_a4aef1f22504f1::t_1ddd582a120970 243
+  s_a4aef1f22504f1::t_43fc19085cb677 63-67,70-80,82-88
+  s_a4aef1f22504f1::t_7a222205231d0c 89-117,119-121
+  s_a4aef1f22504f1::t_9787b258d07f72 118,185,226
+  s_a4aef1f22504f1::t_c6bb53bd4a61a0 61-62
+api/howler/services/analytic_service.py
+  s_a4aef1f22504f1::t_c54b93a80ed97e 1,4-6,9,13-14,17,77-95,108-125,129-135,137-187,189-223
+  s_a4aef1f22504f1::t_cf8a114b26c3e2 11,253,258,265
+  s_a4aef1f22504f1::t_29b844bbdcdc13 21
+  s_a4aef1f22504f1::t_1ac34cc08bd46b 188
+  s_a4aef1f22504f1::t_aa777bcc17f1fe 2,126-128,136
+  s_a4aef1f22504f1::t_99e659af78fb4f 224-225
+api/howler/services/etag_service.py
+  s_a4aef1f22504f1::t_97264195db5092 1-18
+api/howler/api/v1/analytic.py
+  s_a4aef1f22504f1::t_29b844bbdcdc13 8,15,17,21,26,88-93,95,117,126-140,142-146
+  s_a4aef1f22504f1::t_883b685fbfcb3b 23
+  s_a4aef1f22504f1::t_aa777bcc17f1fe 2,94,115,120-121,123
+api/howler/services/aim_service.py
+  s_a4aef1f22504f1::t_9c6d0aa5052d41 5,9-10,14,107,109-110,112-122,124-136,139-141,143-175,190-196,202-203,228-232
+  s_a4aef1f22504f1::t_cf8a114b26c3e2 13,106,111,123
+api/howler/services/annotation_queue_service.py
+  s_a4aef1f22504f1::t_f004825a6d6c7f 13,154-158,160,177,214,235-240
+  s_a4aef1f22504f1::t_cf8a114b26c3e2 159,397
+  s_a4aef1f22504f1::t_594a61a4b45a9a 392-396,398,412-417
+api/howler/odm/random_data.py
+  s_a4aef1f22504f1::t_883b685fbfcb3b 738-739,787-788,801-802
+api/howler/api/v2/annotation.py
+  s_a4aef1f22504f1::t_ee08b901e22dd1 16,197,249,310,354,389,422,455
+api/test/integration/service/test_annotation_aim.py
+  s_a4aef1f22504f1::t_d4a48e6c8fb531 7,11,13
+  s_a4aef1f22504f1::t_511b268e0d022f 173-243
+api/test/unit/services/test_annotation_queue_service.py
+  s_a4aef1f22504f1::t_e33b49ee71aa62 248-282
+  s_a4aef1f22504f1::t_9787b258d07f72 211,224-245,643
+  s_a4aef1f22504f1::t_31f81b3f340e0c 8,183-202,204-210,212-216
+  s_a4aef1f22504f1::t_d2b3800acab899 888
+  s_a4aef1f22504f1::t_1ddd582a120970 203,217-223
+  s_a4aef1f22504f1::t_cf8a114b26c3e2 90
+  s_a4aef1f22504f1::t_a4aadfcdbc2dba 246-247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "13dc681827a0341d65360c47ee1aa9f79cb3ac4b",
+  "prompts": {},
+  "sessions": {
+    "s_a4aef1f22504f1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3d8d021cffeAayiegdi780He0",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
