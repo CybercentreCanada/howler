@@ -37,6 +37,7 @@ from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
 from howler.services import (
     analytic_service,
+    annotation_service,
     dossier_service,
     ingest_service,
     notification_service,
@@ -1051,17 +1052,25 @@ def __match_metadata(candidates: list[dict[str, Any]], hit: dict[str, Any]) -> d
     return sorted(matching_candidates, key=functools.cmp_to_key(__compare_metadata))[0]
 
 
-def augment_metadata(data: list[dict[str, Any]] | dict[str, Any] | None, metadata: list[str], user: User):  # noqa: C901
+def augment_metadata(  # noqa: C901
+    data: list[dict[str, Any]] | dict[str, Any] | None,
+    metadata: list[str],
+    user: User,
+    fl: str | None = None,
+    target_types: set[str] | None = None,
+):
     """Augment hit search results with additional metadata.
 
-    This function enriches hit data by adding related information such as templates,
-    overviews, and matching dossiers. The metadata is added as special fields prefixed
-    with double underscores (e.g., __template, __overview, __dossiers).
+    This function enriches hit and event data with requested metadata, including
+    annotations, templates, overviews, and matching dossiers. The metadata is added
+    as special fields prefixed with double underscores (e.g., __annotations).
 
     Args:
         data: Hit data - either a single hit dictionary or list of hit dictionaries
-        metadata: List of metadata types to include ('template', 'overview', 'dossiers')
+        metadata: Metadata types to include (for example, 'annotations', 'template', 'overview', 'dossiers')
         user: User context for determining accessible templates and other user-specific data
+        fl: Optional field projection for embedded annotations.
+        target_types: Target record types represented by the result data.
 
     Note:
         This function modifies the input data in-place, adding metadata fields.
@@ -1073,6 +1082,23 @@ def augment_metadata(data: list[dict[str, Any]] | dict[str, Any] | None, metadat
         hits = [data]
     else:
         hits = []
+
+    if "annotations" in metadata:
+        annotation_types = target_types or {"hit"}
+        default_target_type = next(iter(annotation_types)) if len(annotation_types) == 1 else "hit"
+        targets: list[tuple[Literal["hit", "event"], str]] = []
+        for record in hits:
+            target_type = record.get("__index", default_target_type)
+            target_id = record.get("howler", {}).get("id") or record.get("id")
+            if target_type in annotation_types and isinstance(target_id, str):
+                targets.append((cast(Literal["hit", "event"], target_type), target_id))
+
+        annotations = annotation_service.annotations_by_target(targets, user=user, fl=fl)
+        for record in hits:
+            target_type = record.get("__index", default_target_type)
+            target_id = record.get("howler", {}).get("id") or record.get("id")
+            if target_type in annotation_types and isinstance(target_id, str):
+                record["__annotations"] = annotations.get((cast(Literal["hit", "event"], target_type), target_id), [])
 
     hits = [hit for hit in hits if hit.get("__index", "hit") == "hit"]
 
