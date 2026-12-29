@@ -1,13 +1,13 @@
 """Create and read AIM annotations."""
 
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from flask import request
 
-from howler.api import bad_request, conflict, created, make_subapi_blueprint, not_found, ok
+from howler.api import bad_request, conflict, created, forbidden, make_subapi_blueprint, not_found, ok
 from howler.api.v1.utils.etag import add_etag
 from howler.api.v1.utils.params import parse_parameters, parse_refresh
-from howler.common.exceptions import HowlerValueError, NotFoundException
+from howler.common.exceptions import ForbiddenException, HowlerValueError, NotFoundException
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import VersionConflictException
 from howler.odm.models.annotation import Annotation
@@ -69,6 +69,34 @@ def create_annotation(user: User, refresh: Literal["true", "false", "wait_for"] 
 
 
 @generate_swagger_docs()
+@annotation_api.route("/", methods=["DELETE"], strict_slashes=False)
+@api_login(required_priv=["W"])
+@parse_parameters(refresh=parse_refresh)
+def delete_annotations(
+    user: User,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+    **kwargs: Any,
+):
+    """Delete annotations individually after checking each owner/admin permission."""
+    if not request.is_json:
+        return bad_request(err="annotation: expected an object with an ids list")
+    raw_body: Any = cast(Any, request.get_json(silent=True))
+    if not isinstance(raw_body, dict):
+        return bad_request(err="annotation: expected an object with an ids list")
+    ids_data = cast(dict[str, Any], raw_body).get("ids")
+    if not isinstance(ids_data, list) or not ids_data:
+        return bad_request(err="annotation.ids: must be a non-empty list")
+    annotation_ids: list[str] = []
+    for annotation_id in cast(list[Any], ids_data):
+        if not isinstance(annotation_id, str) or not annotation_id:
+            return bad_request(err="annotation.ids: all IDs must be non-empty strings")
+        annotation_ids.append(annotation_id)
+
+    results = annotation_service.delete_annotations(annotation_ids, user=user, refresh=refresh)
+    return ok({"results": results})
+
+
+@generate_swagger_docs()
 @annotation_api.route("/<id>", methods=["GET"])
 @api_login(required_priv=["R"])
 @add_etag(getter=annotation_service.get_annotation)
@@ -91,3 +119,134 @@ def get_annotation(id: str, user: User, record: Annotation | None = None, **kwar
     if record is None:
         return not_found(err="Annotation does not exist")
     return ok(annotation_service.serialize_details(record.as_primitives()))
+
+
+@generate_swagger_docs()
+@annotation_api.route("/<id>", methods=["PATCH"])
+@api_login(required_priv=["W"])
+@add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@parse_parameters(refresh=parse_refresh)
+def update_annotation(
+    id: str,
+    user: User,
+    record: Annotation | None = None,
+    server_version: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+    **kwargs: Any,
+):
+    """Edit an annotation's editable fields."""
+    if record is None or server_version is None:
+        return not_found(err="Annotation does not exist")
+    if not request.is_json:
+        return bad_request(err="annotation: must be a JSON object")
+    raw_data: Any = cast(Any, request.get_json(silent=True))
+    if not isinstance(raw_data, dict):
+        return bad_request(err="annotation: must be a JSON object")
+    data = cast(dict[str, Any], raw_data)
+
+    try:
+        updated, version = annotation_service.update_annotation(
+            record, server_version, data, user=user, refresh=refresh
+        )
+    except ForbiddenException as exc:
+        return forbidden(err=str(exc))
+    except HowlerValueError as exc:
+        if exc.message == "annotation is locked":
+            return conflict(err=exc.message)
+        return bad_request(err=str(exc))
+    except VersionConflictException:
+        return conflict(err="Annotation version conflict")
+    return ok(updated), version
+
+
+@generate_swagger_docs()
+@annotation_api.route("/<id>/lock", methods=["POST"])
+@api_login(required_priv=["W"])
+@add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@parse_parameters(refresh=parse_refresh)
+def lock_annotation(
+    id: str,
+    user: User,
+    record: Annotation | None = None,
+    server_version: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+    **kwargs: Any,
+):
+    """Lock an annotation as its owner."""
+    if record is None or server_version is None:
+        return not_found(err="Annotation does not exist")
+
+    try:
+        updated, version = annotation_service.lock_annotation(record, server_version, user=user, refresh=refresh)
+    except ForbiddenException as exc:
+        return forbidden(err=str(exc))
+    except VersionConflictException:
+        return conflict(err="Annotation version conflict")
+    return ok(updated), version
+
+
+@generate_swagger_docs()
+@annotation_api.route("/<id>/lock", methods=["DELETE"])
+@api_login(required_priv=["W"])
+@add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@parse_parameters(refresh=parse_refresh)
+def unlock_annotation(
+    id: str,
+    user: User,
+    record: Annotation | None = None,
+    server_version: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+    **kwargs: Any,
+):
+    """Unlock an annotation as an administrator."""
+    if record is None or server_version is None:
+        return not_found(err="Annotation does not exist")
+
+    try:
+        updated, version = annotation_service.unlock_annotation(record, server_version, user=user, refresh=refresh)
+    except ForbiddenException as exc:
+        return forbidden(err=str(exc))
+    except VersionConflictException:
+        return conflict(err="Annotation version conflict")
+    return ok(updated), version
+
+
+@generate_swagger_docs()
+@annotation_api.route("/<id>/recapture", methods=["POST"])
+@api_login(required_priv=["W"])
+@add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@parse_parameters(refresh=parse_refresh)
+def recapture_annotation(
+    id: str,
+    user: User,
+    record: Annotation | None = None,
+    server_version: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+    **kwargs: Any,
+):
+    """Refresh an annotation's captured value and optionally replace its range."""
+    if record is None or server_version is None:
+        return not_found(err="Annotation does not exist")
+
+    body: Any = cast(Any, request.get_json(silent=True)) if request.is_json else {}
+    if body is None:
+        body = {}
+    if not isinstance(body, dict):
+        return bad_request(err="annotation: recapture body must be an object")
+    new_range = cast(dict[str, Any], body)
+
+    try:
+        updated, version = annotation_service.recapture_annotation(
+            record, server_version, user=user, new_range=new_range, refresh=refresh
+        )
+    except ForbiddenException as exc:
+        return forbidden(err=str(exc))
+    except NotFoundException as exc:
+        return not_found(err=str(exc))
+    except HowlerValueError as exc:
+        if exc.message == "annotation is locked":
+            return conflict(err=exc.message)
+        return bad_request(err=str(exc))
+    except VersionConflictException:
+        return conflict(err="Annotation version conflict")
+    return ok(updated), version

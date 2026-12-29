@@ -157,7 +157,7 @@ def unauthorized(data=DEFAULT_DATA[False], err="", cookies=None):
     return _make_api_response(data, err, status_code=401, cookies=cookies)
 
 
-def forbidden(data=DEFAULT_DATA[False], err="", cookies=None):
+def forbidden(data: Any = DEFAULT_DATA[False], err: str = "", cookies: Any = None) -> Response:
     """Returns response with status code 403"""
     return _make_api_response(data, err, status_code=403, cookies=cookies)
 
