@@ -1983,6 +1983,10 @@ def test_create_reserves_analyst_source_and_requires_write_privilege(
         assert response.status_code == 404, response.text
         assert not {"value", "snapshot", "log"}.intersection(response.json()["api_response"])
 
+        for path in (write_annotation_id, f"hit/{annotation_target}"):
+            response = admin.get(f"{url}/{path}", headers=only_headers)
+            assert response.status_code == 403, response.text
+
         response = admin.post(url, json=analyst, headers=only_headers)
         assert response.status_code == 400, response.text
         assert "source.method" in response.json()["api_error_message"]
