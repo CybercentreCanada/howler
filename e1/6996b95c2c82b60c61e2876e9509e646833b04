@@ -1,0 +1,54 @@
+api/test/unit/services/test_annotation_queue_service.py
+  s_a4aef1f22504f1::t_0e170131423a5f 8,350-362,364-369,371-380
+  s_a4aef1f22504f1::t_4eb2ca87982518 91,207,279,335,363,370,406,780,1025
+  s_a4aef1f22504f1::t_e35d24d7478fb2 391-393
+  s_a4aef1f22504f1::t_4a376a7074fdfc 14,285-300,302-303,305,310-311
+  s_a4aef1f22504f1::t_8d8ae4d543afb2 301,304,306-309,312
+  s_a4aef1f22504f1::t_273dbf982a5d31 3,227-232,234-258,260
+  s_a4aef1f22504f1::t_904a79bc5d882a 233,259
+  s_a4aef1f22504f1::t_70af779655443a 381-390,394-405,407-417
+  s_a4aef1f22504f1::t_5101a6ec17ea83 261-262
+  s_a4aef1f22504f1::t_bf96ee50f8df18 313-314
+  s_a4aef1f22504f1::t_dd405da869bd14 418-419
+api/test/integration/api/test_analytic.py
+  s_a4aef1f22504f1::t_6cdcfcd65810f8 165-166,177,186,193-199
+api/howler/services/annotation_queue_service.py
+  s_a4aef1f22504f1::t_71b2b5a1df5feb 371,436-457,509-511
+  s_a4aef1f22504f1::t_c2a3191c9a1770 153-154,156-158,160-169,188,225-226,246-247,392-393,395-405,415-418,507-508
+  s_a4aef1f22504f1::t_cd89df2dc35399 248
+  s_a4aef1f22504f1::t_9e5cc98eae1a97 458-459
+  s_a4aef1f22504f1::t_f899d0025662ac 512-513
+api/howler/api/v1/analytic.py
+  s_a4aef1f22504f1::t_76b41564f5d999 129-132
+api/howler/services/analytic_service.py
+  s_a4aef1f22504f1::t_efa7f41e26c60f 151-180,218-219
+  s_a4aef1f22504f1::t_95bdad20296036 282-287,293,303,306-307,310,312-313,317
+  s_a4aef1f22504f1::t_ae977160b4b906 311
+  s_a4aef1f22504f1::t_71b2b5a1df5feb 305
+  s_a4aef1f22504f1::t_472d5cc04e9848 318
+api/test/unit/services/test_analytic_service.py
+  s_a4aef1f22504f1::t_dd5fdf8af61936 8,24-25,31,39,43-53
+  s_a4aef1f22504f1::t_50097e227cd0b3 21
+  s_a4aef1f22504f1::t_867ded527976e7 3-4,12,22-23,26-30,32-38,40-42
+  s_a4aef1f22504f1::t_440e9b82c1ae9a 54-55
+api/howler/services/aim_service.py
+  s_a4aef1f22504f1::t_76b41564f5d999 128
+  s_a4aef1f22504f1::t_c17f3a82aff098 119-121
+  s_a4aef1f22504f1::t_d255613655b9c3 5,23,107-109,129,131,139,160-163,203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e16996b95c2c82b60c61e2876e9509e646833b04",
+  "prompts": {},
+  "sessions": {
+    "s_a4aef1f22504f1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3d8d021cffeAayiegdi780He0",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
