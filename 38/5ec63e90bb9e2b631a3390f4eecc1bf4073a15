@@ -1,0 +1,76 @@
+api/test/integration/api/test_annotation_api.py
+  s_a60d4b1bda826e::t_cf294c5ba0c02b 190-242,244-258,270-291
+  s_a60d4b1bda826e::t_e78da892428313 155
+  s_a60d4b1bda826e::t_a0e863cdce2b5e 259-269
+  s_a60d4b1bda826e::t_a8e306242eb43e 64-83
+  s_a60d4b1bda826e::t_e2dc66032e2bd8 243
+  s_a60d4b1bda826e::t_92981d4ddd71a2 84-154,156-189
+api/howler/services/annotation_service.py
+  s_a60d4b1bda826e::t_10e0e8ca2e78ca 835,843-847
+  s_a60d4b1bda826e::t_c534b855d79d1b 875-878,880
+  s_a60d4b1bda826e::t_902beb80fb1ac6 724,771,780-786,792,799-806
+  s_a60d4b1bda826e::t_e2df5ddc787571 578,631
+  s_a60d4b1bda826e::t_493d66203ebe0d 519
+  s_a60d4b1bda826e::t_b5c6fe82c7e8a5 787,918,944-945
+  s_a60d4b1bda826e::t_d63f614081da97 879,882,885-915
+  s_a60d4b1bda826e::t_cb82a45e156e71 444-445,491-510,513,522,525,533,540-567,587-592,594-597,599,603-611,613-616,618-620,623,632-635,637-640,642-645,647-649,651-654,663-665
+  s_a60d4b1bda826e::t_795c41fcf5a14a 401,852,855-857
+  s_a60d4b1bda826e::t_dd17d6c482cab4 641,650,655-662,667-680
+  s_a60d4b1bda826e::t_b43776b33cb11b 14,34,765,768,775
+  s_a60d4b1bda826e::t_7e172ea9c8ab3d 13,15,398-400,402-407,414-423,428
+  s_a60d4b1bda826e::t_f1e50ddb930c21 7,27-28,916-917,919-943,946-970
+  s_a60d4b1bda826e::t_df7cce76420e17 713-723,725-764,766-767,769-770,772-774,776-779,788-791,793-798,807-834,836-842,848-851,853-854,858-874,881,883-884,971-972
+  s_a60d4b1bda826e::t_496636a9d85e75 17,45,424-427,528,568-577,579-586,593,598,600-602,612,617,621-622,624-630,636,646,666
+  s_3047f79438f6e5::t_361c911258c2f1 681-682
+api/howler/api/v2/search.py
+  s_a60d4b1bda826e::t_502cb799891bf3 2,121-123
+  s_a60d4b1bda826e::t_b91ffa60d70ead 17,118-119,132,144
+  s_a60d4b1bda826e::t_dc8355b1cfead4 124-129
+  s_a60d4b1bda826e::t_ef8a8318b61c47 120
+  s_a60d4b1bda826e::t_54b6a100103a28 133-135,143
+api/howler/services/hit_service.py
+  s_a60d4b1bda826e::t_21d690a42fbcfd 1055,1061
+  s_a60d4b1bda826e::t_0208750ec1c34c 1064-1066,1070,1072-1073
+  s_a60d4b1bda826e::t_e2a6289ee7909c 1089,1094,1101
+  s_a60d4b1bda826e::t_ab284e345efd9f 40,1056-1060,1086-1088,1090-1093,1095-1100
+  s_3a4db657cca982::t_ec83f83a648cdb 1102
+api/howler/api/v2/annotation.py
+  s_a60d4b1bda826e::t_94f6da30b532d0 12,63-69,103-120,126-148
+  s_a60d4b1bda826e::t_3a0422fcc91070 32,50-52,61,121-125
+api/howler/odm/models/config.py
+  s_a60d4b1bda826e::t_ded8bacef90d29 499-503
+api/howler/api/v1/hit.py
+  s_a60d4b1bda826e::t_7fe58fb0b018dd 294
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "385ec63e90bb9e2b631a3390f4eecc1bf4073a15",
+  "prompts": {},
+  "sessions": {
+    "s_3047f79438f6e5": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3de8f1f6ffezrgaaFTeFHWAdH",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_3a4db657cca982": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3de8d8faffeV3ztHnFKsdAior",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_a60d4b1bda826e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3de9275affe29qbm05FR0NXmG",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
