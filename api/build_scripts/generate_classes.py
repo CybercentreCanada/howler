@@ -58,6 +58,14 @@ TYPE_TS_MAPPING = {
     "long": "number",
 }
 
+# These JSON-backed fields are decoded by the annotation API. Their stored ES
+# representation and one sampled value do not describe the full response type.
+JSON_VALUE_FIELDS = {
+    ("annotation", "snapshot.original_state"),
+    ("annotation", "source.details"),
+}
+JSON_VALUE_TYPE = "JsonValue"
+
 # This mapping mirrors the above - we use it for type validation on the dummy data.
 TYPE_PYTHON_MAPPING = {
     "keyword": str,
@@ -200,6 +208,7 @@ def generate_structure() -> dict[str, Any]:  # noqa: C901
             # We've now arrived at the leaf! Time to figure out the types of the primitives, and check that they match
             # the example object we fetched earlier.
             current_field = fields[0]
+            is_json_value_field = (index, key) in JSON_VALUE_FIELDS
 
             # The specification will tell us if the primitive keys are of type list, BUT this can lead to trouble if any
             # of the parent nodes are list as well, as this will be set to true in that case too. So we'll need to
@@ -223,7 +232,7 @@ def generate_structure() -> dict[str, Any]:  # noqa: C901
                     try:
                         current_value = current_value[0]
                     except IndexError:
-                        current_value = TYPE_PYTHON_MAPPING[index_data[key]["type"]]()
+                        current_value = None if is_json_value_field else TYPE_PYTHON_MAPPING[index_data[key]["type"]]()
                 elif current_value is not None or current.get("__list", False):
                     # Preserve mapping metadata for missing fields unless a parent list makes it ambiguous.
                     is_list = False
@@ -240,8 +249,10 @@ def generate_structure() -> dict[str, Any]:  # noqa: C901
                     # apikeys currently doesn't work, but we shouldn't really care about them, so we can skip
                     if key == "apikeys":
                         continue
+                    if not is_json_value_field:
+                        raise
 
-                if current_value is not None:
+                if current_value is not None and not is_json_value_field:
                     assert isinstance(
                         current_value,
                         python_type,
@@ -255,11 +266,14 @@ def generate_structure() -> dict[str, Any]:  # noqa: C901
             # Get the corresponding Typescript type, and make it an array if necessary
             ts_field_type = TYPE_TS_MAPPING[index_data[key]["type"]]
 
-            if is_dict and index_data[key]["type"] != "object":
-                ts_field_type = f"{{ [index: string]: {ts_field_type} }}"
+            if is_json_value_field:
+                ts_field_type = JSON_VALUE_TYPE
+            else:
+                if is_dict and index_data[key]["type"] != "object":
+                    ts_field_type = f"{{ [index: string]: {ts_field_type} }}"
 
-            if is_list:
-                ts_field_type = f"{ts_field_type}[]"
+                if is_list:
+                    ts_field_type = f"{ts_field_type}[]"
 
             # We're done processing this leaf! Onto the next
             current[current_field] = {
@@ -417,12 +431,18 @@ def generate_class_member_and_field(name: str, structure: dict[str, Any]) -> tup
     )
 
 
-def generate_primitive_member_and_field(name: str, structure: dict[str, Any]) -> tuple[str, None]:
+def generate_primitive_member_and_field(name: str, structure: dict[str, Any]) -> tuple[str, str | None]:
     ts_member_rendered = (
         TS_MEMBER_TEMPLATE_NOTNULL if structure.get("__required", False) else TS_MEMBER_TEMPLATE
     ).format(name, structure["__ts_field_type"])
 
-    return ts_member_rendered, None
+    ts_import_rendered = (
+        TS_IMPORT_TEMPLATE.format(name=JSON_VALUE_TYPE) if structure.get("__ts_field_type") == JSON_VALUE_TYPE else None
+    )
+    if deprecated_description := structure.get("deprecated_description"):
+        ts_member_rendered = f"  /** @deprecated {deprecated_description} */\n{ts_member_rendered}"
+
+    return ts_member_rendered, ts_import_rendered
 
 
 def generate_class(name: str, structure: dict[str, Any]) -> tuple[str, str | None]:
@@ -723,6 +743,11 @@ def run():
 
     if TS_GENERATED_PATH and not path.exists(TS_GENERATED_PATH):
         os.mkdir(TS_GENERATED_PATH)
+
+    (TS_GENERATED_PATH / f"{JSON_VALUE_TYPE}.d.ts").write_text(
+        "/**\n * NOTE: This is an auto-generated file. Don't edit this manually.\n */\n"
+        "export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };\n"
+    )
 
     for root in structure.keys():
         generate_class(root, structure[root])

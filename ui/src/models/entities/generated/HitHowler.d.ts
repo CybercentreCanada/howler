@@ -36,6 +36,7 @@ export interface HitHowler {
   related?: string[];
   reliability?: number;
   reported?: string;
+  /** @deprecated Use howler.aim.score instead. */
   score?: number;
   scrutiny?: string;
   severity?: number;
