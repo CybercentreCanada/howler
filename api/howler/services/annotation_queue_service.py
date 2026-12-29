@@ -1,6 +1,6 @@
 """Queue and apply annotation staleness checks for hit and event targets."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any, Literal, TypedDict, cast
 
 from typing_extensions import NotRequired
@@ -14,7 +14,7 @@ from howler.odm.models.annotation import Annotation, AnnotationLink, TargetType
 from howler.odm.models.log import Log
 from howler.remote.datatypes.queues.named import NamedQueue
 from howler.security.system_user import SYSTEM_USER
-from howler.services import annotation_service, comms_service
+from howler.services import aim_service, annotation_service, comms_service
 from howler.utils.chunk import chunk
 from howler.utils.isotime import now_as_iso
 
@@ -34,6 +34,7 @@ ANNOTATION_STALENESS_FIELDS = [
     "stale",
 ]
 TargetKey = tuple[TargetRecordType, str]
+AimUpdate = tuple[str, dict[str, Any], dict[str, Any] | None]
 
 
 class AnnotationTarget(TypedDict):
@@ -110,7 +111,7 @@ def process_targets(targets: Iterable[AnnotationTarget]) -> list[AnnotationTarge
 
 
 def _process_target_batch(ds: HowlerDatastore, targets: list[AnnotationTarget]) -> list[AnnotationTarget]:
-    """Recheck all annotated targets in one bounded batch and report failed targets."""
+    """Recheck annotations and AIM values for one bounded target batch."""
     try:
         annotations_by_target = _search_annotations(ds, targets)
     except Exception:
@@ -118,11 +119,15 @@ def _process_target_batch(ds: HowlerDatastore, targets: list[AnnotationTarget]) 
         return targets
 
     targets_with_annotations = [target for target in targets if annotations_by_target.get(_target_key(target))]
-    if not targets_with_annotations:
-        return []
+    targets_without_annotations = [target for target in targets if not annotations_by_target.get(_target_key(target))]
 
     try:
-        target_records = _load_target_records(ds, targets_with_annotations)
+        targets_with_aim = _targets_with_aim(ds, targets_without_annotations)
+        targets_to_process = _unique_targets([*targets_with_annotations, *targets_with_aim])
+        if not targets_to_process:
+            return []
+
+        target_records = _load_target_records(ds, targets_to_process)
         annotation_ids = list(
             dict.fromkeys(
                 annotation_id
@@ -130,42 +135,96 @@ def _process_target_batch(ds: HowlerDatastore, targets: list[AnnotationTarget]) 
                 for annotation_id in annotations_by_target[_target_key(target)]
             )
         )
-        annotations = ds.annotation.multiget(
-            annotation_ids,
-            as_dictionary=True,
-            as_obj=True,
-            error_on_missing=False,
-            version=True,
+        annotations = (
+            ds.annotation.multiget(
+                annotation_ids,
+                as_dictionary=True,
+                as_obj=True,
+                error_on_missing=False,
+                version=True,
+            )
+            if annotation_ids
+            else {}
         )
     except Exception:
         logger.exception("Unable to load target or annotation records for a target batch")
-        return targets_with_annotations
+        return targets
 
-    failed_targets: list[AnnotationTarget] = []
-    for target in targets_with_annotations:
+    failed_target_keys: set[TargetKey] = set()
+    aim_updates: dict[TargetRecordType, list[AimUpdate]] = {"hit": [], "event": []}
+    for target in targets_to_process:
         target_key = _target_key(target)
         record = target_records.get(target_key)
         if record is None:
             continue
 
-        target_failed = False
-        for annotation_id in annotations_by_target[target_key]:
-            if annotation_data := annotations.get(annotation_id):
-                annotation, version = annotation_data
-                try:
-                    _refresh_annotation(ds, annotation_id, target, record, annotation, version)
-                except Exception:
-                    logger.exception(
-                        "Unable to refresh annotation staleness for target type=%s id=%s",
-                        target["type"],
-                        target["id"],
-                    )
-                    target_failed = True
-
+        target_failed, aim_update = _process_loaded_target(
+            ds,
+            target,
+            record,
+            annotations_by_target.get(target_key, []),
+            annotations,
+        )
         if target_failed:
-            failed_targets.append(target)
+            failed_target_keys.add(target_key)
+        if aim_update is not None:
+            aim_updates[target["type"]].append(aim_update)
 
-    return failed_targets
+    _apply_aim_updates(ds, aim_updates, failed_target_keys)
+
+    return [target for target in targets_to_process if _target_key(target) in failed_target_keys]
+
+
+def _apply_aim_updates(
+    ds: HowlerDatastore,
+    updates_by_type: dict[TargetRecordType, list[AimUpdate]],
+    failed_target_keys: set[TargetKey],
+) -> None:
+    """Apply each index's calculated AIM updates with one bounded write batch."""
+    for target_type, updates in updates_by_type.items():
+        if not updates:
+            continue
+        try:
+            collection = ds.hit if target_type == "hit" else ds.event
+            _updated_ids, failed_ids = aim_service.update_records_aim(collection, target_type, updates)
+            failed_target_keys.update((target_type, record_id) for record_id in failed_ids)
+        except Exception:
+            logger.exception("Unable to recalculate AIM for %s target batch", target_type)
+            failed_target_keys.update((target_type, record_id) for record_id, _record, _aim in updates)
+
+
+def _process_loaded_target(
+    ds: HowlerDatastore,
+    target: AnnotationTarget,
+    record: dict[str, Any],
+    annotation_ids: list[str],
+    annotations: Mapping[str, tuple[Annotation, str]],
+) -> tuple[bool, tuple[str, dict[str, Any], dict[str, Any] | None] | None]:
+    """Refresh one target's annotations and prepare its calculated AIM fields."""
+    target_annotations: list[Annotation] = []
+    failed = False
+    for annotation_id in annotation_ids:
+        if not (annotation_data := annotations.get(annotation_id)):
+            continue
+        annotation, version = annotation_data
+        target_annotations.append(annotation)
+        try:
+            _refresh_annotation(ds, annotation_id, target, record, annotation, version)
+        except Exception:
+            logger.exception(
+                "Unable to refresh annotation staleness for target type=%s id=%s",
+                target["type"],
+                target["id"],
+            )
+            failed = True
+
+    try:
+        calculated_aim = aim_service.calculate_aim(target_annotations, record)
+    except Exception:
+        logger.exception("Unable to recalculate AIM for target type=%s id=%s", target["type"], target["id"])
+        return True, None
+
+    return failed, (target["id"], record, calculated_aim)
 
 
 def _search_annotations(ds: HowlerDatastore, targets: Iterable[AnnotationTarget]) -> dict[TargetKey, list[str]]:
@@ -207,8 +266,43 @@ def _search_annotations(ds: HowlerDatastore, targets: Iterable[AnnotationTarget]
     return annotations_by_target
 
 
+def _targets_with_aim(ds: HowlerDatastore, targets: list[AnnotationTarget]) -> list[AnnotationTarget]:
+    """Find unannotated queued records that still have a calculated AIM block.
+
+    Args:
+        ds: Datastore used to search the hit and event indexes.
+        targets: Queued targets with no current annotations.
+    """
+    targets_with_aim: set[TargetKey] = set()
+    for target_type in ("hit", "event"):
+        target_ids = list(dict.fromkeys(target["id"] for target in targets if target["type"] == target_type))
+        if not target_ids:
+            continue
+
+        collection = ds.hit if target_type == "hit" else ds.event
+        query = {
+            "bool": {
+                "filter": [
+                    {"ids": {"values": target_ids}},
+                    {"exists": {"field": "howler.aim.count"}},
+                ]
+            }
+        }
+        for result in cast(Any, collection).scan_with_retry(
+            query=query,
+            source=["howler.aim.count"],
+            index=collection.name,
+            size=TARGET_BATCH_SIZE,
+        ):
+            record_id = result.get("_id")
+            if isinstance(record_id, str) and record_id in target_ids:
+                targets_with_aim.add((target_type, record_id))
+
+    return [target for target in targets if _target_key(target) in targets_with_aim]
+
+
 def _load_target_records(ds: HowlerDatastore, targets: list[AnnotationTarget]) -> dict[TargetKey, dict[str, Any]]:
-    """Multi-get only target records with at least one linked annotation."""
+    """Multi-get only target records with linked annotations or stale AIM blocks."""
     records: dict[TargetKey, dict[str, Any]] = {}
     for target_type in ("hit", "event"):
         target_ids = list(dict.fromkeys(target["id"] for target in targets if target["type"] == target_type))
@@ -232,10 +326,7 @@ def _load_target_records(ds: HowlerDatastore, targets: list[AnnotationTarget]) -
 
 
 def targets_with_stale_mismatches(ds: HowlerDatastore, annotations: list[dict[str, Any]]) -> list[AnnotationTarget]:
-    """Return targets whose stored annotation staleness disagrees with their current values.
-
-    This predicate is the reconciliation extension point for additional reasons to enqueue a target,
-    such as a future AIM profile-hash mismatch.
+    """Return targets whose annotation staleness or AIM profile needs recalculation.
 
     Args:
         ds: Datastore used to multi-get the annotated targets.
@@ -290,7 +381,8 @@ def _annotation_needs_reconciliation(annotation: dict[str, Any], record: dict[st
     actual_stale = annotation_service.is_stale(
         AnnotationLink(link), cast("str | None", annotation.get("value")), record
     )
-    return bool(annotation.get("stale", False)) != actual_stale
+    stale_mismatch = bool(annotation.get("stale", False)) != actual_stale
+    return stale_mismatch or aim_service.has_profile_mismatch(record)
 
 
 def _target_key(target: AnnotationTarget) -> TargetKey:

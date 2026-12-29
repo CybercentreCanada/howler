@@ -158,6 +158,21 @@ mapping:
   url.subdomain: domain
   url.top_level_domain: domain
 system:
+  aim:
+    default_profile:
+      ambiguity_thresholds:
+      - 13.0
+      - 25.0
+      - 41.0
+      - 58.0
+      - 82.0
+      efficacy: latest
+      score_thresholds:
+      - 13.0
+      - 25.0
+      - 41.0
+      - 58.0
+      - 82.0
   retention:
     crontab: 0 0 * * *
     enabled: true

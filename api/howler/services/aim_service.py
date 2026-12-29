@@ -1,0 +1,321 @@
+"""Calculate and persist Annotated Insight Model values for hits and events."""
+
+import hashlib
+import json
+from collections.abc import Iterable
+from math import prod
+from typing import Any, Literal, cast
+
+from howler.common.logging import get_logger
+from howler.config import config
+from howler.odm.models.annotation import Annotation
+from howler.odm.models.config import AimProfile
+from howler.services import comms_service
+from howler.utils.isotime import now_as_iso
+
+logger = get_logger(__file__)
+
+AimRecordType = Literal["hit", "event"]
+AIM_CALCULATED_FIELDS = (
+    "concern",
+    "assurance",
+    "efficacy",
+    "score",
+    "ambiguity",
+    "score_tier",
+    "ambiguity_tier",
+    "calculated_tier",
+    "tier",
+    "count",
+    "profile_hash",
+)
+AIM_OWNED_FIELDS = (*AIM_CALCULATED_FIELDS, "calculated")
+
+_AIM_SET_SCRIPT = """
+def howler = ctx._source.get('howler');
+if (howler == null) {
+    ctx.op = 'noop';
+} else {
+    def aim = howler.get('aim');
+    if (aim == null) {
+        aim = [:];
+        howler.put('aim', aim);
+    }
+    boolean changed = false;
+    for (def entry : params.values.entrySet()) {
+        def current = aim.get(entry.getKey());
+        def proposed = entry.getValue();
+        if (current == null || current.toString() != proposed.toString()) {
+            aim.put(entry.getKey(), proposed);
+            changed = true;
+        }
+    }
+    if (changed) {
+        aim.put('calculated', params.calculated);
+    } else {
+        ctx.op = 'noop';
+    }
+}
+"""
+
+_AIM_DELETE_SCRIPT = """
+def howler = ctx._source.get('howler');
+if (howler == null) {
+    ctx.op = 'noop';
+} else {
+    def aim = howler.get('aim');
+    if (aim == null || !(aim instanceof Map)) {
+        ctx.op = 'noop';
+    } else {
+        boolean changed = false;
+        for (def field : params.fields) {
+            if (aim.containsKey(field)) {
+                aim.remove(field);
+                changed = true;
+            }
+        }
+        if (aim.isEmpty()) {
+            howler.remove('aim');
+            changed = true;
+        }
+        if (!changed) {
+            ctx.op = 'noop';
+        }
+    }
+}
+"""
+
+
+def resolve_effective_profile(record: dict[str, Any] | None = None) -> AimProfile:
+    """Return the profile applied to a record.
+
+    Analytic-level profile resolution is intentionally centralized here for the follow-up that adds it.
+
+    Args:
+        record: Raw hit or event document whose analytic may eventually select an override.
+    """
+    del record
+    return config.system.aim.default_profile
+
+
+def profile_hash(profile: AimProfile | None = None, record: dict[str, Any] | None = None) -> str:
+    """Return a stable fingerprint of the effective AIM profile.
+
+    Args:
+        profile: Profile to fingerprint. The effective system profile is used when omitted.
+        record: Record whose effective profile is being fingerprinted when ``profile`` is omitted.
+    """
+    effective_profile = profile or resolve_effective_profile(record)
+    serialized = json.dumps(effective_profile.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def calculate_aim(annotations: Iterable[Annotation], record: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Calculate an AIM score and tier from the annotations for one record.
+
+    Args:
+        annotations: Current annotations linked to the record.
+        record: Raw record used to resolve profile and effective tier.
+
+    Returns:
+        The calculated AIM fields, or ``None`` when no annotation has an opinion.
+    """
+    profile = resolve_effective_profile(record)
+    concern = 0.0
+    assurance = 0.0
+    eligible_efficacies: list[tuple[str, float]] = []
+    count = 0
+    for annotation in annotations:
+        contribution = _calculate_annotation_contribution(annotation)
+        if contribution is None:
+            continue
+        weight, efficacy, timestamp = contribution
+        count += 1
+        if weight > 0:
+            concern += weight
+        elif weight < 0:
+            assurance += weight
+        if efficacy is not None:
+            eligible_efficacies.append((timestamp, efficacy))
+
+    if count == 0:
+        return None
+
+    efficacy = _combine_efficacies(eligible_efficacies, profile.efficacy)
+    score = (concern + assurance) * efficacy
+    ambiguity = min(concern, abs(assurance)) * efficacy
+    score_tier = _tier(score, profile.score_thresholds)
+    ambiguity_tier = _tier(ambiguity, profile.ambiguity_thresholds)
+    calculated_tier = max(score_tier, ambiguity_tier)
+    howler = cast("dict[str, Any] | None", record.get("howler")) if record is not None else None
+    stored_aim = cast("dict[str, Any] | None", howler.get("aim")) if howler is not None else None
+    effective_tier_fields: dict[str, Any] = dict(stored_aim) if isinstance(stored_aim, dict) else {}
+    effective_tier_fields["calculated_tier"] = calculated_tier
+
+    return {
+        "concern": concern,
+        "assurance": assurance,
+        "efficacy": efficacy,
+        "score": score,
+        "ambiguity": ambiguity,
+        "score_tier": score_tier,
+        "ambiguity_tier": ambiguity_tier,
+        "calculated_tier": calculated_tier,
+        "tier": resolve_effective_tier(effective_tier_fields),
+        "count": count,
+        "profile_hash": profile_hash(profile, record),
+    }
+
+
+def _calculate_annotation_contribution(annotation: Annotation) -> tuple[float, float | None, str] | None:
+    """Return an annotation's weighted opinion and any eligible efficacy value."""
+    annotation_data = annotation.as_primitives(hidden_fields=True)
+    opinion = cast("dict[str, Any] | None", annotation_data.get("opinion"))
+    if opinion is None:
+        return None
+
+    support = 0
+    refute = 0
+    verdicts = cast("list[dict[str, Any]]", annotation_data.get("verdicts") or [])
+    for verdict in verdicts:
+        if verdict.get("outdated"):
+            continue
+        if verdict.get("vote") == "support":
+            support += 1
+        elif verdict.get("vote") == "refute":
+            refute += 1
+
+    denominator = 1 + support + refute
+    weight = cast(float, opinion.get("weight", 0.0)) * (1 + support) / denominator
+    efficacy: float | None = None
+    efficacy_block = cast("dict[str, Any] | None", annotation_data.get("efficacy"))
+    if efficacy_block is not None and (1 + support) / denominator >= 0.5:
+        efficacy = cast(float, efficacy_block.get("value", 1.0))
+    timestamp = cast(str, annotation_data.get("timestamp") or "")
+    return weight, efficacy, timestamp
+
+
+def resolve_effective_tier(aim: dict[str, Any]) -> int:
+    """Return the record's effective tier, centralizing later override precedence.
+
+    Args:
+        aim: AIM fields containing the calculated tier and optionally a future override.
+    """
+    override = aim.get("tier_override")
+    return cast(int, override if override is not None else aim["calculated_tier"])
+
+
+def has_profile_mismatch(record: dict[str, Any]) -> bool:
+    """Return whether a stored AIM block was calculated with a different profile.
+
+    Args:
+        record: Raw hit or event document from the datastore.
+    """
+    howler = cast("dict[str, Any] | None", record.get("howler"))
+    aim = cast("dict[str, Any] | None", howler.get("aim")) if howler is not None else None
+    if not isinstance(aim, dict) or not aim:
+        return False
+    return aim.get("profile_hash") != profile_hash(record=record)
+
+
+def update_records_aim(
+    collection: Any,
+    record_type: AimRecordType,
+    records: list[tuple[str, dict[str, Any], dict[str, Any] | None]],
+) -> tuple[list[str], list[str]]:
+    """Apply changed AIM blocks and emit events using at most one write and read batch.
+
+    Args:
+        collection: Hit or event collection to update.
+        record_type: Index of the records.
+        records: Record IDs, their loaded raw documents, and their newly calculated AIM fields.
+
+    Returns:
+        Changed record IDs and IDs that need a worker retry.
+
+    """
+    changes = [entry for entry in records if _aim_differs(entry[1], entry[2])]
+    if not changes:
+        return [], []
+
+    plan = collection.get_bulk_plan()
+    for record_id, _record, calculated_aim in changes:
+        if calculated_aim is None:
+            script = {"lang": "painless", "source": _AIM_DELETE_SCRIPT, "params": {"fields": AIM_OWNED_FIELDS}}
+        else:
+            script = {
+                "lang": "painless",
+                "source": _AIM_SET_SCRIPT,
+                "params": {"values": calculated_aim, "calculated": now_as_iso()},
+            }
+        plan.add_script_update_operation(record_id, script, index=collection.name, retry_on_conflict=3)
+
+    success = collection.bulk(plan, refresh="wait_for")
+    updated_ids = list(plan.written_ids)
+
+    if updated_ids:
+        updated_records = collection.multiget(
+            updated_ids,
+            as_dictionary=True,
+            as_obj=False,
+            error_on_missing=False,
+            version=True,
+        )
+        record_key = "hit" if record_type == "hit" else "event"
+        event_name = "hits" if record_type == "hit" else "events"
+        for record_id in updated_ids:
+            if not (record_data := updated_records.get(record_id)):
+                continue
+            updated_record, version = record_data
+            try:
+                comms_service.emit(event_name, {record_key: updated_record, "version": version})
+            except Exception:
+                logger.exception("Unable to emit the AIM update event for %s %s", record_type, record_id)
+
+    failed_ids = [] if success else [record_id for record_id, _record, _aim in changes if record_id not in updated_ids]
+    return updated_ids, failed_ids
+
+
+def _combine_efficacies(eligible: list[tuple[str, float]], mode: str) -> float:
+    """Combine eligible annotation efficacy values according to the profile mode."""
+    if not eligible:
+        return 1.0
+
+    values = [value for _, value in eligible]
+    if mode == "min":
+        return min(values)
+    if mode == "max":
+        return max(values)
+    if mode == "product":
+        return prod(values)
+
+    return max(eligible, key=lambda item: item[0])[1]
+
+
+def _tier(value: float, thresholds: list[float]) -> int:
+    """Map a non-negative value to its threshold tier."""
+    if value < 0:
+        return 0
+    return sum(value >= threshold for threshold in thresholds)
+
+
+def _aim_differs(record: dict[str, Any], calculated_aim: dict[str, Any] | None) -> bool:
+    """Compare calculated fields while deliberately ignoring the calculated timestamp."""
+    howler = cast("dict[str, Any] | None", record.get("howler"))
+    current_aim = cast("dict[str, Any] | None", howler.get("aim")) if howler is not None else None
+    if not isinstance(current_aim, dict):
+        return calculated_aim is not None
+
+    if calculated_aim is None:
+        return not current_aim or any(field in current_aim for field in AIM_OWNED_FIELDS)
+
+    return any(not _same_value(current_aim.get(field), value) for field, value in calculated_aim.items())
+
+
+def _same_value(current: Any, proposed: Any) -> bool:
+    """Compare serialized numeric values without treating integers and floats as different."""
+    if isinstance(current, bool) or isinstance(proposed, bool):
+        return current is proposed
+    if isinstance(current, (int, float)) and isinstance(proposed, (int, float)):
+        return current == proposed
+    return current == proposed

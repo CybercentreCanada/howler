@@ -85,6 +85,7 @@ if padded_hash != control_hash:
         {
             "howler.analytic": "ATR Ingestion Example",
             "howler.detection": "Binary Padding",
+            # Deprecated legacy enrichment score; prefer annotation-derived howler.aim.score.
             "howler.score": 0,
             "threat.technique.id": "T1027.001",
             "threat.technique.name": "Obfuscated Files or Information: Binary Padding",

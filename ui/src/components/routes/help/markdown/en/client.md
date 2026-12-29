@@ -2,6 +2,8 @@
 
 This documentation will outline how to interact with the howler API using the howler client in both Java and python development environments. We will outline the basic process of creating a new hit in each environment as well as searching howler for hits matching your query.
 
+> **Deprecated field:** `howler.score` is the legacy enrichment score and remains stored on ingested records for backward compatibility. New integrations should use the annotation-derived `howler.aim.score` and `howler.aim.tier` values.
+
 ## Getting started
 
 ### Installation

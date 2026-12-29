@@ -1,3 +1,4 @@
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -8,13 +9,14 @@ from howler.odm.models.annotation import Annotation
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
 from howler.odm.randomizer import random_model_obj
-from howler.services import annotation_queue_service
+from howler.services import aim_service, annotation_queue_service
 from test.utils.fake_datastore import FakeDatastore
 
 
 def _hit(message: str, classification: str = CLASSIFICATION.UNRESTRICTED, target_id: str = "hit-1") -> Hit:
     hit: Hit = random_model_obj(Hit)
     hit.howler.id = target_id
+    hit.howler.aim = None
     hit.message = message
     hit.classification = classification
     return hit
@@ -23,34 +25,57 @@ def _hit(message: str, classification: str = CLASSIFICATION.UNRESTRICTED, target
 def _event(message: str) -> Event:
     event: Event = random_model_obj(Event)
     event.howler.id = "event-1"
+    event.howler.aim = None
     event.message = message
     return event
 
 
-def _annotation(target_type: str = "hit", target_id: str = "hit-1", annotation_id: str = "ann-1") -> Annotation:
-    return Annotation(
-        {
-            "annotation_id": annotation_id,
-            "owner": "analyst",
-            "created": "2026-01-01T00:00:00Z",
-            "timestamp": "2026-01-01T00:00:00Z",
-            "modified_by": "analyst",
-            "classification": CLASSIFICATION.UNRESTRICTED,
-            "value": "before",
-            "link": {
-                "type": target_type,
-                "id": target_id,
-                "field": "message",
-                "ref": f"${target_type}:{target_id}:message",
-            },
-            "target": {"timestamp": "2026-01-01T00:00:00Z"},
-            "rationale": "Captured state",
-            "source": {"method": "analyst", "name": "analyst"},
-            "snapshot": {"locked": True},
-            "stale": False,
-            "stale_checked": "2026-01-01T00:00:00Z",
+def _annotation(
+    target_type: str = "hit",
+    target_id: str = "hit-1",
+    annotation_id: str = "ann-1",
+    weight: float | None = None,
+    efficacy: float | None = None,
+    verdicts: list[dict[str, str | bool]] | None = None,
+    timestamp: str = "2026-01-01T00:00:00Z",
+) -> Annotation:
+    data: dict[str, Any] = {
+        "annotation_id": annotation_id,
+        "owner": "analyst",
+        "created": "2026-01-01T00:00:00Z",
+        "timestamp": timestamp,
+        "modified_by": "analyst",
+        "classification": CLASSIFICATION.UNRESTRICTED,
+        "value": "before",
+        "link": {
+            "type": target_type,
+            "id": target_id,
+            "field": "message",
+            "ref": f"${target_type}:{target_id}:message",
+        },
+        "target": {"timestamp": "2026-01-01T00:00:00Z"},
+        "rationale": "Captured state",
+        "source": {"method": "analyst", "name": "analyst"},
+        "snapshot": {"locked": True},
+        "stale": False,
+        "stale_checked": "2026-01-01T00:00:00Z",
+    }
+    if weight is not None:
+        data["opinion"] = {
+            "criteria": "other",
+            "sentiment": "suspicious",
+            "factor": "test",
+            "label": "other:suspicious.test",
+            "rating": {"sign": "concern" if weight > 0 else "assurance", "scale": 1},
+            "confidence": 1.0,
+            "weight": weight,
         }
-    )
+    if efficacy is not None:
+        data["efficacy"] = {"outcome": "blocked", "value": efficacy}
+    if verdicts is not None:
+        data["verdicts"] = verdicts
+
+    return Annotation(data)
 
 
 def _stub_annotation_search(ds, *annotations: Annotation) -> None:
@@ -61,6 +86,39 @@ def _stub_annotation_search(ds, *annotations: Annotation) -> None:
     ds.annotation.name = "annotation-index"
     ds.annotation.refresh_all = MagicMock()
     ds.annotation.scan_with_retry = MagicMock(side_effect=lambda *_args, **_kwargs: iter(documents))
+    for collection, name in ((ds.hit, "hit-index"), (ds.event, "event-index")):
+        collection.name = name
+        collection.scan_with_retry = MagicMock(return_value=iter([]))
+
+
+def _stub_aim_updates(monkeypatch, ds) -> None:
+    def update(collection, _record_type, record_id, _current_record, calculated_aim):
+        record = collection.get(record_id, as_obj=False)
+        howler = record.setdefault("howler", {})
+        current_aim = howler.get("aim") or {}
+        if calculated_aim is None:
+            changed = any(field in current_aim for field in (*aim_service.AIM_CALCULATED_FIELDS, "calculated"))
+            for field in (*aim_service.AIM_CALCULATED_FIELDS, "calculated"):
+                current_aim.pop(field, None)
+            if not current_aim:
+                changed = howler.pop("aim", None) is not None or changed
+        else:
+            changed = any(current_aim.get(field) != value for field, value in calculated_aim.items())
+            if changed:
+                howler["aim"] = {**current_aim, **calculated_aim, "calculated": "2026-01-01T00:01:00Z"}
+        if changed:
+            collection.save(record_id, record)
+        return changed
+
+    def update_many(collection, record_type, records):
+        updated_ids = [
+            record_id
+            for record_id, record, calculated_aim in records
+            if update(collection, record_type, record_id, record, calculated_aim)
+        ]
+        return updated_ids, []
+
+    monkeypatch.setattr(aim_service, "update_records_aim", update_many)
 
 
 def test_target_updates_staleness_for_locked_annotations_and_restoration_clears_it(monkeypatch):
@@ -94,6 +152,301 @@ def test_target_updates_staleness_for_locked_annotations_and_restoration_clears_
     assert restored.classification.value == CLASSIFICATION.UNRESTRICTED
     assert [entry.user for entry in restored.log] == ["system", "system"]
     assert [call.args[1]["action"] for call in emit.call_args_list] == ["updated", "updated"]
+
+
+def test_worker_calculates_the_aim_worked_score_example(monkeypatch):
+    ds = FakeDatastore()
+    ds.hit.save("hit-1", _hit("before"))
+    annotations = [
+        _annotation(annotation_id=f"ann-{index}", weight=weight, efficacy=0.2)
+        for index, weight in enumerate((31, 12, 3, -5, -8), start=1)
+    ]
+    for annotation in annotations:
+        ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, *annotations)
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+    monkeypatch.setattr(annotation_queue_service.comms_service, "emit", MagicMock())
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+
+    aim = ds.hit.get("hit-1", as_obj=False)["howler"].get("aim")
+    assert aim["concern"] == 46
+    assert aim["assurance"] == -13
+    assert aim["efficacy"] == 0.2
+    assert aim["score"] == pytest.approx(6.6)
+
+
+def test_aim_update_skips_when_only_the_calculated_timestamp_would_change(monkeypatch):
+    ds = FakeDatastore()
+    update_records_aim = aim_service.update_records_aim
+    ds.hit.save("hit-1", _hit("before"))
+    annotation = _annotation(weight=4)
+    ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, annotation)
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+
+    record, original_version = ds.hit.get("hit-1", as_obj=False, version=True)
+    aim = record["howler"]["aim"]
+    calculated_aim = {field: aim[field] for field in aim_service.AIM_CALCULATED_FIELDS}
+    original_write_count = len(ds.hit.writes)
+    monkeypatch.setattr(aim_service, "update_records_aim", update_records_aim)
+
+    updated_ids, failed_ids = aim_service.update_records_aim(ds.hit, "hit", [("hit-1", record, calculated_aim)])
+
+    _, checked_version = ds.hit.get("hit-1", as_obj=False, version=True)
+    assert updated_ids == []
+    assert failed_ids == []
+    assert checked_version == original_version
+    assert len(ds.hit.writes) == original_write_count
+
+
+def test_worker_calculates_the_aim_worked_ambiguity_example(monkeypatch):
+    ds = FakeDatastore()
+    ds.hit.save("hit-1", _hit("before"))
+    annotations = [
+        _annotation(annotation_id="ann-concern", weight=50),
+        _annotation(annotation_id="ann-assurance", weight=-30),
+    ]
+    for annotation in annotations:
+        ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, *annotations)
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+
+    aim = ds.hit.get("hit-1", as_obj=False)["howler"].get("aim")
+    assert aim["ambiguity"] == 30
+    assert aim["efficacy"] == 1.0
+
+
+def test_worker_weights_only_current_verdicts_and_counts_the_author_support(monkeypatch):
+    ds = FakeDatastore()
+    ds.hit.save("hit-1", _hit("before"))
+    annotations = [
+        _annotation(
+            annotation_id="ann-voted",
+            weight=12,
+            verdicts=[
+                {"vote": "support", "voter": "peer-1", "outdated": False},
+                {"vote": "refute", "voter": "peer-2", "outdated": False},
+                {"vote": "refute", "voter": "peer-3", "outdated": True},
+            ],
+        ),
+        _annotation(annotation_id="ann-author", weight=-6),
+    ]
+    for annotation in annotations:
+        ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, *annotations)
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+
+    aim = ds.hit.get("hit-1", as_obj=False)["howler"].get("aim")
+    assert aim["concern"] == 8
+    assert aim["assurance"] == -6
+    assert aim["score"] == 2
+    assert aim["count"] == 2
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [("latest", 0.8), ("min", 0.2), ("max", 0.8), ("product", 0.08)],
+)
+def test_worker_combines_eligible_efficacy_values_by_profile_mode(monkeypatch, mode, expected):
+    from howler.odm.models.config import AimProfile, AimSettings
+
+    ds = FakeDatastore()
+    ds.hit.save("hit-1", _hit("before"))
+    annotations = [
+        _annotation(annotation_id=f"ann-{value}", weight=1, efficacy=value, timestamp=f"2026-01-0{index}T00:00:00Z")
+        for index, value in enumerate((0.2, 0.5, 0.8), start=1)
+    ]
+    for annotation in annotations:
+        ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, *annotations)
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+    monkeypatch.setattr(aim_service.config.system, "aim", AimSettings(default_profile=AimProfile(efficacy=mode)))
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+
+    aim = ds.hit.get("hit-1", as_obj=False)["howler"].get("aim")
+    assert aim["efficacy"] == pytest.approx(expected)
+
+
+def test_worker_excludes_efficacy_when_verdict_ratio_is_below_one_half(monkeypatch):
+    ds = FakeDatastore()
+    ds.hit.save("hit-1", _hit("before"))
+    annotations = [
+        _annotation(
+            annotation_id="ann-eligible",
+            weight=1,
+            efficacy=0.2,
+            verdicts=[{"vote": "refute", "voter": "peer-1", "outdated": False}],
+        ),
+        _annotation(
+            annotation_id="ann-ineligible",
+            weight=1,
+            efficacy=0.8,
+            verdicts=[
+                {"vote": "refute", "voter": "peer-1", "outdated": False},
+                {"vote": "refute", "voter": "peer-2", "outdated": False},
+            ],
+        ),
+    ]
+    for annotation in annotations:
+        ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, *annotations)
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+
+    aim = ds.hit.get("hit-1", as_obj=False)["howler"].get("aim")
+    assert aim["efficacy"] == 0.2
+
+
+@pytest.mark.parametrize(
+    "score, expected_tier",
+    [(-1, 0), (9, 0), (10, 1), (20, 2), (30, 3), (40, 4), (50, 5)],
+)
+def test_worker_maps_score_threshold_boundaries_to_tiers(monkeypatch, score, expected_tier):
+    from howler.odm.models.config import AimProfile, AimSettings
+
+    ds = FakeDatastore()
+    ds.hit.save("hit-1", _hit("before"))
+    annotation = _annotation(weight=score)
+    ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, annotation)
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+    monkeypatch.setattr(
+        aim_service.config.system,
+        "aim",
+        AimSettings(
+            default_profile=AimProfile(score_thresholds=[10, 20, 30, 40, 50], ambiguity_thresholds=[5, 15, 25, 35, 45])
+        ),
+    )
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+
+    aim = ds.hit.get("hit-1", as_obj=False)["howler"].get("aim")
+    assert aim["score_tier"] == expected_tier
+    assert aim["tier"] == expected_tier
+
+
+@pytest.mark.parametrize("value, expected_tier", [(5, 1), (15, 2), (25, 3), (35, 4), (45, 5)])
+def test_worker_maps_ambiguity_threshold_boundaries_to_tiers(monkeypatch, value, expected_tier):
+    from howler.odm.models.config import AimProfile, AimSettings
+
+    ds = FakeDatastore()
+    ds.hit.save("hit-1", _hit("before"))
+    annotations = [
+        _annotation(annotation_id="ann-concern", weight=value),
+        _annotation(annotation_id="ann-assurance", weight=-value),
+    ]
+    for annotation in annotations:
+        ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, *annotations)
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+    monkeypatch.setattr(
+        aim_service.config.system,
+        "aim",
+        AimSettings(
+            default_profile=AimProfile(score_thresholds=[10, 20, 30, 40, 50], ambiguity_thresholds=[5, 15, 25, 35, 45])
+        ),
+    )
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+
+    aim = ds.hit.get("hit-1", as_obj=False)["howler"].get("aim")
+    assert aim["ambiguity"] == value
+    assert aim["ambiguity_tier"] == expected_tier
+
+
+def test_worker_uses_the_higher_of_score_and_ambiguity_tiers(monkeypatch):
+    from howler.odm.models.config import AimProfile, AimSettings
+
+    ds = FakeDatastore()
+    ds.hit.save("hit-1", _hit("before"))
+    annotations = [
+        _annotation(annotation_id="ann-concern", weight=35),
+        _annotation(annotation_id="ann-assurance", weight=-25),
+    ]
+    for annotation in annotations:
+        ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, *annotations)
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+    monkeypatch.setattr(
+        aim_service.config.system,
+        "aim",
+        AimSettings(
+            default_profile=AimProfile(score_thresholds=[10, 20, 30, 40, 50], ambiguity_thresholds=[5, 15, 25, 35, 45])
+        ),
+    )
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+
+    aim = ds.hit.get("hit-1", as_obj=False)["howler"].get("aim")
+    assert aim["score"] == 10
+    assert aim["score_tier"] == 1
+    assert aim["ambiguity"] == 25
+    assert aim["ambiguity_tier"] == 3
+    assert aim["calculated_tier"] == 3
+    assert aim["tier"] == 3
+
+
+def test_howler_score_is_deprecated_in_hit_and_event_models():
+    hit_score = Hit.flat_fields()["howler.score"]
+    event_score = Event.flat_fields()["howler.score"]
+
+    assert hit_score.deprecated is True
+    assert event_score.deprecated is True
+    assert hit_score.deprecated_description == "Use howler.aim.score instead."
+    assert event_score.deprecated_description == "Use howler.aim.score instead."
+
+
+def test_worker_removes_aim_after_last_annotation_is_deleted_without_loading_unannotated_hits(monkeypatch):
+    ds = FakeDatastore()
+    ds.hit.save("hit-1", _hit("annotated"))
+    ds.hit.save("hit-2", _hit("never annotated", target_id="hit-2"))
+    annotation = _annotation(weight=4)
+    ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, annotation)
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+    assert ds.hit.get("hit-1", as_obj=False)["howler"].get("aim")["count"] == 1
+
+    ds.annotation.delete("ann-1")
+    _stub_annotation_search(ds)
+    hit_multiget = MagicMock(wraps=ds.hit.multiget)
+    ds.hit.multiget = hit_multiget
+
+    def scan_aim_candidates(query, **_kwargs):
+        target_ids = query["bool"]["filter"][0]["ids"]["values"]
+        return iter(
+            {"_id": target_id, "_source": {"howler": {"aim": {"count": 1}}}}
+            for target_id in target_ids
+            if (aim := ds.hit.get(target_id, as_obj=False)["howler"].get("aim")) and aim.get("count")
+        )
+
+    ds.hit.scan_with_retry = MagicMock(side_effect=scan_aim_candidates)
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}, {"type": "hit", "id": "hit-2"}])
+
+    assert ds.hit.get("hit-1", as_obj=False)["howler"].get("aim") is None
+    assert ds.hit.get("hit-2", as_obj=False)["howler"].get("aim") is None
+    assert [call.args[0] for call in hit_multiget.call_args_list] == [["hit-1"]]
+    query = ds.hit.scan_with_retry.call_args.kwargs["query"]
+    assert {"exists": {"field": "howler.aim.count"}} in query["bool"]["filter"]
 
 
 def test_unchanged_annotation_keeps_its_version(monkeypatch):
@@ -171,6 +524,8 @@ def test_target_batches_search_with_chunked_terms_and_multiget_only_annotated_ta
     ds.annotation.stream_search = MagicMock(return_value=iter([]))
     ds.annotation.refresh_all = MagicMock()
     ds.annotation.name = "annotation-index"
+    ds.hit.name = "hit-index"
+    ds.hit.scan_with_retry = MagicMock(return_value=iter([]))
     hit_multiget = MagicMock(wraps=ds.hit.multiget)
     ds.hit.multiget = hit_multiget
     annotation_multiget = MagicMock(wraps=ds.annotation.multiget)
@@ -351,6 +706,43 @@ def test_reconciliation_enqueues_only_targets_with_stale_mismatches(monkeypatch)
     assert hit_multiget.call_args.args[0] == ["hit-1", "hit-2"]
     streamed_fields = stream_search.call_args.kwargs
     assert {"link.field", "link.start", "link.end", "value", "stale"}.issubset(set(streamed_fields["fl"].split(",")))
+
+
+def test_reconciliation_enqueues_profile_hash_mismatches(monkeypatch):
+    from howler.cronjobs import annotation_reconciliation
+    from howler.odm.models.config import AimProfile, AimSettings
+
+    ds = FakeDatastore()
+    hit = _hit("before")
+    hit.howler.aim = {
+        "concern": 1,
+        "assurance": 0,
+        "efficacy": 1,
+        "score": 1,
+        "ambiguity": 0,
+        "score_tier": 0,
+        "ambiguity_tier": 0,
+        "calculated_tier": 0,
+        "tier": 0,
+        "count": 1,
+        "profile_hash": aim_service.profile_hash(),
+        "calculated": "2026-01-01T00:00:00Z",
+    }
+    ds.hit.save("hit-1", hit)
+    annotation = _annotation()
+    ds.annotation.stream_search = MagicMock(return_value=iter([annotation.as_primitives(hidden_fields=True)]))
+    enqueue = MagicMock()
+    monkeypatch.setattr(annotation_reconciliation, "datastore", lambda: ds)
+    monkeypatch.setattr(annotation_reconciliation, "enqueue_targets", enqueue)
+    monkeypatch.setattr(
+        aim_service.config.system,
+        "aim",
+        AimSettings(default_profile=AimProfile(score_thresholds=[14, 25, 41, 58, 82])),
+    )
+
+    annotation_reconciliation.execute()
+
+    enqueue.assert_called_once_with([{"type": "hit", "id": "hit-1"}])
 
 
 def test_reconciliation_sends_bounded_stream_batches_to_the_mismatch_check(monkeypatch):

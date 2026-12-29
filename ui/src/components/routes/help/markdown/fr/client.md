@@ -1,5 +1,7 @@
 # Documentation du client Howler
 
+> **Champ obsolète :** `howler.score` est l'ancien score d'enrichissement et reste stocké sur les enregistrements ingérés pour assurer la compatibilité. Les nouvelles intégrations devraient utiliser `howler.aim.score` et `howler.aim.tier`, calculés à partir des annotations.
+
 Cette documentation explique comment interagir avec l'API howler en utilisant le client howler dans les environnements de développement Java et Python. Nous décrirons le processus de base de la création d'un nouveau hit dans chaque environnement ainsi que la recherche dans howler des hits correspondant à votre requête.
 
 ## Mise en route

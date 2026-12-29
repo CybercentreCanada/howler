@@ -130,7 +130,23 @@ DEFAULT_LABELS = {"assignments": [], "generic": []}
 DEFAULT_ASSIGNMENT = "unassigned"
 
 
-@odm.model(
+@odm.model(index=True, store=True, description="Calculated AIM values for a hit or event.")
+class AimData(odm.Model):
+    concern: float = odm.Float(description="Sum of positive effective annotation weights.")
+    assurance: float = odm.Float(description="Sum of negative effective annotation weights.")
+    efficacy: float = odm.Float(description="Profile-combined efficacy multiplier.")
+    score: float = odm.Float(description="Concern plus assurance, multiplied by efficacy.")
+    ambiguity: float = odm.Float(description="Concern-assurance conflict, multiplied by efficacy.")
+    score_tier: int = odm.Integer(min=0, max=5, description="Tier calculated from the score thresholds.")
+    ambiguity_tier: int = odm.Integer(min=0, max=5, description="Tier calculated from the ambiguity thresholds.")
+    calculated_tier: int = odm.Integer(min=0, max=5, description="Higher of the calculated score and ambiguity tiers.")
+    tier: int = odm.Integer(min=0, max=6, description="Effective tier, equal to the calculated tier until overridden.")
+    count: int = odm.Integer(min=1, description="Number of annotations with an opinion that counted.")
+    profile_hash: str = odm.Keyword(description="Fingerprint of the profile used for this calculation.")
+    calculated: datetime = odm.Date(description="Time at which the AIM values were calculated.")
+
+
+@odm.model(  # pyright: ignore[reportUnknownMemberType]
     index=True,
     store=True,
     description="Howler specific definition of the hit that matches the outline.",
@@ -180,7 +196,16 @@ class HowlerData(odm.Model):
         odm.Float(description="Metric decoupled from the value in the detection information.")
     )
     score: float | None = odm.Optional(
-        odm.Float(description="A score assigned by an enrichment to help prioritize triage.", default=0)
+        odm.Float(
+            description="Deprecated enrichment score. Use howler.aim.score; ingested values remain unchanged.",
+            default=0,
+            deprecated=True,
+            deprecated_description="Use howler.aim.score instead.",
+        )
+    )
+    aim: AimData | None = odm.Optional(
+        odm.Compound(AimData),
+        description="Calculated Annotated Insight Model (AIM) score and tier.",
     )
     status: str = odm.Enum(values=Status, default=Status.OPEN, description="Status of the hit.")
     scrutiny: str = odm.Enum(

@@ -40,6 +40,37 @@ def test_annotation_queue_config_defaults_and_accepts_overrides():
     assert (configured.enabled, configured.batch_size, configured.batch_timeout) == (False, 20, 3)
 
 
+def test_aim_default_profile_defaults_and_validates_overrides():
+    defaults = System().aim.default_profile
+    configured = System(
+        aim={"default_profile": {"score_thresholds": [1, 2, 3, 4, 5], "efficacy": "product"}}
+    ).aim.default_profile
+
+    assert defaults.score_thresholds == [13, 25, 41, 58, 82]
+    assert defaults.ambiguity_thresholds == [13, 25, 41, 58, 82]
+    assert defaults.efficacy == "latest"
+    assert configured.score_thresholds == [1, 2, 3, 4, 5]
+    assert configured.ambiguity_thresholds == [13, 25, 41, 58, 82]
+    assert configured.efficacy == "product"
+
+
+@pytest.mark.parametrize(
+    "profile",
+    [
+        {"score_thresholds": [1, 2, 3, 4]},
+        {"ambiguity_thresholds": [1, 2, 2, 4, 5]},
+        {"score_thresholds": [1, 2, -1, 4, 5]},
+        {"score_thresholds": ["1", 2, 3, 4, 5]},
+        {"score_thresholds": [True, 2, 3, 4, 5]},
+        {"score_thresholds": [float("nan"), 2, 3, 4, 5]},
+        {"efficacy": "median"},
+    ],
+)
+def test_invalid_aim_default_profiles_fail_validation(profile):
+    with pytest.raises(ValidationError):
+        System(aim={"default_profile": profile})
+
+
 def test_custom_config():
     with yml_config_good.open() as _yaml:
         _conf = yaml.safe_load(_yaml)
