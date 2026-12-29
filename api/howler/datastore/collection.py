@@ -2242,6 +2242,11 @@ class ESCollection(Generic[ModelType]):
         :param operations: List of tuple of operations e.q. [(SET, document_key, operation_value), ...]
         :return: True is update successful
         """
+        if self.model_class and self.model_class.__name__ in {"Hit", "Event"}:
+            from howler.services.aim_service import validate_aim_bulk_update_operations
+
+            validate_aim_bulk_update_operations(operations)
+
         operations = self._validate_operations(operations)
         if filters is None:
             filters = []

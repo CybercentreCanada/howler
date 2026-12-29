@@ -36,6 +36,7 @@ from howler.odm.models.notification import Notification
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
 from howler.services import (
+    aim_service,
     analytic_service,
     annotation_service,
     dossier_service,
@@ -275,6 +276,7 @@ def convert_hit(  # noqa: C901
         - Validates analytic and detection names against best practices (letters and spaces only)
     """
     data = flatten(data, odm=Hit)
+    aim_service.validate_aim_create(data)
 
     if "howler.hash" not in data:
         hash_contents = {
@@ -539,6 +541,7 @@ def update_hit(
     version: str | None = None,
     refresh: Literal["true", "false", "wait_for"] | None = None,
     cause: WriteCause = "update",
+    allow_tier_override: bool = False,
 ):
     """Update one or more properties of a hit in the database.
 
@@ -565,7 +568,15 @@ def update_hit(
             "Status of a Hit cannot be modified like other properties. Please use a transition to do so."
         )
 
-    return _update_hit(hit_id, operations, user=user, version=version, refresh=refresh, cause=cause)
+    return _update_hit(
+        hit_id,
+        operations,
+        user=user,
+        version=version,
+        refresh=refresh,
+        cause=cause,
+        allow_tier_override=allow_tier_override,
+    )
 
 
 @tracer.start_as_current_span(f"{__name__}.overwrite_hits")
@@ -684,6 +695,7 @@ def _update_hit(
     refresh: Literal["true", "false", "wait_for"] | None = None,
     cause: WriteCause = "update",
     automated: bool = False,
+    allow_tier_override: bool = False,
 ) -> tuple[Hit | None, str | None]:
     """Internal function to update a hit with proper logging and event emission.
 
@@ -711,12 +723,16 @@ def _update_hit(
     else:
         current_hit = get_hit(hit_id, as_odm=True)
 
+    operations = aim_service.prepare_aim_update_operations(
+        operations, current_hit.as_primitives(), allow_tier_override=allow_tier_override
+    )
+
     for operation in operations:
         if not operation:
             continue
 
         try:
-            is_list = current_hit.flat_fields()[operation.key].multivalued
+            is_list = current_hit.flat_fields(show_compound=True)[operation.key].multivalued
             try:
                 previous_value = current_hit[operation.key]
             except (TypeError, KeyError):

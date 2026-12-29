@@ -96,6 +96,7 @@ def test_worker_partially_updates_aim_without_overwriting_other_fields_or_requeu
     assert failed == []
     assert updated["message"] == "concurrent analyst edit"
     assert updated["howler"]["aim"]["score"] == 4
+    assert updated["howler"]["aim"]["calculated_tier"] == 0
     assert updated["howler"]["aim"]["tier_override"] == 6
     assert updated["howler"]["aim"]["tier"] == 6
     assert updated["howler"]["aim"]["count"] == 1
@@ -106,6 +107,7 @@ def test_worker_partially_updates_aim_without_overwriting_other_fields_or_requeu
     emitted_record = emit.call_args.args[1]["hit" if record_type == "hit" else "event"]
     assert emitted_record["message"] == "concurrent analyst edit"
     assert emitted_record["howler"]["aim"]["score"] == 4
+    assert emitted_record["howler"]["aim"]["calculated_tier"] == 0
     assert emitted_record["howler"]["aim"]["tier"] == 6
 
 

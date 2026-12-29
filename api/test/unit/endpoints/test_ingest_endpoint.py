@@ -1,7 +1,7 @@
 """Unit tests for the ingest API endpoint (howler.api.v2.ingest)."""
 
 import uuid
-from typing import cast
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -88,6 +88,33 @@ def _sample_event() -> dict:
 
 class TestCreateEndpoint:
     """Tests for the POST create endpoint."""
+
+    @pytest.mark.parametrize(
+        ("index", "record"),
+        [
+            ("hit", {"howler.aim.score": 5}),
+            ("hit", {"howler.aim": {"score": 5}}),
+            ("hit", {"howler": {"analytic": "Test", "aim": {"score": 5}}}),
+            ("event", {"howler": {"aim": {"score": 5}}}),
+        ],
+    )
+    @patch("howler.security.login.auth_service")
+    def test_create_rejects_client_supplied_aim(
+        self, mock_auth_service, request_context: Flask, index: str, record: dict[str, Any]
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+
+        with request_context.test_request_context(
+            method="POST",
+            json=[record],
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v2.ingest import create
+
+            result: Response = create(index=index)
+
+        assert result.status_code == 400
 
     @patch("howler.api.v2.ingest.event_service")
     @patch("howler.api.v2.ingest.hit_service")
@@ -333,6 +360,38 @@ class TestCreateEndpoint:
             assert body["api_response"] == ["hit-001"]
             assert "Correlation processing could not be scheduled." in body["api_warning"]
             mock_hit_svc.create_hits.assert_called_once()
+
+
+class TestLegacyHitCreate:
+    """The v1 hit and tool-ingest create routes share the AIM create restriction."""
+
+    @pytest.mark.parametrize(
+        ("endpoint", "payload"),
+        [
+            ("hit", [{"howler": {"aim": {"score": 5}}}]),
+            ("tool", {"map": {"score": ["howler.aim.score"]}, "hits": [{"score": 5}]}),
+        ],
+    )
+    @patch("howler.security.login.auth_service")
+    def test_create_rejects_client_supplied_aim(self, mock_auth_service, request_context: Flask, endpoint, payload):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+
+        with request_context.test_request_context(
+            method="POST",
+            json=payload,
+            headers={"Authorization": "Bearer ."},
+        ):
+            if endpoint == "hit":
+                from howler.api.v1.hit import create_hits
+
+                result: Response = create_hits(user=user)
+            else:
+                from howler.api.v1.tool import create_one_or_many_hits
+
+                result = create_one_or_many_hits(tool_name="test-tool", user=user)
+
+        assert result.status_code == 400
 
 
 def _tool_hit(hit_id: str, hash_value: str = "h1") -> MagicMock:
@@ -926,6 +985,191 @@ class TestOverwrite:
                 {"howler.id": "hit-001", "howler.analytic": "B", "event.kind": "alert"},
             )
             assert save.call_args.kwargs["version"] == "v1"
+
+    @patch("howler.api.v2.ingest.INDEXES", {"hit": None})
+    @patch("howler.services.ingest_service.post_write_service.record_saved")
+    @patch("howler.services.ingest_service.datastore")
+    @patch("howler.api.v2.ingest.datastore")
+    @patch("howler.security.login.auth_service")
+    def test_overwrite_applies_override_and_effective_tier_together(
+        self, mock_auth_service, mock_ds, mock_service_ds, _record_saved, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        mock_service_ds.return_value = mock_ds.return_value
+        existing = {
+            "howler": {
+                "id": "hit-001",
+                "analytic": "A",
+                "aim": {
+                    "concern": 4,
+                    "assurance": 0,
+                    "efficacy": 1,
+                    "score": 4,
+                    "ambiguity": 0,
+                    "score_tier": 0,
+                    "ambiguity_tier": 0,
+                    "calculated_tier": 0,
+                    "tier": 0,
+                    "count": 1,
+                    "profile_hash": "profile",
+                    "calculated": "2026-01-01T00:00:00Z",
+                },
+                "log": [],
+            },
+            "event": {"kind": "alert"},
+        }
+        overridden_record = {
+            "howler": {
+                **existing["howler"],
+                "aim": {
+                    **existing["howler"]["aim"],
+                    "tier_override": 6,
+                    "tier_override_reason": "urgent investigation",
+                    "tier": 6,
+                },
+                "log": [
+                    {
+                        "timestamp": "2026-01-01T00:00:00Z",
+                        "key": "howler.aim.tier_override",
+                        "explanation": "Tier override set to 6: urgent investigation",
+                        "new_value": "6",
+                        "previous_value": "None",
+                        "type": "set",
+                        "user": user.uname,
+                    }
+                ],
+            },
+            "event": {"kind": "alert"},
+        }
+        mock_ds.return_value.__getitem__.return_value.get.side_effect = [
+            (existing, "v1"),
+            (overridden_record, "v2"),
+            (overridden_record, "v2"),
+            (overridden_record, "v3"),
+        ]
+        mock_ds.return_value.__getitem__.return_value.save.return_value = True
+
+        with request_context.test_request_context(
+            method="PATCH",
+            json={"howler": {"aim": {"tier_override": 6, "tier_override_reason": "urgent investigation"}}},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v2.ingest import overwrite
+
+            result: Response = overwrite(index="hit", id="hit-001", user=user)
+
+        assert result.status_code == 200
+        save = mock_ds.return_value.__getitem__.return_value.save
+        saved = save.call_args_list[0].args[1]
+        assert saved["howler.aim.calculated_tier"] == 0
+        assert saved["howler.aim.tier_override"] == 6
+        assert saved["howler.aim.tier_override_reason"] == "urgent investigation"
+        assert saved["howler.aim.tier"] == 6
+        assert "urgent investigation" in saved["howler.log"][-1]["explanation"]
+
+        with request_context.test_request_context(
+            method="PATCH",
+            json={"howler": {"aim": {"tier_override": None}}},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v2.ingest import overwrite
+
+            clear_result: Response = overwrite(index="hit", id="hit-001", user=user)
+
+        assert clear_result.status_code == 200
+        cleared = save.call_args_list[1].args[1]
+        assert cleared["howler.aim.calculated_tier"] == 0
+        assert cleared["howler.aim.tier"] == 0
+        assert "howler.aim.tier_override" not in cleared
+        assert "howler.aim.tier_override_reason" not in cleared
+
+    @pytest.mark.parametrize("value", [True, 6.0, "6", -1, 7])
+    @patch("howler.api.v2.ingest.INDEXES", {"hit": None})
+    @patch("howler.api.v2.ingest.datastore")
+    @patch("howler.security.login.auth_service")
+    def test_overwrite_rejects_invalid_tier_override(self, mock_auth_service, mock_ds, request_context, value):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        mock_ds.return_value.__getitem__.return_value.get.return_value = ({"howler": {"id": "hit-001"}}, "v1")
+
+        with request_context.test_request_context(
+            method="PATCH",
+            json={"howler.aim.tier_override": value, "howler.aim.tier_override_reason": "invalid"},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v2.ingest import overwrite
+
+            result: Response = overwrite(index="hit", id="hit-001", user=user)
+
+        assert result.status_code == 400
+        mock_ds.return_value.__getitem__.return_value.save.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"howler.aim.tier_override": 6},
+            {"howler": {"aim": {"tier_override": 6, "tier_override_reason": "   "}}},
+            {"howler": {"aim": {"score": 99}}},
+        ],
+    )
+    @patch("howler.api.v2.ingest.INDEXES", {"hit": None})
+    @patch("howler.api.v2.ingest.datastore")
+    @patch("howler.security.login.auth_service")
+    def test_overwrite_rejects_missing_reason_or_computed_field_change(
+        self, mock_auth_service, mock_ds, request_context, payload
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        existing = {
+            "howler": {
+                "id": "hit-001",
+                "aim": {"score": 4, "calculated_tier": 0, "tier": 0},
+            }
+        }
+        mock_ds.return_value.__getitem__.return_value.get.return_value = (existing, "v1")
+
+        with request_context.test_request_context(
+            method="PATCH",
+            json=payload,
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v2.ingest import overwrite
+
+            result: Response = overwrite(index="hit", id="hit-001", user=user)
+
+        assert result.status_code == 400
+        mock_ds.return_value.__getitem__.return_value.save.assert_not_called()
+
+    @patch("howler.api.v1.hit.hit_service.save_hit")
+    @patch("howler.security.login.auth_service")
+    def test_v1_overwrite_rejects_boolean_matching_an_existing_override(
+        self, mock_auth_service, mock_save_hit, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        record = Hit(
+            {
+                "howler": {
+                    "id": "hit-001",
+                    "analytic": "Test",
+                    "hash": "a",
+                    "aim": {"tier_override": 1, "tier_override_reason": "existing reason", "tier": 1},
+                }
+            }
+        )
+
+        with request_context.test_request_context(
+            method="PUT",
+            json={"howler": {"aim": {"tier_override": True, "tier_override_reason": "existing reason"}}},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v1.hit import overwrite_hit
+
+            result: Response = overwrite_hit("hit-001", user=user, record=record, server_version="v1")
+
+        assert result.status_code == 400
+        mock_save_hit.assert_not_called()
 
     @patch("howler.api.v2.ingest.datastore")
     @patch("howler.security.login.auth_service")

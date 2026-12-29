@@ -38,7 +38,7 @@ from howler.odm.models.log import LogOperationType
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import comms_service, hit_service, ingest_service, post_write_service, user_service
+from howler.services import aim_service, comms_service, hit_service, ingest_service, post_write_service, user_service
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.str_utils import sanitize_lucene_query
 
@@ -338,6 +338,7 @@ def overwrite_hit(
 
     if not isinstance(new_fields, dict):
         return bad_request(err="The JSON payload must be a subset of a valid Hit object.")
+    new_fields = cast(dict[str, Any], new_fields)
 
     try:
         flattened_new_fields = cast(dict[str, Any], cast(Any, hit_service.flatten)(new_fields))
@@ -352,6 +353,9 @@ def overwrite_hit(
                 if bool(request.args.get("replace", False, type=lambda v: v.lower() == "true"))
                 else Strategy.ADDITIVE,
             ),
+        )
+        new_hit, _ = aim_service.prepare_aim_overwrite(
+            record.as_primitives(), new_fields, new_hit, allow_tier_override=False
         )
         ingest_service.validate_howler_id_unchanged({"howler.id": new_hit.get("howler.id")}, id)
 
@@ -404,7 +408,7 @@ def update_hit(
 
     try:
         attempted_operations = cast(list[tuple[str, str, Any]], request.json)
-        validate_bulk_operation_targets(attempted_operations)
+        validate_bulk_operation_targets(attempted_operations, allow_aim_override=True)
 
         operations: list[OdmUpdateOperation] = []
 
@@ -433,7 +437,7 @@ def update_hit(
         )
 
         new_hit, new_version = hit_service.update_hit(
-            record.howler.id, operations, user, server_version, refresh=refresh
+            record.howler.id, operations, user, server_version, refresh=refresh, allow_tier_override=True
         )
 
         comms_service.emit("hits", {"hit": new_hit, "version": new_version})
