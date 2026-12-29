@@ -1,0 +1,97 @@
+api/howler/odm/models/event.py
+  s_e085a459a60524::t_9fdbc02727013f 8,65-74
+documentation/docs/ingestion/client.md
+  s_e085a459a60524::t_3f0536d9416dca 16-19
+documentation/docs/ingestion/example.md
+  s_e085a459a60524::t_f5220e889187f1 88
+documentation/docs/odm/class/aimdata.md
+  s_e085a459a60524::t_776838a409248b 1-21
+api/test/unit/test_config.py
+  s_e085a459a60524::t_1aae4a5c6d2890 43-62,66-73
+  s_e085a459a60524::t_f8e0791da0ea72 63-65
+ui/src/components/routes/help/markdown/fr/client.md
+  s_e085a459a60524::t_3f0536d9416dca 3-4
+documentation/docs/installation/default_configuration.md
+  s_e085a459a60524::t_ace1fc66502ab8 161-175
+api/test/unit/services/test_annotation_queue_service.py
+  s_e085a459a60524::t_566c511b05fe39 711-747
+  s_e085a459a60524::t_0aab9c81f35b58 12,177
+  s_e085a459a60524::t_8dc7a0613ce27e 98,312-313,416-449
+  s_e085a459a60524::t_81ba25ce9f9a63 180-181,183-194,196,198-199,202-205,404-413
+  s_e085a459a60524::t_19387c92bdc906 318-340,371-403,414-415
+  s_e085a459a60524::t_f88f4bb093c7a6 182,195,197,200-201
+  s_e085a459a60524::t_894d5400e2c4e7 206-311,450-451
+  s_e085a459a60524::t_78a4e411248427 33-39,41,43-45,47-71,73-78,157-166,168-176
+  s_e085a459a60524::t_f465034f2549ea 40,46,100,104,109-111
+  s_e085a459a60524::t_adb5c08641a61e 94-97,99,101-103,105-108,112,167
+  s_e085a459a60524::t_f5c5230992cd63 113-121
+  s_e085a459a60524::t_722f68d68d46ec 314-317,341-370
+  s_e085a459a60524::t_4a0028be1c11c6 19,28,89-91,527-528
+  s_e085a459a60524::t_ee1a03ce63a9f3 1,42
+  s_8ec9ee7c133b20::t_82059ca1a80bc5 92-93,178-179
+mcp/howler_mcp/tools.py
+  s_e085a459a60524::t_3f0536d9416dca 449-450,461
+documentation/docs/installation/configuration.md
+  s_e085a459a60524::t_3ae06f7f77cd74 306-324
+api/howler/services/aim_service.py
+  s_e085a459a60524::t_9d26ed4e488ef5 32,310
+  s_e085a459a60524::t_e45cef53ba53b1 127-142,150-151,165,168-195,214-215,304-305
+  s_e085a459a60524::t_36740e4c6d8c82 1-31,33-88,98-100,102-105,107,109-112,114-117,119-122,124-125,143-149,154-163,167,196-213,216-217,219-220,235,240,264-265,277-278,280-291,293-303,306-309,311-321
+  s_e085a459a60524::t_bcecb4f8198278 126,152,279,292
+  s_e085a459a60524::t_20a7c648f7013a 89-97,101,106,108,113,118,123,153,164,166,218
+  s_e085a459a60524::t_aae7d044582ca8 221-234,236-239,241-263,266-276
+documentation/docs/ingestion/client.fr.md
+  s_e085a459a60524::t_3f0536d9416dca 16-19
+api/test/integration/service/test_annotation_aim.py
+  s_e085a459a60524::t_01c1edca820210 1,3-100
+  s_e085a459a60524::t_1f143abe8a2201 2
+  s_e085a459a60524::t_1c0b4612fab0ee 101-132
+  s_e085a459a60524::t_33142a067b4e8d 133-136
+documentation/docs/developer/client.fr.md
+  s_e085a459a60524::t_3f0536d9416dca 17-20
+documentation/docs/odm/class/howlerdata.md
+  s_e085a459a60524::t_1f97c682a4d40b 22-23
+ui/src/components/routes/help/markdown/en/client.md
+  s_e085a459a60524::t_3f0536d9416dca 5-6
+api/howler/odm/models/howler_data.py
+  s_e085a459a60524::t_43198c4e89d403 143
+  s_e085a459a60524::t_c52aa8c0ae74f2 149
+  s_e085a459a60524::t_ef3ef5de6ba868 133-142,144-148,199-208
+api/howler/services/annotation_queue_service.py
+  s_e085a459a60524::t_ff078860d90a7b 17,114,122,125-130,138-147,151,155,269-301
+  s_e085a459a60524::t_741924dc9b192d 3,37,154,173-184,201
+  s_e085a459a60524::t_4a106608b2f46e 153,169,185-193
+  s_e085a459a60524::t_6c25604cc44ec8 161-167,170-171,194-200,202-227
+  s_e085a459a60524::t_5a2f2d63f1c858 305,329,384-385
+  s_e085a459a60524::t_5feae0fa522a72 302-303
+api/howler/odm/models/config.py
+  s_e085a459a60524::t_6268c761c24f05 505-508,514
+  s_e085a459a60524::t_ff1e6b93bfd6a8 558-559
+  s_e085a459a60524::t_33d2dddacec813 3,490-504,516-532
+  s_e085a459a60524::t_ed4e8ce98082ca 6,509-513,515
+  s_8ec9ee7c133b20::t_0fcad6fe64f1bb 533-534
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "23c58ce471c664986b738fbdee6d0e65727b6d9f",
+  "prompts": {},
+  "sessions": {
+    "s_8ec9ee7c133b20": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3de90b8cffe281d5KcbbISKk7",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_e085a459a60524": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3dc6029effek6bY3VeT4o9qQe",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
