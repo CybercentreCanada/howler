@@ -1,0 +1,71 @@
+api/test/integration/api/test_annotation_api.py
+  s_2142a32927e1c8::t_190f369064e2b6 2164
+  s_2142a32927e1c8::t_aa5792d00b5ce1 2165
+ui/src/models/entities/generated/ApiType.d.ts
+  s_2142a32927e1c8::t_a688a6ee0d7ca9 75
+ui/src/models/entities/generated/Clue.d.ts
+  s_2142a32927e1c8::t_a688a6ee0d7ca9 1-8
+ui/src/models/entities/generated/Hit.d.ts
+  s_2142a32927e1c8::t_94b80896d84a3d 50
+  s_2142a32927e1c8::t_a688a6ee0d7ca9 6
+ui/src/models/entities/generated/UserUser.d.ts
+  s_2142a32927e1c8::t_a688a6ee0d7ca9 10
+api/test/unit/test_generate_classes.py
+  s_2142a32927e1c8::t_418e61eb10857b 100-113
+  s_2142a32927e1c8::t_cc67c1213c3a6a 44,55-64
+  s_2142a32927e1c8::t_f7cd362840ae2b 14,38-40,42-43,45-54,65-78
+  s_2142a32927e1c8::t_655fcdc81fce1b 79-99
+ui/src/models/entities/generated/Event.d.ts
+  s_2142a32927e1c8::t_94b80896d84a3d 7,84
+api/build_scripts/generate_classes.py
+  s_2142a32927e1c8::t_3dda457f8dc0e4 154,199,218,220,249,252-253
+  s_2142a32927e1c8::t_f4a3886914690a 382
+  s_2142a32927e1c8::t_9392b1779c9f78 219,245,248,250
+  s_2142a32927e1c8::t_42b049c5057ff2 685
+  s_2142a32927e1c8::t_ce6387b4de10c5 226
+  s_2142a32927e1c8::t_a562dcc2c5c5c3 131
+  s_2142a32927e1c8::t_e6fd33b44d9353 383-386
+  s_2142a32927e1c8::t_dd3f5a26685ee9 137,200,208,231-232,311-334
+  s_2142a32927e1c8::t_b2d287b3e96792 335-336
+ui/src/models/entities/generated/Type.d.ts
+  s_2142a32927e1c8::t_a688a6ee0d7ca9 1-7
+ui/src/models/entities/generated/Enrichment.d.ts
+  s_2142a32927e1c8::t_94b80896d84a3d 5-6
+api/howler/odm/random_data.py
+  s_2142a32927e1c8::t_cd83d053fc5926 764
+  s_2142a32927e1c8::t_2f22f476a17cd2 710
+  s_2142a32927e1c8::t_bbf93a5b48ef79 762-763,766-767
+  s_2142a32927e1c8::t_0fa9e166abc62b 765
+  s_2142a32927e1c8::t_2b888257bd4551 780-789
+  s_2142a32927e1c8::t_e0f20c5b1db0b1 43,771-779
+ui/src/models/entities/generated/Case.d.ts
+  s_2142a32927e1c8::t_94b80896d84a3d 2,15
+  s_2142a32927e1c8::t_a688a6ee0d7ca9 19
+ui/src/models/entities/generated/Threat.d.ts
+  s_2142a32927e1c8::t_94b80896d84a3d 3,13
+ui/src/models/entities/generated/Dashboard.d.ts
+  s_2142a32927e1c8::t_a688a6ee0d7ca9 5-7
+docs/adr/0007-live-api-typescript-model-generation.md
+  s_2142a32927e1c8::t_dd18d4d5240280 19-49
+  s_2142a32927e1c8::t_1f248b2697a8f1 16-18,50-77
+ui/src/models/entities/generated/ThreatEnrichment.d.ts
+  s_2142a32927e1c8::t_94b80896d84a3d 1,8
+ui/src/plugins/clue/utils.ts
+  s_2142a32927e1c8::t_aa5792d00b5ce1 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e194c36c513aae6949a6015eb3f6ccc55cfeee19",
+  "prompts": {},
+  "sessions": {
+    "s_2142a32927e1c8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3d5cea10ffenDa1B1jo42YKUX",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
