@@ -1,0 +1,31 @@
+mcp/build_scripts/type_check.py
+  s_59e1519f7b75a8::t_9d28421e7e3fa3 1-2,4-7,10-14,16-19
+  s_59e1519f7b75a8::t_db530cfa598ad6 3,8-9,15
+.github/workflows/mcp-workflow.yml
+  s_59e1519f7b75a8::t_a46e05bf5a97d5 88-124,128
+mcp/.basedpyright/baseline.json
+  s_59e1519f7b75a8::t_a46e05bf5a97d5 1-38
+mcp/README.md
+  s_59e1519f7b75a8::t_a46e05bf5a97d5 171-175
+mcp/pyproject.toml
+  s_59e1519f7b75a8::t_362d8ce129e23a 41-42,47-58
+  s_59e1519f7b75a8::t_a46e05bf5a97d5 124
+mcp/poetry.lock
+  s_59e1519f7b75a8::t_859fb73b5d9b7a 77-91,1298-1316,2204-2231,2532
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3746e08d9a3452b556b392c8eb29e728fa58b89e",
+  "prompts": {},
+  "sessions": {
+    "s_59e1519f7b75a8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3e2aad9effebtoQHFUpUDLE0E",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
