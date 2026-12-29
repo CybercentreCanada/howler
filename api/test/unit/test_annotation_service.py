@@ -375,3 +375,36 @@ def test_get_annotation_hides_record_excluded_by_custom_access_control(monkeypat
         "ann-1", access_control=user_service.resolve_user_access_control(user), version="v1"
     )
     ds.hit.get.assert_not_called()
+
+
+def test_delete_target_annotations_emits_deleted_event_before_removing_matching_annotations(monkeypatch):
+    """Target cleanup emits a minimal event while each annotation is still addressable for socket ACL checks."""
+    ds = MagicMock()
+    annotation = {
+        "annotation_id": "ann-1",
+        "link": {"type": "hit", "id": "hit-1", "ref": "$hit:hit-1"},
+        "classification": CLASSIFICATION.UNRESTRICTED,
+        "owner": "analyst",
+    }
+    ds.annotation.stream_search.return_value = iter([{"annotation_id": "ann-1"}])
+    ds.annotation.multiget.return_value = [(annotation, "v1")]
+    ds.user.stream_search.return_value = iter([])
+    emit = MagicMock(side_effect=lambda *_args: ds.annotation.delete_by_search_object.assert_not_called())
+    monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
+
+    annotation_service.delete_target_annotations("hit", ["hit-1"], ds=ds)
+
+    emit.assert_called_once_with(
+        "annotations",
+        {
+            "action": "deleted",
+            "annotation": {
+                "annotation_id": "ann-1",
+                "link": annotation["link"],
+                "classification": CLASSIFICATION.UNRESTRICTED,
+            },
+            "version": "v1",
+            "_authorized_filters": [],
+        },
+    )
+    ds.annotation.delete_by_search_object.assert_called_once()

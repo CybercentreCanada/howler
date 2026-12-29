@@ -26,6 +26,7 @@ from howler.security.utils import is_classification_accessible
 from howler.services import comms_service, config_service, user_service
 from howler.utils.chunk import chunk
 from howler.utils.isotime import now_as_iso
+from howler.utils.str_utils import sanitize_lucene_query
 
 VALID_PATH_REGEX = r"[A-Za-z0-9_@-]+(?:\.[A-Za-z0-9_@-]+)*"
 SEARCH_DETAIL_FIELDS = frozenset({"snapshot.original_state", "snapshot.original_version", "log"})
@@ -573,6 +574,68 @@ def cleanup_deleted_targets(
         delete_target_annotations(target_type, deleted_ids, refresh=refresh, ds=ds)
 
 
+def emit_deleted(
+    annotation: Annotation | dict[str, Any],
+    version: str,
+    *,
+    authorized_filters: list[str | None] | None = None,
+) -> None:
+    """Emit the minimal deleted event while the stored revision is still available for socket ACL checks.
+
+    Args:
+        annotation: The annotation that is about to be deleted.
+        version: Version token for the stored annotation revision.
+        authorized_filters: Optional access-control filters that matched this annotation before its deletion.
+    """
+    annotation_data = annotation.as_primitives() if isinstance(annotation, Annotation) else annotation
+    event: dict[str, Any] = {
+        "action": "deleted",
+        "annotation": {
+            "annotation_id": annotation_data["annotation_id"],
+            "link": annotation_data["link"],
+            "classification": annotation_data["classification"],
+        },
+        "version": version,
+    }
+    if authorized_filters is not None:
+        event["_authorized_filters"] = authorized_filters
+    comms_service.emit("annotations", event)
+
+
+def _active_reader_access_controls(store: HowlerDatastore) -> set[str | None]:
+    """Collect unique access filters for active socket readers before annotation deletion."""
+    user_ids = [user["uname"] for user in store.user.stream_search("*:*", fl="uname", as_obj=False)]
+    access_controls: set[str | None] = set()
+    for user_id_chunk in chunk(user_ids, 200):
+        readers = store.user.multiget(user_id_chunk, as_dictionary=False, as_obj=True, error_on_missing=False)
+        for reader in readers:
+            if reader.is_active and {"user", "admin"}.intersection(reader.type):
+                access_controls.add(user_service.resolve_user_access_control(reader))
+    return access_controls
+
+
+def _authorized_deleted_filters(
+    store: HowlerDatastore,
+    annotation_id: str,
+    version: str,
+    access_controls: set[str | None],
+) -> list[str | None]:
+    """Return reader filters that matched a specific annotation revision before deletion."""
+    authorized_filters: list[str | None] = []
+    for access_control in access_controls:
+        if access_control is None:
+            authorized_filters.append(None)
+            continue
+        try:
+            if store.annotation.exists(annotation_id, access_control=access_control, version=version):
+                authorized_filters.append(access_control)
+        except Exception:
+            logger.warning(
+                "Failed to evaluate a reader filter for annotation %s deletion", annotation_id, exc_info=True
+            )
+    return authorized_filters
+
+
 def delete_target_annotations(
     target_type: Literal["hit", "event"],
     target_ids: Iterable[str],
@@ -595,6 +658,41 @@ def delete_target_annotations(
     store = ds if ds is not None else datastore()
     store.annotation.refresh_all()
     effective_refresh = refresh or "true"
+
+    annotation_ids: list[str] = []
+    for target_id_chunk in chunk(ids, 200):
+        target_ids_query = " OR ".join(f'"{sanitize_lucene_query(target_id)}"' for target_id in target_id_chunk)
+        annotation_ids.extend(
+            annotation["annotation_id"]
+            for annotation in store.annotation.stream_search(
+                f"link.type:{target_type} AND link.id:({target_ids_query})", fl="annotation_id", as_obj=False
+            )
+        )
+
+    access_controls: set[str | None] | None = set()
+    if annotation_ids:
+        try:
+            access_controls = _active_reader_access_controls(store)
+        except Exception:
+            logger.exception("Failed to collect socket reader access controls before annotation deletion")
+            access_controls = None
+
+    for annotation_id_chunk in chunk(annotation_ids, 200):
+        annotations = store.annotation.multiget(
+            annotation_id_chunk,
+            as_dictionary=False,
+            as_obj=False,
+            error_on_missing=False,
+            version=True,
+        )
+        for annotation, version in annotations:
+            authorized_filters = None
+            if access_controls is not None:
+                authorized_filters = _authorized_deleted_filters(
+                    store, annotation["annotation_id"], version, access_controls
+                )
+            emit_deleted(annotation, version, authorized_filters=authorized_filters)
+
     for id_chunk in chunk(ids, 200):
         cast("Any", store.annotation.delete_by_search_object)(
             {
