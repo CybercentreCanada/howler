@@ -33,43 +33,7 @@ log.basicConfig(level=log.INFO)
 # randomized data added to each of the endpoints we want to pull from, so we can validate the model we create.
 API_PATH = "http://localhost:5000/api/v1/"
 
-# We'll try and find the howler client and howler-ui paths this way
-howler_client_default_path = None
-howler_ui_default_path = None
-exclude = [
-    "node_modules",
-    "env",
-    "venv",
-    "pkg",
-    "plugins",
-    "snap",
-    "build",
-    "src",
-    "target",
-    "master_modules",
-]
-
-# Let's walk the user's home directory and find the howler client and howler ui repos
-for root, dirs, files in os.walk(os.environ["HOME"]):
-    # We've found what we needed, stop iteration
-    if howler_client_default_path and howler_ui_default_path:
-        break
-
-    # Remove any unnecessary child folders
-    dirs[:] = [d for d in dirs if (not d.startswith(".") or d == ".git") and d not in exclude]
-
-    # Found the howler ui! Remove child dirs and continue
-    if re.search(r"howler[-_]ui([-_]internal)?$", root) and ".git" in dirs:
-        howler_ui_default_path = root
-        dirs[:] = []
-        continue
-
-    # If this isn't either the howler ui or client, but is a git repo, don't bother checking the child dirs
-    if ".git" in dirs:
-        dirs[:] = []
-        continue
-
-# Where should we place the generated classes?
+# The generator runs from the API package and writes into its sibling UI checkout.
 HOWLER_UI_PATH = (Path(__file__).parent.parent.parent / "ui").resolve()
 TS_GENERATED_PATH = HOWLER_UI_PATH / "src/models/entities/generated"
 
