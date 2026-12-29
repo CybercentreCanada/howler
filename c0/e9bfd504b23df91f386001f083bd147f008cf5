@@ -1,0 +1,43 @@
+client/README.md
+  s_45d9edb7b10c1d::t_94086e49539222 240-242
+client/build_scripts/mypy_check.py
+  s_45d9edb7b10c1d::t_370942dd71fc3e 1-19
+documentation/docs/developer/client.fr.md
+  s_45d9edb7b10c1d::t_94086e49539222 552,554-555
+  s_45d9edb7b10c1d::t_dbdf9b724e58fe 520-521
+.github/workflows/client-workflow.yml
+  s_45d9edb7b10c1d::t_94086e49539222 82,92-97
+client/pyproject.toml
+  s_45d9edb7b10c1d::t_7e13d36ffeb224 54-57
+  s_45d9edb7b10c1d::t_94086e49539222 51-52
+  s_45d9edb7b10c1d::t_7fa2b70f5e8963 58-70
+  s_45d9edb7b10c1d::t_370942dd71fc3e 178-179,195
+  s_45d9edb7b10c1d::t_9e216158af7e9f 53
+client/.basedpyright/baseline.json
+  s_45d9edb7b10c1d::t_36e36bc3bea2f1 1-114
+client/build_scripts/type_check.py
+  s_45d9edb7b10c1d::t_370942dd71fc3e 5-6,10-11
+documentation/docs/developer/client.md
+  s_45d9edb7b10c1d::t_dbdf9b724e58fe 18-19
+  s_45d9edb7b10c1d::t_94086e49539222 50,52-53
+client/README.fr.md
+  s_45d9edb7b10c1d::t_35818a8d7acdba 241-243
+client/poetry.lock
+  s_45d9edb7b10c1d::t_5ad93087a8bc49 15-29,747-765,1470-1497,1594
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c0e9bfd504b23df91f386001f083bd147f008cf5",
+  "prompts": {},
+  "sessions": {
+    "s_45d9edb7b10c1d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3e2aebe0ffe8fVbHS27ysrKsz",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
