@@ -64,6 +64,28 @@ def test_ilm_delete_targets_the_concrete_index_and_reports_actual_deletion(found
         datastore.client.delete.assert_not_called()
 
 
+def test_ilm_update_of_a_missing_document_returns_false_without_issuing_a_request():
+    collection, datastore = _make_ilm_collection()
+    concrete_index = f"{collection.name}-000003"
+    collection.index_name = concrete_index
+    datastore.client.indices.get_alias.return_value = _alias(collection.name, concrete_index)
+    datastore.client.mget.return_value = {
+        "docs": [
+            {
+                "_index": concrete_index,
+                "_id": "hit-1",
+                "found": False,
+                "_source": None,
+                "_seq_no": 7,
+                "_primary_term": 2,
+            }
+        ]
+    }
+
+    assert collection.update("hit-1", [(collection.UPDATE_SET, "value", "x")]) is False
+    datastore.client.update.assert_not_called()
+
+
 @pytest.mark.parametrize(
     ("deleted_ids", "expected"),
     [(set(), False), ({"hit-success"}, False), ({"hit-failed", "hit-success"}, True)],
