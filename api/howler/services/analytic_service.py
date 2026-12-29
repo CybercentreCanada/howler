@@ -117,6 +117,23 @@ def merge_aim_profile(
     Raises:
         HowlerValueError: If the update is not an object or its merged profile is invalid.
     """
+    merged_override = _merge_aim_profile_values(current_override, requested_override)
+
+    effective_profile = config.system.aim.default_profile.model_dump(mode="python")
+    effective_profile.update(merged_override or {})
+    try:
+        AimProfile.model_validate(effective_profile)
+    except ValidationError as exc:
+        raise HowlerValueError(f"aim_profile: {exc}") from exc
+
+    return merged_override or None
+
+
+def _merge_aim_profile_values(
+    current_override: dict[str, Any] | None,
+    requested_override: Any,
+) -> dict[str, Any] | None:
+    """Apply a partial profile update without validating the effective profile."""
     if requested_override is None:
         return None
     if not isinstance(requested_override, dict):
@@ -137,14 +154,6 @@ def merge_aim_profile(
             merged_override.pop(field, None)
         else:
             merged_override[field] = value
-
-    effective_profile = config.system.aim.default_profile.model_dump(mode="python")
-    effective_profile.update(merged_override)
-    try:
-        AimProfile.model_validate(effective_profile)
-    except ValidationError as exc:
-        raise HowlerValueError(f"aim_profile: {exc}") from exc
-
     return merged_override or None
 
 
@@ -159,23 +168,28 @@ def aim_profile_override_would_change(
         requested_override: Partial update, or None to clear all overrides.
     """
     current_values = {key: value for key, value in (current_override or {}).items() if value is not None}
-    if requested_override is None:
-        return bool(current_values)
-    if not isinstance(requested_override, dict):
+    try:
+        merged_override = _merge_aim_profile_values(current_override, requested_override)
+    except HowlerValueError:
         return True
+    return (merged_override or {}) != current_values
 
-    requested_values = cast(dict[str, Any], requested_override)
-    valid_fields = set(cast(dict[str, Any], AimProfile.model_fields))
-    if set(requested_values) - valid_fields:
+
+def can_update_aim_profile(analytic: Analytic, user: User, requested_override: Any) -> bool:
+    """Check whether a user may change the analytic's AIM profile override.
+
+    Args:
+        analytic: Analytic whose current profile and ownership are checked.
+        user: Authenticated requester.
+        requested_override: Requested partial AIM profile update.
+
+    Returns:
+        Whether the request is a no-op or the requester is an owner, contributor, or admin.
+    """
+    current_override = analytic.aim_profile.as_primitives() if analytic.aim_profile is not None else None
+    if not aim_profile_override_would_change(current_override, requested_override):
         return True
-
-    merged_override = dict(current_values)
-    for field, value in requested_values.items():
-        if value is None:
-            merged_override.pop(field, None)
-        else:
-            merged_override[field] = value
-    return merged_override != current_values
+    return user.uname == analytic.owner or user.uname in analytic.contributors or "admin" in user.type
 
 
 def update_analytic_from_request(

@@ -119,24 +119,49 @@ def _resolve_update_override(
     override_change = requested_override.get("tier_override")
     reason_change = requested_override.get("tier_override_reason")
     clearing = override_change is not None and override_change[0] == "DELETE"
+    reason_deleted = reason_change is not None and reason_change[0] == "DELETE"
+    return _resolve_override_values(
+        current_override=current_override,
+        override_present=override_change is not None,
+        proposed_override=None if clearing else override_change[1] if override_change is not None else None,
+        clearing=clearing,
+        reason_present=reason_change is not None,
+        proposed_reason=reason_change[1] if reason_change is not None and not reason_deleted else None,
+        reason_deleted=reason_deleted,
+        clear_reason_error="Cannot set a reason while clearing the tier override",
+    )
 
+
+def _resolve_override_values(
+    *,
+    current_override: Any,
+    override_present: bool,
+    proposed_override: Any,
+    clearing: bool,
+    reason_present: bool,
+    proposed_reason: Any,
+    reason_deleted: bool = False,
+    clear_reason_error: str = "Clearing the tier override also clears its reason",
+) -> tuple[Any, Any]:
+    """Apply the shared tier override set, clear, and reason-only validation rules."""
     if clearing:
-        if reason_change is not None and reason_change[0] == "SET":
-            raise HowlerValueError("Cannot set a reason while clearing the tier override")
+        if reason_present and proposed_reason is not None:
+            raise HowlerValueError(clear_reason_error)
         return None, None
-    if override_change is not None:
-        next_override = _validate_tier_override(override_change[1])
-        if reason_change is None or reason_change[0] != "SET":
+
+    if override_present:
+        next_override = _validate_tier_override(proposed_override)
+        if not reason_present:
             raise HowlerValueError("Setting howler.aim.tier_override requires a reason in the same request")
-        return next_override, _validate_tier_override_reason(reason_change[1])
-    if reason_change is None:
+        return next_override, _validate_tier_override_reason(proposed_reason)
+
+    if not reason_present:
         raise HowlerValueError("Invalid howler.aim override update")
-    if reason_change[0] == "DELETE":
+    if reason_deleted:
         raise HowlerValueError("Clearing howler.aim.tier_override_reason requires clearing the override")
     if current_override is None:
         raise HowlerValueError("A tier override reason requires an active tier override")
-
-    return current_override, _validate_tier_override_reason(reason_change[1])
+    return current_override, _validate_tier_override_reason(proposed_reason)
 
 
 def _validate_tier_override(value: Any) -> int:
@@ -208,8 +233,13 @@ def prepare_aim_overwrite(
 
     old_override = current_flat.get(override_key)
     old_reason = current_flat.get(reason_key)
-    proposed_override, proposed_reason = _resolve_overwrite_override(
-        requested_aim, old_override, old_reason, override_present, reason_present
+    proposed_override, proposed_reason = _resolve_override_values(
+        current_override=old_override,
+        override_present=override_present,
+        proposed_override=requested_aim.get(override_key),
+        clearing=override_present and requested_aim.get(override_key) is None,
+        reason_present=reason_present,
+        proposed_reason=requested_aim.get(reason_key),
     )
     normalized = dict(merged_record)
     if proposed_override is None:
@@ -246,34 +276,3 @@ def _validate_aim_overwrite_fields(
             continue
         if field not in AIM_OWNED_FIELDS or value != current_fields.get(key):
             raise HowlerValueError(f"Cannot change computed field {key}")
-
-
-def _resolve_overwrite_override(
-    requested_aim: dict[str, Any],
-    current_override: Any,
-    current_reason: Any,
-    override_present: bool,
-    reason_present: bool,
-) -> tuple[Any, Any]:
-    """Validate requested override fields and return their normalized values."""
-    proposed_override = requested_aim.get("howler.aim.tier_override", current_override)
-    proposed_reason = requested_aim.get("howler.aim.tier_override_reason", current_reason)
-
-    if override_present and proposed_override is None:
-        if reason_present and proposed_reason is not None:
-            raise HowlerValueError("Clearing the tier override also clears its reason")
-        return None, None
-    if override_present:
-        if type(proposed_override) is not int or not 0 <= proposed_override <= 6:
-            raise HowlerValueError("howler.aim.tier_override must be an integer from 0 to 6")
-        if not reason_present:
-            raise HowlerValueError("Setting howler.aim.tier_override requires a reason in the same request")
-        if not isinstance(proposed_reason, str) or not proposed_reason.strip():
-            raise HowlerValueError("howler.aim.tier_override_reason must be a non-empty string")
-        return proposed_override, proposed_reason
-
-    if current_override is None:
-        raise HowlerValueError("A tier override reason requires an active tier override")
-    if not isinstance(proposed_reason, str) or not proposed_reason.strip():
-        raise HowlerValueError("howler.aim.tier_override_reason must be a non-empty string")
-    return current_override, proposed_reason

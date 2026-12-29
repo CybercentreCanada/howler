@@ -320,6 +320,9 @@ def overwrite_hit(
 
     Instead of providing a list of operations to run, provide a partial hit object to overwrite many fields at once.
 
+    Unchanged ``howler.aim`` fields may be sent back unchanged. A tier override reason may be edited on its own
+    while an override is active; changing only the reason still updates the record and audit log.
+
     Variables:
     id       => Id of the hit you would like to update
 
@@ -390,6 +393,9 @@ def update_hit(
     **kwargs,
 ):
     """Update a hit.
+
+    A tier override reason may be edited on its own while an override is active; changing only the reason still
+    updates the record and audit log.
 
     Variables:
     id       => Id of the hit you would like to update

@@ -465,7 +465,7 @@ class TestILMAimUpdates:
         updated_ids, failed_ids = aim_service.update_records_aim(
             collection,
             "hit",
-            [(record_id, current_record, version, calculated_aim)],
+            [aim_service.AimUpdate(record_id, current_record, version, calculated_aim)],
         )
 
         assert updated_ids == [record_id]

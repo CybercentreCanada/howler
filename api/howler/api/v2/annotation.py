@@ -4,16 +4,16 @@ from typing import Any, Literal, cast
 
 from flask import request
 
-from howler.api import bad_request, conflict, created, forbidden, make_subapi_blueprint, not_found, ok
+from howler.api import bad_request, conflict, created, make_subapi_blueprint, not_found, ok
 from howler.api.v1.utils.etag import add_etag
 from howler.api.v1.utils.params import parse_parameters, parse_refresh
-from howler.common.exceptions import ForbiddenException, HowlerValueError, NotFoundException, VersionConflict
+from howler.common.exceptions import HowlerValueError, NotFoundException
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import SearchException, VersionConflictException
 from howler.odm.models.annotation import Annotation
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import annotation_link_service, annotation_service, etag_service
+from howler.services import annotation_api_service, annotation_link_service, annotation_service
 
 annotation_api = make_subapi_blueprint("annotation", api_version=2)
 annotation_api._doc = "Create and read annotations on hits and events"  # type: ignore
@@ -79,14 +79,20 @@ def create_annotation(user: User, refresh: Literal["true", "false", "wait_for"] 
 
 @generate_swagger_docs()
 @annotation_api.route("/", methods=["DELETE"], strict_slashes=False)
-@api_login(required_priv=["W"])
+@api_login(required_priv=["W"], required_type=ANNOTATION_CREATE_TYPES)
 @parse_parameters(refresh=parse_refresh)
 def delete_annotations(
     user: User,
     refresh: Literal["true", "false", "wait_for"] | None = None,
     **kwargs: Any,
 ):
-    """Delete annotations individually after checking each owner/admin permission."""
+    """Delete annotations individually after checking each owner/admin permission.
+
+    Args:
+        user: Authenticated owner or administrator.
+        refresh: Datastore refresh policy.
+        kwargs: Additional request arguments injected by decorators.
+    """
     if not request.is_json:
         return bad_request(err="annotation: expected an object with an ids list")
     raw_body: Any = cast(Any, request.get_json(silent=True))
@@ -178,9 +184,10 @@ def list_target_annotations(target_type: str, target_id: str, user: User, **kwar
 
 @generate_swagger_docs()
 @annotation_api.route("/<id>", methods=["PATCH"])
-@api_login(required_priv=["W"])
-@api_login(required_priv=["R"], audit=False, enforce_quota=False)
+@api_login(required_priv=["W"], required_type=ANNOTATION_CREATE_TYPES)
+@api_login(required_priv=["R"], required_type=ANNOTATION_CREATE_TYPES, audit=False, enforce_quota=False)
 @add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@annotation_api_service.mutation_endpoint
 @parse_parameters(refresh=parse_refresh)
 def update_annotation(
     id: str,
@@ -190,13 +197,16 @@ def update_annotation(
     refresh: Literal["true", "false", "wait_for"] | None = None,
     **kwargs: Any,
 ):
-    """Edit an annotation's editable fields."""
-    if record is None or server_version is None:
-        return not_found(err="Annotation does not exist")
-    try:
-        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
+    """Edit an annotation's editable fields.
+
+    Args:
+        id: Annotation identifier.
+        user: Authenticated owner or administrator.
+        record: The readable annotation loaded with its version by the ETag decorator.
+        server_version: Current annotation version from the ETag decorator.
+        refresh: Datastore refresh policy.
+        kwargs: Additional request arguments injected by decorators.
+    """
     if not request.is_json:
         return bad_request(err="annotation: must be a JSON object")
     raw_data: Any = cast(Any, request.get_json(silent=True))
@@ -204,18 +214,9 @@ def update_annotation(
         return bad_request(err="annotation: must be a JSON object")
     data = cast(dict[str, Any], raw_data)
 
-    try:
-        updated, version = annotation_service.update_annotation(
-            record, server_version, data, user=user, refresh=refresh
-        )
-    except ForbiddenException as exc:
-        return forbidden(err=str(exc))
-    except HowlerValueError as exc:
-        return bad_request(err=str(exc))
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
-    except VersionConflictException:
-        return conflict(err="Annotation version conflict")
+    updated, version = annotation_service.update_annotation(
+        cast(Annotation, record), cast(str, server_version), data, user=user, refresh=refresh
+    )
     return ok(updated), version
 
 
@@ -224,6 +225,7 @@ def update_annotation(
 @api_login(required_priv=["W"], required_type=ANNOTATION_CREATE_TYPES)
 @api_login(required_priv=["R"], required_type=ANNOTATION_CREATE_TYPES, audit=False, enforce_quota=False)
 @add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@annotation_api_service.mutation_endpoint
 @parse_parameters(refresh=parse_refresh)
 def vote_annotation(
     id: str,
@@ -243,12 +245,6 @@ def vote_annotation(
         refresh: Datastore refresh policy.
         kwargs: Additional request arguments injected by decorators.
     """
-    if record is None or server_version is None:
-        return not_found(err="Annotation does not exist")
-    try:
-        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
     if not request.is_json:
         return bad_request(err="verdict: must be a JSON object")
     raw_data: Any = cast(Any, request.get_json(silent=True))
@@ -260,23 +256,14 @@ def vote_annotation(
         field = sorted(invalid_fields)[0]
         return bad_request(err=f"verdict.{field}: field is not editable")
 
-    try:
-        updated, version = annotation_service.vote_annotation(
-            record,
-            server_version,
-            vote=data.get("vote"),
-            rationale=data.get("rationale"),
-            user=user,
-            refresh=refresh,
-        )
-    except ForbiddenException as exc:
-        return forbidden(err=str(exc))
-    except HowlerValueError as exc:
-        return bad_request(err=str(exc))
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
-    except VersionConflictException:
-        return conflict(err="Annotation version conflict")
+    updated, version = annotation_service.vote_annotation(
+        cast(Annotation, record),
+        cast(str, server_version),
+        vote=data.get("vote"),
+        rationale=data.get("rationale"),
+        user=user,
+        refresh=refresh,
+    )
     return ok(updated), version
 
 
@@ -285,6 +272,7 @@ def vote_annotation(
 @api_login(required_priv=["W"], required_type=ANNOTATION_CREATE_TYPES)
 @api_login(required_priv=["R"], required_type=ANNOTATION_CREATE_TYPES, audit=False, enforce_quota=False)
 @add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@annotation_api_service.mutation_endpoint
 @parse_parameters(refresh=parse_refresh)
 def delete_own_verdict(
     id: str,
@@ -304,21 +292,9 @@ def delete_own_verdict(
         refresh: Datastore refresh policy.
         kwargs: Additional request arguments injected by decorators.
     """
-    if record is None or server_version is None:
-        return not_found(err="Annotation does not exist")
-    try:
-        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
-
-    try:
-        updated, version = annotation_service.delete_verdict(record, server_version, user=user, refresh=refresh)
-    except ForbiddenException as exc:
-        return forbidden(err=str(exc))
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
-    except VersionConflictException:
-        return conflict(err="Annotation version conflict")
+    updated, version = annotation_service.delete_verdict(
+        cast(Annotation, record), cast(str, server_version), user=user, refresh=refresh
+    )
     return ok(updated), version
 
 
@@ -327,6 +303,7 @@ def delete_own_verdict(
 @api_login(required_priv=["W"], required_type=["admin"])
 @api_login(required_priv=["R"], required_type=["admin"], audit=False, enforce_quota=False)
 @add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@annotation_api_service.mutation_endpoint
 @parse_parameters(refresh=parse_refresh)
 def delete_voter_verdict(
     id: str,
@@ -348,31 +325,18 @@ def delete_voter_verdict(
         refresh: Datastore refresh policy.
         kwargs: Additional request arguments injected by decorators.
     """
-    if record is None or server_version is None:
-        return not_found(err="Annotation does not exist")
-    try:
-        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
-
-    try:
-        updated, version = annotation_service.delete_verdict(
-            record, server_version, user=user, voter=voter, refresh=refresh
-        )
-    except ForbiddenException as exc:
-        return forbidden(err=str(exc))
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
-    except VersionConflictException:
-        return conflict(err="Annotation version conflict")
+    updated, version = annotation_service.delete_verdict(
+        cast(Annotation, record), cast(str, server_version), user=user, voter=voter, refresh=refresh
+    )
     return ok(updated), version
 
 
 @generate_swagger_docs()
 @annotation_api.route("/<id>/lock", methods=["POST"])
-@api_login(required_priv=["W"])
-@api_login(required_priv=["R"], audit=False, enforce_quota=False)
+@api_login(required_priv=["W"], required_type=ANNOTATION_CREATE_TYPES)
+@api_login(required_priv=["R"], required_type=ANNOTATION_CREATE_TYPES, audit=False, enforce_quota=False)
 @add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@annotation_api_service.mutation_endpoint
 @parse_parameters(refresh=parse_refresh)
 def lock_annotation(
     id: str,
@@ -382,22 +346,19 @@ def lock_annotation(
     refresh: Literal["true", "false", "wait_for"] | None = None,
     **kwargs: Any,
 ):
-    """Lock an annotation as its owner."""
-    if record is None or server_version is None:
-        return not_found(err="Annotation does not exist")
-    try:
-        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
+    """Lock an annotation as its owner.
 
-    try:
-        updated, version = annotation_service.lock_annotation(record, server_version, user=user, refresh=refresh)
-    except ForbiddenException as exc:
-        return forbidden(err=str(exc))
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
-    except VersionConflictException:
-        return conflict(err="Annotation version conflict")
+    Args:
+        id: Annotation identifier.
+        user: Authenticated owner or administrator.
+        record: The readable annotation loaded with its version by the ETag decorator.
+        server_version: Current annotation version from the ETag decorator.
+        refresh: Datastore refresh policy.
+        kwargs: Additional request arguments injected by decorators.
+    """
+    updated, version = annotation_service.lock_annotation(
+        cast(Annotation, record), cast(str, server_version), user=user, refresh=refresh
+    )
     return ok(updated), version
 
 
@@ -406,6 +367,7 @@ def lock_annotation(
 @api_login(required_priv=["W"])
 @api_login(required_priv=["R"], audit=False, enforce_quota=False)
 @add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@annotation_api_service.mutation_endpoint
 @parse_parameters(refresh=parse_refresh)
 def unlock_annotation(
     id: str,
@@ -415,30 +377,28 @@ def unlock_annotation(
     refresh: Literal["true", "false", "wait_for"] | None = None,
     **kwargs: Any,
 ):
-    """Unlock an annotation as an administrator."""
-    if record is None or server_version is None:
-        return not_found(err="Annotation does not exist")
-    try:
-        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
+    """Unlock an annotation as an administrator.
 
-    try:
-        updated, version = annotation_service.unlock_annotation(record, server_version, user=user, refresh=refresh)
-    except ForbiddenException as exc:
-        return forbidden(err=str(exc))
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
-    except VersionConflictException:
-        return conflict(err="Annotation version conflict")
+    Args:
+        id: Annotation identifier.
+        user: Authenticated administrator.
+        record: The readable annotation loaded with its version by the ETag decorator.
+        server_version: Current annotation version from the ETag decorator.
+        refresh: Datastore refresh policy.
+        kwargs: Additional request arguments injected by decorators.
+    """
+    updated, version = annotation_service.unlock_annotation(
+        cast(Annotation, record), cast(str, server_version), user=user, refresh=refresh
+    )
     return ok(updated), version
 
 
 @generate_swagger_docs()
 @annotation_api.route("/<id>/recapture", methods=["POST"])
-@api_login(required_priv=["W"])
-@api_login(required_priv=["R"], audit=False, enforce_quota=False)
+@api_login(required_priv=["W"], required_type=ANNOTATION_CREATE_TYPES)
+@api_login(required_priv=["R"], required_type=ANNOTATION_CREATE_TYPES, audit=False, enforce_quota=False)
 @add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@annotation_api_service.mutation_endpoint
 @parse_parameters(refresh=parse_refresh)
 def recapture_annotation(
     id: str,
@@ -448,27 +408,18 @@ def recapture_annotation(
     refresh: Literal["true", "false", "wait_for"] | None = None,
     **kwargs: Any,
 ):
-    """Refresh an annotation's captured value and optionally replace its range."""
-    if record is None or server_version is None:
-        return not_found(err="Annotation does not exist")
-    try:
-        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Annotation")
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
+    """Refresh an annotation's captured value and optionally replace its range.
 
-    try:
-        new_range = annotation_link_service.parse_recapture_body(request.get_data(), is_json=request.is_json)
-        updated, version = annotation_service.recapture_annotation(
-            record, server_version, user=user, new_range=new_range, refresh=refresh
-        )
-    except ForbiddenException as exc:
-        return forbidden(err=str(exc))
-    except NotFoundException as exc:
-        return not_found(err=str(exc))
-    except HowlerValueError as exc:
-        return bad_request(err=str(exc))
-    except VersionConflict as exc:
-        return conflict(err=exc.message)
-    except VersionConflictException:
-        return conflict(err="Annotation version conflict")
+    Args:
+        id: Annotation identifier.
+        user: Authenticated owner or administrator.
+        record: The readable annotation loaded with its version by the ETag decorator.
+        server_version: Current annotation version from the ETag decorator.
+        refresh: Datastore refresh policy.
+        kwargs: Additional request arguments injected by decorators.
+    """
+    new_range = annotation_link_service.parse_recapture_body(request.get_data(), is_json=request.is_json)
+    updated, version = annotation_service.recapture_annotation(
+        cast(Annotation, record), cast(str, server_version), user=user, new_range=new_range, refresh=refresh
+    )
     return ok(updated), version

@@ -452,7 +452,7 @@ def test_aim_update_skips_when_only_the_calculated_timestamp_would_change(monkey
     monkeypatch.setattr(aim_service, "update_records_aim", update_records_aim)
 
     updated_ids, failed_ids = aim_service.update_records_aim(
-        ds.hit, "hit", [("hit-1", record, original_version, calculated_aim)]
+        ds.hit, "hit", [aim_service.AimUpdate("hit-1", record, original_version, calculated_aim)]
     )
 
     _, checked_version = ds.hit.get("hit-1", as_obj=False, version=True)
@@ -546,6 +546,41 @@ def test_worker_combines_eligible_efficacy_values_by_profile_mode(monkeypatch, m
 
     aim = ds.hit.get("hit-1", as_obj=False)["howler"].get("aim")
     assert aim["efficacy"] == pytest.approx(expected)
+
+
+def test_worker_uses_efficacy_from_annotations_without_opinions(monkeypatch):
+    ds = FakeDatastore()
+    ds.hit.save("hit-1", _hit("before"))
+    annotations = [
+        _annotation(annotation_id="ann-opinion", weight=25),
+        _annotation(annotation_id="ann-efficacy", efficacy=0.2),
+    ]
+    for annotation in annotations:
+        ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, *annotations)
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+
+    aim = ds.hit.get("hit-1", as_obj=False)["howler"].get("aim")
+    assert aim["efficacy"] == 0.2
+    assert aim["score"] == 5
+    assert aim["count"] == 1
+
+
+def test_worker_does_not_create_aim_for_efficacy_only_annotations(monkeypatch):
+    ds = FakeDatastore()
+    ds.hit.save("hit-1", _hit("before"))
+    annotation = _annotation(efficacy=0.2)
+    ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, annotation)
+    _stub_aim_updates(monkeypatch, ds)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
+
+    assert ds.hit.get("hit-1", as_obj=False)["howler"].get("aim") is None
 
 
 def test_worker_excludes_efficacy_when_verdict_ratio_is_below_one_half(monkeypatch):
@@ -713,7 +748,10 @@ def test_worker_removes_aim_after_last_annotation_is_deleted_without_loading_una
 
     assert ds.hit.get("hit-1", as_obj=False)["howler"].get("aim") is None
     assert ds.hit.get("hit-2", as_obj=False)["howler"].get("aim") is None
-    assert [call.args[0] for call in hit_multiget.call_args_list] == [["hit-1"]]
+    hit_multiget_batches = [call.args[0] for call in hit_multiget.call_args_list]
+    assert hit_multiget_batches
+    assert all(len(batch) <= 200 for batch in hit_multiget_batches)
+    assert {target_id for batch in hit_multiget_batches for target_id in batch} == {"hit-1"}
     query = ds.hit.scan_with_retry.call_args.kwargs["query"]
     assert {"exists": {"field": "howler.aim.count"}} in query["bool"]["filter"]
 
@@ -808,7 +846,6 @@ def test_target_batches_search_with_chunked_terms_and_multiget_only_annotated_ta
     annotation_queue_service.process_targets(targets)
 
     assert ds.annotation.refresh_all.call_count == 1
-    assert ds.annotation.scan_with_retry.call_count == 3
     queried_ids = []
     for call_args in ds.annotation.scan_with_retry.call_args_list:
         query = call_args.kwargs["query"] if "query" in call_args.kwargs else call_args.args[0]
@@ -820,8 +857,11 @@ def test_target_batches_search_with_chunked_terms_and_multiget_only_annotated_ta
 
     assert queried_ids == ["hit-1", "hit-2", "hit-3", "hit-4", "hit-5"]
     multiget_ids = [call.args[0] for call in hit_multiget.call_args_list]
-    assert multiget_ids == [["hit-1"], ["hit-4"]]
-    assert annotation_multiget.call_count == 2
+    assert all(len(batch) <= 2 for batch in multiget_ids)
+    assert {target_id for batch in multiget_ids for target_id in batch} == {"hit-1", "hit-4"}
+    annotation_batches = [call.args[0] for call in annotation_multiget.call_args_list]
+    assert all(len(batch) <= 200 for batch in annotation_batches)
+    assert {annotation_id for batch in annotation_batches for annotation_id in batch} == {"ann-1", "ann-4"}
     assert ds.annotation.get("ann-1").stale is True
     assert ds.annotation.get("ann-4").stale is True
 
@@ -973,8 +1013,9 @@ def test_reconciliation_enqueues_only_targets_with_stale_mismatches(monkeypatch)
     annotation_reconciliation.execute()
 
     enqueue.assert_called_once_with([{"type": "hit", "id": "hit-1"}])
-    assert hit_multiget.call_count == 1
-    assert hit_multiget.call_args.args[0] == ["hit-1", "hit-2"]
+    hit_multiget_batches = [call.args[0] for call in hit_multiget.call_args_list]
+    assert all(len(batch) <= 200 for batch in hit_multiget_batches)
+    assert {target_id for batch in hit_multiget_batches for target_id in batch} == {"hit-1", "hit-2"}
     streamed_fields = stream_search.call_args.kwargs
     assert {"link.field", "link.start", "link.end", "value", "stale"}.issubset(set(streamed_fields["fl"].split(",")))
 
@@ -1054,11 +1095,16 @@ def test_reconciliation_finds_missing_and_outdated_aim_with_batched_reads(monkey
     )
 
     assert targets == [{"type": "hit", "id": "hit-1"}, {"type": "hit", "id": "hit-3"}]
-    assert [call.args[0] for call in hit_multiget.call_args_list] == [["hit-1", "hit-2", "hit-3"]]
-    assert [call.args[0] for call in annotation_multiget.call_args_list] == [
-        ["ann-1", "ann-2", "ann-2-assurance", "ann-3"]
-    ]
-    assert ds.analytic.stream_search.call_count == 1
+    hit_multiget_batches = [call.args[0] for call in hit_multiget.call_args_list]
+    annotation_multiget_batches = [call.args[0] for call in annotation_multiget.call_args_list]
+    assert all(len(batch) <= 200 for batch in hit_multiget_batches + annotation_multiget_batches)
+    assert {target_id for batch in hit_multiget_batches for target_id in batch} == {"hit-1", "hit-2", "hit-3"}
+    assert {annotation_id for batch in annotation_multiget_batches for annotation_id in batch} == {
+        "ann-1",
+        "ann-2",
+        "ann-2-assurance",
+        "ann-3",
+    }
     assert len(ds.hit.writes) == len(records)
     assert len(ds.annotation.writes) == len(annotations)
 

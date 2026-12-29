@@ -596,9 +596,9 @@ def test_create_bad_name_hits(datastore, login_session):
         headers={"content-type": "application/json"},
     ).json()
 
-    assert len(response["api_warning"]) == 1
-
-    assert response["api_warning"][0].startswith("The value bad.analytic.name")
+    assert len(response["api_warning"]) == 2
+    assert any("howler.score is deprecated" in warning for warning in response["api_warning"])
+    assert any(warning.startswith("The value bad.analytic.name") for warning in response["api_warning"])
 
 
 def test_create_invalid_hits(datastore: HowlerDatastore, login_session):
@@ -1267,9 +1267,10 @@ def test_hit_warnings(datastore: HowlerDatastore, login_session):
         method="POST",
     )
 
-    assert len(result["warnings"]) == 2
-    assert result["warnings"][0].startswith("The value Bad.Name")
-    assert result["warnings"][1].startswith("The value Bad.Detection")
+    assert len(result["warnings"]) == 3
+    assert any("howler.score is deprecated" in warning for warning in result["warnings"])
+    assert any(warning.startswith("The value Bad.Name") for warning in result["warnings"])
+    assert any(warning.startswith("The value Bad.Detection") for warning in result["warnings"])
 
     result = get_api_data(
         session,
@@ -1286,7 +1287,7 @@ def test_hit_warnings(datastore: HowlerDatastore, login_session):
         method="POST",
     )
 
-    assert len(result["warnings"]) == 0
+    assert result["warnings"] == ["howler.score is deprecated."]
 
 
 def test_get_hit_with_metadata(datastore: HowlerDatastore, login_session):

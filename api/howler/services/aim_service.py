@@ -3,8 +3,9 @@
 import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from math import prod
-from typing import Any, Literal, cast
+from typing import Any, Literal, NamedTuple, cast
 
 from pydantic import ValidationError
 
@@ -22,6 +23,24 @@ logger = get_logger(__file__)
 
 AimRecordType = Literal["hit", "event"]
 AnalyticMatches = Mapping[str, Sequence[Analytic]]
+
+
+@dataclass(frozen=True)
+class AnnotationContribution:
+    """An annotation's opinion weight and independently eligible efficacy."""
+
+    weight: float | None
+    efficacy: float | None
+    timestamp: str
+
+
+class AimUpdate(NamedTuple):
+    """One record's current and calculated AIM values for a batched write."""
+
+    record_id: str
+    current_record: dict[str, Any]
+    version: str
+    calculated_aim: dict[str, Any] | None
 
 
 _AIM_SET_SCRIPT = """
@@ -171,14 +190,13 @@ def resolve_effective_profile(
         return default_profile
 
 
-def profile_hash(profile: AimProfile | None = None, record: dict[str, Any] | None = None) -> str:
+def profile_hash(profile: AimProfile | None = None) -> str:
     """Return a stable fingerprint of the effective AIM profile.
 
     Args:
         profile: Profile to fingerprint. The effective system profile is used when omitted.
-        record: Record whose effective profile is being fingerprinted when ``profile`` is omitted.
     """
-    effective_profile = profile or resolve_effective_profile(record)
+    effective_profile = profile or config.system.aim.default_profile
     serialized = json.dumps(effective_profile.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
@@ -209,14 +227,14 @@ def calculate_aim(
         contribution = _calculate_annotation_contribution(annotation)
         if contribution is None:
             continue
-        weight, efficacy, timestamp = contribution
-        count += 1
-        if weight > 0:
-            concern += weight
-        elif weight < 0:
-            assurance += weight
-        if efficacy is not None:
-            eligible_efficacies.append((timestamp, efficacy))
+        if contribution.weight is not None:
+            count += 1
+            if contribution.weight > 0:
+                concern += contribution.weight
+            elif contribution.weight < 0:
+                assurance += contribution.weight
+        if contribution.efficacy is not None:
+            eligible_efficacies.append((contribution.timestamp, contribution.efficacy))
 
     if count == 0:
         return None
@@ -248,16 +266,14 @@ def calculate_aim(
         "calculated_tier": calculated_tier,
         "tier": resolve_effective_tier(effective_tier_fields),
         "count": count,
-        "profile_hash": profile_hash(profile, record),
+        "profile_hash": profile_hash(profile),
     }
 
 
-def _calculate_annotation_contribution(annotation: Annotation) -> tuple[float, float | None, str] | None:
-    """Return an annotation's weighted opinion and any eligible efficacy value."""
+def _calculate_annotation_contribution(annotation: Annotation) -> AnnotationContribution | None:
+    """Return an annotation's opinion weight and independently eligible efficacy."""
     annotation_data = annotation.as_primitives(hidden_fields=True)
     opinion = cast("dict[str, Any] | None", annotation_data.get("opinion"))
-    if opinion is None:
-        return None
 
     support = 0
     refute = 0
@@ -271,20 +287,22 @@ def _calculate_annotation_contribution(annotation: Annotation) -> tuple[float, f
             refute += 1
 
     denominator = 1 + support + refute
-    weight = cast(float, opinion.get("weight", 0.0)) * (1 + support) / denominator
+    weight = cast(float, opinion.get("weight", 0.0)) * (1 + support) / denominator if opinion is not None else None
     efficacy: float | None = None
     efficacy_block = cast("dict[str, Any] | None", annotation_data.get("efficacy"))
     if efficacy_block is not None and (1 + support) / denominator >= 0.5:
         efficacy = cast(float, efficacy_block.get("value", 1.0))
     timestamp = cast(str, annotation_data.get("timestamp") or "")
-    return weight, efficacy, timestamp
+    if weight is None and efficacy is None:
+        return None
+    return AnnotationContribution(weight=weight, efficacy=efficacy, timestamp=timestamp)
 
 
 def resolve_effective_tier(aim: dict[str, Any]) -> int:
-    """Return the record's effective tier, centralizing later override precedence.
+    """Return the record's effective tier, preferring a stored manual override.
 
     Args:
-        aim: AIM fields containing the calculated tier and optionally a future override.
+        aim: AIM fields containing the calculated tier and optionally a manual override.
     """
     override = aim.get("tier_override")
     return cast(int, override if override is not None else aim["calculated_tier"])
@@ -293,7 +311,7 @@ def resolve_effective_tier(aim: dict[str, Any]) -> int:
 def update_records_aim(
     collection: Any,
     record_type: AimRecordType,
-    records: list[tuple[str, dict[str, Any], str, dict[str, Any] | None]],
+    records: list[AimUpdate],
 ) -> tuple[list[str], list[str]]:
     """Apply changed AIM blocks and emit events using at most one write and read batch.
 
@@ -306,12 +324,15 @@ def update_records_aim(
         Changed record IDs and IDs that need a worker retry.
 
     """
-    changes = [entry for entry in records if _aim_differs(entry[1], entry[3])]
+    changes = [entry for entry in records if _aim_differs(entry.current_record, entry.calculated_aim)]
     if not changes:
         return [], []
 
     plan = collection.get_bulk_plan()
-    for record_id, _record, version, calculated_aim in changes:
+    for update in changes:
+        record_id = update.record_id
+        version = update.version
+        calculated_aim = update.calculated_aim
         if calculated_aim is None:
             script = {"lang": "painless", "source": _AIM_DELETE_SCRIPT, "params": {"fields": AIM_OWNED_FIELDS}}
         else:
@@ -345,9 +366,7 @@ def update_records_aim(
             except Exception:
                 logger.exception("Unable to emit the AIM update event for %s %s", record_type, record_id)
 
-    failed_ids = (
-        [] if success else [record_id for record_id, _record, _version, _aim in changes if record_id not in updated_ids]
-    )
+    failed_ids = [] if success else [update.record_id for update in changes if update.record_id not in updated_ids]
     return updated_ids, failed_ids
 
 
@@ -382,7 +401,7 @@ def _aim_differs(record: dict[str, Any], calculated_aim: dict[str, Any] | None) 
         return calculated_aim is not None
 
     if calculated_aim is None:
-        owned_fields = AIM_OWNED_FIELDS
+        owned_fields: tuple[str, ...] = AIM_OWNED_FIELDS
         if current_aim.get("tier_override") is not None:
             owned_fields = tuple(field for field in AIM_OWNED_FIELDS if field != "tier")
         return not current_aim or any(field in current_aim for field in owned_fields)
@@ -404,6 +423,4 @@ def _same_value(current: Any, proposed: Any) -> bool:
     """Compare serialized numeric values without treating integers and floats as different."""
     if isinstance(current, bool) or isinstance(proposed, bool):
         return current is proposed
-    if isinstance(current, (int, float)) and isinstance(proposed, (int, float)):
-        return current == proposed
     return current == proposed

@@ -3,7 +3,7 @@
 import json
 import re
 from collections.abc import Iterable
-from typing import Any, Literal, cast
+from typing import Any, Literal, NamedTuple, cast
 
 from howler.common.exceptions import (
     ForbiddenException,
@@ -33,11 +33,27 @@ from howler.services import (
     comms_service,
     user_service,
 )
+from howler.utils.chunk import chunk
 from howler.utils.isotime import now_as_iso
 from howler.utils.str_utils import sanitize_lucene_query
 
-PreparedAnnotation = tuple[int, Annotation, Any]
-ParsedAnnotation = tuple[int, dict[str, Any], AnnotationLink, Any]
+
+class PreparedAnnotation(NamedTuple):
+    """A validated annotation and its linked target collection."""
+
+    item_index: int
+    annotation: Annotation
+    target_collection: Any
+
+
+class ParsedAnnotation(NamedTuple):
+    """A create request item whose link and target collection are resolved."""
+
+    item_index: int
+    data: dict[str, Any]
+    link: AnnotationLink
+    target_collection: Any
+
 
 logger = get_logger(__file__)
 
@@ -231,30 +247,30 @@ def _build_bulk_annotations(
         data_item = cast(dict[str, Any], item)
         try:
             link = annotation_link_service.read_link(data_item.get("link"))
-            parsed.append((index, data_item, link, _target_collection(ds, link)))
+            parsed.append(ParsedAnnotation(index, data_item, link, _target_collection(ds, link)))
         except HowlerValueError as exc:
             errors[str(index)] = str(exc)
 
     targets_by_type: dict[str, set[str]] = {}
-    for _, _, link, _ in parsed:
-        targets_by_type.setdefault(link.type, set()).add(link.id)
+    for item in parsed:
+        targets_by_type.setdefault(item.link.type, set()).add(item.link.id)
 
     loaded_targets = _multiget_targets(ds, targets_by_type)
     readable_targets = _check_bulk_target_access(user, parsed, loaded_targets)
     prepared: list[PreparedAnnotation] = []
-    for index, item, link, target_collection in parsed:
-        target_key = (link.type, link.id)
+    for item in parsed:
+        target_key = (item.link.type, item.link.id)
         if target_key not in readable_targets:
-            errors[str(index)] = "link.id: target does not exist"
+            errors[str(item.item_index)] = "link.id: target does not exist"
             continue
         try:
             record, target_version = loaded_targets[target_key]
             annotation, target_collection = _construct_annotation(
-                item, user, link, target_collection, record, target_version
+                item.data, user, item.link, item.target_collection, record, target_version
             )
-            prepared.append((index, annotation, target_collection))
+            prepared.append(PreparedAnnotation(item.item_index, annotation, target_collection))
         except HowlerValueError as exc:
-            errors[str(index)] = str(exc)
+            errors[str(item.item_index)] = str(exc)
 
     return prepared, errors
 
@@ -284,7 +300,7 @@ def _check_bulk_target_access(
     loaded_targets: dict[tuple[str, str], tuple[dict[str, Any], str]],
 ) -> set[tuple[str, str]]:
     """Check each loaded target's classification and custom ACL exactly once."""
-    target_collections = {(link.type, link.id): target_collection for _, _, link, target_collection in parsed}
+    target_collections = {(item.link.type, item.link.id): item.target_collection for item in parsed}
     readable: set[tuple[str, str]] = set()
     for target_key, (record, version) in loaded_targets.items():
         target_type, target_id = target_key
@@ -303,11 +319,11 @@ def _write_bulk_annotations(
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Persist a prevalidated batch and emit its creation events."""
     bulk_plan: Any = ds.annotation.get_bulk_plan()
-    for _, annotation, _ in prepared:
-        bulk_plan.add_insert_operation(cast(str, annotation["annotation_id"]), annotation)
+    for item in prepared:
+        bulk_plan.add_insert_operation(cast(str, item.annotation["annotation_id"]), item.annotation)
 
     effective_refresh = "wait_for" if refresh is None else refresh
-    expected_ids = [cast(str, annotation["annotation_id"]) for _, annotation, _ in prepared]
+    expected_ids = [cast(str, item.annotation["annotation_id"]) for item in prepared]
     written_ids = _execute_annotation_bulk(ds, bulk_plan, expected_ids, effective_refresh)
 
     try:
@@ -335,16 +351,17 @@ def _write_bulk_annotations(
     if missing_targets:
         _rollback_bulk_annotations(ds, written_ids)
         errors = {
-            str(index): "link.id: target does not exist"
-            for index, annotation, _ in prepared
-            if (annotation.link.type, annotation.link.id) in missing_targets
+            str(item.item_index): "link.id: target does not exist"
+            for item in prepared
+            if (item.annotation.link.type, item.annotation.link.id) in missing_targets
         }
         return [], errors
 
     results: list[dict[str, Any]] = []
     events: list[dict[str, Any]] = []
     try:
-        for _, annotation, _ in prepared:
+        for item in prepared:
+            annotation = item.annotation
             annotation_id = cast(str, annotation["annotation_id"])
             result = annotation_link_service.serialize_details(annotation.as_primitives())
             results.append(result)
@@ -363,7 +380,7 @@ def _write_bulk_annotations(
     targets: list[annotation_queue_service.AnnotationTarget] = [
         {"type": cast(Literal["hit", "event"], target_type), "id": target_id}
         for target_type, target_id in dict.fromkeys(
-            (annotation.link.type, annotation.link.id) for _, annotation, _ in prepared
+            (item.annotation.link.type, item.annotation.link.id) for item in prepared
         )
     ]
     try:
@@ -391,19 +408,26 @@ def _execute_annotation_bulk(ds: HowlerDatastore, bulk_plan: Any, expected_ids: 
 
 
 def _rollback_bulk_annotations(ds: HowlerDatastore, annotation_ids: Iterable[str]) -> None:
-    """Delete every known successful write, continuing if one cleanup fails."""
-    for annotation_id in dict.fromkeys(annotation_ids):
-        try:
-            cast("Any", ds.annotation.delete)(annotation_id, refresh="wait_for")
-        except Exception:
-            logger.exception("Failed to roll back annotation %s after bulk-create failure", annotation_id)
+    """Delete all known successful writes in one bulk request."""
+    unique_ids = list(dict.fromkeys(annotation_ids))
+    if not unique_ids:
+        return
+
+    try:
+        bulk_plan = ds.annotation.get_bulk_plan()
+        for annotation_id in unique_ids:
+            cast("Any", bulk_plan.add_delete_operation)(annotation_id)
+        if not ds.annotation.bulk(bulk_plan, refresh="wait_for"):
+            logger.error("Bulk rollback reported errors for %d annotation(s)", len(unique_ids))
+    except Exception:
+        logger.exception("Failed to roll back %d annotation(s) after bulk-create failure", len(unique_ids))
 
 
 def _missing_bulk_targets(prepared: list[PreparedAnnotation], *, ds: HowlerDatastore) -> set[tuple[str, str]]:
     """Find targets deleted between validation and the end of the bulk write."""
     target_ids_by_type: dict[str, set[str]] = {}
-    for _, annotation, _ in prepared:
-        target_ids_by_type.setdefault(annotation.link.type, set()).add(annotation.link.id)
+    for item in prepared:
+        target_ids_by_type.setdefault(item.annotation.link.type, set()).add(item.annotation.link.id)
 
     missing: set[tuple[str, str]] = set()
     for target_type, target_ids in target_ids_by_type.items():
@@ -590,6 +614,8 @@ def delete_verdict(
     verdicts = cast(list[dict[str, Any]], values.get("verdicts") or [])
     removed_verdict = next((verdict for verdict in verdicts if verdict.get("voter") == target_voter), None)
     if removed_verdict is None:
+        if voter is None and not {"user", "admin"}.intersection(user.type):
+            raise NotFoundException("Verdict does not exist")
         return annotation_link_service.serialize_details(values), version
 
     values["verdicts"] = [verdict for verdict in verdicts if verdict.get("voter") != target_voter]
@@ -758,12 +784,9 @@ def recapture_annotation(
     target, target_version = cast(
         "tuple[dict[str, Any] | None, str]", target_collection.get(link.id, as_obj=False, version=True)
     )
-    if (
-        target is None
-        or not is_classification_accessible(user, target.get("classification"))
-        or not user_service.matches_access_control(user, lambda: target_collection, link.id, version=target_version)
-    ):
+    if not _target_is_readable(user, target_collection, link.id, target, target_version):
         raise NotFoundException("link.id: target does not exist")
+    target = cast(dict[str, Any], target)
 
     values = annotation.as_primitives()
     annotation_link_service.validate_classification(
@@ -807,44 +830,122 @@ def delete_annotations(
     Returns:
         One success or error result per requested annotation ID.
     """
-    results: list[dict[str, Any]] = []
     store = datastore()
-    for annotation_id in annotation_ids:
-        annotation, version = get_annotation(annotation_id, as_odm=True, version=True, user=user)
-        if annotation is None or version is None:
-            results.append({"annotation_id": annotation_id, "success": False, "error": "Annotation does not exist"})
+    unique_ids = list(dict.fromkeys(annotation_ids))
+    readable_annotations = _readable_annotations_for_deletion(unique_ids, user=user, ds=store)
+    results_by_id: dict[str, dict[str, Any]] = {}
+    candidates: list[tuple[str, Annotation, str]] = []
+    for annotation_id in unique_ids:
+        row = readable_annotations.get(annotation_id)
+        if row is None:
+            results_by_id[annotation_id] = {
+                "annotation_id": annotation_id,
+                "success": False,
+                "error": "Annotation does not exist",
+            }
             continue
 
+        annotation, version = row
         try:
             _require_owner_or_admin(annotation, user)
         except ForbiddenException as exc:
-            results.append({"annotation_id": annotation_id, "success": False, "error": str(exc)})
+            results_by_id[annotation_id] = {"annotation_id": annotation_id, "success": False, "error": str(exc)}
             continue
+        candidates.append((annotation_id, annotation, version))
 
+    results_by_id.update(_delete_annotation_candidates(candidates, refresh=refresh, ds=store))
+    results: list[dict[str, Any]] = []
+    already_deleted: set[str] = set()
+    for annotation_id in annotation_ids:
+        if annotation_id in already_deleted:
+            results.append({"annotation_id": annotation_id, "success": False, "error": "Annotation does not exist"})
+            continue
+        result = results_by_id[annotation_id]
+        results.append(result)
+        if result["success"]:
+            already_deleted.add(annotation_id)
+    return results
+
+
+def _readable_annotations_for_deletion(
+    annotation_ids: list[str], *, user: User, ds: HowlerDatastore
+) -> dict[str, tuple[Annotation, str]]:
+    """Load readable annotations and their existing targets in bounded multi-gets."""
+    annotations_by_id: dict[str, tuple[Annotation, str]] = {}
+    for id_chunk in chunk(annotation_ids, 200):
+        annotations_by_id.update(
+            ds.annotation.multiget(
+                id_chunk,
+                as_dictionary=True,
+                as_obj=True,
+                error_on_missing=False,
+                version=True,
+            )
+        )
+
+    target_ids_by_type: dict[str, set[str]] = {}
+    for annotation, _version in annotations_by_id.values():
+        target_ids_by_type.setdefault(annotation.link.type, set()).add(annotation.link.id)
+    existing_targets: set[tuple[str, str]] = set()
+    for target_type, target_ids in target_ids_by_type.items():
+        collection = ds.hit if target_type == TargetType.HIT else ds.event
+        for id_chunk in chunk(sorted(target_ids), 200):
+            records = collection.multiget(id_chunk, as_dictionary=True, as_obj=False, error_on_missing=False)
+            existing_targets.update((target_type, target_id) for target_id in records)
+
+    return {
+        annotation_id: (annotation, version)
+        for annotation_id, (annotation, version) in annotations_by_id.items()
+        if is_classification_accessible(user, cast(str, annotation["classification"]))
+        and user_service.matches_access_control(user, lambda: ds.annotation, annotation_id, version=version)
+        and (annotation.link.type, annotation.link.id) in existing_targets
+    }
+
+
+def _delete_annotation_candidates(
+    candidates: list[tuple[str, Annotation, str]],
+    *,
+    refresh: Literal["true", "false", "wait_for"] | None,
+    ds: HowlerDatastore,
+) -> dict[str, dict[str, Any]]:
+    """Capture one batch of socket permissions, then delete and emit confirmed rows."""
+    events: list[dict[str, Any]] = []
+    if candidates:
         try:
             events = annotation_deletion_service.capture_deleted_annotations(
-                [(annotation.as_primitives(), version)], ds=store
+                [(annotation.as_primitives(), version) for _annotation_id, annotation, version in candidates], ds=ds
             )
         except Exception:
-            logger.exception("Unable to capture access filters for deleted annotation %s", annotation_id)
-            events = []
+            logger.exception("Unable to capture access filters for %d annotation deletions", len(candidates))
 
+    confirmed_deleted_ids: set[str] = set()
+    results: dict[str, dict[str, Any]] = {}
+    for annotation_id, annotation, version in candidates:
         try:
             deleted = cast(
                 bool,
-                cast("Any", store.annotation.delete)(annotation_id, version=version, refresh=refresh or "wait_for"),
+                cast("Any", ds.annotation.delete)(annotation_id, version=version, refresh=refresh or "wait_for"),
             )
         except VersionConflictException:
-            results.append({"annotation_id": annotation_id, "success": False, "error": "Annotation version conflict"})
+            results[annotation_id] = {
+                "annotation_id": annotation_id,
+                "success": False,
+                "error": "Annotation version conflict",
+            }
             continue
         if not deleted:
-            results.append({"annotation_id": annotation_id, "success": False, "error": "Annotation does not exist"})
+            results[annotation_id] = {
+                "annotation_id": annotation_id,
+                "success": False,
+                "error": "Annotation does not exist",
+            }
             continue
 
-        annotation_deletion_service.emit_deleted_annotations(events, [annotation_id])
+        confirmed_deleted_ids.add(annotation_id)
         _enqueue_annotation_target(annotation)
-        results.append({"annotation_id": annotation_id, "success": True})
+        results[annotation_id] = {"annotation_id": annotation_id, "success": True}
 
+    annotation_deletion_service.emit_deleted_annotations(events, confirmed_deleted_ids)
     return results
 
 
@@ -1031,11 +1132,7 @@ def list_target_annotations(
         "tuple[dict[str, Any] | None, str | None]",
         target_collection.get(target_id, as_obj=False, version=True),
     )
-    if (
-        target is None
-        or not is_classification_accessible(user, target.get("classification"))
-        or not user_service.matches_access_control(user, lambda: target_collection, target_id, version=token)
-    ):
+    if not _target_is_readable(user, target_collection, target_id, target, cast(str, token)):
         raise NotFoundException("Target does not exist")
 
     safe_target_id = sanitize_lucene_query(target_id)

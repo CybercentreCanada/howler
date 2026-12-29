@@ -1,7 +1,10 @@
+import json
 from typing import Any, cast
+from uuid import uuid4
 
 import pytest
 import requests
+from websocket import create_connection
 
 from howler.config import CLASSIFICATION
 from howler.datastore.howler_store import HowlerDatastore
@@ -9,6 +12,7 @@ from howler.odm import Model
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
 from howler.odm.randomizer import random_model_obj
+from howler.services.auth_service import create_token
 
 
 def _create_hit(datastore: HowlerDatastore) -> Hit:
@@ -25,6 +29,29 @@ def _create_event(datastore: HowlerDatastore) -> Event:
     event.howler.aim = None
     datastore.event.save(event.howler.id, event, refresh="wait_for")
     return event
+
+
+def _connect_socket(host: str):
+    websocket = create_connection(f"{host.replace('http', 'ws', 1)}/socket/v1/connect", timeout=5)
+    websocket.send(f"admin:{create_token('admin', ['R'])}")
+    assert json.loads(websocket.recv())["username"] == "admin"
+    marker = str(uuid4())
+    websocket.send(json.dumps({"id": marker, "action": "test", "broadcast": True}))
+    while True:
+        event = json.loads(websocket.recv())
+        if event["type"] == "broadcast" and event["event"]["id"] == marker:
+            return websocket
+
+
+def _record_events_before_broadcast(websocket, marker: str, record_type: str, record_id: str):
+    websocket.send(json.dumps({"id": marker, "action": "test", "broadcast": True}))
+    record_events = []
+    while True:
+        socket_event = json.loads(websocket.recv())
+        if socket_event["type"] == "broadcast" and socket_event["event"]["id"] == marker:
+            return record_events
+        if socket_event["type"] == f"{record_type}s" and socket_event[record_type]["howler"]["id"] == record_id:
+            record_events.append(socket_event)
 
 
 def test_hit_update_rejects_tier_override_without_a_reason(
@@ -182,6 +209,7 @@ def test_v2_ingest_overwrite_sets_and_clears_tier_override(
     session, host = login_session
     record = _create_hit(datastore_connection) if record_type == "hit" else _create_event(datastore_connection)
     collection = datastore_connection.hit if record_type == "hit" else datastore_connection.event
+    websocket = _connect_socket(host)
 
     try:
         response = session.patch(
@@ -198,6 +226,22 @@ def test_v2_ingest_overwrite_sets_and_clears_tier_override(
         }
         assert "urgent investigation" in stored["howler"]["log"][-1]["explanation"]
 
+        record_events = _record_events_before_broadcast(websocket, str(uuid4()), record_type, record.howler.id)
+        assert len(record_events) == 1
+        assert record_events[0][record_type]["howler"]["aim"]["tier_override"] == 6
+
+        reason_response = session.patch(
+            f"{host}/api/v2/ingest/{record_type}/{record.howler.id}/overwrite",
+            json={"howler.aim.tier_override_reason": "reviewed by automation"},
+        )
+        assert reason_response.status_code == 200, reason_response.text
+        updated = collection.get(record.howler.id, as_obj=False)
+        assert updated["howler"]["aim"]["tier_override"] == 6
+        assert updated["howler"]["aim"]["tier_override_reason"] == "reviewed by automation"
+        reason_events = _record_events_before_broadcast(websocket, str(uuid4()), record_type, record.howler.id)
+        assert len(reason_events) == 1
+        assert reason_events[0][record_type]["howler"]["aim"]["tier_override_reason"] == "reviewed by automation"
+
         clear_response = session.patch(
             f"{host}/api/v2/ingest/{record_type}/{record.howler.id}/overwrite",
             json={"howler.aim.tier_override": None},
@@ -207,7 +251,11 @@ def test_v2_ingest_overwrite_sets_and_clears_tier_override(
         cleared = collection.get(record.howler.id, as_obj=False)
         assert cleared["howler"].get("aim") is None
         assert "cleared" in cleared["howler"]["log"][-1]["explanation"].lower()
+        clear_events = _record_events_before_broadcast(websocket, str(uuid4()), record_type, record.howler.id)
+        assert len(clear_events) == 1
+        assert "aim" not in clear_events[0][record_type]["howler"]
     finally:
+        websocket.close()
         collection.delete(record.howler.id, refresh="wait_for")
 
 

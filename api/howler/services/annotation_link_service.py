@@ -459,15 +459,6 @@ def _parse_create_json(body: bytes) -> Any:
         raise field_error("annotation", "must be a JSON object or array") from exc
 
 
-def parse_create_body(body: bytes) -> dict[str, Any]:
-    """Parse a single annotation JSON object with no duplicate keys.
-
-    Args:
-        body: Raw JSON request body.
-    """
-    return require_object(_parse_create_json(body), "annotation")
-
-
 def parse_create_payload(body: bytes) -> dict[str, Any] | list[Any]:
     """Parse either one annotation object or a bulk-create array.
 

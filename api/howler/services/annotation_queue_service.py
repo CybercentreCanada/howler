@@ -34,7 +34,6 @@ ANNOTATION_STALENESS_FIELDS = [
     "stale",
 ]
 TargetKey = tuple[TargetRecordType, str]
-AimUpdate = tuple[str, dict[str, Any], str, dict[str, Any] | None]
 
 
 class AnnotationTarget(TypedDict):
@@ -169,7 +168,7 @@ def _process_target_batch(ds: HowlerDatastore, targets: list[AnnotationTarget]) 
             failed_profile_lookup_keys = profile_lookup_target_keys
 
     failed_target_keys: set[TargetKey] = set()
-    aim_updates: dict[TargetRecordType, list[AimUpdate]] = {"hit": [], "event": []}
+    aim_updates: dict[TargetRecordType, list[aim_service.AimUpdate]] = {"hit": [], "event": []}
     for target in targets_to_process:
         target_key = _target_key(target)
         target_record = target_records.get(target_key)
@@ -199,7 +198,7 @@ def _process_target_batch(ds: HowlerDatastore, targets: list[AnnotationTarget]) 
 
 def _apply_aim_updates(
     ds: HowlerDatastore,
-    updates_by_type: dict[TargetRecordType, list[AimUpdate]],
+    updates_by_type: dict[TargetRecordType, list[aim_service.AimUpdate]],
     failed_target_keys: set[TargetKey],
 ) -> None:
     """Apply each index's calculated AIM updates with one bounded write batch."""
@@ -212,7 +211,7 @@ def _apply_aim_updates(
             failed_target_keys.update((target_type, record_id) for record_id in failed_ids)
         except Exception:
             logger.exception("Unable to recalculate AIM for %s target batch", target_type)
-            failed_target_keys.update((target_type, record_id) for record_id, _record, _version, _aim in updates)
+            failed_target_keys.update((target_type, update.record_id) for update in updates)
 
 
 def _process_loaded_target(
@@ -224,7 +223,7 @@ def _process_loaded_target(
     annotations: Mapping[str, tuple[Annotation, str]],
     matching_analytics: aim_service.AnalyticMatches,
     profile_lookup_failed: bool,
-) -> tuple[bool, AimUpdate | None]:
+) -> tuple[bool, aim_service.AimUpdate | None]:
     """Refresh one target's annotations and prepare its calculated AIM fields."""
     target_annotations: list[Annotation] = []
     failed = False
@@ -257,13 +256,14 @@ def _process_loaded_target(
         logger.exception("Unable to recalculate AIM for target type=%s id=%s", target["type"], target["id"])
         return True, None
 
-    return failed, (target["id"], record, record_version, calculated_aim)
+    return failed, aim_service.AimUpdate(target["id"], record, record_version, calculated_aim)
 
 
 def _search_annotations(ds: HowlerDatastore, targets: Iterable[AnnotationTarget]) -> dict[TargetKey, list[str]]:
     """Find annotations for a target batch with bounded Elasticsearch terms queries."""
     annotations_by_target: dict[TargetKey, list[str]] = {}
-    for target_type in ("hit", "event"):
+    target_types: tuple[TargetRecordType, ...] = ("hit", "event")
+    for target_type in target_types:
         target_ids = list(dict.fromkeys(target["id"] for target in targets if target["type"] == target_type))
         if not target_ids:
             continue

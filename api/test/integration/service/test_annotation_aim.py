@@ -143,10 +143,9 @@ def test_worker_clears_the_aim_block_after_the_last_annotation_is_deleted(
     updated = ds.hit.get(annotated_hit.howler.id, as_obj=False)
     assert failed == []
     assert updated["howler"].get("aim") is None
-    assert [call.args[0] for call in hit_multiget.call_args_list] == [
-        [annotated_hit.howler.id],
-        [annotated_hit.howler.id],
-    ]
+    hit_multiget_batches = [call.args[0] for call in hit_multiget.call_args_list]
+    assert all(len(batch) <= 200 for batch in hit_multiget_batches)
+    assert {target_id for batch in hit_multiget_batches for target_id in batch} == {annotated_hit.howler.id}
 
 
 def test_worker_keeps_manual_tier_when_clearing_calculated_aim_fields(

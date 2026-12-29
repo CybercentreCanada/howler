@@ -1,6 +1,6 @@
 """In-memory stand-in for the datastore, so unit tests can assert on saved state instead of on calls.
 
-Only ``get``, ``save`` and ``delete`` are implemented, including optimistic-concurrency conflicts
+``get``, ``multiget``, ``save`` and ``delete`` are implemented, including optimistic-concurrency conflicts
 for indexes without ILM. Stub anything else, such as searches, on the collection that needs it.
 
 ``test/integration/test_fake_datastore_contract.py`` runs the same expectations against this fake and Elasticsearch.

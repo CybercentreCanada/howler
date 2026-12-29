@@ -553,9 +553,10 @@ def update_hit(
         hit_id: The unique identifier of the hit to update
         operations: List of ODM update operations to apply
         user: Optional acting user for logging and post-write processing
-        version: Optional version string for optimistic locking
-        refresh: Optional datastore refresh strategy ("true", "false", "wait_for")
-        cause: Write cause passed to post-write processing (defaults to "update")
+        version: Optional version string for optimistic locking.
+        refresh: Optional datastore refresh strategy ("true", "false", "wait_for").
+        cause: Write cause passed to post-write processing (defaults to "update").
+        allow_tier_override: Whether this update endpoint may change the manual AIM tier override.
 
     Returns:
         Tuple of (updated_hit_data, new_version)

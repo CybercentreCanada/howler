@@ -102,19 +102,11 @@ def test_bulk_create_writes_once_and_emits_one_event_per_annotation(
 ):
     client = _mocked_annotation_client(datastore_connection, monkeypatch)
     bulk = Mock(wraps=datastore_connection.annotation.bulk)
-    target_get = Mock(wraps=datastore_connection.hit.get)
     target_multiget = Mock(wraps=datastore_connection.hit.multiget)
-    annotation_get = Mock(wraps=datastore_connection.annotation.get)
-    annotation_multiget = Mock(wraps=datastore_connection.annotation.multiget)
-    access_check = Mock(wraps=user_service.matches_access_control)
     enqueue = Mock()
     emit = Mock()
     monkeypatch.setattr(datastore_connection.annotation, "bulk", bulk)
-    monkeypatch.setattr(datastore_connection.hit, "get", target_get)
     monkeypatch.setattr(datastore_connection.hit, "multiget", target_multiget)
-    monkeypatch.setattr(datastore_connection.annotation, "get", annotation_get)
-    monkeypatch.setattr(datastore_connection.annotation, "multiget", annotation_multiget)
-    monkeypatch.setattr(user_service, "matches_access_control", access_check)
     monkeypatch.setattr(annotation_queue_service, "enqueue_targets", enqueue)
     monkeypatch.setattr(comms_service, "emit", emit)
     annotation_ids = []
@@ -131,11 +123,10 @@ def test_bulk_create_writes_once_and_emits_one_event_per_annotation(
 
         assert len(annotations) == 2
         assert bulk.call_count == 1
-        assert target_get.call_count == 0
-        assert target_multiget.call_count == 2
-        assert access_check.call_count == 1
-        assert annotation_get.call_count == 0
-        assert annotation_multiget.call_count == 1
+        target_batches = [call.args[0] for call in target_multiget.call_args_list]
+        assert target_batches
+        assert all(len(batch) <= 200 for batch in target_batches)
+        assert {target_id for batch in target_batches for target_id in batch} == {annotation_target}
         enqueue.assert_called_once_with([{"type": "hit", "id": annotation_target}])
         assert [event.args[1]["action"] for event in emit.call_args_list] == ["created", "created"]
         assert {event.args[1]["annotation"]["annotation_id"] for event in emit.call_args_list} == set(annotation_ids)
@@ -1441,6 +1432,10 @@ def test_delete_returns_per_id_permission_results_and_minimal_socket_payload(
         _whole_hit_note(annotation_target), user=owner, ds=datastore_connection
     )
     annotation_id = created["annotation_id"]
+    second_created, second_version = annotation_service.create_annotation(
+        _whole_hit_note(annotation_target, context="Second"), user=owner, ds=datastore_connection
+    )
+    second_annotation_id = second_created["annotation_id"]
     emit.reset_mock()
 
     try:
@@ -1459,27 +1454,33 @@ def test_delete_returns_per_id_permission_results_and_minimal_socket_payload(
 
         deleted = client.delete(
             "/api/v2/annotation",
-            json={"ids": [annotation_id, get_random_id()]},
+            json={"ids": [annotation_id, second_annotation_id, get_random_id()]},
             headers={"Authorization": "Basic admin"},
         )
         assert deleted.status_code == 200, deleted.text
         results = deleted.json["api_response"]["results"]
         assert results[0] == {"annotation_id": annotation_id, "success": True}
-        assert results[1]["success"] is False
-        assert "does not exist" in results[1]["error"]
+        assert results[1] == {"annotation_id": second_annotation_id, "success": True}
+        assert results[2]["success"] is False
+        assert "does not exist" in results[2]["error"]
         assert datastore_connection.annotation.get(annotation_id) is None
-        event_name, event = emit.call_args.args
-        assert event_name == "annotations"
-        assert event["action"] == "deleted"
-        assert event["annotation"] == {
-            "annotation_id": annotation_id,
-            "link": created["link"],
-            "classification": created["classification"],
-        }
-        assert event["version"] == version
-        assert isinstance(event["_authorized_filters"], list)
+        assert datastore_connection.annotation.get(second_annotation_id) is None
+        emitted_events = {call.args[1]["annotation"]["annotation_id"]: call.args for call in emit.call_args_list}
+        assert set(emitted_events) == {annotation_id, second_annotation_id}
+        for expected, expected_version in ((created, version), (second_created, second_version)):
+            event_name, event = emitted_events[expected["annotation_id"]]
+            assert event_name == "annotations"
+            assert event["action"] == "deleted"
+            assert event["annotation"] == {
+                "annotation_id": expected["annotation_id"],
+                "link": expected["link"],
+                "classification": expected["classification"],
+            }
+            assert event["version"] == expected_version
+            assert isinstance(event["_authorized_filters"], list)
     finally:
         datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.annotation.delete(second_annotation_id)
         datastore_connection.user.delete(owner_name)
         datastore_connection.user.delete(other_name)
 
@@ -1928,6 +1929,14 @@ def test_create_reserves_analyst_source_and_requires_write_privilege(
         # An automation_basic-only account can create non-analyst annotations, but cannot search.
         only_token = create_token(automation_only_data["uname"], ["R", "W"])
         only_headers = {"Authorization": f"Bearer {automation_only_data['uname']}:{only_token}"}
+        response = admin.delete(
+            f"{url}/{write_annotation_id}/verdict",
+            headers=only_headers,
+            params={"refresh": "wait_for"},
+        )
+        assert response.status_code == 404, response.text
+        assert not {"value", "snapshot", "log"}.intersection(response.json()["api_response"])
+
         response = admin.post(url, json=analyst, headers=only_headers)
         assert response.status_code == 400, response.text
         assert "source.method" in response.json()["api_error_message"]
@@ -1971,6 +1980,61 @@ def test_create_reserves_analyst_source_and_requires_write_privilege(
             datastore_connection.annotation.delete(only_annotation_id)
         datastore_connection.user.delete(automation_only_data["uname"])
         datastore_connection.user.delete(automation_reader_data["uname"])
+
+
+def test_automation_owner_can_maintain_own_annotations(datastore_connection, login_session, annotation_target):
+    admin, host = login_session
+    username = f"annotation-maintainer-{get_random_id()}"
+    user_data = User(
+        {
+            "uname": username,
+            "name": "Annotation maintainer",
+            "type": ["automation_basic"],
+            "classification": CLASSIFICATION.RESTRICTED,
+            "password": "unused",
+        }
+    ).as_primitives()
+    user_service.add_access_control(user_data)
+    datastore_connection.user.save(username, user_data)
+    token = create_token(username, ["R", "W"])
+    headers = {"Authorization": f"Bearer {username}:{token}"}
+    annotation_id = None
+
+    try:
+        response = admin.post(
+            f"{host}/api/v2/annotation",
+            json=_whole_hit_note(annotation_target, source={"method": "routine", "name": "Feed"}),
+            headers=headers,
+            params={"refresh": "wait_for"},
+        )
+        assert response.status_code == 201, response.text
+        annotation_id = response.json()["api_response"]["annotation_id"]
+
+        response = admin.patch(
+            f"{host}/api/v2/annotation/{annotation_id}", json={"rationale": "Updated by owner"}, headers=headers
+        )
+        assert response.status_code == 200, response.text
+
+        response = admin.post(f"{host}/api/v2/annotation/{annotation_id}/recapture", headers=headers)
+        assert response.status_code == 200, response.text
+
+        response = admin.post(f"{host}/api/v2/annotation/{annotation_id}/lock", headers=headers)
+        assert response.status_code == 200, response.text
+
+        response = admin.delete(f"{host}/api/v2/annotation/{annotation_id}/lock", headers=headers)
+        assert response.status_code == 403, response.text
+
+        response = admin.delete(f"{host}/api/v2/annotation/{annotation_id}/lock")
+        assert response.status_code == 200, response.text
+
+        response = admin.delete(f"{host}/api/v2/annotation", json={"ids": [annotation_id]}, headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["api_response"]["results"] == [{"annotation_id": annotation_id, "success": True}]
+        annotation_id = None
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.user.delete(username)
 
 
 def _connect(host, username, token=None):

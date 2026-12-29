@@ -506,6 +506,14 @@ class AimProfile(BaseModel):
     @field_validator("score_thresholds", "ambiguity_thresholds", mode="before")
     @classmethod
     def reject_non_numeric_thresholds(cls, value: Any) -> Any:
+        """Reject booleans and non-numeric values before Pydantic coerces them.
+
+        Args:
+            value: Raw threshold list supplied during profile validation.
+
+        Returns:
+            The unchanged value when it is a list of numeric values or not a list.
+        """
         if not isinstance(value, list):
             return value
 
@@ -517,6 +525,14 @@ class AimProfile(BaseModel):
     @field_validator("score_thresholds", "ambiguity_thresholds")
     @classmethod
     def validate_thresholds(cls, value: list[float]) -> list[float]:
+        """Validate the number, range, and order of AIM thresholds.
+
+        Args:
+            value: Parsed thresholds for score or ambiguity tiers.
+
+        Returns:
+            The validated threshold list.
+        """
         if len(value) != 5:
             raise ValueError("AIM thresholds must contain exactly five values")
         if any(not math.isfinite(threshold) or threshold < 0 for threshold in value):

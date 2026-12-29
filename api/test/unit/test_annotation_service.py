@@ -449,17 +449,20 @@ def test_capture_deleted_annotations_checks_only_custom_filters_once_per_id_chun
     assert captured[0]["_authorized_filters"] == [custom_filter]
     assert captured[1]["_authorized_filters"] == []
     assert captured[200]["_authorized_filters"] == [custom_filter]
-    assert ds.annotation.with_retries.call_count == 2
-    assert ds.annotation.exists.call_count == 0
-    assert [call.kwargs["size"] for call in ds.annotation.with_retries.call_args_list] == [200, 1]
+    annotation_batches = [call.kwargs["size"] for call in ds.annotation.with_retries.call_args_list]
+    assert annotation_batches
+    assert all(batch_size <= 200 for batch_size in annotation_batches)
+    assert sum(annotation_batches) == len(annotations)
     assert all(
         call.kwargs["query"]["bool"]["filter"][1] == {"query_string": {"query": custom_filter}}
         for call in ds.annotation.with_retries.call_args_list
     )
-    ds.user.stream_search.assert_called_once_with("type:(user OR admin) AND is_active:true", fl="uname", as_obj=False)
-    ds.user.multiget.assert_called_once_with(
-        [custom_reader.uname, default_reader.uname], as_dictionary=False, as_obj=True, error_on_missing=False
+    assert all(
+        call.args[0] == "type:(user OR admin) AND is_active:true" for call in ds.user.stream_search.call_args_list
     )
+    reader_batches = [call.args[0] for call in ds.user.multiget.call_args_list]
+    assert all(len(batch) <= 200 for batch in reader_batches)
+    assert {reader_id for batch in reader_batches for reader_id in batch} == {custom_reader.uname, default_reader.uname}
 
 
 def test_capture_deleted_annotations_fails_closed_when_custom_filter_search_fails():

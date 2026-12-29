@@ -124,15 +124,8 @@ def update_analytic(
 
     try:
         etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Analytic")
-        if (
-            "aim_profile" in new_data
-            and analytic_service.aim_profile_override_would_change(
-                record.aim_profile.as_primitives() if record.aim_profile is not None else None,
-                new_data["aim_profile"],
-            )
-            and user.uname != record.owner
-            and user.uname not in record.contributors
-            and "admin" not in user.type
+        if "aim_profile" in new_data and not analytic_service.can_update_aim_profile(
+            record, user, new_data["aim_profile"]
         ):
             return forbidden(err="Only the analytic owner, its contributors or admins can change aim_profile")
 

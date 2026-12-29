@@ -2,7 +2,7 @@
 
 import uuid
 from typing import Any, cast
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 from flask import Flask, Response
@@ -950,7 +950,7 @@ class TestValidateEndpoint:
 class TestOverwrite:
     """Tests for the overwrite endpoint."""
 
-    @patch("howler.api.v2.ingest.INDEXES", {"hit": None})
+    @patch("howler.services.ingest_service.INDEXES", {"hit": None})
     @patch("howler.services.ingest_service.datastore")
     @patch("howler.api.v2.ingest.datastore")
     @patch("howler.security.login.auth_service")
@@ -986,17 +986,19 @@ class TestOverwrite:
             )
             assert save.call_args.kwargs["version"] == "v1"
 
-    @patch("howler.api.v2.ingest.INDEXES", {"hit": None})
+    @patch("howler.services.ingest_service.INDEXES", {"hit": None})
     @patch("howler.services.ingest_service.post_write_service.record_saved")
     @patch("howler.services.ingest_service.datastore")
     @patch("howler.api.v2.ingest.datastore")
     @patch("howler.security.login.auth_service")
     def test_overwrite_applies_override_and_effective_tier_together(
-        self, mock_auth_service, mock_ds, mock_service_ds, _record_saved, request_context: Flask
+        self, mock_auth_service, mock_ds, mock_service_ds, _record_saved, request_context: Flask, monkeypatch
     ):
         user = _build_user()
         _mock_auth(mock_auth_service, user)
         mock_service_ds.return_value = mock_ds.return_value
+        emit = Mock()
+        monkeypatch.setattr("howler.services.ingest_service.comms_service.emit", emit)
         existing = {
             "howler": {
                 "id": "hit-001",
@@ -1042,11 +1044,28 @@ class TestOverwrite:
             },
             "event": {"kind": "alert"},
         }
+        cleared_record = {
+            "howler": {
+                **existing["howler"],
+                "log": [
+                    {
+                        "timestamp": "2026-01-01T00:00:00Z",
+                        "key": "howler.aim.tier_override",
+                        "explanation": "Tier override cleared from 6.",
+                        "new_value": "None",
+                        "previous_value": "6",
+                        "type": "removed",
+                        "user": user.uname,
+                    }
+                ],
+            },
+            "event": {"kind": "alert"},
+        }
         mock_ds.return_value.__getitem__.return_value.get.side_effect = [
             (existing, "v1"),
             (overridden_record, "v2"),
             (overridden_record, "v2"),
-            (overridden_record, "v3"),
+            (cleared_record, "v3"),
         ]
         mock_ds.return_value.__getitem__.return_value.save.return_value = True
 
@@ -1067,6 +1086,8 @@ class TestOverwrite:
         assert saved["howler.aim.tier_override_reason"] == "urgent investigation"
         assert saved["howler.aim.tier"] == 6
         assert "urgent investigation" in saved["howler.log"][-1]["explanation"]
+        assert emit.call_args.args[0] == "hits"
+        assert emit.call_args.args[1]["hit"]["howler"]["aim"]["tier_override"] == 6
 
         with request_context.test_request_context(
             method="PATCH",
@@ -1083,9 +1104,12 @@ class TestOverwrite:
         assert cleared["howler.aim.tier"] == 0
         assert "howler.aim.tier_override" not in cleared
         assert "howler.aim.tier_override_reason" not in cleared
+        assert len(emit.call_args_list) == 2
+        assert emit.call_args_list[1].args[0] == "hits"
+        assert "tier_override" not in emit.call_args_list[1].args[1]["hit"]["howler"]["aim"]
 
     @pytest.mark.parametrize("value", [True, 6.0, "6", -1, 7])
-    @patch("howler.api.v2.ingest.INDEXES", {"hit": None})
+    @patch("howler.services.ingest_service.INDEXES", {"hit": None})
     @patch("howler.api.v2.ingest.datastore")
     @patch("howler.security.login.auth_service")
     def test_overwrite_rejects_invalid_tier_override(self, mock_auth_service, mock_ds, request_context, value):
@@ -1113,7 +1137,7 @@ class TestOverwrite:
             {"howler": {"aim": {"score": 99}}},
         ],
     )
-    @patch("howler.api.v2.ingest.INDEXES", {"hit": None})
+    @patch("howler.services.ingest_service.INDEXES", {"hit": None})
     @patch("howler.api.v2.ingest.datastore")
     @patch("howler.security.login.auth_service")
     def test_overwrite_rejects_missing_reason_or_computed_field_change(

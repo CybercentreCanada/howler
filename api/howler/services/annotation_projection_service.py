@@ -78,9 +78,9 @@ def annotations_by_target(
         terms_by_type.setdefault(target_type, set()).add(target_id)
 
     query_groups: list[str] = []
-    for target_type, target_ids in terms_by_type.items():
+    for query_target_type, target_ids in terms_by_type.items():
         target_terms = " OR ".join(f'"{target_id}"' for target_id in sorted(target_ids))
-        query_groups.append(f"(link.type:{target_type} AND link.id:({target_terms}))")
+        query_groups.append(f"(link.type:{query_target_type} AND link.id:({target_terms}))")
 
     store = ds if ds is not None else datastore()
     access_control = user_service.resolve_user_access_control(user)
