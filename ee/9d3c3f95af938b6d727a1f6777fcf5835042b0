@@ -1,0 +1,19 @@
+AGENTS.md
+  s_3a4db657cca982::t_66a4b700872730 151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ee9d3c3f95af938b6d727a1f6777fcf5835042b0",
+  "prompts": {},
+  "sessions": {
+    "s_3a4db657cca982": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3de8d8faffeV3ztHnFKsdAior",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
