@@ -1,0 +1,19 @@
+api/build_scripts/cleanup_test_resources.py
+  s_22948c10e49a9c::t_8db50a809a40b0 44,75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cc35d2bbf8b85959ea178a46bb7c7cd2abe4ab0d",
+  "prompts": {},
+  "sessions": {
+    "s_22948c10e49a9c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d579c8fd9ffe6zb9HripV4AZEj",
+        "model": "claude-sonnet-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
