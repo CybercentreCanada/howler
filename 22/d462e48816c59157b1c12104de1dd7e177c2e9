@@ -1,0 +1,22 @@
+api/howler/api/v1/hit.py
+  s_622527d43ed1c4::t_5f276c1c1d2642 41
+api/test/unit/endpoints/test_hit_endpoint.py
+  s_622527d43ed1c4::t_508b7f4f9c8ce4 48-59
+  s_622527d43ed1c4::t_364aa1254dc8db 1-47,60-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "22d462e48816c59157b1c12104de1dd7e177c2e9",
+  "prompts": {},
+  "sessions": {
+    "s_622527d43ed1c4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3d0dbbb3ffea5pr0U4FeCSAEc",
+        "model": "us.anthropic.claude-opus-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
