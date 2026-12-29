@@ -342,32 +342,32 @@ def _write_bulk_annotations(
         _rollback_bulk_annotations(ds, written_ids)
         raise DataStoreException("Unable to retrieve versions for every annotation in the bulk request")
 
+    versions = {annotation_id: row[1] for annotation_id, row in versioned_annotations.items()}
     try:
-        missing_targets = _missing_bulk_targets(prepared, ds=ds)
+        latest_targets = _latest_bulk_targets(prepared, ds=ds)
     except Exception:
         _rollback_bulk_annotations(ds, written_ids)
         raise
 
-    if missing_targets:
+    errors = {
+        str(item.item_index): "link.id: target does not exist"
+        for item in prepared
+        if (item.annotation.link.type, item.annotation.link.id) not in latest_targets
+    }
+    if errors:
         _rollback_bulk_annotations(ds, written_ids)
-        errors = {
-            str(item.item_index): "link.id: target does not exist"
-            for item in prepared
-            if (item.annotation.link.type, item.annotation.link.id) in missing_targets
-        }
         return [], errors
 
     results: list[dict[str, Any]] = []
     events: list[dict[str, Any]] = []
     try:
+        _mark_stale_bulk_annotations(prepared, latest_targets, versions, refresh=effective_refresh, ds=ds)
         for item in prepared:
             annotation = item.annotation
             annotation_id = cast(str, annotation["annotation_id"])
             result = annotation_link_service.serialize_details(annotation.as_primitives())
             results.append(result)
-            events.append(
-                {"action": "created", "annotation": result, "version": versioned_annotations[annotation_id][1]}
-            )
+            events.append({"action": "created", "annotation": result, "version": versions[annotation_id]})
     except Exception:
         _rollback_bulk_annotations(ds, written_ids)
         raise
@@ -423,19 +423,50 @@ def _rollback_bulk_annotations(ds: HowlerDatastore, annotation_ids: Iterable[str
         logger.exception("Failed to roll back %d annotation(s) after bulk-create failure", len(unique_ids))
 
 
-def _missing_bulk_targets(prepared: list[PreparedAnnotation], *, ds: HowlerDatastore) -> set[tuple[str, str]]:
-    """Find targets deleted between validation and the end of the bulk write."""
+def _latest_bulk_targets(
+    prepared: list[PreparedAnnotation], *, ds: HowlerDatastore
+) -> dict[tuple[str, str], dict[str, Any]]:
+    """Re-read targets after the bulk write, omitting any that were deleted meanwhile."""
     target_ids_by_type: dict[str, set[str]] = {}
     for item in prepared:
         target_ids_by_type.setdefault(item.annotation.link.type, set()).add(item.annotation.link.id)
 
-    missing: set[tuple[str, str]] = set()
+    latest: dict[tuple[str, str], dict[str, Any]] = {}
     for target_type, target_ids in target_ids_by_type.items():
         collection = ds.hit if target_type == TargetType.HIT else ds.event
         records = collection.multiget(sorted(target_ids), as_dictionary=True, as_obj=False, error_on_missing=False)
-        missing.update((target_type, target_id) for target_id in target_ids if target_id not in records)
+        latest.update({(target_type, target_id): record for target_id, record in records.items()})
 
-    return missing
+    return latest
+
+
+def _mark_stale_bulk_annotations(
+    prepared: list[PreparedAnnotation],
+    latest_targets: dict[tuple[str, str], dict[str, Any]],
+    versions: dict[str, str],
+    *,
+    refresh: Literal["true", "false", "wait_for"],
+    ds: HowlerDatastore,
+) -> None:
+    """Save annotations whose target changed during the bulk write as stale, updating their versions."""
+    any_stale = False
+    for item in prepared:
+        annotation = item.annotation
+        latest_record = latest_targets[(annotation.link.type, annotation.link.id)]
+        if not annotation_link_service.is_stale(annotation.link, cast(str | None, annotation.value), latest_record):
+            continue
+
+        annotation["stale"] = True
+        annotation["stale_checked"] = now_as_iso()
+        annotation_id = cast(str, annotation["annotation_id"])
+        # Refresh once below, since waiting for each save could take a second per annotation.
+        versions[annotation_id] = ds.annotation.save(
+            annotation_id, annotation, version=versions[annotation_id], refresh="false"
+        )
+        any_stale = True
+
+    if any_stale and refresh != "false":
+        ds.annotation.commit()
 
 
 def get_annotation(

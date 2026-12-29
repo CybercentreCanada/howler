@@ -263,6 +263,52 @@ def test_bulk_create_returns_indexed_errors_when_a_target_disappears(datastore_c
             datastore_connection.hit.delete(target_id)
 
 
+def test_bulk_create_marks_annotations_stale_when_a_target_changes_during_the_write(datastore_connection, monkeypatch):
+    changed_id, unchanged_id = (_create_target(datastore_connection).howler.id for _ in range(2))
+    real_bulk = datastore_connection.annotation.bulk
+    emitted = []
+    source = {"method": "analyst"}
+
+    def change_target_after_write(plan, refresh=None):
+        succeeded = real_bulk(plan, refresh=refresh)
+        target = datastore_connection.hit.get(changed_id)
+        target.message = "changed while the annotations were being written"
+        datastore_connection.hit.save(changed_id, target, refresh="wait_for")
+        return succeeded
+
+    monkeypatch.setattr(datastore_connection.annotation, "bulk", change_target_after_write)
+    monkeypatch.setattr(annotation_service.comms_service, "emit", lambda event, payload: emitted.append(payload))
+    created = []
+
+    try:
+        created, errors = annotation_service.create_annotations(
+            [
+                {
+                    "link": f"$hit:{changed_id}:message",
+                    "rationale": "Target changes during the write",
+                    "source": source,
+                },
+                {"link": f"$hit:{unchanged_id}:message", "rationale": "Target does not change", "source": source},
+            ],
+            user=datastore_connection.user.get("admin"),
+            ds=datastore_connection,
+        )
+
+        assert errors == {}
+        assert [annotation["stale"] for annotation in created] == [True, False]
+        payloads = [payload for payload in emitted if payload.get("action") == "created"]
+        assert [payload["annotation"]["stale"] for payload in payloads] == [True, False]
+        for payload in payloads:
+            stored, version = datastore_connection.annotation.get(payload["annotation"]["annotation_id"], version=True)
+            assert stored.stale is payload["annotation"]["stale"]
+            assert payload["version"] == version
+    finally:
+        for annotation in created:
+            datastore_connection.annotation.delete(annotation["annotation_id"], refresh="wait_for")
+        for hit_id in (changed_id, unchanged_id):
+            datastore_connection.hit.delete(hit_id, refresh="wait_for")
+
+
 def test_bulk_create_respects_the_configured_limit(datastore_connection, annotation_target, monkeypatch):
     client = _mocked_annotation_client(datastore_connection, monkeypatch)
     monkeypatch.setattr(annotation_service.config.system, "annotation_bulk_create_limit", 1)
