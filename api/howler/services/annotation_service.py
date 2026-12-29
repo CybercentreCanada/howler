@@ -887,9 +887,113 @@ def save_annotation(
         cast(str, values["annotation_id"]), updated, version=version, refresh=refresh or "wait_for"
     )
     result = serialize_details(updated.as_primitives())
-    comms_service.emit("annotations", {"action": "updated", "annotation": result, "version": new_version})
+    try:
+        comms_service.emit("annotations", {"action": "updated", "annotation": result, "version": new_version})
+    except Exception:
+        logger.exception("Failed to emit updated annotation event for %s", values["annotation_id"])
     _enqueue_annotation_target(updated)
     return result, new_version
+
+
+def vote_annotation(
+    annotation: Annotation,
+    version: str,
+    *,
+    vote: Any,
+    rationale: Any = None,
+    user: User,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Create or replace the caller's verdict on an annotation.
+
+    Args:
+        annotation: The visible annotation revision receiving the verdict.
+        version: The revision token used to protect the write.
+        vote: The support or refute vote supplied by the caller.
+        rationale: Optional explanation for the verdict.
+        user: The authenticated voter.
+        refresh: Datastore refresh policy.
+
+    Returns:
+        The serialized updated annotation and its new datastore version.
+    """
+    if cast(str, annotation.as_primitives()["owner"]) == user.uname:
+        raise ForbiddenException("Annotation owners cannot vote on their own annotations")
+    if not isinstance(vote, str) or vote not in {"support", "refute"}:
+        raise _field_error("vote", "must be support or refute")
+    if rationale is not None and not isinstance(rationale, str):
+        raise _field_error("rationale", "must be a string")
+
+    values = annotation.as_primitives()
+    verdicts = cast(list[dict[str, Any]], values.get("verdicts") or [])
+    previous_verdict = next((verdict for verdict in verdicts if verdict.get("voter") == user.uname), None)
+    verdicts = [verdict for verdict in verdicts if verdict.get("voter") != user.uname]
+    verdict = {
+        "vote": vote,
+        "voter": user.uname,
+        "timestamp": now_as_iso(),
+        "outdated": False,
+    }
+    if rationale is not None:
+        verdict["rationale"] = rationale
+    verdicts.append(verdict)
+    values["verdicts"] = verdicts
+
+    return save_annotation(
+        Annotation(values),
+        version,
+        user=user,
+        explanation=f"Submitted {vote} verdict",
+        key="verdicts",
+        previous_value=cast(str | None, previous_verdict.get("vote") if previous_verdict else None),
+        new_value=vote,
+        refresh=refresh,
+    )
+
+
+def delete_verdict(
+    annotation: Annotation,
+    version: str,
+    *,
+    user: User,
+    voter: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Remove the caller's verdict, or an arbitrary voter's verdict as an admin.
+
+    Args:
+        annotation: The visible annotation revision being changed.
+        version: The revision token used to protect the write.
+        user: The authenticated requester.
+        voter: Optional voter name to remove; only admins may supply this.
+        refresh: Datastore refresh policy.
+
+    Returns:
+        The serialized annotation and its current or new datastore version.
+
+    Raises:
+        ForbiddenException: If a non-admin tries to remove another voter's verdict.
+    """
+    if voter is not None and "admin" not in user.type:
+        raise ForbiddenException("Only an admin can remove another user's verdict")
+
+    target_voter = voter or user.uname
+    values = annotation.as_primitives()
+    verdicts = cast(list[dict[str, Any]], values.get("verdicts") or [])
+    removed_verdict = next((verdict for verdict in verdicts if verdict.get("voter") == target_voter), None)
+    if removed_verdict is None:
+        return serialize_details(values), version
+
+    values["verdicts"] = [verdict for verdict in verdicts if verdict.get("voter") != target_voter]
+    return save_annotation(
+        Annotation(values),
+        version,
+        user=user,
+        explanation=f"Removed {target_voter}'s verdict",
+        key="verdicts",
+        previous_value=cast(str | None, removed_verdict.get("vote")),
+        refresh=refresh,
+    )
 
 
 def validate_if_match(version: str, if_match: str | None) -> None:

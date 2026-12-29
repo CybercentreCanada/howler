@@ -220,6 +220,155 @@ def update_annotation(
 
 
 @generate_swagger_docs()
+@annotation_api.route("/<id>/verdict", methods=["PUT"])
+@api_login(required_priv=["W"], required_type=ANNOTATION_CREATE_TYPES)
+@api_login(required_priv=["R"], required_type=ANNOTATION_CREATE_TYPES, audit=False, enforce_quota=False)
+@add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@parse_parameters(refresh=parse_refresh)
+def vote_annotation(
+    id: str,
+    user: User,
+    record: Annotation | None = None,
+    server_version: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+    **kwargs: Any,
+):
+    """Add or replace the caller's verdict on an annotation.
+
+    Args:
+        id: Annotation identifier.
+        user: Authenticated voter.
+        record: The readable annotation loaded with its version by the ETag decorator.
+        server_version: Current annotation version from the ETag decorator.
+        refresh: Datastore refresh policy.
+        kwargs: Additional request arguments injected by decorators.
+    """
+    if record is None or server_version is None:
+        return not_found(err="Annotation does not exist")
+    try:
+        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
+    if not request.is_json:
+        return bad_request(err="verdict: must be a JSON object")
+    raw_data: Any = cast(Any, request.get_json(silent=True))
+    if not isinstance(raw_data, dict):
+        return bad_request(err="verdict: must be a JSON object")
+    data = cast(dict[str, Any], raw_data)
+    invalid_fields = set(data) - {"vote", "rationale", "voter", "timestamp", "outdated"}
+    if invalid_fields:
+        field = sorted(invalid_fields)[0]
+        return bad_request(err=f"verdict.{field}: field is not editable")
+
+    try:
+        updated, version = annotation_service.vote_annotation(
+            record,
+            server_version,
+            vote=data.get("vote"),
+            rationale=data.get("rationale"),
+            user=user,
+            refresh=refresh,
+        )
+    except ForbiddenException as exc:
+        return forbidden(err=str(exc))
+    except HowlerValueError as exc:
+        return bad_request(err=str(exc))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
+    except VersionConflictException:
+        return conflict(err="Annotation version conflict")
+    return ok(updated), version
+
+
+@generate_swagger_docs()
+@annotation_api.route("/<id>/verdict", methods=["DELETE"])
+@api_login(required_priv=["W"], required_type=ANNOTATION_CREATE_TYPES)
+@api_login(required_priv=["R"], required_type=ANNOTATION_CREATE_TYPES, audit=False, enforce_quota=False)
+@add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@parse_parameters(refresh=parse_refresh)
+def delete_own_verdict(
+    id: str,
+    user: User,
+    record: Annotation | None = None,
+    server_version: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+    **kwargs: Any,
+):
+    """Remove the caller's own verdict from an annotation.
+
+    Args:
+        id: Annotation identifier.
+        user: Authenticated voter.
+        record: The readable annotation loaded with its version by the ETag decorator.
+        server_version: Current annotation version from the ETag decorator.
+        refresh: Datastore refresh policy.
+        kwargs: Additional request arguments injected by decorators.
+    """
+    if record is None or server_version is None:
+        return not_found(err="Annotation does not exist")
+    try:
+        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
+
+    try:
+        updated, version = annotation_service.delete_verdict(record, server_version, user=user, refresh=refresh)
+    except ForbiddenException as exc:
+        return forbidden(err=str(exc))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
+    except VersionConflictException:
+        return conflict(err="Annotation version conflict")
+    return ok(updated), version
+
+
+@generate_swagger_docs()
+@annotation_api.route("/<id>/verdict/<voter>", methods=["DELETE"])
+@api_login(required_priv=["W"], required_type=["admin"])
+@api_login(required_priv=["R"], required_type=["admin"], audit=False, enforce_quota=False)
+@add_etag(getter=annotation_service.get_annotation, check_if_match=False)
+@parse_parameters(refresh=parse_refresh)
+def delete_voter_verdict(
+    id: str,
+    voter: str,
+    user: User,
+    record: Annotation | None = None,
+    server_version: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+    **kwargs: Any,
+):
+    """Remove a voter's verdict as an administrator.
+
+    Args:
+        id: Annotation identifier.
+        voter: Username whose verdict is being removed.
+        user: Authenticated administrator.
+        record: The readable annotation loaded with its version by the ETag decorator.
+        server_version: Current annotation version from the ETag decorator.
+        refresh: Datastore refresh policy.
+        kwargs: Additional request arguments injected by decorators.
+    """
+    if record is None or server_version is None:
+        return not_found(err="Annotation does not exist")
+    try:
+        annotation_service.validate_if_match(server_version, request.headers.get("If-Match"))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
+
+    try:
+        updated, version = annotation_service.delete_verdict(
+            record, server_version, user=user, voter=voter, refresh=refresh
+        )
+    except ForbiddenException as exc:
+        return forbidden(err=str(exc))
+    except VersionConflict as exc:
+        return conflict(err=exc.message)
+    except VersionConflictException:
+        return conflict(err="Annotation version conflict")
+    return ok(updated), version
+
+
+@generate_swagger_docs()
 @annotation_api.route("/<id>/lock", methods=["POST"])
 @api_login(required_priv=["W"])
 @api_login(required_priv=["R"], audit=False, enforce_quota=False)
