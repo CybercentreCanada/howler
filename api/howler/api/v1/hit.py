@@ -38,7 +38,7 @@ from howler.odm.models.log import LogOperationType
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import comms_service, hit_service, ingest_service, post_write_service, user_service
+from howler.services import hit_service, ingest_service, post_write_service, user_service
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.str_utils import sanitize_lucene_query
 
@@ -435,8 +435,6 @@ def update_hit(
         new_hit, new_version = hit_service.update_hit(
             record.howler.id, operations, user, server_version, refresh=refresh
         )
-
-        comms_service.emit("hits", {"hit": new_hit, "version": new_version})
 
         return ok(new_hit), new_version
     except HowlerValueError as e:
