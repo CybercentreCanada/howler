@@ -1,0 +1,25 @@
+.github/workflows/sync-plugin-workflow.yml
+  s_b04e12e1f26365::t_0f13916064ad29 83
+AGENTS.md
+  s_b04e12e1f26365::t_d5dc5a3ccec3ec 85,128
+plugins/sync/README.md
+  s_b04e12e1f26365::t_4e46c804fb51c6 15
+plugins/sync/build_scripts/mypy_check.py
+  s_b04e12e1f26365::t_07de967a8f84b4 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "32ff78af61968c9bfbc5ebd160035ef1a0562b3c",
+  "prompts": {},
+  "sessions": {
+    "s_b04e12e1f26365": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3e2c5d6effe2570PKl9T1Ixmq",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
