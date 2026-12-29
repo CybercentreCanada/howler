@@ -4,6 +4,8 @@ These tests mock the Elasticsearch client to verify the correct ILM policy,
 index template, and _ensure_collection_ilm logic without requiring a running ES.
 """
 
+import json
+from functools import partial
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
@@ -15,6 +17,9 @@ from howler.common.exceptions import HowlerRuntimeError
 from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import DataStoreException, MultiKeyError
 from howler.odm.models.config import ILMConfig, ILMIndexConfig
+from howler.odm.models.event import Event
+from howler.odm.models.hit import Hit
+from howler.services import event_service, hit_service
 
 
 @pytest.fixture(autouse=True)
@@ -1506,3 +1511,50 @@ class TestAddFieldsILMTemplateSync:
             col._add_fields({"test_field": mock_field})
 
             mock_datastore.client.indices.put_index_template.assert_not_called()
+
+
+class TestILMBulkOverwrite:
+    """Bulk overwrites must not duplicate a record held by an older rollover index (ADR-0013)."""
+
+    @pytest.mark.parametrize(
+        ("service", "write", "model"),
+        [
+            (hit_service, hit_service.overwrite_hits, Hit),
+            (hit_service, partial(hit_service.create_hits, overwrite=True), Hit),
+            (event_service, partial(event_service.create_events, overwrite=True), Event),
+        ],
+        ids=["overwrite_hits", "create_hits", "create_events"],
+    )
+    def test_mixed_batch_replaces_old_records_in_place_and_creates_new_ones_through_the_alias(
+        self, mock_datastore, service, write, model
+    ):
+        col = _make_collection(mock_datastore, ilm_config=ILMIndexConfig())
+        col.model_class = model
+        old_index, write_index = f"{col.name}-000001", f"{col.name}-000002"
+        mock_datastore.client.indices.get_alias.return_value = _alias(col.name, old_index, write_index)
+        mock_datastore.client.mget.return_value = {
+            "docs": [
+                _doc(old_index, "old-record"),
+                _doc(write_index, "old-record", found=False),
+                _doc(old_index, "current-record", found=False),
+                _doc(write_index, "current-record"),
+                _doc(old_index, "new-record", found=False),
+                _doc(write_index, "new-record", found=False),
+            ]
+        }
+        mock_datastore.client.bulk.return_value = {"errors": False, "items": []}
+        records = [
+            model({"howler": {"id": record_id, "analytic": "analytic", "hash": "1234567890abcdef"}})
+            for record_id in ("old-record", "current-record", "new-record")
+        ]
+
+        with patch.object(service, "datastore") as datastore:
+            datastore.return_value.hit = datastore.return_value.event = col
+            write(records)
+
+        lines = mock_datastore.client.bulk.call_args.kwargs["operations"].splitlines()
+        assert [json.loads(line)["index"] for line in lines[::2]] == [
+            {"_index": old_index, "_id": "old-record"},
+            {"_index": write_index, "_id": "current-record"},
+            {"_index": col.name, "_id": "new-record"},
+        ]

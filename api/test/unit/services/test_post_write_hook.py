@@ -321,6 +321,7 @@ def _real_bulk(collection_mock: MagicMock, *responses, model: type | None = None
     # One request per response, however many operations the plan holds.
     chunks = [f"chunk-{index}" for index in range(len(responses))]
     collection_mock.get_bulk_plan.return_value = plan
+    collection_mock.get_overwrite_targets.return_value = {}
 
     def run_bulk(bulk_plan, **kwargs):
         with patch.object(bulk_plan, "get_plan_batches", return_value=iter(chunks)):

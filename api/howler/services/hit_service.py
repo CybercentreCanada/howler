@@ -577,9 +577,10 @@ def overwrite_hits(
     """
     storage = datastore()
     bulk_plan = storage.hit.get_bulk_plan()
+    targets = storage.hit.get_overwrite_targets([hit.howler.id for hit in hits])
 
     for hit in hits:
-        bulk_plan.add_index_operation(hit.howler.id, hit)
+        bulk_plan.add_index_operation(hit.howler.id, hit, index=targets.get(hit.howler.id))
 
     write_context = WriteContext(cause="update", user=user, records=tuple(hits), refresh=refresh)
     result = post_write_service.bulk_write("hit", storage.hit, bulk_plan, write_context)

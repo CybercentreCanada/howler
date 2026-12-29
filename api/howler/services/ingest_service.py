@@ -44,6 +44,7 @@ def bulk_create_records(
         ResourceExists: If a record already exists and ``overwrite`` is False.
     """
     bulk_plan = collection.get_bulk_plan()
+    targets = collection.get_overwrite_targets([record.howler.id for record in records]) if overwrite else {}
 
     for record in records:
         if not overwrite and collection.exists(record.howler.id):
@@ -53,7 +54,7 @@ def bulk_create_records(
             on_prepare(record)
 
         if overwrite:
-            bulk_plan.add_index_operation(record.howler.id, record)
+            bulk_plan.add_index_operation(record.howler.id, record, index=targets.get(record.howler.id))
         else:
             bulk_plan.add_insert_operation(record.howler.id, record)
 
