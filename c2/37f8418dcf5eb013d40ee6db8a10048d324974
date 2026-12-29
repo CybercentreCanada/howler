@@ -1,0 +1,19 @@
+api/howler/api/v1/hit.py
+  s_ad5e74307e682f::t_d4006e5bde84c8 435,625,635-643,694,699-707,719,778,865,891,938,943-956,1001,1015
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c237f8418dcf5eb013d40ee6db8a10048d324974",
+  "prompts": {},
+  "sessions": {
+    "s_ad5e74307e682f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3ce07f65ffetZ9I3lW7o4mgil",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
