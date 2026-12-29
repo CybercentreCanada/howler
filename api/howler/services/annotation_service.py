@@ -7,12 +7,18 @@ from contextlib import contextmanager
 from fnmatch import fnmatchcase
 from typing import Any, Literal, cast
 
-from howler.common.exceptions import HowlerValueError, InvalidClassification, NotFoundException
+from howler.common.exceptions import (
+    ForbiddenException,
+    HowlerValueError,
+    InvalidClassification,
+    NotFoundException,
+    VersionConflict,
+)
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION, config
 from howler.datastore.collection import CREATE_TOKEN, ESCollection
-from howler.datastore.exceptions import DataStoreException
+from howler.datastore.exceptions import DataStoreException, VersionConflictException
 from howler.datastore.howler_store import HowlerDatastore
 from howler.datastore.types import SearchResult
 from howler.odm.models.annotation import (
@@ -26,6 +32,7 @@ from howler.odm.models.annotation import (
 )
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
+from howler.odm.models.log import Log
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
 from howler.services import comms_service, config_service, user_service
@@ -827,6 +834,577 @@ def get_annotation(
         return None, None
 
     return annotation, token
+
+
+def save_annotation(
+    annotation: Annotation,
+    version: str,
+    *,
+    user: User,
+    explanation: str,
+    key: str | None = None,
+    previous_value: str | None = None,
+    new_value: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Version-save a mutation, append its audit entry and emit the updated annotation.
+
+    Args:
+        annotation: The annotation revision being changed.
+        version: The revision token used to protect the write.
+        user: The actor making the change.
+        explanation: Human-readable description of the change.
+        key: Optional field changed by the operation.
+        previous_value: Optional previous scalar value for the audit log.
+        new_value: Optional new scalar value for the audit log.
+        refresh: Datastore refresh policy.
+
+    Returns:
+        The serialized updated annotation and its new datastore version.
+    """
+    values = annotation.as_primitives()
+    timestamp = now_as_iso()
+    values["timestamp"] = timestamp
+    values["modified_by"] = user.uname
+    logs = cast(list[dict[str, Any]], values.get("log") or [])
+    logs.append(
+        Log(
+            {
+                "timestamp": timestamp,
+                "key": key,
+                "previous_value": previous_value,
+                "new_value": new_value,
+                "previous_version": version,
+                "explanation": explanation,
+                "user": user.uname,
+            }
+        ).as_primitives()
+    )
+    values["log"] = logs
+    updated = Annotation(values)
+
+    new_version = datastore().annotation.save(
+        cast(str, values["annotation_id"]), updated, version=version, refresh=refresh or "wait_for"
+    )
+    result = serialize_details(updated.as_primitives())
+    try:
+        comms_service.emit("annotations", {"action": "updated", "annotation": result, "version": new_version})
+    except Exception:
+        logger.exception("Failed to emit updated annotation event for %s", values["annotation_id"])
+    _enqueue_annotation_target(updated)
+    return result, new_version
+
+
+def vote_annotation(
+    annotation: Annotation,
+    version: str,
+    *,
+    vote: Any,
+    rationale: Any = None,
+    user: User,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Create or replace the caller's verdict on an annotation.
+
+    Args:
+        annotation: The visible annotation revision receiving the verdict.
+        version: The revision token used to protect the write.
+        vote: The support or refute vote supplied by the caller.
+        rationale: Optional explanation for the verdict.
+        user: The authenticated voter.
+        refresh: Datastore refresh policy.
+
+    Returns:
+        The serialized updated annotation and its new datastore version.
+    """
+    if cast(str, annotation.as_primitives()["owner"]) == user.uname:
+        raise ForbiddenException("Annotation owners cannot vote on their own annotations")
+    if not isinstance(vote, str) or vote not in {"support", "refute"}:
+        raise _field_error("vote", "must be support or refute")
+    if rationale is not None and not isinstance(rationale, str):
+        raise _field_error("rationale", "must be a string")
+
+    values = annotation.as_primitives()
+    verdicts = cast(list[dict[str, Any]], values.get("verdicts") or [])
+    previous_verdict = next((verdict for verdict in verdicts if verdict.get("voter") == user.uname), None)
+    verdicts = [verdict for verdict in verdicts if verdict.get("voter") != user.uname]
+    verdict = {
+        "vote": vote,
+        "voter": user.uname,
+        "timestamp": now_as_iso(),
+        "outdated": False,
+    }
+    if rationale is not None:
+        verdict["rationale"] = rationale
+    verdicts.append(verdict)
+    values["verdicts"] = verdicts
+
+    return save_annotation(
+        Annotation(values),
+        version,
+        user=user,
+        explanation=f"Submitted {vote} verdict",
+        key="verdicts",
+        previous_value=cast(str | None, previous_verdict.get("vote") if previous_verdict else None),
+        new_value=vote,
+        refresh=refresh,
+    )
+
+
+def delete_verdict(
+    annotation: Annotation,
+    version: str,
+    *,
+    user: User,
+    voter: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Remove the caller's verdict, or an arbitrary voter's verdict as an admin.
+
+    Args:
+        annotation: The visible annotation revision being changed.
+        version: The revision token used to protect the write.
+        user: The authenticated requester.
+        voter: Optional voter name to remove; only admins may supply this.
+        refresh: Datastore refresh policy.
+
+    Returns:
+        The serialized annotation and its current or new datastore version.
+
+    Raises:
+        ForbiddenException: If a non-admin tries to remove another voter's verdict.
+    """
+    if voter is not None and "admin" not in user.type:
+        raise ForbiddenException("Only an admin can remove another user's verdict")
+
+    target_voter = voter or user.uname
+    values = annotation.as_primitives()
+    verdicts = cast(list[dict[str, Any]], values.get("verdicts") or [])
+    removed_verdict = next((verdict for verdict in verdicts if verdict.get("voter") == target_voter), None)
+    if removed_verdict is None:
+        return serialize_details(values), version
+
+    values["verdicts"] = [verdict for verdict in verdicts if verdict.get("voter") != target_voter]
+    return save_annotation(
+        Annotation(values),
+        version,
+        user=user,
+        explanation=f"Removed {target_voter}'s verdict",
+        key="verdicts",
+        previous_value=cast(str | None, removed_verdict.get("vote")),
+        refresh=refresh,
+    )
+
+
+def validate_if_match(version: str, if_match: str | None) -> None:
+    """Reject a stale optional If-Match value before a single-annotation mutation.
+
+    Args:
+        version: Current annotation version from the ETag getter.
+        if_match: Optional If-Match header supplied by the caller.
+
+    Raises:
+        VersionConflict: If the caller supplied a version other than the current one.
+    """
+    if if_match is not None and if_match != version:
+        raise VersionConflict("Annotation version conflict")
+
+
+def _enqueue_annotation_target(annotation: Annotation) -> None:
+    """Queue the target affected by a successfully saved annotation mutation."""
+    link = annotation.link
+    annotation_id = cast(str, annotation.as_primitives()["annotation_id"])
+    try:
+        from howler.services import annotation_queue_service
+
+        annotation_queue_service.enqueue_targets([{"type": cast(Literal["hit", "event"], link.type), "id": link.id}])
+    except Exception:
+        logger.exception("Annotation queue processing failed for annotation %s", annotation_id)
+
+
+def _require_owner_or_admin(annotation: Annotation, user: User) -> None:
+    """Require the annotation owner or an administrator."""
+    owner = cast(str, annotation.as_primitives()["owner"])
+    if owner != user.uname and "admin" not in user.type:
+        raise ForbiddenException("Only the annotation owner or an admin can make this change")
+
+
+def _annotation_is_locked(annotation: Annotation) -> bool:
+    """Report the locked state from an annotation's snapshot."""
+    values = annotation.as_primitives()
+    snapshot = cast(dict[str, Any], values.get("snapshot") or {})
+    return bool(snapshot.get("locked", False))
+
+
+def lock_annotation(
+    annotation: Annotation,
+    version: str,
+    *,
+    user: User,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Lock an annotation; only its owner may do so.
+
+    Args:
+        annotation: The visible annotation revision being locked.
+        version: The revision token used to protect the write.
+        user: The actor making the change.
+        refresh: Datastore refresh policy.
+
+    Returns:
+        The serialized annotation and its current or new datastore version.
+    """
+    if cast(str, annotation.as_primitives()["owner"]) != user.uname:
+        raise ForbiddenException("Only the annotation owner can lock it")
+    values = annotation.as_primitives()
+    snapshot = cast(dict[str, Any], values.get("snapshot") or {})
+    if snapshot.get("locked"):
+        return serialize_details(annotation.as_primitives()), version
+
+    snapshot["locked"] = True
+    values["snapshot"] = snapshot
+    updated = Annotation(values)
+    return save_annotation(
+        updated,
+        version,
+        user=user,
+        explanation="Locked annotation",
+        key="snapshot.locked",
+        previous_value="false",
+        new_value="true",
+        refresh=refresh,
+    )
+
+
+def unlock_annotation(
+    annotation: Annotation,
+    version: str,
+    *,
+    user: User,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Unlock an annotation; only an administrator may do so.
+
+    Args:
+        annotation: The visible annotation revision being unlocked.
+        version: The revision token used to protect the write.
+        user: The actor making the change.
+        refresh: Datastore refresh policy.
+
+    Returns:
+        The serialized annotation and its current or new datastore version.
+    """
+    if "admin" not in user.type:
+        raise ForbiddenException("Only an admin can unlock an annotation")
+    values = annotation.as_primitives()
+    snapshot = cast(dict[str, Any], values.get("snapshot") or {})
+    if not snapshot.get("locked"):
+        return serialize_details(annotation.as_primitives()), version
+
+    snapshot["locked"] = False
+    values["snapshot"] = snapshot
+    updated = Annotation(values)
+    return save_annotation(
+        updated,
+        version,
+        user=user,
+        explanation="Unlocked annotation",
+        key="snapshot.locked",
+        previous_value="true",
+        new_value="false",
+        refresh=refresh,
+    )
+
+
+def recapture_annotation(
+    annotation: Annotation,
+    version: str,
+    *,
+    user: User,
+    new_range: dict[str, Any] | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Refresh an annotation's captured value and optionally replace its substring range.
+
+    Args:
+        annotation: The visible annotation revision being recaptured.
+        version: The revision token used to protect the write.
+        user: The actor making the change.
+        new_range: Optional pair of ``start`` and ``end`` offsets.
+        refresh: Datastore refresh policy.
+
+    Returns:
+        The serialized updated annotation and its new datastore version.
+    """
+    _require_owner_or_admin(annotation, user)
+    if _annotation_is_locked(annotation):
+        raise VersionConflict("annotation is locked")
+
+    range_data = new_range or {}
+    for field in range_data:
+        if field not in {"start", "end"}:
+            raise _field_error(field, "only range start and end can be changed")
+    if ("start" in range_data) != ("end" in range_data):
+        raise _field_error("link.range", "both start and end are required")
+
+    link_data: dict[str, Any] = {
+        "type": annotation.link.type,
+        "id": annotation.link.id,
+    }
+    if annotation.link.field is not None:
+        link_data["field"] = annotation.link.field
+    if range_data:
+        link_data.update(range_data)
+    elif annotation.link.start is not None:
+        link_data["start"] = annotation.link.start
+        link_data["end"] = annotation.link.end
+    link = normalize_link(structured=link_data)
+
+    target_collection = _target_collection(datastore(), link)
+    target, target_version = cast(
+        "tuple[dict[str, Any] | None, str]", target_collection.get(link.id, as_obj=False, version=True)
+    )
+    if (
+        target is None
+        or not is_classification_accessible(user, target.get("classification"))
+        or not user_service.matches_access_control(user, lambda: target_collection, link.id, version=target_version)
+    ):
+        raise NotFoundException("link.id: target does not exist")
+
+    values = annotation.as_primitives()
+    _classification(cast(str, values["classification"]), target.get("classification"), user)
+    value = capture_value(link, target)
+    previous_value = cast(str | None, values.get("value"))
+    values["link"] = link.as_primitives()
+    values["value"] = value
+    values["stale"] = False
+    values["stale_checked"] = now_as_iso()
+    for verdict in cast(list[dict[str, Any]], values.get("verdicts") or []):
+        verdict["outdated"] = True
+    updated = Annotation(values)
+
+    return save_annotation(
+        updated,
+        version,
+        user=user,
+        explanation="Recaptured annotation value",
+        key="value",
+        previous_value=previous_value,
+        new_value=value,
+        refresh=refresh,
+    )
+
+
+def parse_recapture_body(body: bytes, *, is_json: bool) -> dict[str, Any]:
+    """Parse an optional JSON recapture body, rejecting malformed or non-object payloads.
+
+    Args:
+        body: Raw request body bytes.
+        is_json: Whether Flask considers the request content type JSON.
+
+    Returns:
+        The requested range fields, or an empty dictionary when no body was sent.
+    """
+    if not body:
+        return {}
+    if not is_json:
+        raise _field_error("annotation", "recapture body must be an object")
+    try:
+        parsed = json.loads(body)
+    except ValueError as exc:
+        raise _field_error("annotation", "recapture body must be valid JSON") from exc
+    return _object(parsed, "annotation")
+
+
+def delete_annotations(
+    annotation_ids: list[str],
+    *,
+    user: User,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> list[dict[str, Any]]:
+    """Delete annotations individually and return a result for each requested ID.
+
+    Args:
+        annotation_ids: IDs to delete.
+        user: The actor requesting deletion.
+        refresh: Datastore refresh policy.
+
+    Returns:
+        One success or error result per requested annotation ID.
+    """
+    results: list[dict[str, Any]] = []
+    store = datastore()
+    for annotation_id in annotation_ids:
+        annotation, version = get_annotation(annotation_id, as_odm=True, version=True, user=user)
+        if annotation is None or version is None:
+            results.append({"annotation_id": annotation_id, "success": False, "error": "Annotation does not exist"})
+            continue
+
+        try:
+            _require_owner_or_admin(annotation, user)
+        except ForbiddenException as exc:
+            results.append({"annotation_id": annotation_id, "success": False, "error": str(exc)})
+            continue
+
+        try:
+            events = capture_deleted_annotations([(annotation.as_primitives(), version)], ds=store)
+        except Exception:
+            logger.exception("Unable to capture access filters for deleted annotation %s", annotation_id)
+            events = []
+
+        try:
+            deleted = cast(
+                bool,
+                cast("Any", store.annotation.delete)(annotation_id, version=version, refresh=refresh or "wait_for"),
+            )
+        except VersionConflictException:
+            results.append({"annotation_id": annotation_id, "success": False, "error": "Annotation version conflict"})
+            continue
+        if not deleted:
+            results.append({"annotation_id": annotation_id, "success": False, "error": "Annotation does not exist"})
+            continue
+
+        emit_deleted_annotations(events, [annotation_id])
+        _enqueue_annotation_target(annotation)
+        results.append({"annotation_id": annotation_id, "success": True})
+
+    return results
+
+
+def _editable_patch(data: dict[str, Any]) -> dict[str, Any]:
+    """Return editable fields, ignoring server-computed values and rejecting other fields."""
+    editable_fields = {
+        "context",
+        "entity",
+        "descriptor",
+        "opinion",
+        "efficacy",
+        "rationale",
+        "presentation",
+        "source",
+        "classification",
+    }
+    computed_fields = {"value", "stale", "stale_checked"}
+    for field in data:
+        if field not in computed_fields and field not in editable_fields:
+            raise _field_error(field, "field is not editable")
+    return {field: value for field, value in data.items() if field not in computed_fields}
+
+
+def _apply_source_details_patch(merged: dict[str, Any], source_data: Any) -> None:
+    """Apply the editable source.details field to serialized annotation values."""
+    source_patch = _object(source_data, "source")
+    for field in source_patch:
+        if field != "details":
+            raise _field_error(f"source.{field}", "field is not editable")
+    _reject_dotted_keys(source_patch, "source", opaque_keys=frozenset({"details"}))
+    if "details" not in source_patch:
+        return
+
+    source = dict(cast(dict[str, Any], merged.get("source") or {}))
+    details = source_patch["details"]
+    if details is None:
+        source.pop("details", None)
+    else:
+        try:
+            source["details"] = json.dumps(details, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise _field_error("source.details", "must be valid JSON") from exc
+    merged["source"] = source
+
+
+def _build_annotation_patch(annotation: Annotation, patch: dict[str, Any], user: User) -> tuple[Annotation, list[str]]:
+    """Merge and validate an annotation patch, returning its normalized fields for logging."""
+    merged = annotation.as_primitives()
+    insight_input: dict[str, Any] = {field: patch[field] for field in ("context", "rationale") if field in patch}
+    for field in ("entity", "descriptor", "opinion", "efficacy", "presentation"):
+        if field not in patch:
+            continue
+        if patch[field] is None:
+            merged[field] = None
+        else:
+            insight_input[field] = patch[field]
+    merged.update(_insight_fields(insight_input))
+
+    if "classification" in patch:
+        classification = patch["classification"]
+        if not isinstance(classification, str):
+            raise _field_error("classification", "must be a classification string")
+        merged["classification"] = _classification(classification, merged["classification"], user)
+    if "source" in patch:
+        _apply_source_details_patch(merged, patch["source"])
+
+    try:
+        updated = Annotation(merged)
+    except TypeError as exc:
+        raise _field_error("annotation", str(exc)) from exc
+    log_fields = ["source.details" if field == "source" else field for field in patch]
+    return updated, log_fields
+
+
+def _meaning_changed(before: Annotation, after: Annotation) -> bool:
+    """Report whether a patch changed an annotation field that affects its meaning."""
+    before_values = before.as_primitives()
+    after_values = after.as_primitives()
+    return any(
+        before_values.get(field) != after_values.get(field) for field in ("opinion", "descriptor", "entity", "efficacy")
+    )
+
+
+def _mark_verdicts_outdated(annotation: Annotation) -> Annotation:
+    """Mark every verdict on a meaningfully edited annotation as outdated."""
+    values = annotation.as_primitives()
+    verdicts = cast(list[dict[str, Any]], values.get("verdicts") or [])
+    for verdict in verdicts:
+        verdict["outdated"] = True
+    values["verdicts"] = verdicts
+    return Annotation(values)
+
+
+def update_annotation(
+    annotation: Annotation,
+    version: str,
+    data: dict[str, Any],
+    *,
+    user: User,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Apply a validated partial edit to an annotation.
+
+    Args:
+        annotation: The visible annotation revision being edited.
+        version: The revision token used to protect the write.
+        data: Editable fields supplied by the caller.
+        user: The actor making the change.
+        refresh: Datastore refresh policy.
+
+    Returns:
+        The serialized updated annotation and its new datastore version.
+
+    Raises:
+        ForbiddenException: If the caller is neither the owner nor an admin.
+        HowlerValueError: If the patch contains invalid or non-editable fields.
+    """
+    _require_owner_or_admin(annotation, user)
+    if _annotation_is_locked(annotation):
+        raise VersionConflict("annotation is locked")
+
+    patch = _editable_patch(data)
+    if not patch:
+        return serialize_details(annotation.as_primitives()), version
+
+    updated, log_fields = _build_annotation_patch(annotation, patch, user)
+    if _meaning_changed(annotation, updated):
+        updated = _mark_verdicts_outdated(updated)
+
+    return save_annotation(
+        updated,
+        version,
+        user=user,
+        explanation=f"Updated annotation fields: {', '.join(log_fields)}",
+        key=", ".join(log_fields),
+        refresh=refresh,
+    )
 
 
 def list_target_annotations(
