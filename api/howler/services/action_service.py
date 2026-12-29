@@ -81,7 +81,17 @@ def get_action(id: str, as_odm: Literal[False]) -> dict[str, Any] | None: ...  #
 
 
 def get_action(id: str, as_odm=False, version=False, user: User | None = None):
-    """Retrieve an action from the datastore as an ODM object or dictionary."""
+    """Retrieve an action from the datastore.
+
+    Args:
+        id: Unique identifier of the action
+        as_odm: Whether to return an ODM object (True) or dictionary (False)
+        version: Whether to also return the version token
+        user: Accepted for compatibility with add_etag; not used to filter the result
+
+    Returns:
+        The action, or None if it doesn't exist. When version is True, a tuple of that value and the version token.
+    """
     return datastore().action.get(key=id, as_obj=as_odm, version=version)
 
 

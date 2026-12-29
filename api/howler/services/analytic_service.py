@@ -56,7 +56,16 @@ def get_analytic(
     as_odm=False,
     version=False,
 ):
-    """Return analytic object as either an ODM or Dict"""
+    """Retrieve an analytic from the datastore.
+
+    Args:
+        id: Unique identifier of the analytic
+        as_odm: Whether to return an ODM object (True) or dictionary (False)
+        version: Whether to also return the version token
+
+    Returns:
+        The analytic, or None if it doesn't exist. When version is True, a tuple of that value and the version token.
+    """
     return datastore().analytic.get(key=id, as_obj=as_odm, version=version)
 
 

@@ -40,7 +40,7 @@ def user(monkeypatch: pytest.MonkeyPatch) -> User:
 
 
 @pytest.fixture
-def deleted_analytic(monkeypatch: pytest.MonkeyPatch) -> FakeDatastore:
+def empty_datastore(monkeypatch: pytest.MonkeyPatch) -> FakeDatastore:
     """An empty datastore that still reports analytics as existing, as if one was deleted mid-request."""
     ds = FakeDatastore()
     ds.analytic.exists = lambda _id: True  # type: ignore[attr-defined]
@@ -67,7 +67,7 @@ def deleted_analytic(monkeypatch: pytest.MonkeyPatch) -> FakeDatastore:
 def test_analytic_deleted_during_request_is_not_found(
     request_context: Flask,
     user: User,
-    deleted_analytic: FakeDatastore,
+    empty_datastore: FakeDatastore,
     endpoint: str,
     method: str,
     url_args: dict[str, str],
@@ -78,4 +78,4 @@ def test_analytic_deleted_during_request_is_not_found(
         response = getattr(analytic_api, endpoint)(id="analytic-1", **url_args)
 
     assert response.status_code == 404
-    assert deleted_analytic.analytic.writes == []
+    assert empty_datastore.analytic.writes == []
