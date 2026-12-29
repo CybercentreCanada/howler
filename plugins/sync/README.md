@@ -12,7 +12,7 @@ poetry run ruff format sync --diff
 poetry run ruff check sync --output-format=github
 poetry run type_check
 poetry run ty check
-poetry run python -m mypy --disable-error-code=import-untyped sync
+poetry run mypy_check
 ```
 
 `type_check` runs basedpyright. basedpyright, ty and mypy are all blocking in CI.

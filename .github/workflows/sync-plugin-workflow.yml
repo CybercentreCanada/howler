@@ -80,7 +80,7 @@ jobs:
       - name: Run ty
         run: poetry run ty check --output-format=github
       - name: Run mypy
-        run: poetry run python -m mypy --disable-error-code=import-untyped sync
+        run: poetry run mypy_check
 
   test:
     runs-on: ubuntu-latest
