@@ -117,6 +117,35 @@ def test_records_written_actions_skip_refresh_when_search_visible_but_analytics_
     save_analytics.assert_called_once_with([record], user, refresh="false")
 
 
+@pytest.mark.parametrize(
+    ("record_type", "cause"),
+    [
+        ("hit", "create"),
+        ("hit", "update"),
+        ("hit", "add_label"),
+        ("hit", "remove_label"),
+        ("hit", "promote"),
+        ("hit", "demote"),
+        ("hit", "link"),
+        ("event", "create"),
+        ("event", "update"),
+        ("event", "link"),
+    ],
+)
+def test_records_written_enqueues_each_known_target_for_every_write_cause(record_type, cause):
+    from howler.services import action_service, analytic_service, annotation_queue_service, correlation_service
+
+    with (
+        patch.object(annotation_queue_service, "enqueue_targets") as enqueue_targets,
+        patch.object(correlation_service, "enqueue_for_correlation"),
+        patch.object(action_service, "enqueue_action_execution"),
+        patch.object(analytic_service, "save_from_hits"),
+    ):
+        records_written(record_type, ["one", "two"], WriteContext(cause=cause))
+
+    enqueue_targets.assert_called_once_with([{"type": record_type, "id": "one"}, {"type": record_type, "id": "two"}])
+
+
 def test_record_written_delegates_once_to_batch_hook():
     context = WriteContext(cause="update")
     with patch(HOOK, return_value=["warning"]) as batch_hook:

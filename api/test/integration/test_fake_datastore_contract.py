@@ -4,8 +4,10 @@ from uuid import uuid4
 
 import pytest
 
+from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import DataStoreException, VersionConflictException
+from howler.odm.models.annotation import Annotation
 from howler.odm.models.case import Case
 from howler.odm.models.notification import Notification
 from howler.odm.randomizer import random_model_obj
@@ -51,6 +53,23 @@ def _notification() -> Notification:
             "resource_name": "Name",
             "message": "Message",
             "url_path": "/analytics",
+        }
+    )
+
+
+def _annotation() -> Annotation:
+    """Build a minimally valid annotation for the fake/Elasticsearch contract."""
+    return Annotation(
+        {
+            "annotation_id": str(uuid4()),
+            "owner": "contract-user",
+            "modified_by": "contract-user",
+            "classification": CLASSIFICATION.UNRESTRICTED,
+            "link": {"type": "hit", "id": "contract-hit", "ref": "$hit:contract-hit"},
+            "target": {"timestamp": "2026-01-01T00:00:00Z"},
+            "rationale": "Contract annotation",
+            "source": {"method": "analyst", "name": "contract-user"},
+            "snapshot": {},
         }
     )
 
@@ -184,6 +203,23 @@ def test_other_collections_read_back_what_elasticsearch_does(index, datastore_co
         fake_record, stored_fake_version = fake.get(key, version=True)
     finally:
         real.delete(key)
+
+    assert fake_record.as_primitives() == real_record.as_primitives()
+    assert (stored_real_version, stored_fake_version) == (real_version, fake_version)
+
+
+def test_annotation_collection_reads_back_what_elasticsearch_does(datastore_connection):
+    fake = FakeCollection(Annotation)
+    real = datastore_connection.annotation
+    annotation = _annotation()
+
+    try:
+        real_version = real.save(annotation.annotation_id, annotation)
+        fake_version = fake.save(annotation.annotation_id, annotation)
+        real_record, stored_real_version = real.get(annotation.annotation_id, version=True)
+        fake_record, stored_fake_version = fake.get(annotation.annotation_id, version=True)
+    finally:
+        real.delete(annotation.annotation_id)
 
     assert fake_record.as_primitives() == real_record.as_primitives()
     assert (stored_real_version, stored_fake_version) == (real_version, fake_version)

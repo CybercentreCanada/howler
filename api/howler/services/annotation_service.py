@@ -507,6 +507,9 @@ def create_annotation(
 
     result = serialize_details(annotation.as_primitives())
     comms_service.emit("annotations", {"action": "created", "annotation": result, "version": version})
+    from howler.services import annotation_queue_service
+
+    annotation_queue_service.enqueue_targets([{"type": cast(Literal["hit", "event"], link.type), "id": link.id}])
     return result, version
 
 

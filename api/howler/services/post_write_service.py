@@ -215,12 +215,13 @@ def records_written(record_type: RecordType, record_ids: list[str], context: Wri
     if not record_ids:
         return []
 
-    # Annotation processing belongs here and should run for every cause.
-    from howler.services import action_service, analytic_service, correlation_service
+    from howler.services import action_service, analytic_service, annotation_queue_service, correlation_service
 
     written_ids = set(record_ids)
     records = [record for record in context.records if record.howler.id in written_ids]
     warnings: list[str] = []
+
+    annotation_queue_service.enqueue_targets([{"type": record_type, "id": record_id} for record_id in record_ids])
 
     if record_type == "hit" and context.user is not None:
         if context.cause == "create" and records:

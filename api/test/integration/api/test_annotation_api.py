@@ -11,6 +11,7 @@ from websocket import ABNF, create_connection
 from howler.api.v2.annotation import annotation_api
 from howler.common import loader
 from howler.config import CLASSIFICATION
+from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import VersionConflictException
 from howler.odm.models.config import ILMIndexConfig
 from howler.odm.models.event import Event
@@ -18,7 +19,14 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.odm.random_data import create_annotations
 from howler.security.socket import _reader_lookup
-from howler.services import annotation_service, auth_service, comms_service, config_service, user_service
+from howler.services import (
+    annotation_queue_service,
+    annotation_service,
+    auth_service,
+    comms_service,
+    config_service,
+    user_service,
+)
 from howler.services.auth_service import create_token
 from howler.utils.dispatch_context import dispatch_cache_scope
 from howler.utils.uid import get_random_id
@@ -849,6 +857,14 @@ def test_target_reclassification_preserves_annotation_classification(datastore_c
         )
         assert overwrite_resp.status_code == 200, overwrite_resp.text
         assert_reader_sees_annotation()
+
+        lower_resp = admin.put(
+            f"{host}/api/v1/hit/{hit_id}/overwrite",
+            json={"classification": CLASSIFICATION.UNRESTRICTED},
+            params={"refresh": "wait_for"},
+        )
+        assert lower_resp.status_code == 200, lower_resp.text
+        assert_reader_sees_annotation()
     finally:
         if annotation_id:
             datastore_connection.annotation.delete(annotation_id)
@@ -875,6 +891,40 @@ def test_hit_deletion_removes_linked_annotations(datastore_connection, login_ses
         assert admin.get(f"{host}/api/v2/annotation/{annotation_id}").status_code == 404
         search = admin.get(f"{host}/api/v2/search/annotation", params={"query": f"annotation_id:{annotation_id}"})
         assert search.json()["api_response"]["total"] == 0
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.hit.delete(hit_id)
+
+
+def test_reconciliation_picks_up_a_bulk_target_update(datastore_connection, monkeypatch):
+    from howler.cronjobs import annotation_reconciliation
+
+    target = _create_target(datastore_connection, "before")
+    hit_id = target.howler.id
+    admin = datastore_connection.user.get("admin")
+    annotation_id = None
+    monkeypatch.setattr(annotation_queue_service.config.system.annotation_queue, "enabled", False)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: datastore_connection)
+    monkeypatch.setattr(annotation_reconciliation, "datastore", lambda: datastore_connection)
+    monkeypatch.setattr(comms_service, "emit", Mock())
+
+    try:
+        annotation, _ = annotation_service.create_annotation(
+            _whole_hit_note(hit_id, link=f"$hit:{hit_id}:message"),
+            user=admin,
+            refresh="wait_for",
+            ds=datastore_connection,
+        )
+        annotation_id = annotation["annotation_id"]
+        updated_count = datastore_connection.hit.update_by_query(
+            f'howler.id:"{hit_id}"', [(ESCollection.UPDATE_SET, "message", "after")], refresh="wait_for"
+        )
+        assert updated_count == 1
+
+        annotation_reconciliation.execute()
+
+        assert datastore_connection.annotation.get(annotation_id).stale is True
     finally:
         if annotation_id:
             datastore_connection.annotation.delete(annotation_id)

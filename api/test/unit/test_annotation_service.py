@@ -8,7 +8,7 @@ from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import VersionConflictException
 from howler.odm.models.user import User
-from howler.services import annotation_service, user_service
+from howler.services import annotation_queue_service, annotation_service, user_service
 from howler.services.annotation_service import (
     _classification,
     capture_value,
@@ -269,7 +269,15 @@ def _create_ds(*target_reads, saves=("v1",)):
 def emit_mock(monkeypatch):
     emit = MagicMock()
     monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
+    monkeypatch.setattr(annotation_queue_service, "enqueue_targets", MagicMock())
     return emit
+
+
+@pytest.fixture
+def enqueue_mock(monkeypatch):
+    enqueue = MagicMock()
+    monkeypatch.setattr(annotation_queue_service, "enqueue_targets", enqueue)
+    return enqueue
 
 
 WHOLE_HIT = {"link": "$hit:target1", "rationale": "A note", "source": {"method": "analyst"}}
@@ -323,6 +331,14 @@ def test_create_annotation_marks_concurrently_modified_target_stale_before_emit(
     assert stale_save.args[1]["stale"] is True
     assert stale_save.args[1]["stale_checked"].isoformat().startswith(stale_checked[:19])
     emit_mock.assert_called_once_with("annotations", {"action": "created", "annotation": result, "version": "v2"})
+
+
+def test_create_annotation_enqueues_its_target_once(emit_mock, enqueue_mock):
+    ds = _create_ds((_target(message="before"), "target-v1"), _target(message="before"))
+
+    annotation_service.create_annotation(FIELD_HIT, user=_analyst(), ds=ds)
+
+    enqueue_mock.assert_called_once_with([{"type": "hit", "id": "target1"}])
 
 
 def test_create_annotation_does_not_emit_fresh_state_if_staleness_save_conflicts(emit_mock):
