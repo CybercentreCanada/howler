@@ -8,6 +8,7 @@ from flask import Flask, Response
 
 from howler.odm import Model
 from howler.odm.models.hit import Hit
+from howler.odm.models.howler_data import Comment
 from howler.odm.models.user import User
 from howler.odm.randomizer import random_model_obj
 from howler.services import comms_service
@@ -121,3 +122,64 @@ class TestUpdateHit:
 
         assert response.status_code == status_code
         assert published == []
+
+
+HIT_WRITES = [
+    ("update_hit", "PUT", {}, [("SET", "howler.score", 42)]),
+    ("add_label", "PUT", {"label_set": "generic"}, {"value": ["new-label"]}),
+    ("remove_labels", "DELETE", {"label_set": "generic"}, {"value": ["old-label"]}),
+    ("transition", "POST", {}, {"transition": "assign_to_me"}),
+    ("add_comment", "POST", {}, {"value": "comment"}),
+    ("edit_comment", "PUT", {"comment_id": "comment-1"}, {"value": "comment"}),
+    ("delete_comments", "DELETE", {}, ["comment-1"]),
+]
+
+
+@pytest.mark.parametrize(("endpoint", "method", "url_args", "payload"), HIT_WRITES)
+@pytest.mark.parametrize("deleted_after", ["prefetch", "update"])
+def test_hit_deleted_during_request_is_not_found(
+    request_context: Flask,
+    user: User,
+    stored_hit: FakeDatastore,
+    published: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    deleted_after: str,
+    endpoint: str,
+    method: str,
+    url_args: dict[str, str],
+    payload: Any,
+):
+    """A hit deleted before or just after it is updated gives a 404 without a version, and is not written back."""
+    from howler.api.v1 import hit as hit_api
+
+    hit = stored_hit.hit.get(HIT_ID)
+    hit.howler.status = "open"
+    hit.howler.assignment = "unassigned"
+    hit.howler.labels.generic = ["old-label"]
+    hit.howler.comment = [Comment({"id": "comment-1", "user": user.uname, "value": "original"})]
+    stored_hit.hit.save(HIT_ID, hit)
+
+    if deleted_after == "prefetch":
+        fake_get = stored_hit.hit.get
+
+        def get_then_delete(*args, **kwargs):
+            result = fake_get(*args, **kwargs)
+            stored_hit.hit.delete(HIT_ID)
+            return result
+
+        monkeypatch.setattr(stored_hit.hit, "get", get_then_delete)
+    else:
+
+        def update_then_delete(key, _operations, _version=None, refresh=None):
+            stored_hit.hit.delete(key)
+            return True, "next-version"
+
+        monkeypatch.setattr(stored_hit.hit, "update", update_then_delete)
+
+    with request_context.test_request_context(method=method, json=payload, headers={"Authorization": "Bearer ."}):
+        response = getattr(hit_api, endpoint)(id=HIT_ID, user=user, **url_args)
+
+    assert response.status_code == 404
+    assert "ETag" not in response.headers
+    assert stored_hit.hit.get(HIT_ID) is None
+    assert published == []

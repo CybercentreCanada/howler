@@ -371,26 +371,26 @@ def exists(id: str) -> bool:
 
 
 @overload
-def get_hit(id: str, as_odm: Literal[True], version: Literal[True], user: User | None = None) -> tuple[Hit, str]:
+def get_hit(id: str, as_odm: Literal[True], version: Literal[True], user: User | None = None) -> tuple[Hit | None, str]:
     pass
 
 
 @overload
-def get_hit(id: str, as_odm: Literal[True], version: Literal[False] = False, user: User | None = None) -> Hit:
+def get_hit(id: str, as_odm: Literal[True], version: Literal[False] = False, user: User | None = None) -> Hit | None:
     pass
 
 
 @overload
 def get_hit(
     id: str, as_odm: Literal[False], version: Literal[True], user: User | None = None
-) -> tuple[dict[str, Any], str]:
+) -> tuple[dict[str, Any] | None, str]:
     pass
 
 
 @overload
 def get_hit(
     id: str, as_odm: Literal[False] = False, version: Literal[False] = False, user: User | None = None
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
     pass
 
 
@@ -415,9 +415,9 @@ def get_hit(id: str, as_odm=False, version=False, user: User | None = None):
         return hit
 
     if version:
-        obj, hit_version = cast(tuple[dict[str, Any] | Hit, str], hit)
+        obj, hit_version = cast(tuple[dict[str, Any] | Hit | None, str], hit)
     else:
-        obj = cast(Hit | dict[str, Any], hit)
+        obj = cast(Hit | dict[str, Any] | None, hit)
 
     classification: str | None = None
     if as_odm and obj:
@@ -553,10 +553,11 @@ def update_hit(
         cause: Write cause passed to post-write processing (defaults to "update")
 
     Returns:
-        Tuple of (updated_hit_data, new_version)
+        Tuple of (updated_hit_data, new_version). The hit is None if it was deleted before it could be read back.
 
     Raises:
         HowlerValueError: If attempting to modify hit status through this function
+        NotFoundException: If the hit does not exist
     """
     # Status of a hit should only be updated through the transition function
     if _modifies_prop("howler.status", operations):
@@ -675,7 +676,7 @@ def _notify_hit_assignee(
 
 
 @tracer.start_as_current_span(f"{__name__}._update_hit")
-def _update_hit(
+def _update_hit(  # noqa: C901
     hit_id: str,
     operations: list[OdmUpdateOperation],
     user: User | None = None,
@@ -699,16 +700,20 @@ def _update_hit(
         automated: Whether this assignment came from a trigger-fired action.
 
     Returns:
-        Tuple of (updated_hit_data, new_version)
+        Tuple of (updated_hit_data, new_version). The hit is None if it was deleted before it could be read back.
 
+    Raises:
+        NotFoundException: If the hit does not exist
     """
     final_operations = []
 
     if version is None:
-        fetched_hit, version = datastore().hit.get(hit_id, as_obj=True, version=True)
-        current_hit = cast(Hit, fetched_hit)
+        current_hit, version = datastore().hit.get(hit_id, as_obj=True, version=True)
     else:
         current_hit = get_hit(hit_id, as_odm=True)
+
+    if current_hit is None:
+        raise NotFoundException(f"Hit {hit_id} does not exist")
 
     for operation in operations:
         if not operation:

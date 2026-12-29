@@ -15,45 +15,40 @@ from howler.utils.str_utils import sanitize_lucene_query
 logger = get_logger(__file__)
 
 
-def does_analytic_exist(analytic_id: str) -> bool:
-    """Returns true if the analytic_id is already in use."""
-    return datastore().analytic.exists(analytic_id)
-
-
 @overload
 def get_analytic(
     id: str, as_odm: Literal[True], version: Literal[True]
-) -> tuple[Analytic, str]: ...  # codeql[py/ineffectual-statement]
+) -> tuple[Analytic | None, str]: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
 def get_analytic(
     id: str, as_odm: Literal[True], version: Literal[False]
-) -> Analytic: ...  # codeql[py/ineffectual-statement]
+) -> Analytic | None: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
-def get_analytic(id: str, as_odm: Literal[True]) -> Analytic: ...  # codeql[py/ineffectual-statement]
+def get_analytic(id: str, as_odm: Literal[True]) -> Analytic | None: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
-def get_analytic(id: str) -> Analytic: ...  # codeql[py/ineffectual-statement]
+def get_analytic(id: str) -> Analytic | None: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
 def get_analytic(
     id: str, as_odm: Literal[False], version: Literal[True]
-) -> tuple[dict[str, Any], str]: ...  # codeql[py/ineffectual-statement]
+) -> tuple[dict[str, Any] | None, str]: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
 def get_analytic(
     id: str, as_odm: Literal[False], version: Literal[False]
-) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
+) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
 
 
 @overload
-def get_analytic(id: str, as_odm: Literal[False]) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
+def get_analytic(id: str, as_odm: Literal[False]) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
 
 
 def get_analytic(

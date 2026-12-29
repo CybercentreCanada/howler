@@ -498,7 +498,6 @@ class TestAnalyticCommentNotification:
                 "owner": "owner",
             }
         )
-        mock_analytic_service.does_analytic_exist.return_value = True
         mock_analytic_service.get_analytic.return_value = analytic
         fake_ds = mock_datastore.return_value = FakeDatastore()
 
