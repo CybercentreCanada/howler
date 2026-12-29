@@ -1,0 +1,85 @@
+plugins/evidence/evidence/odm/hit.py
+  s_6b4923a257f183::t_a9cb86abf5cc8e 27
+plugins/evidence/README.md
+  s_6b4923a257f183::t_a9cb86abf5cc8e 4-18
+.github/workflows/sync-plugin-workflow.yml
+  s_6b4923a257f183::t_a9cb86abf5cc8e 78-82
+plugins/sentinel/pyproject.toml
+  s_6b4923a257f183::t_ef8d2f8eef1503 186-187
+  s_6b4923a257f183::t_ab715f13e6844c 132,171-177
+  s_6b4923a257f183::t_541011d979451c 151-152,158-170,178,213
+plugins/sentinel/.basedpyright/baseline.json
+  s_6b4923a257f183::t_a9cb86abf5cc8e 1-504
+plugins/evidence/build_scripts/mypy_check.py
+  s_6b4923a257f183::t_541011d979451c 1-17
+plugins/sync/build_scripts/mypy_check.py
+  s_6b4923a257f183::t_541011d979451c 1-17
+plugins/sentinel/README.md
+  s_6b4923a257f183::t_a9cb86abf5cc8e 97-111
+plugins/sync/README.md
+  s_6b4923a257f183::t_a9cb86abf5cc8e 4-18
+plugins/evidence/.basedpyright/baseline.json
+  s_6b4923a257f183::t_a9cb86abf5cc8e 1-324
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_6b4923a257f183::t_a9cb86abf5cc8e 718
+plugins/sentinel/sentinel/actions/update_defender_xdr_alert.py
+  s_6b4923a257f183::t_a9cb86abf5cc8e 16
+plugins/sync/build_scripts/type_check.py
+  s_6b4923a257f183::t_541011d979451c 5-6,10-11
+plugins/sync/pyproject.toml
+  s_6b4923a257f183::t_ab715f13e6844c 132
+  s_6b4923a257f183::t_ef8d2f8eef1503 179-180,197
+  s_6b4923a257f183::t_541011d979451c 151-166,207
+.github/workflows/evidence-plugin-workflow.yml
+  s_6b4923a257f183::t_a9cb86abf5cc8e 76,78-81
+plugins/evidence/build_scripts/type_check.py
+  s_6b4923a257f183::t_541011d979451c 5-6,10-11
+plugins/sentinel/test/unit/test_ingest.py
+  s_b04e12e1f26365::t_3c48d9a3869ec2 640-642
+plugins/sentinel/sentinel/odm/hit.py
+  s_6b4923a257f183::t_a9cb86abf5cc8e 24
+plugins/sentinel/build_scripts/mypy_check.py
+  s_6b4923a257f183::t_541011d979451c 1-17
+plugins/sentinel/sentinel/actions/update_defender_xdr_incident.py
+  s_6b4923a257f183::t_a9cb86abf5cc8e 16
+plugins/sync/.basedpyright/baseline.json
+  s_6b4923a257f183::t_a9cb86abf5cc8e 1-14
+plugins/evidence/pyproject.toml
+  s_6b4923a257f183::t_ef8d2f8eef1503 182-183
+  s_6b4923a257f183::t_ab715f13e6844c 132,167-173
+  s_6b4923a257f183::t_541011d979451c 151-166,207
+plugins/sentinel/build_scripts/type_check.py
+  s_6b4923a257f183::t_541011d979451c 5-6,10-11
+.github/workflows/sentinel-plugin-workflow.yml
+  s_6b4923a257f183::t_a9cb86abf5cc8e 75,77-80
+plugins/evidence/poetry.lock
+  s_6b4923a257f183::t_4d42f281cd74fd 226-240,617,1218,1244-1245,1256,1809-1827,2297-2298,2300,2303-2304,2310,2378,2381,2384-2385,2928,2931,2934-3008,3443-3470,3792
+plugins/sentinel/poetry.lock
+  s_6b4923a257f183::t_2c6cf048ed0341 226-240,617,1218,1244-1245,1256,1809-1827,2297-2298,2300,2303-2304,2310,2378,2381,2384-2385,2928,2931,2934-3008,3443-3470,3804
+plugins/sync/poetry.lock
+  s_6b4923a257f183::t_dfcd5253a0da08 227-241,618,1219,1245-1246,1257,1810-1828,2298-2299,2301,2304-2305,2311,2379,2382,2385-2386,2962,2965,2968-3042,3477-3504,3517-3528,3838
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bcea039c0d733cfc7bd7d1ffc0fbfba52b3a2198",
+  "prompts": {},
+  "sessions": {
+    "s_6b4923a257f183": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3e2acd06ffeD37EGk34eXk3nV",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_b04e12e1f26365": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3e2c5d6effe2570PKl9T1Ixmq",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
