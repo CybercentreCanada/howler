@@ -303,7 +303,21 @@ jobs like data retention and view cleanup.
 | `type` | `Literal[production, staging, development]` | Type of system | :material-checkbox-marked-outline: Yes | `development`
 | `retention` | [`Retention`](#retention) | Hit retention policy configuration.      Defines the automatic data retention policy for hits, including     the maximum age of hits before they are purged and the schedule     for running the retention cleanup job.      | :material-checkbox-marked-outline: Yes | See [Retention](#retention) for details. |
 | `view_cleanup` | [`ViewCleanup`](#viewcleanup) | View cleanup job configuration.      Defines the schedule and behavior for cleaning up stale dashboard views     that reference non-existent backend data.      | :material-checkbox-marked-outline: Yes | See [ViewCleanup](#viewcleanup) for details. |
+| `annotation_bulk_create_limit` | `int` | Maximum number of annotations accepted in one bulk-create request. | :material-checkbox-marked-outline: Yes | `1000`
+| `annotation_queue` | [`AnnotationQueue`](#annotationqueue) | Annotation queue worker configuration.      Controls asynchronous annotation staleness checks and their fallback batch size.      | :material-checkbox-marked-outline: Yes | See [AnnotationQueue](#annotationqueue) for details. |
 | `aim` | [`AimSettings`](#aimsettings) | System-wide defaults for AIM score and tier calculations. | :material-checkbox-marked-outline: Yes | See [AimSettings](#aimsettings) for details. |
+
+# AnnotationQueue
+
+Annotation queue worker configuration.
+
+Controls asynchronous annotation staleness checks and their fallback batch size.
+
+| Field | Type | Description | Required | Default |
+| :--- | :--- | :--- | :--- | :--- |
+| `enabled` | `bool` | Enable the annotation queue worker? | :material-checkbox-marked-outline: Yes | `True`
+| `batch_size` | `int` | Max annotation target items per batch. | :material-checkbox-marked-outline: Yes | `100`
+| `batch_timeout` | `int` | Seconds to wait before flushing a partial batch. | :material-checkbox-marked-outline: Yes | `10`
 
 # AimSettings
 
