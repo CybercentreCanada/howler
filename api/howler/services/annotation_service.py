@@ -920,32 +920,33 @@ def _delete_annotation_candidates(
 
     confirmed_deleted_ids: set[str] = set()
     results: dict[str, dict[str, Any]] = {}
-    for annotation_id, annotation, version in candidates:
-        try:
-            deleted = cast(
-                bool,
-                cast("Any", ds.annotation.delete)(annotation_id, version=version, refresh=refresh or "wait_for"),
-            )
-        except VersionConflictException:
-            results[annotation_id] = {
-                "annotation_id": annotation_id,
-                "success": False,
-                "error": "Annotation version conflict",
-            }
-            continue
-        if not deleted:
-            results[annotation_id] = {
-                "annotation_id": annotation_id,
-                "success": False,
-                "error": "Annotation does not exist",
-            }
-            continue
+    try:
+        for annotation_id, annotation, version in candidates:
+            try:
+                deleted = cast(
+                    bool,
+                    cast("Any", ds.annotation.delete)(annotation_id, version=version, refresh=refresh or "wait_for"),
+                )
+            except VersionConflictException:
+                results[annotation_id] = {
+                    "annotation_id": annotation_id,
+                    "success": False,
+                    "error": "Annotation version conflict",
+                }
+                continue
+            if not deleted:
+                results[annotation_id] = {
+                    "annotation_id": annotation_id,
+                    "success": False,
+                    "error": "Annotation does not exist",
+                }
+                continue
 
-        confirmed_deleted_ids.add(annotation_id)
-        _enqueue_annotation_target(annotation)
-        results[annotation_id] = {"annotation_id": annotation_id, "success": True}
-
-    annotation_deletion_service.emit_deleted_annotations(events, confirmed_deleted_ids)
+            confirmed_deleted_ids.add(annotation_id)
+            _enqueue_annotation_target(annotation)
+            results[annotation_id] = {"annotation_id": annotation_id, "success": True}
+    finally:
+        annotation_deletion_service.emit_deleted_annotations(events, confirmed_deleted_ids)
     return results
 
 
