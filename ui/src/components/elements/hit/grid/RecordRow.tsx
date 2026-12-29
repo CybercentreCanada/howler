@@ -33,6 +33,8 @@ const RecordRow: FC<{
   const selected = useContextSelector(ParameterContext, ctx => ctx.selected);
 
   const [expandRow, setExpandRow] = useState(false);
+  const analytic = record.howler.analytic;
+  const detection = record.howler.detection;
 
   return (
     <>
@@ -83,15 +85,15 @@ const RecordRow: FC<{
               <Stack direction="row" spacing={1} flexWrap="nowrap">
                 {isHit(record) && <EscalationChip hit={record} layout={HitLayout.DENSE} hideLabel />}
                 <Typography sx={{ textWrap: 'nowrap', whiteSpace: 'nowrap', fontSize: 'inherit' }}>
-                  {analyticIds[record.howler.analytic] ? (
-                    <Link to={`/analytics/${analyticIds[record.howler.analytic]}`} onClick={e => e.stopPropagation()}>
-                      {record.howler.analytic}
+                  {analytic && analyticIds[analytic] ? (
+                    <Link to={`/analytics/${analyticIds[analytic]}`} onClick={e => e.stopPropagation()}>
+                      {analytic}
                     </Link>
                   ) : (
-                    record.howler.analytic
+                    analytic
                   )}
-                  {record.howler.detection && ': '}
-                  {record.howler.detection}
+                  {detection && ': '}
+                  {detection}
                 </Typography>
                 {isHit(record) && record.howler.assignment !== 'unassigned' && (
                   <Assigned hit={record} layout={HitLayout.DENSE} hideLabel />

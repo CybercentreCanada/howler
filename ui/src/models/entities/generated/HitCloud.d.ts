@@ -7,7 +7,7 @@ import type { Service } from './Service';
 /**
  * NOTE: This is an auto-generated file. Don't edit this manually.
  */
-export interface EventCloud {
+export interface HitCloud {
   account?: CloudAccount;
   availability_zone?: string;
   instance?: Instance;

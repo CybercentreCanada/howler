@@ -10,7 +10,7 @@ import type { To } from './To';
 /**
  * NOTE: This is an auto-generated file. Don't edit this manually.
  */
-export interface EventEmail {
+export interface HitEmail {
   attachments?: EmailAttachment[];
   bcc?: Bcc;
   cc?: Cc;

@@ -2146,11 +2146,22 @@ def test_random_data_can_seed_annotations(datastore_connection, login_session, a
     session, host = login_session
     try:
         create_annotations(datastore_connection, hit_query=f"howler.id:{annotation_target}")
-        response = session.get(f"{host}/api/v2/search/annotation", params={"query": f"link.id:{annotation_target}"})
+        response = session.get(
+            f"{host}/api/v2/search/annotation",
+            params={"query": f"link.id:{annotation_target}", "fl": "*"},
+        )
         assert response.status_code == 200, response.text
         (item,) = response.json()["api_response"]["items"]
         assert item["source"]["method"] == "routine"
         assert item["link"]["type"] == "hit"
+        assert item["entity"]["persona"] == "organization"
+        assert item["descriptor"]["framework"] == "Example"
+        assert item["opinion"]["rating"]["sign"] in {"concern", "assurance"}
+        assert item["efficacy"]["outcome"] == "unknown"
+        assert item["source"]["details"] == {"seed": "random_data"}
+        assert item["presentation"]["style"] == ["bold"]
+        assert item["verdicts"][0]["vote"] == "support"
+        assert item["log"][0]["explanation"] == "Synthetic annotation seed"
     finally:
         datastore_connection.annotation.delete_by_query(f"link.id:{annotation_target}")
 

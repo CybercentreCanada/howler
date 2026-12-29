@@ -1,7 +1,7 @@
 /**
  * NOTE: This is an auto-generated file. Don't edit this manually.
  */
-export interface ECSEvent {
+export interface HitEvent {
   action?: string;
   category?: string[];
   code?: string;

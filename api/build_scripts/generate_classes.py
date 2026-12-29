@@ -6,9 +6,10 @@ import re
 import shutil
 import sys
 import textwrap
+from copy import deepcopy
 from os import path
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import requests
 
@@ -123,7 +124,7 @@ TS_MEMBER_LIST_TEMPLATE_NOTNULL = "  {}: {}[];"
 TS_IMPORT_TEMPLATE = "import type {{ {name} }} from './{name}';"
 
 
-def generate_structure():  # noqa: C901
+def generate_structure() -> dict[str, Any]:  # noqa: C901
     """Step 1: Generate the type structure based on the ES indexes, and validate it on an example object"""
     headers = {"Authorization": f"Basic {base64.b64encode(b'user:devkey:user').decode('utf-8')}"}
     config_req = requests.get(API_PATH + "configs", headers=headers)
@@ -133,7 +134,10 @@ def generate_structure():  # noqa: C901
     # in each class.
     structure: dict[str, Any] = dict()
     for index, index_data in indexes.items():
-        validation_req = requests.get(API_PATH + "search/" + index + "/?query=*:*", headers=headers)
+        params = {"query": "*:*"}
+        if index == "annotation":
+            params["fl"] = "*"
+        validation_req = requests.get(API_PATH + "search/" + index + "/", headers=headers, params=params)
 
         if validation_req.status_code == 401:
             log.fatal(
@@ -155,7 +159,18 @@ def generate_structure():  # noqa: C901
         validation_obj = next(
             obj
             for obj in validation_list
-            if index in ["user", "template", "overview", "analytic", "view", "action", "dossier", "case"]
+            if index
+            in [
+                "user",
+                "template",
+                "overview",
+                "analytic",
+                "view",
+                "action",
+                "dossier",
+                "case",
+                "annotation",
+            ]
             or obj.get("agent", {}).get("id", False)
         )
         log.debug("  Processing %s", index)
@@ -238,9 +253,8 @@ def generate_structure():  # noqa: C901
                         current_value = current_value[0]
                     except IndexError:
                         current_value = TYPE_PYTHON_MAPPING[index_data[key]["type"]]()
-                else:
-                    # Even though the specification claimed the type is list, it actually isn't. We'll reflect that in
-                    # the generated class.
+                elif current_value is not None or current.get("__list", False):
+                    # Preserve mapping metadata for missing fields unless a parent list makes it ambiguous.
                     is_list = False
 
                 if isinstance(current_value, dict):
@@ -287,22 +301,73 @@ def generate_structure():  # noqa: C901
     return structure
 
 
-def dedupe_objects(names, structure, existing_classes):
+def _merge_model_structures(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
+    """Merge two compatible model trees, making fields absent from either side optional."""
+    if "__ts_field_type" in left or "__ts_field_type" in right:
+        if "__ts_field_type" not in left:
+            merged = deepcopy(right)
+            merged["__required"] = False
+            return merged
+        if "__ts_field_type" not in right:
+            merged = deepcopy(left)
+            merged["__required"] = False
+            return merged
+
+        merged = deepcopy(left)
+        if left["__ts_field_type"] != right["__ts_field_type"]:
+            merged["__ts_field_type"] = f"{left['__ts_field_type']} | {right['__ts_field_type']}"
+        merged["__required"] = bool(left.get("__required") and right.get("__required"))
+        return merged
+
+    merged: dict[str, Any] = {}
+    for key in dict.fromkeys([*left.keys(), *right.keys()]):
+        if key.startswith("__"):
+            continue
+        if key in left and key in right:
+            merged[key] = _merge_model_structures(left[key], right[key])
+        else:
+            merged[key] = deepcopy(left[key] if key in left else right[key])
+            merged[key]["__required"] = False
+
+    merged["__required"] = bool(left.get("__required") and right.get("__required"))
+    if left.get("__list") or right.get("__list"):
+        merged["__list"] = bool(left.get("__list") and right.get("__list"))
+    return merged
+
+
+def _merge_hit_and_event_howler(structure: dict[str, Any]) -> None:
+    """Give hits and events a common Howler interface for shared UI record consumers."""
+    hit_structure = cast(dict[str, Any], structure.get("hit", {}))
+    event_structure = cast(dict[str, Any], structure.get("event", {}))
+    hit_howler = cast(dict[str, Any] | None, hit_structure.get("howler"))
+    event_howler = cast(dict[str, Any] | None, event_structure.get("howler"))
+    if not isinstance(hit_howler, dict) or not isinstance(event_howler, dict):
+        return
+
+    merged_howler = _merge_model_structures(hit_howler, event_howler)
+    event_structure["howler"] = deepcopy(merged_howler)
+
+
+def dedupe_objects(names: list[str], structure: dict[str, Any], existing_classes: dict[str, dict[str, Any]]) -> None:
     """Step 2: Look for any duplicate classes and remove them, preserving the reference"""
     # This is a primitive type definition, we don't want to mess with this stuff
     if len(names) > 0 and "__ts_field_type" in structure:
         return None
 
     if len(names) > 0:
+        class_key = names[-1]
+        if structure.get("__list", False) and class_key.lower() not in ["antivirus"]:
+            class_key = re.sub(r"(.+)s$", r"\1", class_key)
+
         # If we have two models with the same name but different types, one will need to be renamed
         # This can likely be made more efficient and remove duplicate classes that *don't* share a name, but for now we
         # just want to avoid conflicts!
-        if names[-1] in existing_classes:
+        if class_key in existing_classes:
             # We need to pop this property if it exists, so equality checks work
-            existing_names = existing_classes[names[-1]].pop("__name")
+            existing_names = existing_classes[class_key].pop("__name")
 
             # Luckily, we are working with pretty basic types so a simple == will check deep equality correctly.
-            if existing_classes[names[-1]] == structure:
+            if existing_classes[class_key] == structure:
                 log.debug("Model Match: {} and {}".format(".".join(names), existing_names))
 
                 # If a class doesn't need to be generated (since it's a duplicate) we simply skip the rest of the
@@ -317,10 +382,10 @@ def dedupe_objects(names, structure, existing_classes):
                     structure["__class_name"] = names[0] + "_" + names[0]
 
             # Add the property back, if it exists
-            existing_classes[names[-1]]["__name"] = existing_names
+            existing_classes[class_key]["__name"] = existing_names
         else:
             # No class of this name exists yet, so add it
-            existing_classes[names[-1]] = {**structure, "__name": ".".join(names)}
+            existing_classes[class_key] = {**structure, "__name": ".".join(names)}
 
     for entry in list(structure.keys()):
         # Ignore any private fields
@@ -331,7 +396,7 @@ def dedupe_objects(names, structure, existing_classes):
         dedupe_objects([*names, entry], structure[entry], existing_classes)
 
 
-def generate_class_member_and_field(name, structure):
+def generate_class_member_and_field(name: str, structure: dict[str, Any]) -> tuple[str, str]:
     structure_name = structure.get("__class_name", name)
     if structure.get("__list", False) and structure_name.lower() not in ["antivirus"]:
         structure_name = re.sub(r"(.+)s$", r"\1", structure_name)
@@ -350,7 +415,7 @@ def generate_class_member_and_field(name, structure):
     )
 
 
-def generate_primitive_member_and_field(name, structure):
+def generate_primitive_member_and_field(name: str, structure: dict[str, Any]) -> tuple[str, None]:
     ts_member_rendered = (
         TS_MEMBER_TEMPLATE_NOTNULL if structure.get("__required", False) else TS_MEMBER_TEMPLATE
     ).format(name, structure["__ts_field_type"])
@@ -358,7 +423,7 @@ def generate_primitive_member_and_field(name, structure):
     return ts_member_rendered, None
 
 
-def generate_class(name, structure):
+def generate_class(name: str, structure: dict[str, Any]) -> tuple[str, str | None]:
     # This is one of those special case leaves, a duplicate class. No writing, just generate the reference
     if structure.get("__skip", False):
         return generate_class_member_and_field(name, structure)
@@ -367,7 +432,12 @@ def generate_class(name, structure):
         return generate_primitive_member_and_field(name, structure)
     else:
         # Generate the references for this class
-        values = [generate_class(obj, structure[obj]) for obj in structure.keys() if not obj.startswith("__")]
+        values: list[tuple[str, str | None]] = [
+            generate_class(obj, structure[obj]) for obj in structure.keys() if not obj.startswith("__")
+        ]
+        root_index = cast(str | None, structure.get("__root_index"))
+        if root_index:
+            values.append((TS_MEMBER_TEMPLATE_NOTNULL.format("__index", f"'{root_index}'"), None))
 
         structure_name = structure.get("__class_name", name)
         if structure.get("__list", False) and structure_name.lower() not in ["antivirus"]:
@@ -397,12 +467,14 @@ def generate_class(name, structure):
         return generate_class_member_and_field(name, structure)
 
 
-def generate_api_config_types():
+def generate_api_config_types():  # noqa: C901
     headers = {"Authorization": f"Basic {base64.b64encode(b'user:devkey:user').decode('utf-8')}"}
     config_req = requests.get(API_PATH + "configs", headers=headers).json()["api_response"]
 
     ts_file_name = TS_GENERATED_PATH / "ApiType.d.ts"
     with open(ts_file_name, "w") as file:
+        file.write("import type { ClassificationDefinition } from 'utils/classificationParser';\n\n")
+
         # We handle each field slightly differently. First up is the indexes!
         # This is quite trivial as it is simply a dict of dicts of the same object, repeated.
         # We simply drill down two levels to the dicts for the first entry in the index, and replicate it for all
@@ -411,10 +483,19 @@ def generate_api_config_types():
         indexes = config_req.pop("indexes")
 
         index_fields = "\n".join(
-            [
-                TS_MEMBER_TEMPLATE_NOTNULL.format(k, PYTHON_TS_MAPPING.get(type(v).__name__, "string"))
-                for k, v in indexes["hit"][next(key for key in indexes["hit"].keys())].items()
-            ]
+            TS_MEMBER_TEMPLATE_NOTNULL.format(key, type_name)
+            for key, type_name in (
+                ("default", "boolean"),
+                ("indexed", "boolean"),
+                ("list", "boolean"),
+                ("stored", "boolean"),
+                ("deprecated", "boolean"),
+                ("type", "string"),
+                ("description", "string"),
+                ("regex", "string"),
+                ("values", "string[]"),
+                ("deprecated_description", "string"),
+            )
         )
 
         # First we write the reused type
@@ -437,10 +518,14 @@ def generate_api_config_types():
         # We handle each of these cases
         log.info("Step 4.2: Handling 'lookups' key")
         lookups = config_req.pop("lookups")
-        lookup_members = []
+        lookup_members: list[str] = []
         for lookup_name, lookup_data in lookups.items():
             # "simple" list format (i.e. ["one", "two"])
             if isinstance(lookup_data, list):
+                if not lookup_data:
+                    lookup_members.append(TS_MEMBER_LIST_TEMPLATE_NOTNULL.format(lookup_name, "string"))
+                    continue
+
                 sub_type = type(lookup_data[0]).__name__
 
                 # If there's only a few values in the lookup, we create an enum style list instead
@@ -554,6 +639,11 @@ def generate_api_config_types():
                 "apps: { alt: string; name: string; img_d: string; img_l: string; route: "
                 "string; classification: string }[];",
             )
+            config_type = config_type.replace(
+                "apps: []",
+                "apps: { alt: string; name: string; img_d: string; img_l: string; route: "
+                "string; classification: string }[];",
+            )
 
             # Finally, we convert any null values into unknown types.
             config_type = re.sub(r"(.+): null.+", r"\1?: unknown;", config_type)
@@ -563,6 +653,28 @@ def generate_api_config_types():
             config_type = config_type.replace("},", "};")
             config_type = config_type.replace("}\n", "};\n")
             config_type = config_type.replace("[],", "[];")
+
+            if key == "configuration":
+                config_type = re.sub(r"mapping: \{[\s\S]*?\};", "mapping: { [index: string]: string };", config_type)
+                config_type = re.sub(
+                    r"features: \{[\s\S]*?\};",
+                    "features: { [feature: string]: boolean; };",
+                    config_type,
+                )
+                config_type = re.sub(
+                    r"max_apikey_duration_amount: number;",
+                    "max_apikey_duration_amount?: number;",
+                    config_type,
+                )
+                config_type = re.sub(
+                    r"max_apikey_duration_unit: string;",
+                    "max_apikey_duration_unit?: 'seconds' | 'minutes' | 'hours' | 'days' | 'weeks' | 'months' "
+                    "| 'years';",
+                    config_type,
+                )
+                config_type = config_type.replace("status_checks: [];", "status_checks: string[];")
+            elif key == "c12nDef":
+                config_type = "export interface APIC12Ndef extends ClassificationDefinition {}"
 
             # All done!
             file.write("\n\n" + config_type)
@@ -591,6 +703,11 @@ def generate_api_config_types():
 def run():
     log.info("Step 1: Generate and validate type structure")
     structure = generate_structure()
+
+    _merge_hit_and_event_howler(structure)
+    for root in ("hit", "event", "case"):
+        if root in structure:
+            structure[root]["__root_index"] = root
 
     log.info("Step 2: Deduplicate objects")
     dedupe_objects([], structure, {})

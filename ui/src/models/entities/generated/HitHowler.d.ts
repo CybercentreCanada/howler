@@ -1,8 +1,9 @@
+import type { Aim } from './Aim';
 import type { HowlerComment } from './HowlerComment';
 import type { HowlerDossier } from './HowlerDossier';
+import type { HowlerLink } from './HowlerLink';
 import type { Incident } from './Incident';
 import type { Labels } from './Labels';
-import type { Link } from './Link';
 import type { Log } from './Log';
 import type { Outline } from './Outline';
 import type { Votes } from './Votes';
@@ -10,9 +11,11 @@ import type { Votes } from './Votes';
 /**
  * NOTE: This is an auto-generated file. Don't edit this manually.
  */
-export interface EventHowler {
+export interface HitHowler {
+  aim?: Aim;
   analytic: string;
   assessment?: string;
+  assignment: string;
   comment?: HowlerComment[];
   confidence?: number;
   data?: string[];
@@ -24,7 +27,7 @@ export interface EventHowler {
   id: string;
   incidents?: Incident[];
   labels?: Labels;
-  links?: Link[];
+  links?: HowlerLink[];
   log?: Log[];
   mitigated?: string;
   monitored?: string;
@@ -37,6 +40,7 @@ export interface EventHowler {
   scrutiny?: string;
   severity?: number;
   status?: string;
+  triaged?: string;
   volume?: number;
   votes?: Votes;
 }

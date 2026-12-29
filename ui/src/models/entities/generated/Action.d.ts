@@ -5,11 +5,11 @@ import type { Operation } from './Operation';
  */
 export interface Action {
   action_id?: string;
+  admins?: string[];
+  members?: string[];
   name?: string;
   operations?: Operation[];
   owner?: string;
   query?: string;
   triggers?: string[];
-  admins?: string[];
-  members?: string[];
 }

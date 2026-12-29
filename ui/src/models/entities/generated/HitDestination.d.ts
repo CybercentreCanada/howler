@@ -7,7 +7,7 @@ import type { User } from './User';
 /**
  * NOTE: This is an auto-generated file. Don't edit this manually.
  */
-export interface EventDestination {
+export interface HitDestination {
   address?: string;
   autonomous_systems?: AutonomousSystems;
   bytes?: number;

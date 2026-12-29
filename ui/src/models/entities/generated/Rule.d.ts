@@ -2,14 +2,14 @@
  * NOTE: This is an auto-generated file. Don't edit this manually.
  */
 export interface Rule {
-  rule_id?: string;
-  destination?: string;
-  query?: string;
   author?: string;
-  enabled?: boolean;
   created_at?: string;
-  timeframe?: number;
+  destination?: string;
+  enabled?: boolean;
   expire_after_resolved?: boolean;
-  indexes?: ('hit' | 'event')[];
-  triggers?: ('create' | 'promote' | 'demote' | 'add_label' | 'remove_label')[];
+  indexes?: string[];
+  query?: string;
+  rule_id?: string;
+  timeframe?: number;
+  triggers?: string[];
 }

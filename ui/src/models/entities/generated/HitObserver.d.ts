@@ -5,7 +5,7 @@ import type { ObserverIngress } from './ObserverIngress';
 /**
  * NOTE: This is an auto-generated file. Don't edit this manually.
  */
-export interface EventObserver {
+export interface HitObserver {
   egress?: Egress;
   hostname?: string;
   ingress?: ObserverIngress;

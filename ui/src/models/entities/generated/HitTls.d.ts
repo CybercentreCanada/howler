@@ -4,7 +4,7 @@ import type { TlsServer } from './TlsServer';
 /**
  * NOTE: This is an auto-generated file. Don't edit this manually.
  */
-export interface EventTls {
+export interface HitTls {
   client?: Client;
   server?: TlsServer;
   version?: string;
