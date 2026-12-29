@@ -286,7 +286,7 @@ def test_event_socket_listener_is_registered_and_removed():
         patch("howler.api.socket.comms_service.off", side_effect=remove),
     ):
         cast(Any, connect).__wrapped__.__wrapped__(
-            _make_ws(), ws_id="ws-1", current_reader=lambda: _make_reader(), required_type=["admin", "user"]
+            _make_ws(), ws_id="ws-1", current_reader=_make_reader, required_type=["admin", "user"]
         )
 
     assert "events" in registered

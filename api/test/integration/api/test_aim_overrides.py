@@ -142,6 +142,7 @@ def test_hit_update_sets_and_clears_an_override_only_aim_block(
         assert clear_response.status_code == 200, clear_response.text
         cleared = datastore_connection.hit.get(hit.howler.id, as_obj=False)
         assert cleared["howler"].get("aim") is None
+        assert "tier_override" in cleared["howler"]["log"][-1]["explanation"]
     finally:
         datastore_connection.hit.delete(hit.howler.id, refresh="wait_for")
 
