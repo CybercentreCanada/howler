@@ -6,6 +6,7 @@ import pytest
 
 from howler.config import CLASSIFICATION
 from howler.datastore.exceptions import SearchException, VersionConflictException
+from howler.odm.aim import AIM_CALCULATED_FIELDS
 from howler.odm.models.analytic import Analytic
 from howler.odm.models.annotation import Annotation
 from howler.odm.models.event import Event
@@ -101,8 +102,8 @@ def _stub_aim_updates(monkeypatch, ds) -> None:
         howler = record.setdefault("howler", {})
         current_aim = howler.get("aim") or {}
         if calculated_aim is None:
-            changed = any(field in current_aim for field in (*aim_service.AIM_CALCULATED_FIELDS, "calculated"))
-            for field in (*aim_service.AIM_CALCULATED_FIELDS, "calculated"):
+            changed = any(field in current_aim for field in (*AIM_CALCULATED_FIELDS, "calculated"))
+            for field in (*AIM_CALCULATED_FIELDS, "calculated"):
                 current_aim.pop(field, None)
             if not current_aim:
                 changed = howler.pop("aim", None) is not None or changed
@@ -446,7 +447,7 @@ def test_aim_update_skips_when_only_the_calculated_timestamp_would_change(monkey
 
     record, original_version = ds.hit.get("hit-1", as_obj=False, version=True)
     aim = record["howler"]["aim"]
-    calculated_aim = {field: aim[field] for field in aim_service.AIM_CALCULATED_FIELDS}
+    calculated_aim = {field: aim[field] for field in AIM_CALCULATED_FIELDS}
     original_write_count = len(ds.hit.writes)
     monkeypatch.setattr(aim_service, "update_records_aim", update_records_aim)
 

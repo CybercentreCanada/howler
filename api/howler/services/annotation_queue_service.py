@@ -14,7 +14,7 @@ from howler.odm.models.annotation import Annotation, AnnotationLink, TargetType
 from howler.odm.models.log import Log
 from howler.remote.datatypes.queues.named import NamedQueue
 from howler.security.system_user import SYSTEM_USER
-from howler.services import aim_service, annotation_service, comms_service
+from howler.services import aim_service, annotation_link_service, comms_service
 from howler.utils.chunk import chunk
 from howler.utils.isotime import now_as_iso
 
@@ -493,7 +493,7 @@ def _annotation_staleness_mismatch(annotation: dict[str, Any], record: dict[str,
         return False
     link = cast("dict[str, Any]", link)
 
-    actual_stale = annotation_service.is_stale(
+    actual_stale = annotation_link_service.is_stale(
         AnnotationLink(link), cast("str | None", annotation.get("value")), record
     )
     return bool(annotation.get("stale", False)) != actual_stale
@@ -538,7 +538,7 @@ def _refresh_annotation(
         if annotation is None or not _matches_target(annotation, target):
             return
 
-        stale = annotation_service.is_stale(annotation.link, cast("str | None", annotation.value), record)
+        stale = annotation_link_service.is_stale(annotation.link, cast("str | None", annotation.value), record)
         stale_changed = cast(bool, annotation.stale) != stale
         if not stale_changed:
             return
@@ -561,7 +561,7 @@ def _refresh_annotation(
             version = None
             continue
 
-        result = annotation_service.serialize_details(annotation.as_primitives())
+        result = annotation_link_service.serialize_details(annotation.as_primitives())
         comms_service.emit("annotations", {"action": "updated", "annotation": result, "version": version})
         return
 

@@ -8,12 +8,17 @@ from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import VersionConflictException
 from howler.odm.models.user import User
-from howler.services import annotation_queue_service, annotation_service, user_service
-from howler.services.annotation_service import (
-    _classification,
+from howler.services import (
+    annotation_deletion_service,
+    annotation_queue_service,
+    annotation_service,
+    user_service,
+)
+from howler.services.annotation_link_service import (
     capture_value,
     is_stale,
     normalize_link,
+    validate_classification,
     validate_descriptor,
 )
 
@@ -294,7 +299,7 @@ def test_classification_rejects_disjoint_release_groups_as_field_error(monkeypat
     monkeypatch.setattr(CLASSIFICATION, "max_classification", _disjoint)
 
     with pytest.raises(HowlerValueError) as error:
-        _classification("TLP:A//REL TO D2", "TLP:A//REL TO D1", _analyst())
+        validate_classification("TLP:A//REL TO D2", "TLP:A//REL TO D1", _analyst())
     assert error.value.message == "classification: Incompatible release groups"
 
 
@@ -436,7 +441,7 @@ def test_capture_deleted_annotations_checks_only_custom_filters_once_per_id_chun
 
     ds.annotation.with_retries.side_effect = search
 
-    captured = annotation_service.capture_deleted_annotations(annotations, ds=ds)
+    captured = annotation_deletion_service.capture_deleted_annotations(annotations, ds=ds)
 
     assert len(captured) == 201
     custom_filter = user_service.resolve_custom_access_control(custom_reader)
@@ -471,7 +476,7 @@ def test_capture_deleted_annotations_fails_closed_when_custom_filter_search_fail
         "classification": CLASSIFICATION.UNRESTRICTED,
     }
 
-    captured = annotation_service.capture_deleted_annotations([(annotation, "1---1")], ds=ds)
+    captured = annotation_deletion_service.capture_deleted_annotations([(annotation, "1---1")], ds=ds)
 
     assert captured[0]["_authorized_filters"] == []
 
@@ -480,7 +485,7 @@ def test_capture_deleted_annotations_skips_reader_lookups_for_empty_input():
     """No deleted annotations means no user-index scan or filter query."""
     ds = MagicMock()
 
-    assert annotation_service.capture_deleted_annotations([], ds=ds) == []
+    assert annotation_deletion_service.capture_deleted_annotations([], ds=ds) == []
 
     ds.user.stream_search.assert_not_called()
     ds.annotation.with_retries.assert_not_called()
@@ -496,7 +501,7 @@ def test_emit_deleted_annotations_only_emits_confirmed_ids_and_continues_after_e
     emit = MagicMock(side_effect=[RuntimeError("publisher unavailable"), None])
     monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
 
-    annotation_service.emit_deleted_annotations(events, {"ann-1", "ann-2"})
+    annotation_deletion_service.emit_deleted_annotations(events, {"ann-1", "ann-2"})
 
     assert [call.args[1]["annotation"]["annotation_id"] for call in emit.call_args_list] == ["ann-1", "ann-2"]
 
@@ -526,12 +531,12 @@ def test_delete_target_annotations_emits_only_after_delete_and_confirmation(monk
         assert deleted_ids == {"ann-1"}
         order.append("emit")
 
-    monkeypatch.setattr(annotation_service, "capture_deleted_annotations", capture)
-    monkeypatch.setattr(annotation_service, "emit_deleted_annotations", emit)
+    monkeypatch.setattr(annotation_deletion_service, "capture_deleted_annotations", capture)
+    monkeypatch.setattr(annotation_deletion_service, "emit_deleted_annotations", emit)
     ds.annotation.delete_by_search_object.side_effect = delete
     ds.annotation.existing_ids.side_effect = lambda _ids: order.append("confirm") or set()
 
-    annotation_service.delete_target_annotations("hit", ["hit-1"], ds=ds)
+    annotation_deletion_service.delete_target_annotations("hit", ["hit-1"], ds=ds)
 
     assert order == ["capture", "delete", "confirm", "emit"]
 
@@ -551,9 +556,9 @@ def test_delete_target_annotations_does_not_emit_for_annotations_still_present(m
         for annotation_id in ("ann-1", "ann-2")
     ]
     emit = MagicMock()
-    monkeypatch.setattr(annotation_service, "capture_deleted_annotations", lambda _annotations, *, ds: events)
+    monkeypatch.setattr(annotation_deletion_service, "capture_deleted_annotations", lambda _annotations, *, ds: events)
     monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
 
-    annotation_service.delete_target_annotations("hit", ["hit-1"], ds=ds)
+    annotation_deletion_service.delete_target_annotations("hit", ["hit-1"], ds=ds)
 
     emit.assert_called_once_with("annotations", events[0])

@@ -116,7 +116,7 @@ def validate_bulk_operation_targets(
                 raise HowlerValueError(f"Cannot modify protected field {field} through bulk updates")
 
     if not allow_aim_override:
-        from howler.services.aim_service import validate_aim_bulk_update_operations
+        from howler.odm.aim import validate_aim_bulk_update_operations
 
         validate_aim_bulk_update_operations(operation_list)
 

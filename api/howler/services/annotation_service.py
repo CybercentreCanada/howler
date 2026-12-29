@@ -2,21 +2,18 @@
 
 import json
 import re
-from collections.abc import Generator, Iterable, Mapping, Sequence
-from contextlib import contextmanager
-from fnmatch import fnmatchcase
+from collections.abc import Iterable
 from typing import Any, Literal, cast
 
 from howler.common.exceptions import (
     ForbiddenException,
     HowlerValueError,
-    InvalidClassification,
     NotFoundException,
     VersionConflict,
 )
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
-from howler.config import CLASSIFICATION, config
+from howler.config import config
 from howler.datastore.collection import CREATE_TOKEN, ESCollection
 from howler.datastore.exceptions import DataStoreException, VersionConflictException
 from howler.datastore.howler_store import HowlerDatastore
@@ -24,416 +21,25 @@ from howler.datastore.types import SearchResult
 from howler.odm.models.annotation import (
     Annotation,
     AnnotationLink,
-    AnnotationRating,
-    EfficacyOutcome,
-    RatingSign,
-    SourceMethod,
     TargetType,
 )
-from howler.odm.models.event import Event
-from howler.odm.models.hit import Hit
 from howler.odm.models.log import Log
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
-from howler.services import comms_service, config_service, user_service
-from howler.utils.chunk import chunk
+from howler.services import (
+    annotation_deletion_service,
+    annotation_link_service,
+    annotation_projection_service,
+    comms_service,
+    user_service,
+)
 from howler.utils.isotime import now_as_iso
 from howler.utils.str_utils import sanitize_lucene_query
 
-VALID_PATH_REGEX = r"[A-Za-z0-9_@-]+(?:\.[A-Za-z0-9_@-]+)*"
-SEARCH_DETAIL_FIELDS = frozenset({"snapshot.original_state", "snapshot.original_version", "log"})
-EFFICACY_VALUES = {
-    EfficacyOutcome.SUCCESSFUL: 1.0,
-    EfficacyOutcome.UNKNOWN: 1.0,
-    EfficacyOutcome.PARTIAL: 0.8,
-    EfficacyOutcome.FAILED: 0.5,
-    EfficacyOutcome.BLOCKED: 0.2,
-}
 PreparedAnnotation = tuple[int, Annotation, Any]
 ParsedAnnotation = tuple[int, dict[str, Any], AnnotationLink, Any]
 
 logger = get_logger(__file__)
-
-
-def _field_error(field: str, message: str) -> HowlerValueError:
-    """Raise a HowlerValueError due to an invalid ref."""
-    return HowlerValueError(f"{field}: {message}")
-
-
-def _parse_ref(ref: str) -> dict[str, Any]:
-    """Parse a link reference into structured fields."""
-    parts = ref.split(":")
-    if len(parts) < 2 or len(parts) > 4 or parts[0] not in ("$hit", "$event"):
-        raise _field_error("link", "malformed reference")
-
-    result: dict[str, Any] = {"type": parts[0][1:], "id": parts[1]}
-    if len(parts) >= 3:
-        result["field"] = parts[2]
-
-    if len(parts) != 4:
-        return result
-
-    if not parts[2]:
-        raise _field_error("link.field", "a range requires a path")
-
-    start_str, sep, end_str = parts[3].partition("-")
-    if not sep or not (start_str.isascii() and start_str.isdigit() and end_str.isascii() and end_str.isdigit()):
-        raise _field_error("link.range", "malformed range")
-
-    try:
-        result["start"], result["end"] = int(start_str), int(end_str)
-    except ValueError as exc:
-        raise _field_error("link.range", "range is too large") from exc
-
-    return result
-
-
-def _validate_target(result: dict[str, Any]) -> None:
-    """Validate the target type, ID and structured fields."""
-    if set(result) - {"type", "id", "field", "start", "end"}:
-        raise _field_error("link", "unexpected link fields or multiple link forms")
-    if result.get("type") not in ("hit", "event"):
-        raise _field_error("link.type", "must be hit or event")
-    record_id = result.get("id")
-    if not isinstance(record_id, str) or re.fullmatch(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", record_id) is None:
-        raise _field_error("link.id", "must be an alphanumeric or hyphenated record ID")
-
-
-def _validate_path_and_range(result: dict[str, Any]) -> None:
-    """Validate the path and range, removing optional null fields."""
-    for key in ("field", "start", "end"):
-        if result.get(key) is None:
-            result.pop(key, None)
-
-    field = result.get("field")
-    if field is not None and (not isinstance(field, str) or re.fullmatch(VALID_PATH_REGEX, field) is None):
-        raise _field_error("link.field", "invalid path")
-
-    if ("start" in result or "end" in result) and field is None:
-        raise _field_error("link.field", "a range requires a path")
-
-    if ("start" in result) != ("end" in result):
-        missing = "end" if "start" in result else "start"
-        raise _field_error(f"link.{missing}", "both range bounds are required")
-
-    if "start" not in result:
-        return
-
-    for key in ("start", "end"):
-        if type(result[key]) is not int or result[key] < 0:
-            raise _field_error(f"link.{key}", "must be a non-negative integer")
-
-    if result["start"] >= result["end"]:
-        raise _field_error("link.range", "start must be less than end")
-
-
-def normalize_link(*, ref: str | None = None, structured: dict[str, Any] | None = None) -> AnnotationLink:
-    """Validate an annotation link and derive its canonical reference.
-
-    Args:
-        ref: A link in string form, such as ``$hit:id:field:0-2``.
-        structured: A link object with ``type``, ``id`` and optional ``field``,
-            ``start`` and ``end``. Supply exactly one of this and ``ref``.
-
-    Returns:
-        A structured link model with its derived ``ref``.
-
-    Raises:
-        HowlerValueError: If the input forms or link fields are invalid.
-    """
-    if (ref is None) == (structured is None):
-        raise _field_error("link", "provide exactly one link form")
-    if ref is not None and not isinstance(ref, str):
-        raise _field_error("link", "reference must be a string")
-    if structured is not None and not isinstance(structured, dict):
-        raise _field_error("link", "structured link must be an object")
-    result = _parse_ref(ref) if ref is not None else dict(structured or {})
-    _validate_target(result)
-    _validate_path_and_range(result)
-
-    canonical = f"${result['type']}:{result['id']}"
-    if "field" in result:
-        canonical += f":{result['field']}"
-    if "start" in result:
-        canonical += f":{result['start']}-{result['end']}"
-    return AnnotationLink({**result, "ref": canonical})
-
-
-def _resolve_path(field: str, record: dict[str, Any]) -> Any:
-    """Resolve a dotted path, treating all-digit segments as list indexes."""
-    value: Any = record
-    for segment in field.split("."):
-        if segment.isdigit() and isinstance(value, list):
-            try:
-                value = value[int(segment)]
-            except (IndexError, ValueError) as exc:
-                raise _field_error("link.field", "path does not resolve") from exc
-        elif not segment.isdigit() and isinstance(value, Mapping) and segment in value:
-            value = value[segment]
-        else:
-            raise _field_error("link.field", "path does not resolve")
-    return value
-
-
-def capture_value(link: AnnotationLink, record: dict[str, Any]) -> str | None:
-    """Capture a normalized link's value as text for the annotation Keyword field.
-
-    Strings are kept as-is; other JSON values use deterministic JSON. Different types
-    can produce the same text, so a change of type alone is not always detectable.
-    Whole-record links have no captured value; their snapshot is handled separately.
-
-    Args:
-        link: A structured link model returned by ``normalize_link``.
-        record: The target hit or event as a nested object.
-
-    Returns:
-        The captured text, or None for a whole-record link.
-
-    Raises:
-        HowlerValueError: If the path cannot be resolved, the value cannot
-            be serialized as JSON, or the range is invalid for the current value.
-    """
-    return _capture(link, record)[0]
-
-
-def _capture(link: AnnotationLink, record: dict[str, Any]) -> tuple[str | None, Any]:
-    """Resolve the path once and return the captured text and full original state."""
-    if link.field is None:
-        return None, None
-
-    value = _resolve_path(link.field, record)
-    if link.start is None or link.end is None:
-        if isinstance(value, str):
-            return value, value
-
-        try:
-            return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False), value
-        except (TypeError, ValueError) as exc:
-            raise _field_error("link.field", "value is not JSON serializable") from exc
-
-    if not isinstance(value, str):
-        raise _field_error("link.range", "range requires a string value")
-
-    if link.end > len(value):
-        raise _field_error("link.range", "range is out of bounds")
-
-    return value[link.start : link.end], value
-
-
-def is_stale(link: AnnotationLink, captured: str | None, record: dict[str, Any]) -> bool:
-    """Report whether a captured value no longer matches the target record.
-
-    Args:
-        link: A structured link model returned by ``normalize_link``.
-        captured: The text captured when the annotation was created or recaptured.
-        record: The current target hit or event as a nested object.
-
-    Returns:
-        True if the path or range is invalid or its current capture differs;
-        whole-record links are never stale.
-    """
-    if link.field is None:
-        return False
-
-    try:
-        return capture_value(link, record) != captured
-    except HowlerValueError:
-        return True
-
-
-def validate_descriptor(descriptor: dict[str, Any], *, lookups: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Validate and normalize a descriptor, checking MITRE codes against lookups.
-
-    Args:
-        descriptor: A descriptor object containing a framework, code and optional title.
-        lookups: Optional tactic and technique lookup mappings; when omitted, load
-            the configured Howler lookups.
-
-    Returns:
-        A copy of the descriptor, with the MITRE framework normalized and its title
-        filled from the lookup when empty. Other frameworks are left unchanged.
-
-    Raises:
-        HowlerValueError: If a MITRE code is missing or unknown.
-    """
-    result = dict(descriptor)
-    _reject_dotted_keys(result, "descriptor")
-    framework = result.get("framework")
-    if not isinstance(framework, str) or framework.casefold() != "mitre att&ck".casefold():
-        return result
-    result["framework"] = "MITRE ATT&CK"
-    if lookups is None:
-        from howler.common.loader import get_lookups
-
-        lookups = get_lookups()
-    code = result.get("code")
-    for kind in ("tactics", "techniques"):
-        entries = lookups.get(kind) or {}
-        if isinstance(code, str) and code in entries:
-            if not result.get("title"):
-                result["title"] = entries[code]["name"]
-            return result
-
-    raise _field_error("descriptor.code", "unknown MITRE ATT&CK code")
-
-
-def _read_link(value: Any) -> AnnotationLink:
-    """Normalize a create link, ignoring the response-only structured ref."""
-    if isinstance(value, str):
-        return normalize_link(ref=value)
-    if isinstance(value, dict):
-        return normalize_link(structured={key: val for key, val in cast(dict[str, Any], value).items() if key != "ref"})
-    raise _field_error("link", "must be a reference string or an object")
-
-
-def _classification(value: Any, target: str | None, user: User) -> str:
-    """Inherit the target marking by default, and reject less restrictive or inaccessible markings."""
-    if value is None:
-        return target or CLASSIFICATION.UNRESTRICTED
-    if not isinstance(value, str) or not value:
-        raise _field_error("classification", "must be a classification string")
-    try:
-        normalized = CLASSIFICATION.normalize_classification(value)
-        is_at_least_target = CLASSIFICATION.max_classification(normalized, target) == normalized
-    except InvalidClassification as exc:
-        raise _field_error("classification", str(exc)) from exc
-    if not is_at_least_target:
-        raise _field_error("classification", "must be at least as restrictive as the target")
-    if not is_classification_accessible(user, normalized):
-        raise _field_error("classification", "cannot exceed your classification clearance")
-    return normalized
-
-
-def _object(value: Any, field: str) -> dict[str, Any]:
-    """Require a JSON object for a structured field."""
-    if not isinstance(value, dict):
-        raise _field_error(field, "must be an object")
-    return cast(dict[str, Any], value)
-
-
-def _reject_dotted_keys(data: Mapping[str, Any], field: str, *, opaque_keys: frozenset[str] = frozenset()) -> None:
-    """Reject dotted keys before ODM normalization so client aliases cannot override validated fields."""
-    for key, value in data.items():
-        if "." in key:
-            raise _field_error(f"{field}.{key}", "dotted keys are not allowed")
-        if key not in opaque_keys and isinstance(value, Mapping):
-            _reject_dotted_keys(cast("Mapping[str, Any]", value), f"{field}.{key}")
-
-
-def _opinion(data: dict[str, Any]) -> dict[str, Any]:
-    """Validate rating inputs and derive the label and signed weight."""
-    _reject_dotted_keys(data, "opinion")
-    scale = _object(data.get("rating"), "opinion.rating").get("scale")
-    if type(scale) is not int:
-        raise _field_error("opinion.rating.scale", "must be an integer from 1 to 5")
-    rating = AnnotationRating(data["rating"], context=["opinion", "rating"]).as_primitives()
-    confidence = data.get("confidence", 1.0)
-    if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
-        raise _field_error("opinion.confidence", "must be a number between 0 and 1")
-    factor = data.get("factor")
-    if not isinstance(factor, str) or not factor.strip():
-        raise _field_error("opinion.factor", "must be a non-empty string")
-    sign = 1 if rating["sign"] == RatingSign.CONCERN else -1
-    return {
-        **data,
-        "rating": rating,
-        "confidence": confidence,
-        "label": f"{data.get('criteria')}:{data.get('sentiment')}.{factor.lower()}",
-        "weight": sign * scale**2 * confidence,
-    }
-
-
-def _insight_fields(data: dict[str, Any]) -> dict[str, Any]:
-    """Take only editable insight fields and replace client-derived values."""
-    insight = {key: data[key] for key in ("context", "entity", "rationale", "presentation") if key in data}
-    for key in ("entity", "presentation"):
-        if insight.get(key) is not None:
-            _reject_dotted_keys(_object(insight[key], key), key)
-    if data.get("descriptor") is not None:
-        insight["descriptor"] = validate_descriptor(
-            _object(data["descriptor"], "descriptor"),
-            lookups=cast("dict[str, Any]", config_service.lookups),
-        )
-    if data.get("opinion") is not None:
-        insight["opinion"] = _opinion(_object(data["opinion"], "opinion"))
-    if data.get("efficacy") is not None:
-        efficacy = _object(data["efficacy"], "efficacy")
-        outcome = efficacy.get("outcome")
-        if not isinstance(outcome, str) or outcome not in EFFICACY_VALUES:
-            raise _field_error("efficacy.outcome", "must be successful, unknown, partial, failed or blocked")
-        insight["efficacy"] = {"outcome": outcome, "value": EFFICACY_VALUES[EfficacyOutcome(outcome)]}
-    return insight
-
-
-def _source(data: dict[str, Any], user: User) -> dict[str, Any]:
-    """Authenticate the analyst source and encode opaque JSON details for the ODM."""
-    source = _object(data.get("source"), "source").copy()
-    _reject_dotted_keys(source, "source", opaque_keys=frozenset({"details"}))
-    if source.get("method") == SourceMethod.ANALYST:
-        if not {"user", "admin"}.intersection(user.type):
-            raise _field_error("source.method", "analyst requires a user or admin account")
-        source["name"] = user.uname
-    if source.get("details") is not None:
-        try:
-            source["details"] = json.dumps(source["details"], allow_nan=False)
-        except (TypeError, ValueError) as exc:
-            raise _field_error("source.details", "must be valid JSON") from exc
-    return source
-
-
-def serialize_details(annotation: dict[str, Any]) -> dict[str, Any]:
-    """Decode opaque ODM JSON fields present in an annotation response.
-
-    Args:
-        annotation: Serialized annotation or field projection to update in place.
-    """
-    for block, field in (("snapshot", "original_state"), ("source", "details")):
-        if field in (fields := annotation.get(block, {})):
-            fields[field] = json.loads(fields[field])
-    return annotation
-
-
-def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    """Reject duplicate fields so two link forms cannot silently override each other."""
-    data: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in data:
-            raise _field_error(key, "provide only one value")
-        data[key] = value
-    return data
-
-
-def _parse_create_json(body: bytes) -> Any:
-    """Parse annotation JSON while rejecting duplicate object keys."""
-    try:
-        return json.loads(body, object_pairs_hook=_unique_fields)
-    except HowlerValueError:
-        raise
-    except ValueError as exc:
-        raise _field_error("annotation", "must be a JSON object or array") from exc
-
-
-def parse_create_body(body: bytes) -> dict[str, Any]:
-    """Parse a single annotation JSON object with no duplicate keys.
-
-    Args:
-        body: Raw JSON request body.
-    """
-    return _object(_parse_create_json(body), "annotation")
-
-
-def parse_create_payload(body: bytes) -> dict[str, Any] | list[Any]:
-    """Parse either one annotation object or a bulk-create array.
-
-    Args:
-        body: Raw JSON request body.
-    """
-    data = _parse_create_json(body)
-    if isinstance(data, dict):
-        return cast(dict[str, Any], data)
-    if isinstance(data, list):
-        return cast(list[Any], data)
-    raise _field_error("annotation", "must be a JSON object or array")
 
 
 def _rollback_annotation(ds: HowlerDatastore, annotation_id: str, version: str) -> None:
@@ -451,7 +57,7 @@ def _target_collection(ds: HowlerDatastore, link: AnnotationLink) -> Any:
 
 def _build_annotation(data: dict[str, Any], *, user: User, ds: HowlerDatastore) -> tuple[Annotation, Any]:
     """Validate an annotation and capture its target without writing it."""
-    link = _read_link(data.get("link"))
+    link = annotation_link_service.read_link(data.get("link"))
 
     target_collection = _target_collection(ds, link)
     record, target_version = cast(
@@ -484,14 +90,16 @@ def _construct_annotation(
     target_version: str,
 ) -> tuple[Annotation, Any]:
     """Build an annotation model from a previously loaded, readable target."""
-    classification = _classification(data.get("classification"), record.get("classification"), user)
-    value, original_state = _capture(link, record)
+    classification = annotation_link_service.validate_classification(
+        data.get("classification"), record.get("classification"), user
+    )
+    value, original_state = annotation_link_service.capture_with_snapshot(link, record)
     field_link = link.field is not None
     now = now_as_iso()
     try:
         annotation = Annotation(
             {
-                **_insight_fields(data),
+                **annotation_link_service.normalize_insight_fields(data),
                 "owner": user.uname,
                 "created": now,
                 "timestamp": now,
@@ -504,7 +112,7 @@ def _construct_annotation(
                     "detection": record.get("howler", {}).get("detection"),
                     "timestamp": record["timestamp"],
                 },
-                "source": _source(data, user),
+                "source": annotation_link_service.normalize_source(data, user),
                 "snapshot": {
                     "original_state": json.dumps(original_state, ensure_ascii=False) if field_link else None,
                     "original_version": None if field_link else target_version,
@@ -513,7 +121,7 @@ def _construct_annotation(
             }
         )
     except TypeError as exc:
-        raise _field_error("annotation", str(exc)) from exc
+        raise annotation_link_service.field_error("annotation", str(exc)) from exc
 
     return annotation, target_collection
 
@@ -552,14 +160,14 @@ def create_annotation(
         _rollback_annotation(store, annotation_id, version)
         raise NotFoundException("link.id: target does not exist")
 
-    if is_stale(annotation.link, cast(str | None, annotation.value), latest_record):
+    if annotation_link_service.is_stale(annotation.link, cast(str | None, annotation.value), latest_record):
         annotation["stale"] = True
         annotation["stale_checked"] = now_as_iso()
         # The version check must succeed before emitting; a conflict propagates so
         # clients never receive a stale=False event for a changed target.
         version = store.annotation.save(annotation_id, annotation, version=version, refresh=effective_refresh)
 
-    result = serialize_details(annotation.as_primitives())
+    result = annotation_link_service.serialize_details(annotation.as_primitives())
     comms_service.emit("annotations", {"action": "created", "annotation": result, "version": version})
     from howler.services import annotation_queue_service
 
@@ -598,7 +206,7 @@ def create_annotations(
     """
     limit = config.system.annotation_bulk_create_limit
     if len(data) > limit:
-        raise _field_error("annotations", f"maximum of {limit} items allowed")
+        raise annotation_link_service.field_error("annotations", f"maximum of {limit} items allowed")
 
     store = ds if ds is not None else datastore()
     prepared, errors = _build_bulk_annotations(data, user=user, ds=store)
@@ -622,7 +230,7 @@ def _build_bulk_annotations(
             continue
         data_item = cast(dict[str, Any], item)
         try:
-            link = _read_link(data_item.get("link"))
+            link = annotation_link_service.read_link(data_item.get("link"))
             parsed.append((index, data_item, link, _target_collection(ds, link)))
         except HowlerValueError as exc:
             errors[str(index)] = str(exc)
@@ -738,7 +346,7 @@ def _write_bulk_annotations(
     try:
         for _, annotation, _ in prepared:
             annotation_id = cast(str, annotation["annotation_id"])
-            result = serialize_details(annotation.as_primitives())
+            result = annotation_link_service.serialize_details(annotation.as_primitives())
             results.append(result)
             events.append(
                 {"action": "created", "annotation": result, "version": versioned_annotations[annotation_id][1]}
@@ -886,7 +494,7 @@ def save_annotation(
     new_version = datastore().annotation.save(
         cast(str, values["annotation_id"]), updated, version=version, refresh=refresh or "wait_for"
     )
-    result = serialize_details(updated.as_primitives())
+    result = annotation_link_service.serialize_details(updated.as_primitives())
     try:
         comms_service.emit("annotations", {"action": "updated", "annotation": result, "version": new_version})
     except Exception:
@@ -920,9 +528,9 @@ def vote_annotation(
     if cast(str, annotation.as_primitives()["owner"]) == user.uname:
         raise ForbiddenException("Annotation owners cannot vote on their own annotations")
     if not isinstance(vote, str) or vote not in {"support", "refute"}:
-        raise _field_error("vote", "must be support or refute")
+        raise annotation_link_service.field_error("vote", "must be support or refute")
     if rationale is not None and not isinstance(rationale, str):
-        raise _field_error("rationale", "must be a string")
+        raise annotation_link_service.field_error("rationale", "must be a string")
 
     values = annotation.as_primitives()
     verdicts = cast(list[dict[str, Any]], values.get("verdicts") or [])
@@ -982,7 +590,7 @@ def delete_verdict(
     verdicts = cast(list[dict[str, Any]], values.get("verdicts") or [])
     removed_verdict = next((verdict for verdict in verdicts if verdict.get("voter") == target_voter), None)
     if removed_verdict is None:
-        return serialize_details(values), version
+        return annotation_link_service.serialize_details(values), version
 
     values["verdicts"] = [verdict for verdict in verdicts if verdict.get("voter") != target_voter]
     return save_annotation(
@@ -1045,7 +653,7 @@ def lock_annotation(
     values = annotation.as_primitives()
     snapshot = cast(dict[str, Any], values.get("snapshot") or {})
     if snapshot.get("locked"):
-        return serialize_details(annotation.as_primitives()), version
+        return annotation_link_service.serialize_details(annotation.as_primitives()), version
 
     snapshot["locked"] = True
     values["snapshot"] = snapshot
@@ -1085,7 +693,7 @@ def unlock_annotation(
     values = annotation.as_primitives()
     snapshot = cast(dict[str, Any], values.get("snapshot") or {})
     if not snapshot.get("locked"):
-        return serialize_details(annotation.as_primitives()), version
+        return annotation_link_service.serialize_details(annotation.as_primitives()), version
 
     snapshot["locked"] = False
     values["snapshot"] = snapshot
@@ -1129,9 +737,9 @@ def recapture_annotation(
     range_data = new_range or {}
     for field in range_data:
         if field not in {"start", "end"}:
-            raise _field_error(field, "only range start and end can be changed")
+            raise annotation_link_service.field_error(field, "only range start and end can be changed")
     if ("start" in range_data) != ("end" in range_data):
-        raise _field_error("link.range", "both start and end are required")
+        raise annotation_link_service.field_error("link.range", "both start and end are required")
 
     link_data: dict[str, Any] = {
         "type": annotation.link.type,
@@ -1144,7 +752,7 @@ def recapture_annotation(
     elif annotation.link.start is not None:
         link_data["start"] = annotation.link.start
         link_data["end"] = annotation.link.end
-    link = normalize_link(structured=link_data)
+    link = annotation_link_service.normalize_link(structured=link_data)
 
     target_collection = _target_collection(datastore(), link)
     target, target_version = cast(
@@ -1158,8 +766,10 @@ def recapture_annotation(
         raise NotFoundException("link.id: target does not exist")
 
     values = annotation.as_primitives()
-    _classification(cast(str, values["classification"]), target.get("classification"), user)
-    value = capture_value(link, target)
+    annotation_link_service.validate_classification(
+        cast(str, values["classification"]), target.get("classification"), user
+    )
+    value = annotation_link_service.capture_value(link, target)
     previous_value = cast(str | None, values.get("value"))
     values["link"] = link.as_primitives()
     values["value"] = value
@@ -1179,27 +789,6 @@ def recapture_annotation(
         new_value=value,
         refresh=refresh,
     )
-
-
-def parse_recapture_body(body: bytes, *, is_json: bool) -> dict[str, Any]:
-    """Parse an optional JSON recapture body, rejecting malformed or non-object payloads.
-
-    Args:
-        body: Raw request body bytes.
-        is_json: Whether Flask considers the request content type JSON.
-
-    Returns:
-        The requested range fields, or an empty dictionary when no body was sent.
-    """
-    if not body:
-        return {}
-    if not is_json:
-        raise _field_error("annotation", "recapture body must be an object")
-    try:
-        parsed = json.loads(body)
-    except ValueError as exc:
-        raise _field_error("annotation", "recapture body must be valid JSON") from exc
-    return _object(parsed, "annotation")
 
 
 def delete_annotations(
@@ -1233,7 +822,9 @@ def delete_annotations(
             continue
 
         try:
-            events = capture_deleted_annotations([(annotation.as_primitives(), version)], ds=store)
+            events = annotation_deletion_service.capture_deleted_annotations(
+                [(annotation.as_primitives(), version)], ds=store
+            )
         except Exception:
             logger.exception("Unable to capture access filters for deleted annotation %s", annotation_id)
             events = []
@@ -1250,7 +841,7 @@ def delete_annotations(
             results.append({"annotation_id": annotation_id, "success": False, "error": "Annotation does not exist"})
             continue
 
-        emit_deleted_annotations(events, [annotation_id])
+        annotation_deletion_service.emit_deleted_annotations(events, [annotation_id])
         _enqueue_annotation_target(annotation)
         results.append({"annotation_id": annotation_id, "success": True})
 
@@ -1273,17 +864,17 @@ def _editable_patch(data: dict[str, Any]) -> dict[str, Any]:
     computed_fields = {"value", "stale", "stale_checked"}
     for field in data:
         if field not in computed_fields and field not in editable_fields:
-            raise _field_error(field, "field is not editable")
+            raise annotation_link_service.field_error(field, "field is not editable")
     return {field: value for field, value in data.items() if field not in computed_fields}
 
 
 def _apply_source_details_patch(merged: dict[str, Any], source_data: Any) -> None:
     """Apply the editable source.details field to serialized annotation values."""
-    source_patch = _object(source_data, "source")
+    source_patch = annotation_link_service.require_object(source_data, "source")
     for field in source_patch:
         if field != "details":
-            raise _field_error(f"source.{field}", "field is not editable")
-    _reject_dotted_keys(source_patch, "source", opaque_keys=frozenset({"details"}))
+            raise annotation_link_service.field_error(f"source.{field}", "field is not editable")
+    annotation_link_service.reject_dotted_keys(source_patch, "source", opaque_keys=frozenset({"details"}))
     if "details" not in source_patch:
         return
 
@@ -1295,7 +886,7 @@ def _apply_source_details_patch(merged: dict[str, Any], source_data: Any) -> Non
         try:
             source["details"] = json.dumps(details, allow_nan=False)
         except (TypeError, ValueError) as exc:
-            raise _field_error("source.details", "must be valid JSON") from exc
+            raise annotation_link_service.field_error("source.details", "must be valid JSON") from exc
     merged["source"] = source
 
 
@@ -1310,20 +901,22 @@ def _build_annotation_patch(annotation: Annotation, patch: dict[str, Any], user:
             merged[field] = None
         else:
             insight_input[field] = patch[field]
-    merged.update(_insight_fields(insight_input))
+    merged.update(annotation_link_service.normalize_insight_fields(insight_input))
 
     if "classification" in patch:
         classification = patch["classification"]
         if not isinstance(classification, str):
-            raise _field_error("classification", "must be a classification string")
-        merged["classification"] = _classification(classification, merged["classification"], user)
+            raise annotation_link_service.field_error("classification", "must be a classification string")
+        merged["classification"] = annotation_link_service.validate_classification(
+            classification, merged["classification"], user
+        )
     if "source" in patch:
         _apply_source_details_patch(merged, patch["source"])
 
     try:
         updated = Annotation(merged)
     except TypeError as exc:
-        raise _field_error("annotation", str(exc)) from exc
+        raise annotation_link_service.field_error("annotation", str(exc)) from exc
     log_fields = ["source.details" if field == "source" else field for field in patch]
     return updated, log_fields
 
@@ -1377,7 +970,7 @@ def update_annotation(
 
     patch = _editable_patch(data)
     if not patch:
-        return serialize_details(annotation.as_primitives()), version
+        return annotation_link_service.serialize_details(annotation.as_primitives()), version
 
     updated, log_fields = _build_annotation_patch(annotation, patch, user)
     if _meaning_changed(annotation, updated):
@@ -1426,11 +1019,11 @@ def list_target_annotations(
         HowlerValueError: If paging or field parameters are invalid.
     """
     if offset < 0:
-        raise _field_error("offset", "must be a non-negative integer")
+        raise annotation_link_service.field_error("offset", "must be a non-negative integer")
     if rows < 0:
-        raise _field_error("rows", "must be a non-negative integer")
-    if field is not None and re.fullmatch(VALID_PATH_REGEX, field) is None:
-        raise _field_error("field", "invalid path")
+        raise annotation_link_service.field_error("rows", "must be a non-negative integer")
+    if field is not None and re.fullmatch(annotation_link_service.VALID_PATH_REGEX, field) is None:
+        raise annotation_link_service.field_error("field", "invalid path")
 
     store = ds if ds is not None else datastore()
     target_collection = store.hit if target_type == "hit" else store.event
@@ -1460,444 +1053,4 @@ def list_target_annotations(
         fl=fl,
         access_control=user_service.resolve_user_access_control(user),
     )
-    return _format_annotation_search_result(result, fl)
-
-
-def _format_annotation_search_result(
-    result: SearchResult[dict[str, Any]], fl: str | None
-) -> SearchResult[dict[str, Any]]:
-    """Decode opaque annotation fields and omit details not requested by the caller."""
-    requested_fields = [field.strip() for field in fl.split(",")] if fl else []
-    for annotation in result["items"]:
-        serialize_details(annotation)
-        for detail_field in SEARCH_DETAIL_FIELDS:
-            parent, _, leaf = detail_field.partition(".")
-            if not _search_field_requested(detail_field, requested_fields):
-                if parent in annotation and isinstance(annotation[parent], dict):
-                    annotation[parent].pop(leaf, None)
-                elif parent == "log":
-                    annotation.pop(parent, None)
-
-    return result
-
-
-def _search_field_requested(field: str, requested_fields: list[str]) -> bool:
-    """Check whether a search field or wildcard selects a stored path."""
-    return any(
-        requested == "*" or field == requested or field.startswith(f"{requested}.") or fnmatchcase(field, requested)
-        for requested in requested_fields
-    )
-
-
-def annotations_by_target(
-    targets: list[tuple[Literal["hit", "event"], str]],
-    *,
-    user: User,
-    fl: str | None = None,
-    ds: HowlerDatastore | None = None,
-) -> dict[tuple[str, str], list[dict[str, Any]]]:
-    """Fetch caller-readable annotations for many target records in one streamed query.
-
-    Args:
-        targets: Target type and record ID pairs from one result page.
-        user: Reader whose annotation access is enforced by classification and ACL filters.
-        fl: Optional list of annotation fields to include in each result.
-        ds: Optional datastore override.
-
-    Returns:
-        Readable annotations grouped by ``(target_type, target_id)``.
-    """
-    target_set = set(targets)
-    if not target_set:
-        return {}
-
-    terms_by_type: dict[str, set[str]] = {}
-    for target_type, target_id in target_set:
-        terms_by_type.setdefault(target_type, set()).add(target_id)
-
-    query_groups: list[str] = []
-    for target_type, target_ids in terms_by_type.items():
-        target_terms = " OR ".join(f'"{target_id}"' for target_id in sorted(target_ids))
-        query_groups.append(f"(link.type:{target_type} AND link.id:({target_terms}))")
-
-    store = ds if ds is not None else datastore()
-    access_control = user_service.resolve_user_access_control(user)
-    annotations_by_target: dict[tuple[str, str], list[tuple[str, dict[str, Any]]]] = {}
-    stream = cast(
-        Iterable[Annotation],
-        store.annotation.stream_search(" OR ".join(query_groups), access_control=access_control, as_obj=True),
-    )
-    for annotation in stream:
-        key = (str(annotation.link.type), annotation.link.id)
-        if key not in target_set:
-            continue
-
-        data = serialize_details(annotation.as_primitives())
-        snapshot = data.get("snapshot")
-        if isinstance(snapshot, dict):
-            snapshot_fields = cast(dict[str, Any], snapshot)
-            snapshot_fields.pop("original_state", None)
-            snapshot_fields.pop("original_version", None)
-        data.pop("log", None)
-        created = str(data.get("created") or "")
-        if fl:
-            data = _project_annotation_fields(data, fl)
-        annotations_by_target.setdefault(key, []).append((created, data))
-
-    return {
-        key: [annotation for _, annotation in sorted(target_annotations, key=lambda item: item[0])]
-        for key, target_annotations in annotations_by_target.items()
-    }
-
-
-def _project_annotation_fields(annotation: dict[str, Any], fl: str) -> dict[str, Any]:
-    """Project a serialized annotation onto requested dotted fields."""
-    projected: dict[str, Any] = {}
-    for requested in fl.split(","):
-        path = requested.strip()
-        if path.startswith("__annotations."):
-            path = path.removeprefix("__annotations.")
-        if not path or path in SEARCH_DETAIL_FIELDS:
-            continue
-        if path == "*":
-            return annotation
-
-        if path.endswith(".*"):
-            _copy_annotation_wildcard(annotation, projected, path[:-2])
-            continue
-
-        _copy_annotation_path(annotation, projected, path)
-
-    return projected
-
-
-def _copy_annotation_path(source: dict[str, Any], destination: dict[str, Any], path: str) -> None:
-    """Copy a dotted path from a serialized annotation into a projection."""
-    parts = path.split(".")
-    for part in parts[:-1]:
-        child = source.get(part)
-        if not isinstance(child, dict):
-            return
-        destination = cast(dict[str, Any], destination.setdefault(part, {}))
-        source = cast(dict[str, Any], child)
-
-    leaf = parts[-1]
-    if leaf in source:
-        destination[leaf] = source[leaf]
-
-
-def _copy_annotation_wildcard(source: dict[str, Any], destination: dict[str, Any], parent_path: str) -> None:
-    """Copy all immediate child fields below a requested annotation path."""
-    parts = parent_path.split(".")
-    for part in parts[:-1]:
-        child = source.get(part)
-        if not isinstance(child, dict):
-            return
-        destination = cast(dict[str, Any], destination.setdefault(part, {}))
-        source = cast(dict[str, Any], child)
-
-    leaf = parts[-1]
-    child = source.get(leaf)
-    if isinstance(child, dict):
-        destination[leaf] = dict(cast(dict[str, Any], child))
-
-
-def split_metadata_fl(fl: str | list[str] | None, target_types: set[str]) -> tuple[str | None, str | None]:
-    """Split hit/event search fields from annotation metadata fields.
-
-    Unprefixed fields may select either record or annotation fields. The
-    ``__annotations.`` prefix selects an annotation field explicitly.
-
-    Args:
-        fl: Comma-separated field list from the v2 search request.
-        target_types: Record types included in the search.
-
-    Returns:
-        A tuple of ``(record_fields, annotation_fields)``; either can be None
-        when that side has no explicit projection.
-    """
-    if not fl:
-        return None, None
-
-    annotation_fields = set(Annotation.flat_fields())
-    record_fields: set[str] = set()
-    if "hit" in target_types:
-        record_fields.update(Hit.flat_fields())
-    if "event" in target_types:
-        record_fields.update(Event.flat_fields())
-
-    selected_records: list[str] = []
-    selected_annotations: list[str] = []
-    entries = [field for item in (fl if isinstance(fl, list) else [fl]) for field in item.split(",")]
-    for requested in entries:
-        field = requested.strip()
-        if not field:
-            continue
-
-        explicit_annotation_field = field.startswith("__annotations.")
-        annotation_field = field.removeprefix("__annotations.") if explicit_annotation_field else field
-        matches_annotation = annotation_field == "*" or any(
-            stored == annotation_field
-            or stored.startswith(f"{annotation_field}.")
-            or fnmatchcase(stored, annotation_field)
-            for stored in annotation_fields
-        )
-        matches_record = field in {"id", "__index"} or any(
-            stored == field or stored.startswith(f"{field}.") or fnmatchcase(stored, field) for stored in record_fields
-        )
-
-        if explicit_annotation_field or matches_annotation:
-            selected_annotations.append(annotation_field)
-        if matches_record or not matches_annotation:
-            selected_records.append(field)
-
-    return (
-        ",".join(selected_records) or None,
-        ",".join(selected_annotations) or None,
-    )
-
-
-@contextmanager
-def cleanup_deleted_targets(
-    target_type: Literal["hit", "event"],
-    *,
-    refresh: Literal["true", "false", "wait_for"] | None = None,
-    ds: HowlerDatastore | None = None,
-) -> Generator[list[str], None, None]:
-    """Collect confirmed target deletions and delete their annotations on exit, even if the block fails.
-
-    When the block raises, a cleanup failure is logged so the original error still propagates.
-
-    Args:
-        target_type: Target index type ("hit" or "event").
-        refresh: Refresh policy for the annotation delete operation.
-        ds: Optional datastore override.
-
-    Yields:
-        The list to append each confirmed deleted target ID to.
-    """
-    deleted_ids: list[str] = []
-    try:
-        yield deleted_ids
-    except BaseException:
-        if deleted_ids:
-            try:
-                delete_target_annotations(target_type, deleted_ids, refresh=refresh, ds=ds)
-            except Exception:
-                logger.exception("Annotation cleanup failed for %d deleted %s(s)", len(deleted_ids), target_type)
-        raise
-    if deleted_ids:
-        delete_target_annotations(target_type, deleted_ids, refresh=refresh, ds=ds)
-
-
-def _active_reader_access_controls(store: HowlerDatastore) -> set[str]:
-    """Collect custom filters for active user/admin socket readers, excluding classification-only filters."""
-    # access_control is not searchable, so restrict the search to socket reader roles then inspect its source via mget.
-    user_ids: list[str] = [
-        cast(str, user["uname"])
-        for user in store.user.stream_search("type:(user OR admin) AND is_active:true", fl="uname", as_obj=False)
-    ]
-    access_controls: set[str] = set()
-    for user_id_chunk in chunk(user_ids, 200):
-        readers = store.user.multiget(user_id_chunk, as_dictionary=False, as_obj=True, error_on_missing=False)
-        for reader in readers:
-            if not reader.is_active or not {"user", "admin"}.intersection(reader.type):
-                continue
-            if access_control := user_service.resolve_custom_access_control(reader):
-                access_controls.add(access_control)
-    return access_controls
-
-
-def _matching_annotation_ids(
-    store: HowlerDatastore,
-    annotations: Sequence[tuple[dict[str, Any], str]],
-    access_control: str,
-) -> set[str]:
-    """Find annotations matching one custom reader filter, constrained to their captured revisions."""
-    if not annotations:
-        return set()
-
-    versions = {annotation["annotation_id"]: version for annotation, version in annotations}
-    annotation_ids = list(versions)
-    query = {
-        "bool": {
-            "filter": [
-                {"ids": {"values": annotation_ids}},
-                {"query_string": {"query": access_control}},
-            ]
-        }
-    }
-    try:
-        response = store.annotation.with_retries(
-            store.annotation.datastore.client.search,
-            index=store.annotation.name,
-            query=query,
-            size=len(annotation_ids),
-            source=False,
-            seq_no_primary_term=True,
-        )
-    except Exception:
-        logger.warning("Failed to evaluate an annotation deletion reader filter", exc_info=True)
-        return set()
-
-    if response.get("timed_out") or response.get("_shards", {}).get("failed"):
-        logger.warning("Incomplete search while evaluating an annotation deletion reader filter")
-        return set()
-
-    matched_ids: set[str] = set()
-    for hit in response.get("hits", {}).get("hits", []):
-        annotation_id = hit.get("_id")
-        version = f"{hit['_seq_no']}---{hit['_primary_term']}"
-        if store.annotation.ilm_config:
-            version = f"{hit['_index']}---{version}"
-        if annotation_id in versions and version == versions[annotation_id]:
-            matched_ids.add(annotation_id)
-    return matched_ids
-
-
-def capture_deleted_annotations(
-    annotations: Iterable[tuple[dict[str, Any], str]],
-    *,
-    ds: HowlerDatastore | None = None,
-) -> list[dict[str, Any]]:
-    """Prepare minimal delete socket payloads and capture matching custom reader filters in bounded searches.
-
-    Args:
-        annotations: Annotation document and version pairs captured before deletion.
-        ds: Optional datastore override.
-
-    Returns:
-        Prepared socket event payloads. The private ``_authorized_filters`` field is removed at socket delivery.
-    """
-    rows = list(annotations)
-    if not rows:
-        return []
-
-    store = ds if ds is not None else datastore()
-    access_controls: set[str]
-    try:
-        access_controls = _active_reader_access_controls(store)
-    except Exception:
-        logger.exception("Failed to collect custom socket reader access controls for annotation deletions")
-        access_controls = set()
-
-    prepared: list[dict[str, Any]] = []
-    for annotation_chunk in chunk(rows, 200):
-        authorized_by_id: dict[str, list[str]] = {
-            annotation["annotation_id"]: [] for annotation, _version in annotation_chunk
-        }
-        for access_control in access_controls:
-            for annotation_id in _matching_annotation_ids(store, annotation_chunk, access_control):
-                authorized_by_id[annotation_id].append(access_control)
-
-        for annotation, version in annotation_chunk:
-            prepared.append(
-                {
-                    "action": "deleted",
-                    "annotation": {
-                        "annotation_id": annotation["annotation_id"],
-                        "link": annotation["link"],
-                        "classification": annotation["classification"],
-                    },
-                    "version": version,
-                    "_authorized_filters": authorized_by_id[annotation["annotation_id"]],
-                }
-            )
-    return prepared
-
-
-def emit_deleted_annotations(events: Iterable[dict[str, Any]], deleted_ids: Iterable[str]) -> None:
-    """Emit prepared annotation delete events only for confirmed deletions, isolating publisher failures.
-
-    Args:
-        events: Payloads returned by :func:`capture_deleted_annotations`.
-        deleted_ids: Annotation IDs confirmed absent after the delete operation.
-    """
-    confirmed_ids = set(deleted_ids)
-    for event in events:
-        annotation_id = event["annotation"]["annotation_id"]
-        if annotation_id not in confirmed_ids:
-            continue
-        try:
-            comms_service.emit("annotations", event)
-        except Exception:
-            logger.exception("Failed to emit deleted annotation event for %s", annotation_id)
-
-
-def delete_target_annotations(
-    target_type: Literal["hit", "event"],
-    target_ids: Iterable[str],
-    *,
-    refresh: Literal["true", "false", "wait_for"] | None = None,
-    ds: HowlerDatastore | None = None,
-) -> None:
-    """Delete all annotations linked to the given hit or event IDs.
-
-    Args:
-        target_type: Target index type ("hit" or "event").
-        target_ids: Target document IDs whose linked annotations should be removed.
-        refresh: Refresh policy for the annotation delete operation.
-        ds: Optional datastore override.
-    """
-    ids = list(dict.fromkeys(target_ids))
-    if not ids:
-        return
-
-    store = ds if ds is not None else datastore()
-    store.annotation.refresh_all()
-    effective_refresh = refresh or "true"
-
-    annotation_ids: list[str] = []
-    for target_id_chunk in chunk(ids, 200):
-        target_ids_query = " OR ".join(f'"{sanitize_lucene_query(target_id)}"' for target_id in target_id_chunk)
-        annotation_ids.extend(
-            annotation["annotation_id"]
-            for annotation in store.annotation.stream_search(
-                f"link.type:{target_type} AND link.id:({target_ids_query})", fl="annotation_id", as_obj=False
-            )
-        )
-
-    captured_annotations: list[tuple[dict[str, Any], str]] = []
-    for annotation_id_chunk in chunk(annotation_ids, 200):
-        annotations = store.annotation.multiget(
-            annotation_id_chunk,
-            as_dictionary=False,
-            as_obj=False,
-            error_on_missing=False,
-            version=True,
-        )
-        captured_annotations.extend(annotations)
-
-    events = capture_deleted_annotations(captured_annotations, ds=store)
-    delete_error: Exception | None = None
-
-    for id_chunk in chunk(ids, 200):
-        try:
-            cast("Any", store.annotation.delete_by_search_object)(
-                {
-                    "bool": {
-                        "filter": [
-                            {"term": {"link.type": target_type}},
-                            {"terms": {"link.id": list(id_chunk)}},
-                        ]
-                    }
-                },
-                refresh=effective_refresh,
-            )
-        except Exception as error:
-            logger.exception("Failed to delete annotations for %d %s target(s)", len(id_chunk), target_type)
-            if delete_error is None:
-                delete_error = error
-
-    confirmed_deleted_ids: set[str] = set()
-    for annotation_id_chunk in chunk(annotation_ids, 200):
-        try:
-            remaining_ids = store.annotation.existing_ids(annotation_id_chunk)
-        except Exception:
-            logger.exception("Failed to confirm annotation deletions for %d annotation(s)", len(annotation_id_chunk))
-            continue
-        confirmed_deleted_ids.update(set(annotation_id_chunk) - remaining_ids)
-
-    emit_deleted_annotations(events, confirmed_deleted_ids)
-    if delete_error is not None:
-        raise delete_error
+    return annotation_projection_service.format_annotation_search_result(result, fl)

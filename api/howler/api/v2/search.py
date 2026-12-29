@@ -14,7 +14,7 @@ from howler.datastore.utils import needs_internal_id_for_dossiers, strip_id_fiel
 from howler.helper.search import get_collection, has_access_control
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import annotation_service, hit_service, lucene_service, search_service, user_service
+from howler.services import annotation_projection_service, hit_service, lucene_service, search_service, user_service
 from howler.utils.net_utils import generate_params
 
 SUB_API = "search"
@@ -120,11 +120,11 @@ def search(indexes: str, user: User, **kwargs):  # noqa: C901
     requested_fl = params.get("fl")
     if "annotations" in metadata and target_types:
         if isinstance(requested_fl, str):
-            params["fl"], annotation_fl = annotation_service.split_metadata_fl(requested_fl, target_types)
+            params["fl"], annotation_fl = annotation_projection_service.split_metadata_fl(requested_fl, target_types)
         elif isinstance(requested_fl, list):
             fields = cast(list[Any], requested_fl)
             if all(isinstance(field, str) for field in fields):
-                params["fl"], annotation_fl = annotation_service.split_metadata_fl(
+                params["fl"], annotation_fl = annotation_projection_service.split_metadata_fl(
                     cast(list[str], fields), target_types
                 )
 

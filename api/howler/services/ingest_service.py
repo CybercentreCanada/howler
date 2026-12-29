@@ -10,7 +10,7 @@ from howler.odm.base import Model
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
-from howler.services import annotation_service, post_write_service
+from howler.services import annotation_deletion_service, post_write_service
 from howler.services.post_write_service import RecordType
 
 RecordT = TypeVar("RecordT", Hit, Event)
@@ -110,7 +110,7 @@ def delete_records(
         list[str]: IDs of the records that were deleted.
     """
     store = ds if ds is not None else datastore()
-    with annotation_service.cleanup_deleted_targets(index, refresh=refresh, ds=store) as deleted:
+    with annotation_deletion_service.cleanup_deleted_targets(index, refresh=refresh, ds=store) as deleted:
         for record_id in record_ids:
             if cast("Any", store[index].delete)(record_id, refresh=refresh):
                 deleted.append(record_id)

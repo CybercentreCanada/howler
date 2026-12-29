@@ -36,9 +36,10 @@ from howler.odm.models.notification import Notification
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
 from howler.services import (
-    aim_service,
+    aim_validation_service,
     analytic_service,
-    annotation_service,
+    annotation_deletion_service,
+    annotation_projection_service,
     dossier_service,
     ingest_service,
     notification_service,
@@ -276,7 +277,7 @@ def convert_hit(  # noqa: C901
         - Validates analytic and detection names against best practices (letters and spaces only)
     """
     data = flatten(data, odm=Hit)
-    aim_service.validate_aim_create(data)
+    aim_validation_service.validate_aim_create(data)
 
     if "howler.hash" not in data:
         hash_contents = {
@@ -723,7 +724,7 @@ def _update_hit(
     else:
         current_hit = get_hit(hit_id, as_odm=True)
 
-    operations = aim_service.prepare_aim_update_operations(
+    operations = aim_validation_service.prepare_aim_update_operations(
         operations, current_hit.as_primitives(), allow_tier_override=allow_tier_override
     )
 
@@ -928,12 +929,10 @@ def delete_hits(hit_ids: set[str], refresh: Literal["true", "false", "wait_for"]
     """
     ds = datastore()
 
-    from howler.services import annotation_service
-
     success = True
     operations: list[OdmUpdateOperation] = []
 
-    with annotation_service.cleanup_deleted_targets("hit", refresh=refresh, ds=ds) as deleted_ids:
+    with annotation_deletion_service.cleanup_deleted_targets("hit", refresh=refresh, ds=ds) as deleted_ids:
         for hit_id in hit_ids:
             deleted = bool(cast("Any", ds.hit.delete)(hit_id, refresh=refresh))
             success = deleted and success
@@ -1109,7 +1108,7 @@ def augment_metadata(  # noqa: C901
             if target_type in annotation_types and isinstance(target_id, str):
                 targets.append((cast(Literal["hit", "event"], target_type), target_id))
 
-        annotations = annotation_service.annotations_by_target(targets, user=user, fl=fl)
+        annotations = annotation_projection_service.annotations_by_target(targets, user=user, fl=fl)
         for record in hits:
             target_type = record.get("__index", default_target_type)
             target_id = record.get("howler", {}).get("id") or record.get("id")

@@ -22,7 +22,14 @@ from howler.odm.models.log import LogOperationType
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import aim_service, event_service, hit_service, ingest_service, post_write_service, user_service
+from howler.services import (
+    aim_validation_service,
+    event_service,
+    hit_service,
+    ingest_service,
+    post_write_service,
+    user_service,
+)
 from howler.utils.dict_utils import flatten
 
 MAX_COMMENT_LEN = 5000
@@ -331,7 +338,7 @@ def overwrite(
             ),
         )
 
-        new_record, override_changed = aim_service.prepare_aim_overwrite(
+        new_record, override_changed = aim_validation_service.prepare_aim_overwrite(
             record_data, cast(dict[str, Any], new_fields), new_record, allow_tier_override=True
         )
         if override_changed:

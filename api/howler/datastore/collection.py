@@ -2243,7 +2243,7 @@ class ESCollection(Generic[ModelType]):
         :return: True is update successful
         """
         if self.model_class and self.model_class.__name__ in {"Hit", "Event"}:
-            from howler.services.aim_service import validate_aim_bulk_update_operations
+            from howler.odm.aim import validate_aim_bulk_update_operations
 
             validate_aim_bulk_update_operations(operations)
 

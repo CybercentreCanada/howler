@@ -38,7 +38,14 @@ from howler.odm.models.log import LogOperationType
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import aim_service, comms_service, hit_service, ingest_service, post_write_service, user_service
+from howler.services import (
+    aim_validation_service,
+    comms_service,
+    hit_service,
+    ingest_service,
+    post_write_service,
+    user_service,
+)
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.str_utils import sanitize_lucene_query
 
@@ -354,7 +361,7 @@ def overwrite_hit(
                 else Strategy.ADDITIVE,
             ),
         )
-        new_hit, _ = aim_service.prepare_aim_overwrite(
+        new_hit, _ = aim_validation_service.prepare_aim_overwrite(
             record.as_primitives(), new_fields, new_hit, allow_tier_override=False
         )
         ingest_service.validate_howler_id_unchanged({"howler.id": new_hit.get("howler.id")}, id)

@@ -13,7 +13,7 @@ from howler.datastore.exceptions import SearchException, VersionConflictExceptio
 from howler.odm.models.annotation import Annotation
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import annotation_service, etag_service
+from howler.services import annotation_link_service, annotation_service, etag_service
 
 annotation_api = make_subapi_blueprint("annotation", api_version=2)
 annotation_api._doc = "Create and read annotations on hits and events"  # type: ignore
@@ -60,7 +60,7 @@ def create_annotation(user: User, refresh: Literal["true", "false", "wait_for"] 
     if not request.is_json:
         return bad_request(err="annotation: must be a JSON object or array")
     try:
-        data = annotation_service.parse_create_payload(request.get_data())
+        data = annotation_link_service.parse_create_payload(request.get_data())
         if isinstance(data, list):
             annotations, errors = annotation_service.create_annotations(data, user=user, refresh=refresh)
             if errors:
@@ -127,7 +127,7 @@ def get_annotation(id: str, user: User, record: Annotation | None = None, **kwar
     """
     if record is None:
         return not_found(err="Annotation does not exist")
-    return ok(annotation_service.serialize_details(record.as_primitives()))
+    return ok(annotation_link_service.serialize_details(record.as_primitives()))
 
 
 @generate_swagger_docs()
@@ -457,7 +457,7 @@ def recapture_annotation(
         return conflict(err=exc.message)
 
     try:
-        new_range = annotation_service.parse_recapture_body(request.get_data(), is_json=request.is_json)
+        new_range = annotation_link_service.parse_recapture_body(request.get_data(), is_json=request.is_json)
         updated, version = annotation_service.recapture_annotation(
             record, server_version, user=user, new_range=new_range, refresh=refresh
         )
