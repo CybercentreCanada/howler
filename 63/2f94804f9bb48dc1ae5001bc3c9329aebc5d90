@@ -1,0 +1,107 @@
+client/build_scripts/mypy_check.py
+  s_b04e12e1f26365::t_e866cdcb84e0e3 1-19
+plugins/sentinel/sentinel/services/ingest_service.py
+  s_b04e12e1f26365::t_e40eaa729b64ad 718
+plugins/sync/README.md
+  s_b04e12e1f26365::t_e40eaa729b64ad 4-18
+.github/workflows/mcp-workflow.yml
+  s_b04e12e1f26365::t_e866cdcb84e0e3 88-124,128
+plugins/sentinel/sentinel/actions/update_defender_xdr_incident.py
+  s_b04e12e1f26365::t_e40eaa729b64ad 16
+plugins/sentinel/README.md
+  s_b04e12e1f26365::t_e40eaa729b64ad 97-111
+plugins/evidence/build_scripts/type_check.py
+  s_b04e12e1f26365::t_e40eaa729b64ad 5-6,10-11
+.github/workflows/sentinel-plugin-workflow.yml
+  s_b04e12e1f26365::t_e40eaa729b64ad 75,77-80
+plugins/sync/build_scripts/type_check.py
+  s_b04e12e1f26365::t_e40eaa729b64ad 5-6,10-11
+documentation/docs/developer/client.fr.md
+  s_b04e12e1f26365::t_e866cdcb84e0e3 520-521,552,554-555
+plugins/sync/pyproject.toml
+  s_b04e12e1f26365::t_e40eaa729b64ad 132,151-166,179-180,197,207
+client/README.fr.md
+  s_b04e12e1f26365::t_e866cdcb84e0e3 241-243
+plugins/evidence/.basedpyright/baseline.json
+  s_b04e12e1f26365::t_e40eaa729b64ad 1-324
+plugins/evidence/evidence/odm/hit.py
+  s_b04e12e1f26365::t_e40eaa729b64ad 27
+plugins/sentinel/sentinel/odm/hit.py
+  s_b04e12e1f26365::t_e40eaa729b64ad 24
+plugins/evidence/README.md
+  s_b04e12e1f26365::t_e40eaa729b64ad 4-18
+.github/workflows/sync-plugin-workflow.yml
+  s_b04e12e1f26365::t_e40eaa729b64ad 78-82
+plugins/sentinel/build_scripts/type_check.py
+  s_b04e12e1f26365::t_e40eaa729b64ad 5-6,10-11
+AGENTS.md
+  s_b04e12e1f26365::t_0607c6d5683e33 82,84-86,105,117-118,128
+.github/workflows/evidence-plugin-workflow.yml
+  s_b04e12e1f26365::t_e40eaa729b64ad 76,78-81
+plugins/sentinel/pyproject.toml
+  s_b04e12e1f26365::t_e40eaa729b64ad 132,151-152,158-178,186-187,213
+plugins/sync/.basedpyright/baseline.json
+  s_b04e12e1f26365::t_e40eaa729b64ad 1-14
+mcp/.basedpyright/baseline.json
+  s_b04e12e1f26365::t_e866cdcb84e0e3 1-38
+.github/workflows/client-workflow.yml
+  s_b04e12e1f26365::t_e866cdcb84e0e3 82,92-97
+client/.basedpyright/baseline.json
+  s_b04e12e1f26365::t_e866cdcb84e0e3 1-114
+client/pyproject.toml
+  s_b04e12e1f26365::t_e866cdcb84e0e3 51-70,178-179,195
+client/build_scripts/type_check.py
+  s_b04e12e1f26365::t_e866cdcb84e0e3 5-6,10-11
+plugins/sentinel/sentinel/actions/update_defender_xdr_alert.py
+  s_b04e12e1f26365::t_e40eaa729b64ad 16
+plugins/sentinel/test/unit/test_ingest.py
+  s_b04e12e1f26365::t_e40eaa729b64ad 640-642
+plugins/sentinel/build_scripts/mypy_check.py
+  s_b04e12e1f26365::t_e40eaa729b64ad 1-17
+plugins/sync/build_scripts/mypy_check.py
+  s_b04e12e1f26365::t_e40eaa729b64ad 1-17
+.pre-commit-config.yaml
+  s_b04e12e1f26365::t_0607c6d5683e33 40-74
+mcp/pyproject.toml
+  s_b04e12e1f26365::t_e866cdcb84e0e3 41-42,47-58,124
+mcp/build_scripts/type_check.py
+  s_b04e12e1f26365::t_e866cdcb84e0e3 1-19
+plugins/evidence/pyproject.toml
+  s_b04e12e1f26365::t_e40eaa729b64ad 132,151-173,182-183,207
+documentation/docs/developer/client.md
+  s_b04e12e1f26365::t_e866cdcb84e0e3 18-19,50,52-53
+mcp/README.md
+  s_b04e12e1f26365::t_e866cdcb84e0e3 171-175
+client/README.md
+  s_b04e12e1f26365::t_e866cdcb84e0e3 240-242
+plugins/sentinel/.basedpyright/baseline.json
+  s_b04e12e1f26365::t_e40eaa729b64ad 1-504
+plugins/evidence/build_scripts/mypy_check.py
+  s_b04e12e1f26365::t_e40eaa729b64ad 1-17
+client/poetry.lock
+  s_b04e12e1f26365::t_2b58c288ee5ff0 15-29,747-765,1470-1497,1594
+mcp/poetry.lock
+  s_b04e12e1f26365::t_5005ad918e317a 77-91,1298-1316,2204-2231,2532
+plugins/evidence/poetry.lock
+  s_b04e12e1f26365::t_48d3a3a228acb0 226-240,617,1218,1244-1245,1256,1809-1827,2297-2298,2300,2303-2304,2310,2378,2381,2384-2385,2928,2931,2934-3008,3443-3470,3792
+plugins/sentinel/poetry.lock
+  s_b04e12e1f26365::t_c58df10ac6b7e3 226-240,617,1218,1244-1245,1256,1809-1827,2297-2298,2300,2303-2304,2310,2378,2381,2384-2385,2928,2931,2934-3008,3443-3470,3804
+plugins/sync/poetry.lock
+  s_b04e12e1f26365::t_fab1a1f6d4b491 227-241,618,1219,1245-1246,1257,1810-1828,2298-2299,2301,2304-2305,2311,2379,2382,2385-2386,2962,2965,2968-3042,3477-3504,3517-3528,3838
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "632f94804f9bb48dc1ae5001bc3c9329aebc5d90",
+  "prompts": {},
+  "sessions": {
+    "s_b04e12e1f26365": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3e2c5d6effe2570PKl9T1Ixmq",
+        "model": "us.anthropic.claude-sonnet-5-6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
