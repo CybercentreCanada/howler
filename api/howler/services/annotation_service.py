@@ -508,6 +508,12 @@ def create_annotation(
 
     result = serialize_details(annotation.as_primitives())
     comms_service.emit("annotations", {"action": "created", "annotation": result, "version": version})
+    from howler.services import annotation_queue_service
+
+    try:
+        annotation_queue_service.enqueue_targets([{"type": cast(Literal["hit", "event"], link.type), "id": link.id}])
+    except Exception:
+        logger.exception("Annotation queue processing failed after creating annotation %s", annotation_id)
     return result, version
 
 

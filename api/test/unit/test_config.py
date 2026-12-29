@@ -32,6 +32,14 @@ def test_encryption_key_requires_32_bytes():
         System(encryption_key="too-short")
 
 
+def test_annotation_queue_config_defaults_and_accepts_overrides():
+    defaults = System().annotation_queue
+    configured = System(annotation_queue={"enabled": False, "batch_size": 20, "batch_timeout": 3}).annotation_queue
+
+    assert (defaults.enabled, defaults.batch_size, defaults.batch_timeout) == (True, 100, 10)
+    assert (configured.enabled, configured.batch_size, configured.batch_timeout) == (False, 20, 3)
+
+
 def test_custom_config():
     with yml_config_good.open() as _yaml:
         _conf = yaml.safe_load(_yaml)
