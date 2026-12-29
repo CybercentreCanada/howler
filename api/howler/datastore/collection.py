@@ -717,6 +717,27 @@ class ESCollection(Generic[ModelType]):
         """
         return ElasticBulkPlan(self.index_list, self.model_class)
 
+    def get_overwrite_targets(self: Self, key_list: Sequence[str]) -> dict[str, str]:
+        """Find the index each document must be written to by an unversioned bulk overwrite.
+
+        An ILM collection must replace an existing document in the backing index that holds it, or the alias ends up
+        with two copies (ADR-0013). New documents are written through the alias, which routes to the write index.
+
+        Args:
+            key_list: IDs of the documents about to be overwritten.
+
+        Returns:
+            Target index by document ID. Empty for a collection without ILM, so the bulk plan's default applies.
+
+        Raises:
+            DataStoreException: If Elasticsearch reports a partial response, timeout, or document error.
+        """
+        if not self.ilm_config:
+            return {}
+
+        found_docs = self._ilm_mget(list(dict.fromkeys(key_list)), source=False)
+        return {key: found_docs[key]["_index"] if key in found_docs else self.name for key in key_list}
+
     @tracer.start_as_current_span(f"{__name__}.commit")
     def commit(self):
         """This function should be overloaded to perform a commit of the index data of all the different hosts

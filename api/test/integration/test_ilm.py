@@ -10,6 +10,7 @@ import random
 import string
 import time
 from collections.abc import Callable
+from functools import partial
 from typing import Any, cast
 from unittest.mock import patch
 from uuid import uuid4
@@ -23,7 +24,7 @@ from howler.odm.models.case import Case, CaseRule
 from howler.odm.models.config import ILMIndexConfig
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
-from howler.services import correlation_service
+from howler.services import correlation_service, event_service, hit_service
 
 logger = logging.getLogger(__name__)
 
@@ -356,6 +357,63 @@ class TestILMDataOperations:
 
         items = list(ilm_collection.stream_search("field_s:streamable"))
         assert len(items) >= 5
+
+
+class TestILMBulkOverwrite:
+    """Verify bulk overwrites across a real rollover keep each ID in one physical index."""
+
+    @pytest.mark.parametrize(
+        ("kind", "model", "service", "write"),
+        [
+            ("hit", Hit, hit_service, partial(hit_service.create_hits, overwrite=True)),
+            ("hit", Hit, hit_service, hit_service.overwrite_hits),
+            ("event", Event, event_service, partial(event_service.create_events, overwrite=True)),
+        ],
+        ids=["create_hits", "overwrite_hits", "create_events"],
+    )
+    def test_each_overwritten_id_exists_in_one_physical_index(
+        self, es_store: ESStore, request, kind, model, service, write
+    ):
+        name = f"{_random_name()}_{kind}"
+        es_store.register(name, model_class=model, ilm_config=ILMIndexConfig(warm="30d", cold="90d"))
+        collection: ESCollection[Any] = getattr(es_store, name)
+        client = es_store.client
+
+        def cleanup():
+            client.indices.delete(index=list(client.indices.get(index=f"{collection.name}-0*")))
+            client.ilm.delete_lifecycle(name=f"{collection.name}_policy")
+            client.indices.delete_index_template(name=f"{collection.name}_template")
+
+        request.addfinalizer(cleanup)
+
+        def record(record_id: str, message: str):
+            return model(
+                {"howler": {"id": record_id, "analytic": kind, "hash": "1234567890abcdef"}, "message": message}
+            )
+
+        old_id, new_id = str(uuid4()), str(uuid4())
+        old_index = collection.index_name
+        collection.save(old_id, record(old_id, "original"), refresh="wait_for")
+        client.indices.rollover(alias=collection.name, conditions={"max_docs": 1})
+        write_index = next(
+            index
+            for index, info in client.indices.get_alias(name=collection.name).items()
+            if info["aliases"][collection.name].get("is_write_index")
+        )
+        assert write_index != old_index
+
+        records = [record(old_id, "overwritten"), record(new_id, "overwritten")]
+        isolated_datastore = type("IsolatedDatastore", (), {kind: collection})()
+        with (
+            patch.object(service, "datastore", return_value=isolated_datastore),
+            patch("howler.services.post_write_service.records_written", return_value=[]),
+        ):
+            write(records, refresh="wait_for")
+
+        hits = client.search(index=collection.name, query={"ids": {"values": [old_id, new_id]}})["hits"]["hits"]
+        assert sorted((hit["_id"], hit["_index"], hit["_source"]["message"]) for hit in hits) == sorted(
+            [(old_id, old_index, "overwritten"), (new_id, write_index, "overwritten")]
+        )
 
 
 class TestILMCorrelationUpdates:
