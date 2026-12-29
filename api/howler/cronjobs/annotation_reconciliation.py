@@ -9,33 +9,50 @@ from pytz import timezone
 
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
-from howler.config import DEBUG
-from howler.services.annotation_queue_service import AnnotationTarget, enqueue_targets
+from howler.config import DEBUG, config
+from howler.services.annotation_queue_service import (
+    ANNOTATION_STALENESS_FIELDS,
+    enqueue_targets,
+    targets_with_stale_mismatches,
+)
 
 logger = get_logger(__file__)
 RECONCILIATION_CRONTAB = "*/5 * * * *"
+RECONCILIATION_BATCH_SIZE = config.system.annotation_queue.batch_size
+STREAM_BUFFER_SIZE = max(50, min(RECONCILIATION_BATCH_SIZE, 2000))
 
 
 def execute() -> None:
-    """Recheck every annotated target so query-driven bulk writes cannot leave stale values behind."""
-    targets: dict[tuple[str, str], AnnotationTarget] = {}
-    annotations = datastore().annotation.stream_search("*:*", fl="link.type,link.id", as_obj=False)
-    for raw_annotation in annotations:
-        link = raw_annotation.get("link")
-        if not isinstance(link, dict):
-            continue
-        link = cast("dict[str, Any]", link)
+    """Stream annotations and enqueue only targets with stale-state mismatches."""
+    ds = datastore()
+    batch: list[dict[str, Any]] = []
+    annotations = ds.annotation.stream_search(
+        "*:*",
+        fl=",".join(ANNOTATION_STALENESS_FIELDS),
+        item_buffer_size=STREAM_BUFFER_SIZE,
+        as_obj=False,
+    )
+    for annotation in annotations:
+        batch.append(annotation)
+        if len(batch) >= RECONCILIATION_BATCH_SIZE:
+            _enqueue_mismatches(ds, batch)
+            batch.clear()
 
-        target_type, target_id = link.get("type"), link.get("id")
-        if target_type not in ("hit", "event") or not isinstance(target_id, str) or not target_id:
-            continue
+    if batch:
+        _enqueue_mismatches(ds, batch)
 
-        target: AnnotationTarget = {"type": target_type, "id": target_id}
-        targets[(target_type, target_id)] = target
+
+def _enqueue_mismatches(ds: Any, annotations: list[dict[str, Any]]) -> None:
+    """Read target batches and enqueue those with stale state that needs recalculation."""
+    try:
+        targets = targets_with_stale_mismatches(ds, annotations)
+    except Exception:
+        logger.exception("Unable to reconcile staleness for an annotation batch")
+        return
 
     if targets:
         logger.info("Reconciling annotation staleness for %d distinct target(s)", len(targets))
-        enqueue_targets(targets.values())
+        enqueue_targets(targets)
 
 
 def setup_job(scheduler: Any) -> None:

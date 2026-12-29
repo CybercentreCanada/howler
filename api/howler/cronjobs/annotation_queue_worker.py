@@ -5,12 +5,14 @@ import time
 
 from howler.common.logging import get_logger
 from howler.config import config
+from howler.remote.datatypes.queues.named import NamedQueue
 from howler.services.annotation_queue_service import AnnotationTarget, get_annotation_queue, process_targets
 
 logger = get_logger(__file__)
 
 BATCH_SIZE: int = config.system.annotation_queue.batch_size
 BATCH_TIMEOUT: int = config.system.annotation_queue.batch_timeout
+MAX_TARGET_ATTEMPTS = 3
 _thread: threading.Thread | None = None
 
 
@@ -34,16 +36,35 @@ def run_worker() -> None:  # pragma: no cover – long-running loop; batch proce
                 current_batch = batch
                 batch = []
                 try:
-                    process_targets(current_batch)
+                    failed_targets = process_targets(current_batch)
+                    _requeue_failed_targets(queue, failed_targets)
                 except Exception:
-                    logger.exception(
-                        "Error processing annotation target batch; requeueing %d target(s)", len(current_batch)
-                    )
-                    queue.push(*current_batch)
+                    logger.exception("Unexpected annotation batch failure; retrying the affected target batch")
+                    _requeue_failed_targets(queue, current_batch)
                     time.sleep(BATCH_TIMEOUT)
         except Exception:
             logger.exception("Unexpected error in annotation queue worker loop")
             time.sleep(BATCH_TIMEOUT)
+
+
+def _requeue_failed_targets(queue: NamedQueue[AnnotationTarget], targets: list[AnnotationTarget]) -> None:
+    """Retry only failed targets, dropping exhausted items for reconciliation to recover."""
+    for target in targets:
+        attempts = target.get("attempts", 0) + 1
+        if attempts >= MAX_TARGET_ATTEMPTS:
+            logger.error(
+                "Dropping target type=%s id=%s after %d failed attempts; reconciliation will retry later",
+                target["type"],
+                target["id"],
+                attempts,
+            )
+            continue
+
+        retry_target: AnnotationTarget = {"type": target["type"], "id": target["id"], "attempts": attempts}
+        try:
+            queue.push(retry_target)
+        except Exception:
+            logger.exception("Unable to requeue failed annotation target type=%s id=%s", target["type"], target["id"])
 
 
 def setup_job(_scheduler: object) -> None:

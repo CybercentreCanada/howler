@@ -221,7 +221,10 @@ def records_written(record_type: RecordType, record_ids: list[str], context: Wri
     records = [record for record in context.records if record.howler.id in written_ids]
     warnings: list[str] = []
 
-    annotation_queue_service.enqueue_targets([{"type": record_type, "id": record_id} for record_id in record_ids])
+    try:
+        annotation_queue_service.enqueue_targets([{"type": record_type, "id": record_id} for record_id in record_ids])
+    except Exception:
+        logger.exception("Annotation processing failed after writing %d %s record(s)", len(record_ids), record_type)
 
     if record_type == "hit" and context.user is not None:
         if context.cause == "create" and records:

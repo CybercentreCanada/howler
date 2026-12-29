@@ -341,6 +341,18 @@ def test_create_annotation_enqueues_its_target_once(emit_mock, enqueue_mock):
     enqueue_mock.assert_called_once_with([{"type": "hit", "id": "target1"}])
 
 
+def test_create_annotation_does_not_fail_when_queue_processing_raises(emit_mock, enqueue_mock):
+    enqueue_mock.side_effect = RuntimeError("annotation worker down")
+    ds = _create_ds((_target(message="before"), "target-v1"), _target(message="before"))
+
+    result, version = annotation_service.create_annotation(FIELD_HIT, user=_analyst(), ds=ds)
+
+    assert result["annotation_id"]
+    assert version == "v1"
+    ds.annotation.save.assert_called_once()
+    emit_mock.assert_called_once()
+
+
 def test_create_annotation_does_not_emit_fresh_state_if_staleness_save_conflicts(emit_mock):
     """A stale-state version conflict must not emit the initially fresh annotation."""
     ds = _create_ds(

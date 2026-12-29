@@ -189,6 +189,24 @@ def test_save_without_a_version_overwrites(collection):
     assert collection.get(case.case_id).title == "Overwritten"
 
 
+def test_multiget_returns_versioned_documents_and_omits_missing_keys(collection):
+    first, second = _case("First"), _case("Second")
+    first_version = collection.save(first.case_id, first)
+    second_version = collection.save(second.case_id, second)
+
+    results = collection.multiget(
+        [first.case_id, second.case_id, first.case_id, "missing"],
+        as_dictionary=True,
+        as_obj=False,
+        error_on_missing=False,
+        version=True,
+    )
+
+    assert set(results) == {first.case_id, second.case_id}
+    assert (results[first.case_id][0]["title"], results[first.case_id][1]) == ("First", first_version)
+    assert (results[second.case_id][0]["title"], results[second.case_id][1]) == ("Second", second_version)
+
+
 @pytest.mark.parametrize("index", ["analytic", "event", "hit", "notification"])
 def test_other_collections_read_back_what_elasticsearch_does(index, datastore_connection):
     fake = FakeDatastore()[index]

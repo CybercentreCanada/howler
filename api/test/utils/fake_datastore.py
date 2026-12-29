@@ -6,12 +6,13 @@ for indexes without ILM. Stub anything else, such as searches, on the collection
 ``test/integration/test_fake_datastore_contract.py`` runs the same expectations against this fake and Elasticsearch.
 """
 
+from collections.abc import Sequence
 from copy import deepcopy
 from itertools import count
 from typing import Any, NamedTuple
 
 from howler.datastore.collection import CREATE_TOKEN
-from howler.datastore.exceptions import DataStoreException, VersionConflictException
+from howler.datastore.exceptions import DataStoreException, MultiKeyError, VersionConflictException
 from howler.odm.models.analytic import Analytic
 from howler.odm.models.annotation import Annotation
 from howler.odm.models.case import Case
@@ -94,6 +95,45 @@ class FakeCollection:
             document = self.model_class(document)
 
         return (document, current_version) if version else document
+
+    def multiget(
+        self,
+        key_list: Sequence[str],
+        as_dictionary: bool = True,
+        as_obj: bool = True,
+        error_on_missing: bool = True,
+        version: bool = False,
+    ) -> dict[str, Any] | list[Any]:
+        """Fetch distinct documents by ID, matching the datastore multiget options.
+
+        Args:
+            key_list: Document IDs; duplicates are removed in first-seen order.
+            as_dictionary: Return results keyed by ID rather than as a list.
+            as_obj: Return ODM objects rather than dictionaries.
+            error_on_missing: Raise when any requested document does not exist.
+            version: Include each document's current version token.
+        """
+        keys = list(dict.fromkeys(key_list))
+        output: dict[str, Any] | list[Any] = {} if as_dictionary else []
+        missing: list[str] = []
+
+        for key in keys:
+            fetched = self.get(key, as_obj=as_obj, version=version)
+            document, document_version = fetched if version else (fetched, None)
+            if document is None:
+                missing.append(key)
+                continue
+
+            result = (document, document_version) if version else document
+            if isinstance(output, dict):
+                output[key] = result
+            else:
+                output.append(result)
+
+        if missing and error_on_missing:
+            raise MultiKeyError(missing, output)
+
+        return output
 
     def delete(self, key: str, refresh: str | None = None, version: str | None = None) -> bool:
         """Delete a document, enforcing the version token.
