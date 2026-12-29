@@ -507,6 +507,11 @@ class System(BaseModel):
     "Correlation Worker Configuration"
     action_queue: ActionQueue = ActionQueue()
     "Action Queue Worker Configuration"
+    annotation_bulk_create_limit: int = Field(
+        default=1000,
+        gt=0,
+        description="Maximum number of annotations accepted in one bulk-create request.",
+    )
     annotation_queue: AnnotationQueue = AnnotationQueue()
     "Annotation Queue Worker Configuration"
 
