@@ -121,7 +121,6 @@ def create_one_or_many_hits(tool_name: str, user: User, **kwargs):  # noqa: C901
             "event.id": cur_id,
             "howler.id": cur_id,
             "howler.analytic": tool_name,
-            "howler.score": 0,
         }
         hit = flatten(hit)
         for source, targets in field_map.items():
