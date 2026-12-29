@@ -16,6 +16,8 @@ from howler.odm.models.case import Case, CaseItemTypes
 from howler.odm.models.config import RetentionRule
 from howler.odm.models.hit import Hit
 from howler.odm.randomizer import random_model_obj
+from howler.services import annotation_service
+from howler.utils.uid import get_random_id
 
 
 @pytest.fixture(scope="function")
@@ -260,6 +262,63 @@ def test_retention_rechecks_eligibility_and_treats_wildcard_id_literally(
     assert result.status == "ok" and result.deleted == 1
     assert get_hit_count(ds) == before - 1
     assert ds.hit.get("*") is None and ds.hit.get(extended.howler.id) is not None
+
+
+def test_retention_deletes_annotations_only_for_removed_hits(datastore_connection_no_extra_analytics, monkeypatch):
+    ds = datastore_connection_no_extra_analytics
+    expired_hit_id = get_random_id()
+    live_hit_id = get_random_id()
+    expired_hit = Hit(
+        {
+            "howler": {"id": expired_hit_id, "analytic": "Retention test", "hash": "a"},
+            "event": {"created": "1900-01-01T00:00:00Z"},
+        }
+    )
+    live_hit = Hit({"howler": {"id": live_hit_id, "analytic": "Retention test", "hash": "b"}})
+    ds.hit.save(expired_hit_id, expired_hit, refresh="wait_for")
+    ds.hit.save(live_hit_id, live_hit, refresh="wait_for")
+
+    user = ds.user.get("admin")
+    expired_annotation, _ = annotation_service.create_annotation(
+        {
+            "link": f"$hit:{expired_hit_id}",
+            "rationale": "Expired target note",
+            "source": {"method": "analyst"},
+        },
+        user=user,
+        ds=ds,
+    )
+    live_annotation, _ = annotation_service.create_annotation(
+        {
+            "link": f"$hit:{live_hit_id}",
+            "rationale": "Live target note",
+            "source": {"method": "analyst"},
+        },
+        user=user,
+        ds=ds,
+    )
+    deleted_events = []
+
+    def capture_deleted_event(_name, payload):
+        if payload["action"] == "deleted":
+            deleted_events.append(payload)
+
+    monkeypatch.setattr(annotation_service.comms_service, "emit", capture_deleted_event)
+
+    try:
+        outcome = retention_cronjob._delete_matching_hits(ds, "event.created:{* TO 1901-01-01}")
+
+        assert outcome.status == "ok" and outcome.deleted == 1
+        assert ds.annotation.get(expired_annotation["annotation_id"]) is None
+        assert ds.annotation.get(live_annotation["annotation_id"]) is not None
+        assert [event["annotation"]["annotation_id"] for event in deleted_events] == [
+            expired_annotation["annotation_id"]
+        ]
+    finally:
+        ds.annotation.delete(expired_annotation["annotation_id"])
+        ds.annotation.delete(live_annotation["annotation_id"])
+        ds.hit.delete(expired_hit_id)
+        ds.hit.delete(live_hit_id)
 
 
 def test_retention_related_rule_cleans_case_across_pages(datastore_connection_no_extra_analytics):

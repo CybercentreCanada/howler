@@ -11,6 +11,7 @@ from websocket import ABNF, create_connection
 from howler.api.v2.annotation import annotation_api
 from howler.common import loader
 from howler.config import CLASSIFICATION
+from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import VersionConflictException
 from howler.odm.models.annotation import AnnotationVerdict
 from howler.odm.models.config import ILMIndexConfig
@@ -19,7 +20,14 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.odm.random_data import create_annotations
 from howler.security.socket import _reader_lookup
-from howler.services import annotation_service, auth_service, comms_service, config_service, user_service
+from howler.services import (
+    annotation_queue_service,
+    annotation_service,
+    auth_service,
+    comms_service,
+    config_service,
+    user_service,
+)
 from howler.services.auth_service import create_token
 from howler.utils.dispatch_context import dispatch_cache_scope
 from howler.utils.uid import get_random_id
@@ -30,6 +38,13 @@ def _create_target(datastore_connection, message: str = "a😀bc") -> Hit:
     hit = Hit({"howler": {"id": hit_id, "analytic": "Test analytic", "hash": "a"}, "message": message})
     datastore_connection.hit.save(hit_id, hit, refresh="wait_for")
     return hit
+
+
+def _create_event_target(datastore_connection) -> str:
+    event_id = get_random_id()
+    event = Event({"howler": {"id": event_id, "hash": "a"}})
+    datastore_connection.event.save(event_id, event, refresh="wait_for")
+    return event_id
 
 
 @pytest.fixture
@@ -1739,6 +1754,14 @@ def test_target_reclassification_preserves_annotation_classification(datastore_c
         )
         assert overwrite_resp.status_code == 200, overwrite_resp.text
         assert_reader_sees_annotation()
+
+        lower_resp = admin.put(
+            f"{host}/api/v1/hit/{hit_id}/overwrite",
+            json={"classification": CLASSIFICATION.UNRESTRICTED},
+            params={"refresh": "wait_for"},
+        )
+        assert lower_resp.status_code == 200, lower_resp.text
+        assert_reader_sees_annotation()
     finally:
         if annotation_id:
             datastore_connection.annotation.delete(annotation_id)
@@ -1750,7 +1773,8 @@ def test_target_reclassification_preserves_annotation_classification(datastore_c
 def test_hit_deletion_removes_linked_annotations(datastore_connection, login_session, delete_path):
     admin, host = login_session
     hit_id = _create_target(datastore_connection).howler.id
-    annotation_id = None
+    other_hit_id = _create_target(datastore_connection).howler.id
+    annotation_id = other_annotation_id = None
     try:
         resp = admin.post(
             f"{host}/api/v2/annotation",
@@ -1760,11 +1784,166 @@ def test_hit_deletion_removes_linked_annotations(datastore_connection, login_ses
         assert resp.status_code == 201, resp.text
         annotation_id = resp.json()["api_response"]["annotation_id"]
 
+        other_resp = admin.post(
+            f"{host}/api/v2/annotation",
+            json=_whole_hit_note(other_hit_id, link=f"$hit:{other_hit_id}:message"),
+            params={"refresh": "wait_for"},
+        )
+        assert other_resp.status_code == 201, other_resp.text
+        other_annotation_id = other_resp.json()["api_response"]["annotation_id"]
+
         delete_resp = admin.delete(f"{host}{delete_path}", json=[hit_id], params={"refresh": "wait_for"})
         assert delete_resp.status_code == 204
         assert admin.get(f"{host}/api/v2/annotation/{annotation_id}").status_code == 404
         search = admin.get(f"{host}/api/v2/search/annotation", params={"query": f"annotation_id:{annotation_id}"})
         assert search.json()["api_response"]["total"] == 0
+        assert admin.get(f"{host}/api/v2/annotation/{other_annotation_id}").status_code == 200
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+        if other_annotation_id:
+            datastore_connection.annotation.delete(other_annotation_id)
+        datastore_connection.hit.delete(hit_id)
+        datastore_connection.hit.delete(other_hit_id)
+
+
+def test_event_deletion_removes_only_its_linked_annotations(datastore_connection, login_session):
+    admin, host = login_session
+    event_id = _create_event_target(datastore_connection)
+    other_event_id = _create_event_target(datastore_connection)
+    annotation_id = other_annotation_id = None
+    try:
+        response = admin.post(
+            f"{host}/api/v2/annotation",
+            json={"link": f"$event:{event_id}", "rationale": "Event note", "source": {"method": "analyst"}},
+            params={"refresh": "wait_for"},
+        )
+        assert response.status_code == 201, response.text
+        annotation_id = response.json()["api_response"]["annotation_id"]
+
+        other_response = admin.post(
+            f"{host}/api/v2/annotation",
+            json={
+                "link": f"$event:{other_event_id}",
+                "rationale": "Other event note",
+                "source": {"method": "analyst"},
+            },
+            params={"refresh": "wait_for"},
+        )
+        assert other_response.status_code == 201, other_response.text
+        other_annotation_id = other_response.json()["api_response"]["annotation_id"]
+
+        deleted = admin.delete(f"{host}/api/v2/ingest/event", json=[event_id], params={"refresh": "wait_for"})
+        assert deleted.status_code == 204
+        assert admin.get(f"{host}/api/v2/annotation/{annotation_id}").status_code == 404
+        assert admin.get(f"{host}/api/v2/annotation/{other_annotation_id}").status_code == 200
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+        if other_annotation_id:
+            datastore_connection.annotation.delete(other_annotation_id)
+        datastore_connection.event.delete(event_id)
+        datastore_connection.event.delete(other_event_id)
+
+
+def test_deleted_annotation_socket_events_respect_custom_access_control(datastore_connection, login_session):
+    admin, host = login_session
+    hit_id = _create_target(datastore_connection).howler.id
+    annotation_ids: list[str] = []
+    reader_name = f"annotation-deleted-reader-{get_random_id()}"
+    admin_ws = reader_ws = default_reader_ws = None
+    try:
+        for rationale in ("Visible deletion", "Hidden deletion"):
+            response = admin.post(
+                f"{host}/api/v2/annotation",
+                json=_whole_hit_note(hit_id, rationale=rationale),
+                params={"refresh": "wait_for"},
+            )
+            assert response.status_code == 201, response.text
+            annotation_ids.append(response.json()["api_response"]["annotation_id"])
+
+        reader = User(
+            {
+                "uname": reader_name,
+                "name": "Annotation deletion reader",
+                "type": ["user"],
+                "classification": CLASSIFICATION.UNRESTRICTED,
+                "password": "unused",
+            }
+        )
+        reader.access_control = f'annotation_id:"{annotation_ids[0]}"'
+        datastore_connection.user.save(reader_name, reader, refresh="wait_for")
+        persisted_reader = datastore_connection.user.get(reader_name)
+        _, annotation_version = datastore_connection.annotation.get(annotation_ids[0], as_obj=False, version=True)
+        assert user_service.matches_access_control(
+            persisted_reader,
+            lambda: datastore_connection.annotation,
+            annotation_ids[0],
+            version=annotation_version,
+        )
+        admin_ws = _connect(host, "admin")
+        reader_ws = _connect(host, reader_name, create_token(reader_name, ["R"]))
+        default_reader_ws = _connect(host, "huey")
+
+        deleted = admin.delete(f"{host}/api/v1/hit", json=[hit_id], params={"refresh": "wait_for"})
+        assert deleted.status_code == 204
+
+        admin_events = [_next_annotation(admin_ws, hit_id), _next_annotation(admin_ws, hit_id)]
+        assert {event["annotation"]["annotation_id"] for event in admin_events} == set(annotation_ids)
+        for event in admin_events:
+            assert event["action"] == "deleted"
+            assert "_authorized_filters" not in event
+            assert set(event["annotation"]) == {"annotation_id", "link", "classification"}
+            assert event["version"]
+
+        visible_event = _next_annotation(reader_ws, hit_id)
+        assert visible_event["action"] == "deleted"
+        assert visible_event["annotation"]["annotation_id"] == annotation_ids[0]
+        _assert_annotation_skipped(admin_ws, reader_ws, annotation_ids[1])
+        default_event = _next_annotation(default_reader_ws, hit_id)
+        assert default_event["action"] == "deleted"
+        assert default_event["annotation"]["annotation_id"] in annotation_ids
+    finally:
+        if admin_ws:
+            admin_ws.close()
+        if reader_ws:
+            reader_ws.close()
+        if default_reader_ws:
+            default_reader_ws.close()
+        datastore_connection.user.delete(reader_name)
+        for annotation_id in annotation_ids:
+            datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.hit.delete(hit_id)
+
+
+def test_reconciliation_picks_up_a_bulk_target_update(datastore_connection, monkeypatch):
+    from howler.cronjobs import annotation_reconciliation
+
+    target = _create_target(datastore_connection, "before")
+    hit_id = target.howler.id
+    admin = datastore_connection.user.get("admin")
+    annotation_id = None
+    monkeypatch.setattr(annotation_queue_service.config.system.annotation_queue, "enabled", False)
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: datastore_connection)
+    monkeypatch.setattr(annotation_reconciliation, "datastore", lambda: datastore_connection)
+    monkeypatch.setattr(comms_service, "emit", Mock())
+
+    try:
+        annotation, _ = annotation_service.create_annotation(
+            _whole_hit_note(hit_id, link=f"$hit:{hit_id}:message"),
+            user=admin,
+            refresh="wait_for",
+            ds=datastore_connection,
+        )
+        annotation_id = annotation["annotation_id"]
+        updated_count = datastore_connection.hit.update_by_query(
+            f'howler.id:"{hit_id}"', [(ESCollection.UPDATE_SET, "message", "after")], refresh="wait_for"
+        )
+        assert updated_count == 1
+
+        annotation_reconciliation.execute()
+
+        assert datastore_connection.annotation.get(annotation_id).stale is True
     finally:
         if annotation_id:
             datastore_connection.annotation.delete(annotation_id)

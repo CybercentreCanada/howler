@@ -205,7 +205,16 @@ def connect(  # noqa: C901
 
         if not {"user", "admin"}.intersection(reader.type):
             return
-        if not _can_read_document(
+        if data.get("action") == "deleted" and "_authorized_filters" in data:
+            authorized_filters = data["_authorized_filters"]
+            if not isinstance(authorized_filters, list):
+                return
+            if not is_classification_accessible(reader, classification):
+                return
+            custom_access_control = user_service.resolve_custom_access_control(reader)
+            if custom_access_control is not None and custom_access_control not in authorized_filters:
+                return
+        elif not _can_read_document(
             reader,
             classification,
             lambda: datastore().annotation,
@@ -214,7 +223,8 @@ def connect(  # noqa: C901
         ):
             return
 
-        send_ws_event(ws, "annotations", data)
+        event_data = {key: value for key, value in data.items() if key != "_authorized_filters"}
+        send_ws_event(ws, "annotations", event_data)
 
     def send_viewers_update(data: dict[str, Any]):  # pragma: no cover
         """Send a viewer-presence update to the websocket client."""
