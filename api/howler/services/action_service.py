@@ -47,37 +47,31 @@ _action_queues: dict[str, NamedQueue[TriggeredAction]] = {}
 @overload
 def get_action(
     id: str, as_odm: Literal[True], version: Literal[True], user: User | None = None
-) -> tuple[Action | None, str]: ...  # codeql[py/ineffectual-statement]
+) -> tuple[Action | None, str]: ...
 
 
 @overload
-def get_action(
-    id: str, as_odm: Literal[True], version: Literal[False]
-) -> Action | None: ...  # codeql[py/ineffectual-statement]
+def get_action(id: str, as_odm: Literal[True], version: Literal[False]) -> Action | None: ...
 
 
 @overload
-def get_action(id: str, as_odm: Literal[True]) -> Action | None: ...  # codeql[py/ineffectual-statement]
+def get_action(id: str, as_odm: Literal[True]) -> Action | None: ...
 
 
 @overload
-def get_action(id: str) -> Action | None: ...  # codeql[py/ineffectual-statement]
+def get_action(id: str) -> Action | None: ...
 
 
 @overload
-def get_action(
-    id: str, as_odm: Literal[False], version: Literal[True]
-) -> tuple[dict[str, Any] | None, str]: ...  # codeql[py/ineffectual-statement]
+def get_action(id: str, as_odm: Literal[False], version: Literal[True]) -> tuple[dict[str, Any] | None, str]: ...
 
 
 @overload
-def get_action(
-    id: str, as_odm: Literal[False], version: Literal[False]
-) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
+def get_action(id: str, as_odm: Literal[False], version: Literal[False]) -> dict[str, Any] | None: ...
 
 
 @overload
-def get_action(id: str, as_odm: Literal[False]) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
+def get_action(id: str, as_odm: Literal[False]) -> dict[str, Any] | None: ...
 
 
 def get_action(id: str, as_odm=False, version=False, user: User | None = None):

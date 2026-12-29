@@ -946,7 +946,7 @@ def search(
     deep_paging_id: str | None = None,
     track_total_hits: bool = False,
     filters: list[str] | None = None,
-) -> SearchResult[Hit]: ...  # codeql[py/ineffectual-statement]
+) -> SearchResult[Hit]: ...
 
 
 @overload
@@ -961,7 +961,7 @@ def search(
     deep_paging_id: str | None = None,
     track_total_hits: bool = False,
     filters: list[str] | None = None,
-) -> SearchResult[dict[str, Any]]: ...  # codeql[py/ineffectual-statement]
+) -> SearchResult[dict[str, Any]]: ...
 
 
 @tracer.start_as_current_span(f"{__name__}.search")

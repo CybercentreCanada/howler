@@ -56,39 +56,31 @@ def exists(dossier_id: str) -> bool:
 
 
 @overload
-def get_dossier(
-    id: str, as_odm: Literal[True], version: Literal[True]
-) -> tuple[Dossier | None, str]: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str, as_odm: Literal[True], version: Literal[True]) -> tuple[Dossier | None, str]: ...
 
 
 @overload
-def get_dossier(
-    id: str, as_odm: Literal[True], version: Literal[False]
-) -> Dossier | None: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str, as_odm: Literal[True], version: Literal[False]) -> Dossier | None: ...
 
 
 @overload
-def get_dossier(id: str, as_odm: Literal[True]) -> Dossier | None: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str, as_odm: Literal[True]) -> Dossier | None: ...
 
 
 @overload
-def get_dossier(id: str) -> Dossier | None: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str) -> Dossier | None: ...
 
 
 @overload
-def get_dossier(
-    id: str, as_odm: Literal[False], version: Literal[True]
-) -> tuple[dict[str, Any] | None, str]: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str, as_odm: Literal[False], version: Literal[True]) -> tuple[dict[str, Any] | None, str]: ...
 
 
 @overload
-def get_dossier(
-    id: str, as_odm: Literal[False], version: Literal[False]
-) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str, as_odm: Literal[False], version: Literal[False]) -> dict[str, Any] | None: ...
 
 
 @overload
-def get_dossier(id: str, as_odm: Literal[False]) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str, as_odm: Literal[False]) -> dict[str, Any] | None: ...
 
 
 def get_dossier(
@@ -310,13 +302,13 @@ def _extract_hit_id(hit: Mapping[str, Any]) -> str | None:
 @overload
 def get_matching_dossiers(
     hits: dict[str, Any], dossiers: list[dict[str, Any]] | None = None, username: str | None = None
-) -> list[dict[str, Any]]: ...  # codeql[py/ineffectual-statement]
+) -> list[dict[str, Any]]: ...
 
 
 @overload
 def get_matching_dossiers(
     hits: Sequence[dict[str, Any]], dossiers: list[dict[str, Any]] | None = None, username: str | None = None
-) -> list[list[dict[str, Any]]]: ...  # codeql[py/ineffectual-statement]
+) -> list[list[dict[str, Any]]]: ...
 
 
 def get_matching_dossiers(

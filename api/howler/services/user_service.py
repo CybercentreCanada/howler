@@ -30,37 +30,29 @@ tracer = trace.get_tracer(__name__)
 
 
 @overload
-def get_user(
-    id: str, as_odm: Literal[True], version: Literal[True]
-) -> tuple[User | None, str]: ...  # codeql[py/ineffectual-statement]
+def get_user(id: str, as_odm: Literal[True], version: Literal[True]) -> tuple[User | None, str]: ...
 
 
 @overload
 def get_user(
     id: str, *, as_odm: Literal[True], version: Literal[True], user: User | None
-) -> tuple[User | None, str]: ...  # codeql[py/ineffectual-statement]
+) -> tuple[User | None, str]: ...
 
 
 @overload
-def get_user(
-    id: str, as_odm: Literal[True], version: Literal[False]
-) -> User | None: ...  # codeql[py/ineffectual-statement]
+def get_user(id: str, as_odm: Literal[True], version: Literal[False]) -> User | None: ...
 
 
 @overload
-def get_user(
-    id: str, as_odm: Literal[False], version: Literal[True]
-) -> tuple[dict[str, Any] | None, str]: ...  # codeql[py/ineffectual-statement]
+def get_user(id: str, as_odm: Literal[False], version: Literal[True]) -> tuple[dict[str, Any] | None, str]: ...
 
 
 @overload
-def get_user(
-    id: str, as_odm: Literal[False], version: Literal[False]
-) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
+def get_user(id: str, as_odm: Literal[False], version: Literal[False]) -> dict[str, Any] | None: ...
 
 
 @overload
-def get_user(id: str) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
+def get_user(id: str) -> dict[str, Any] | None: ...
 
 
 def get_user(

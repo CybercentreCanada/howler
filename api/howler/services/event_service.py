@@ -39,37 +39,31 @@ def exists(id: str) -> bool:
 @overload
 def get_event(
     id: str, as_odm: Literal[True], version: Literal[True], user: User | None = None
-) -> tuple[Event | None, str]: ...  # codeql[py/ineffectual-statement]
+) -> tuple[Event | None, str]: ...
 
 
 @overload
-def get_event(
-    id: str, as_odm: Literal[True], version: Literal[False]
-) -> Event | None: ...  # codeql[py/ineffectual-statement]
+def get_event(id: str, as_odm: Literal[True], version: Literal[False]) -> Event | None: ...
 
 
 @overload
-def get_event(id: str, as_odm: Literal[True]) -> Event | None: ...  # codeql[py/ineffectual-statement]
+def get_event(id: str, as_odm: Literal[True]) -> Event | None: ...
 
 
 @overload
-def get_event(id: str) -> Event | None: ...  # codeql[py/ineffectual-statement]
+def get_event(id: str) -> Event | None: ...
 
 
 @overload
-def get_event(
-    id: str, as_odm: Literal[False], version: Literal[True]
-) -> tuple[dict[str, Any] | None, str]: ...  # codeql[py/ineffectual-statement]
+def get_event(id: str, as_odm: Literal[False], version: Literal[True]) -> tuple[dict[str, Any] | None, str]: ...
 
 
 @overload
-def get_event(
-    id: str, as_odm: Literal[False], version: Literal[False]
-) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
+def get_event(id: str, as_odm: Literal[False], version: Literal[False]) -> dict[str, Any] | None: ...
 
 
 @overload
-def get_event(id: str, as_odm: Literal[False]) -> dict[str, Any] | None: ...  # codeql[py/ineffectual-statement]
+def get_event(id: str, as_odm: Literal[False]) -> dict[str, Any] | None: ...
 
 
 @tracer.start_as_current_span(f"{__name__}.get_event")
