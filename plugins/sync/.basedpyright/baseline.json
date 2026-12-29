@@ -1,0 +1,14 @@
+{
+    "files": {
+        "./test/conftest.py": [
+            {
+                "code": "reportAttributeAccessIssue",
+                "range": {
+                    "startColumn": 17,
+                    "endColumn": 34,
+                    "lineCount": 1
+                }
+            }
+        ]
+    }
+}

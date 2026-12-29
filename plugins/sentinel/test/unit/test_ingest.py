@@ -637,7 +637,9 @@ def _sync_action(monkeypatch, query: str, *, data: dict | None = None, record_qu
         monkeypatch.setattr(action_service.config.system.action_queue, "enabled", False)
         if record_queries:
             monkeypatch.setattr(
-                action_service, "_execute_bulk_operation", lambda _a, _o, q, _u, _t: matched_queries.append(q)
+                action_service,
+                "_execute_bulk_operation",
+                lambda _a, _o, q, _u, _t, **_kwargs: matched_queries.append(q),
             )
         yield matched_queries
     finally:

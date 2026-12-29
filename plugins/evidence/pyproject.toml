@@ -129,6 +129,7 @@ suppress-none-returning = true
 
 [tool.basedpyright]
 typeCheckingMode = "standard"
+extraPaths = ["../../scripts"]
 exclude = [
     "**/build",
     "**/.venv",
@@ -147,6 +148,29 @@ strictListInference = true
 reportAssignmentType = "information"
 reportAttributeAccessIssue = "information"
 reportReturnType = "information"
+venvPath = "."
+venv = ".venv"
+
+###############
+# ty settings #
+###############
+[tool.ty.environment]
+python-version = "3.10"
+
+[tool.ty.src]
+include = ["evidence"]
+
+[tool.ty.rules]
+# mypy and basedpyright still need these comments, so ty must not fail the run over them.
+unused-ignore-comment = "ignore"
+unused-type-ignore-comment = "ignore"
+
+# ODM models declare class attributes as plain values (e.g. `name: str = Keyword()`).
+[[tool.ty.overrides]]
+include = ["evidence/odm/models/**"]
+
+[tool.ty.overrides.rules]
+invalid-assignment = "ignore"
 
 [tool.poetry]
 packages = [{ include = "evidence" }]
@@ -155,6 +179,8 @@ packages = [{ include = "evidence" }]
 [tool.poetry.group.dev.dependencies]
 ruff = "^0.17.8"
 mypy = "^1.20.2"
+basedpyright = "^1.40.2"
+ty = "~1.5.0"
 pre-commit = "^4.6.2"
 howler-api = { path = "../../api" }
 pytest = "^9.2.0"
@@ -178,3 +204,4 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.poetry.scripts]
 type_check = "build_scripts.type_check:main"
+mypy_check = "build_scripts.mypy_check:main"

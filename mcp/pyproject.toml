@@ -38,10 +38,24 @@ coverage = { extras = ["toml"], version = "^7.18.0" }
 pytest-cov = "^5.0.0"
 diff-cover = "^10.6.0"
 ruff = ">=0.17.8,<0.18"
+basedpyright = "^1.40.2"
+ty = "~1.5.0"
 
 [tool.poetry.scripts]
 test = "build_scripts.run_tests:main"
 coverage_report = "build_scripts.coverage_reports:main"
+type_check = "build_scripts.type_check:main"
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["howler_mcp"]
+
+[tool.ty.rules]
+# basedpyright still needs these comments, so ty must not fail the run over them.
+unused-ignore-comment = "ignore"
+unused-type-ignore-comment = "ignore"
 
 [tool.ruff]
 line-length = 120
@@ -107,6 +121,7 @@ ignore = [
 
 [tool.basedpyright]
 typeCheckingMode = "standard"
+extraPaths = ["../scripts"]
 exclude = [
     "**/build",
     "**/.venv",

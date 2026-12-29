@@ -2,17 +2,13 @@ import shlex
 import subprocess
 
 
-def prep_command(cmd: str):
-    print(">", cmd)
+def prep_command(cmd: str) -> list[str]:
+    print(">", cmd, flush=True)
     return shlex.split(cmd)
 
 
-def main():
-    result = (
-        subprocess.check_output(prep_command('find howler_client -type f -name "*.py"')).decode().strip().split("\n")
-    )
-
-    subprocess.check_call(prep_command(f'python -m mypy {" ".join(result)}'))
+def main() -> None:
+    subprocess.check_call(prep_command("python -m basedpyright --project pyproject.toml --level warning"))
 
 
 if __name__ == "__main__":

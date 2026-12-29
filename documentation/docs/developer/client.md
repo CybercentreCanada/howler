@@ -15,8 +15,8 @@ python3 -m pip install poetry
 # Configure Poetry to create virtualenv in project directory
 poetry config virtualenvs.in-project true
 
-# Install dependencies including test dependencies
-poetry install --with test
+# Install dependencies, including test, checker and type stub dependencies
+poetry install --with dev,test,types
 ```
 
 ## Running Tests
@@ -47,8 +47,10 @@ poetry run ruff format howler_client --diff
 # Run linter checks
 poetry run ruff check howler_client
 
-# Run type checking
+# Run type checking (basedpyright, ty and mypy)
 poetry run type_check
+poetry run ty check
+poetry run mypy_check
 ```
 
 ## Running Specific Tests

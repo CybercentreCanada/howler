@@ -237,7 +237,9 @@ These are the checks CI runs:
 ```bash
 poetry run ruff format howler_client --diff
 poetry run ruff check howler_client --output-format=github
-poetry run type_check # mypy over howler_client
+poetry run type_check                       # basedpyright
+poetry run ty check                         # ty over howler_client
+poetry run mypy_check                       # mypy over howler_client
 ```
 
 ### Unit tests

@@ -85,10 +85,47 @@ jobs:
       - name: Run ruff linter checks
         run: poetry run ruff check howler_mcp --output-format=github
 
+  type_check:
+    name: Type Check Howler MCP
+
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - name: Checkout current ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Poetry
+        run: pipx install poetry
+
+      - name: Check Poetry configuration
+        run: |
+          poetry --version
+          poetry env use 3.12
+          poetry check
+          poetry env info
+
+      - name: Install Dependencies
+        run: poetry install --verbose --with dev
+
+      - name: Run type checker
+        run: poetry run type_check
+
+      - name: Run ty type checker
+        run: poetry run ty check --output-format=github
+
   test:
     name: Run Howler MCP Unit Tests
 
-    needs: formatting
+    needs: [formatting, type_check]
 
     env:
       AUTH_CLIENT_ID: howler

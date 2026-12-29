@@ -48,6 +48,26 @@ reportMissingImports = "error"
 reportOptionalMemberAccess = "error"
 strictDictionaryInference = true
 strictListInference = true
+venvPath = "."
+venv = ".venv"
+
+[[tool.basedpyright.executionEnvironments]]
+extraPaths = [".", "../scripts"]
+root = "build_scripts"
+
+###############
+# ty settings #
+###############
+[tool.ty.environment]
+python-version = "3.10"
+
+[tool.ty.src]
+include = ["howler_client"]
+
+[tool.ty.rules]
+# mypy and basedpyright still need these comments, so ty must not fail the run over them.
+unused-ignore-comment = "ignore"
+unused-type-ignore-comment = "ignore"
 
 
 #################
@@ -155,6 +175,8 @@ jsonschema = ">=4.23,<5.0"
 ruff = ">=0.6.8,<0.18.0"
 pre-commit = "^3.8.0"
 mypy = "^1.11.2"
+basedpyright = "^1.40.2"
+ty = "~1.5.0"
 
 [tool.poetry.group.test.dependencies]
 pytest = ">=8.3.3,<10.0.0"
@@ -170,6 +192,7 @@ types-jsonschema = "^4.26.0.20261006"
 [tool.poetry.scripts]
 test = "build_scripts.run_tests:main"
 type_check = "build_scripts.type_check:main"
+mypy_check = "build_scripts.mypy_check:main"
 coverage_report = "build_scripts.coverage_reports:main"
 
 [build-system]
