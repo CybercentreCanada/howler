@@ -89,6 +89,7 @@ def _stub_annotation_search(ds, *annotations: Annotation) -> None:
     for collection, name in ((ds.hit, "hit-index"), (ds.event, "event-index")):
         collection.name = name
         collection.scan_with_retry = MagicMock(return_value=iter([]))
+        collection.stream_search = MagicMock(return_value=iter([]))
 
 
 def _stub_aim_updates(monkeypatch, ds) -> None:
@@ -113,7 +114,7 @@ def _stub_aim_updates(monkeypatch, ds) -> None:
     def update_many(collection, record_type, records):
         updated_ids = [
             record_id
-            for record_id, record, calculated_aim in records
+            for record_id, record, _version, calculated_aim in records
             if update(collection, record_type, record_id, record, calculated_aim)
         ]
         return updated_ids, []
@@ -194,13 +195,25 @@ def test_aim_update_skips_when_only_the_calculated_timestamp_would_change(monkey
     original_write_count = len(ds.hit.writes)
     monkeypatch.setattr(aim_service, "update_records_aim", update_records_aim)
 
-    updated_ids, failed_ids = aim_service.update_records_aim(ds.hit, "hit", [("hit-1", record, calculated_aim)])
+    updated_ids, failed_ids = aim_service.update_records_aim(
+        ds.hit, "hit", [("hit-1", record, original_version, calculated_aim)]
+    )
 
     _, checked_version = ds.hit.get("hit-1", as_obj=False, version=True)
     assert updated_ids == []
     assert failed_ids == []
     assert checked_version == original_version
     assert len(ds.hit.writes) == original_write_count
+
+
+def test_override_only_aim_block_is_current_when_no_annotation_counts():
+    record = {
+        "howler": {
+            "aim": {"tier_override": 6, "tier_override_reason": "human override", "tier": 6},
+        }
+    }
+
+    assert aim_service.aim_matches_calculation(record, None)
 
 
 def test_worker_calculates_the_aim_worked_ambiguity_example(monkeypatch):
@@ -693,6 +706,7 @@ def test_reconciliation_enqueues_only_targets_with_stale_mismatches(monkeypatch)
         return_value=iter(annotation.as_primitives(hidden_fields=True) for annotation in annotations)
     )
     ds.annotation.stream_search = stream_search
+    _stub_annotation_search(ds, *annotations)
     hit_multiget = MagicMock(wraps=ds.hit.multiget)
     ds.hit.multiget = hit_multiget
     enqueue = MagicMock()
@@ -714,23 +728,14 @@ def test_reconciliation_enqueues_profile_hash_mismatches(monkeypatch):
 
     ds = FakeDatastore()
     hit = _hit("before")
-    hit.howler.aim = {
-        "concern": 1,
-        "assurance": 0,
-        "efficacy": 1,
-        "score": 1,
-        "ambiguity": 0,
-        "score_tier": 0,
-        "ambiguity_tier": 0,
-        "calculated_tier": 0,
-        "tier": 0,
-        "count": 1,
-        "profile_hash": aim_service.profile_hash(),
-        "calculated": "2026-01-01T00:00:00Z",
-    }
+    annotation = _annotation(weight=1)
+    calculated_aim = aim_service.calculate_aim([annotation], hit.as_primitives(hidden_fields=True))
+    assert calculated_aim is not None
+    hit.howler.aim = {**calculated_aim, "calculated": "2026-01-01T00:00:00Z"}
     ds.hit.save("hit-1", hit)
-    annotation = _annotation()
+    ds.annotation.save(annotation.annotation_id, annotation)
     ds.annotation.stream_search = MagicMock(return_value=iter([annotation.as_primitives(hidden_fields=True)]))
+    _stub_annotation_search(ds, annotation)
     enqueue = MagicMock()
     monkeypatch.setattr(annotation_reconciliation, "datastore", lambda: ds)
     monkeypatch.setattr(annotation_reconciliation, "enqueue_targets", enqueue)
@@ -745,6 +750,68 @@ def test_reconciliation_enqueues_profile_hash_mismatches(monkeypatch):
     enqueue.assert_called_once_with([{"type": "hit", "id": "hit-1"}])
 
 
+def test_reconciliation_finds_missing_and_outdated_aim_with_batched_reads(monkeypatch):
+    annotations = [
+        _annotation(target_id=f"hit-{index}", annotation_id=f"ann-{index}", weight=4) for index in range(1, 4)
+    ]
+    ds = FakeDatastore()
+    records = [_hit("before", target_id=f"hit-{index}") for index in range(1, 4)]
+    expected_aim = aim_service.calculate_aim([annotations[0]], records[1].as_primitives(hidden_fields=True))
+    assert expected_aim is not None
+    records[1].howler.aim = {**expected_aim, "calculated": "2026-01-01T00:00:00Z"}
+    records[2].howler.aim = {
+        **expected_aim,
+        "score": expected_aim["score"] + 100,
+        "calculated": "2026-01-01T00:00:00Z",
+    }
+    for record in records:
+        ds.hit.save(record.howler.id, record)
+    for annotation in annotations:
+        ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, *annotations)
+    hit_multiget = MagicMock(wraps=ds.hit.multiget)
+    annotation_multiget = MagicMock(wraps=ds.annotation.multiget)
+    ds.hit.multiget = hit_multiget
+    ds.annotation.multiget = annotation_multiget
+
+    targets = annotation_queue_service.targets_with_stale_mismatches(
+        ds,
+        [annotation.as_primitives(hidden_fields=True) for annotation in annotations],
+    )
+
+    assert targets == [{"type": "hit", "id": "hit-1"}, {"type": "hit", "id": "hit-3"}]
+    assert [call.args[0] for call in hit_multiget.call_args_list] == [["hit-1", "hit-2", "hit-3"]]
+    assert [call.args[0] for call in annotation_multiget.call_args_list] == [["ann-1", "ann-2", "ann-3"]]
+    assert len(ds.hit.writes) == len(records)
+    assert len(ds.annotation.writes) == len(annotations)
+
+
+def test_reconciliation_finds_aim_blocks_after_all_linked_annotations_are_removed(monkeypatch):
+    from howler.cronjobs import annotation_reconciliation
+
+    ds = FakeDatastore()
+    hit = _hit("before")
+    annotation = _annotation(weight=4)
+    calculated_aim = aim_service.calculate_aim([annotation], hit.as_primitives(hidden_fields=True))
+    assert calculated_aim is not None
+    hit.howler.aim = {**calculated_aim, "calculated": "2026-01-01T00:00:00Z"}
+    ds.hit.save("hit-1", hit)
+    ds.annotation.stream_search = MagicMock(return_value=iter([]))
+    _stub_annotation_search(ds)
+    ds.hit.stream_search = MagicMock(return_value=iter([hit.as_primitives(hidden_fields=True)]))
+    hit_multiget = MagicMock(wraps=ds.hit.multiget)
+    ds.hit.multiget = hit_multiget
+    enqueue = MagicMock()
+    monkeypatch.setattr(annotation_reconciliation, "datastore", lambda: ds)
+    monkeypatch.setattr(annotation_reconciliation, "enqueue_targets", enqueue)
+
+    annotation_reconciliation.execute()
+
+    enqueue.assert_called_once_with([{"type": "hit", "id": "hit-1"}])
+    assert [call.args[0] for call in hit_multiget.call_args_list] == [["hit-1"]]
+    assert len(ds.hit.writes) == 1
+
+
 def test_reconciliation_sends_bounded_stream_batches_to_the_mismatch_check(monkeypatch):
     from howler.cronjobs import annotation_reconciliation
 
@@ -752,6 +819,8 @@ def test_reconciliation_sends_bounded_stream_batches_to_the_mismatch_check(monke
     rows = [{"link": {"type": "hit", "id": f"hit-{index}"}, "value": "before", "stale": False} for index in range(3)]
     stream_search = MagicMock(return_value=iter(rows))
     ds.annotation.stream_search = stream_search
+    ds.hit.stream_search = MagicMock(return_value=iter([]))
+    ds.event.stream_search = MagicMock(return_value=iter([]))
     observed_batch_sizes = []
     check_batch = MagicMock(side_effect=lambda _ds, batch: observed_batch_sizes.append(len(batch)) or [])
     monkeypatch.setattr(annotation_reconciliation, "RECONCILIATION_BATCH_SIZE", 2)

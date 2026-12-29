@@ -146,6 +146,21 @@ def connect(  # noqa: C901
         logger.debug("Sending hit update: %s", hit_id)
         send_ws_event(ws, "hits", data)
 
+    def send_event(data: dict[str, Any]):
+        """Send an access-controlled event update to the websocket client."""
+        reader = require_current_reader(ws, current_reader, required_type)
+        if reader is None:
+            return
+        event_data = data["event"]
+        event_id = event_data.get("howler", {}).get("id")
+        if not _can_read_document(
+            reader, event_data.get("classification"), lambda: datastore().event, event_id, data.get("version")
+        ):
+            return
+
+        logger.debug("Sending event update: %s", event_id)
+        send_ws_event(ws, "events", data)
+
     def send_broadcast(data: dict[str, str]):
         """Send a broadcast event to the websocket client."""
         if require_current_reader(ws, current_reader, required_type) is None:
@@ -240,6 +255,7 @@ def connect(  # noqa: C901
             ws_id,
         )
         comms_service.on("hits", send_hit)
+        comms_service.on("events", send_event)
         comms_service.on("broadcast", send_broadcast)
         comms_service.on("action", send_action)
         comms_service.on("notification", send_notification)
@@ -289,6 +305,7 @@ def connect(  # noqa: C901
     finally:
         logger.debug("%s: Deregistering comms listeners", ws_id)
         comms_service.off("hits", send_hit)
+        comms_service.off("events", send_event)
         comms_service.off("broadcast", send_broadcast)
         comms_service.off("action", send_action)
         comms_service.off("notification", send_notification)

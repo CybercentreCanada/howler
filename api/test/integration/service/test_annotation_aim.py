@@ -73,6 +73,12 @@ def test_worker_partially_updates_aim_without_overwriting_other_fields_or_requeu
             refresh="wait_for",
         )
         assert concurrent_update is True
+        collection.datastore.client.update(
+            index=collection.name,
+            id=record_id,
+            doc={"howler": {"aim": {"tier_override": 6, "tier_override_reason": "human override", "tier": 6}}},
+            refresh="wait_for",
+        )
         return original_bulk(plan, refresh=refresh)
 
     emit = MagicMock()
@@ -90,6 +96,8 @@ def test_worker_partially_updates_aim_without_overwriting_other_fields_or_requeu
     assert failed == []
     assert updated["message"] == "concurrent analyst edit"
     assert updated["howler"]["aim"]["score"] == 4
+    assert updated["howler"]["aim"]["tier_override"] == 6
+    assert updated["howler"]["aim"]["tier"] == 6
     assert updated["howler"]["aim"]["count"] == 1
     assert record_written.call_count == 0
     assert enqueue_targets.call_count == 0
@@ -98,6 +106,7 @@ def test_worker_partially_updates_aim_without_overwriting_other_fields_or_requeu
     emitted_record = emit.call_args.args[1]["hit" if record_type == "hit" else "event"]
     assert emitted_record["message"] == "concurrent analyst edit"
     assert emitted_record["howler"]["aim"]["score"] == 4
+    assert emitted_record["howler"]["aim"]["tier"] == 6
 
 
 def test_worker_clears_the_aim_block_after_the_last_annotation_is_deleted(
@@ -134,3 +143,28 @@ def test_worker_clears_the_aim_block_after_the_last_annotation_is_deleted(
         [annotated_hit.howler.id],
         [annotated_hit.howler.id],
     ]
+
+
+def test_worker_keeps_manual_tier_when_clearing_calculated_aim_fields(
+    monkeypatch, datastore_connection: HowlerDatastore
+):
+    ds = datastore_connection
+    hit = _record("hit")
+    ds.hit.save(hit.howler.id, hit, refresh="wait_for")
+    annotation = _annotation("hit", hit.howler.id)
+    ds.annotation.save(annotation.annotation_id, annotation, refresh="wait_for")
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": hit.howler.id}])
+    ds.hit.datastore.client.update(
+        index=ds.hit.name,
+        id=hit.howler.id,
+        doc={"howler": {"aim": {"tier_override": 6, "tier_override_reason": "human override", "tier": 6}}},
+        refresh="wait_for",
+    )
+    ds.annotation.delete(annotation.annotation_id, refresh="wait_for")
+
+    annotation_queue_service.process_targets([{"type": "hit", "id": hit.howler.id}])
+
+    stored = ds.hit.get(hit.howler.id, as_obj=False)["howler"]["aim"]
+    assert stored == {"tier_override": 6, "tier_override_reason": "human override", "tier": 6}

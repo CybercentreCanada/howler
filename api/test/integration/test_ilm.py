@@ -24,7 +24,7 @@ from howler.odm.models.case import Case, CaseRule
 from howler.odm.models.config import ILMIndexConfig
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
-from howler.services import correlation_service, event_service, hit_service
+from howler.services import aim_service, correlation_service, event_service, hit_service
 
 logger = logging.getLogger(__name__)
 
@@ -414,6 +414,64 @@ class TestILMBulkOverwrite:
         assert sorted((hit["_id"], hit["_index"], hit["_source"]["message"]) for hit in hits) == sorted(
             [(old_id, old_index, "overwritten"), (new_id, write_index, "overwritten")]
         )
+
+
+class TestILMAimUpdates:
+    def test_aim_update_stays_in_the_rolled_over_backing_index(self, es_store: ESStore, request, monkeypatch):
+        name = f"{_random_name()}_aim"
+        es_store.register(name, model_class=Hit, ilm_config=ILMIndexConfig(warm="30d", cold="90d"))
+        collection: ESCollection[Any] = getattr(es_store, name)
+        client = es_store.client
+
+        def cleanup():
+            indices = list(client.indices.get(index=f"{collection.name}-0*"))
+            if indices:
+                client.indices.delete(index=indices, ignore_unavailable=True)
+            client.ilm.delete_lifecycle(name=f"{collection.name}_policy")
+            client.indices.delete_index_template(name=f"{collection.name}_template")
+
+        request.addfinalizer(cleanup)
+        monkeypatch.setattr(aim_service.comms_service, "emit", lambda *_args, **_kwargs: None)
+
+        record_id = str(uuid4())
+        hit = Hit(
+            {
+                "howler": {"id": record_id, "analytic": "AIM ILM test", "hash": "1234567890abcdef"},
+                "message": "historical record",
+            }
+        )
+        collection.save(record_id, hit, refresh="wait_for")
+        historical_index = collection.index_name
+        client.indices.rollover(alias=collection.name, conditions={"max_docs": 1})
+        collection._refresh_ilm_index_name()
+        assert collection.index_name != historical_index
+
+        current_record, version = collection.get(record_id, as_obj=False, version=True)
+        assert current_record is not None
+        calculated_aim = {
+            "concern": 42.0,
+            "assurance": 0.0,
+            "efficacy": 1.0,
+            "score": 42.0,
+            "ambiguity": 0.0,
+            "score_tier": 3,
+            "ambiguity_tier": 0,
+            "calculated_tier": 3,
+            "tier": 3,
+            "count": 1,
+            "profile_hash": "aim-profile",
+        }
+
+        updated_ids, failed_ids = aim_service.update_records_aim(
+            collection,
+            "hit",
+            [(record_id, current_record, version, calculated_aim)],
+        )
+
+        assert updated_ids == [record_id]
+        assert failed_ids == []
+        hits = client.search(index=collection.name, query={"ids": {"values": [record_id]}})["hits"]["hits"]
+        assert [(hit["_index"], hit["_source"]["howler"]["aim"]["score"]) for hit in hits] == [(historical_index, 42.0)]
 
 
 class TestILMCorrelationUpdates:

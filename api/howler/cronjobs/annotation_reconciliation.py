@@ -12,8 +12,10 @@ from howler.common.logging import get_logger
 from howler.config import DEBUG, config
 from howler.services.annotation_queue_service import (
     ANNOTATION_STALENESS_FIELDS,
+    AnnotationTarget,
     enqueue_targets,
     targets_with_stale_mismatches,
+    targets_with_unannotated_aim_mismatches,
 )
 
 logger = get_logger(__file__)
@@ -23,7 +25,7 @@ STREAM_BUFFER_SIZE = max(50, min(RECONCILIATION_BATCH_SIZE, 2000))
 
 
 def execute() -> None:
-    """Stream annotations and enqueue only targets with stale-state mismatches."""
+    """Stream annotations and stored AIM blocks to enqueue only mismatched targets."""
     ds = datastore()
     batch: list[dict[str, Any]] = []
     annotations = ds.annotation.stream_search(
@@ -41,6 +43,8 @@ def execute() -> None:
     if batch:
         _enqueue_mismatches(ds, batch)
 
+    _reconcile_unannotated_aim_blocks(ds)
+
 
 def _enqueue_mismatches(ds: Any, annotations: list[dict[str, Any]]) -> None:
     """Read target batches and enqueue those with stale state that needs recalculation."""
@@ -53,6 +57,48 @@ def _enqueue_mismatches(ds: Any, annotations: list[dict[str, Any]]) -> None:
     if targets:
         logger.info("Reconciling annotation staleness for %d distinct target(s)", len(targets))
         enqueue_targets(targets)
+
+
+def _reconcile_unannotated_aim_blocks(ds: Any) -> None:
+    """Stream only records with an AIM count to find stale blocks after annotation deletion."""
+    for record_type in ("hit", "event"):
+        collection = ds.hit if record_type == "hit" else ds.event
+        batch: list[AnnotationTarget] = []
+        try:
+            records = collection.stream_search(
+                "howler.aim.count:*",
+                fl="howler.id,howler.aim.count",
+                item_buffer_size=STREAM_BUFFER_SIZE,
+                as_obj=False,
+            )
+            for record in records:
+                howler = cast("dict[str, Any] | None", record.get("howler"))
+                record_id = howler.get("id") if howler is not None else None
+                if not isinstance(record_id, str) or not record_id:
+                    continue
+
+                batch.append({"type": record_type, "id": record_id})
+                if len(batch) >= RECONCILIATION_BATCH_SIZE:
+                    _enqueue_aim_mismatches(ds, batch)
+                    batch.clear()
+
+            if batch:
+                _enqueue_aim_mismatches(ds, batch)
+        except Exception:
+            logger.exception("Unable to reconcile stored AIM blocks for %s records", record_type)
+
+
+def _enqueue_aim_mismatches(ds: Any, targets: list[AnnotationTarget]) -> None:
+    """Enqueue unannotated records whose stored AIM block should be removed."""
+    try:
+        mismatches = targets_with_unannotated_aim_mismatches(ds, targets)
+    except Exception:
+        logger.exception("Unable to reconcile unannotated AIM blocks")
+        return
+
+    if mismatches:
+        logger.info("Reconciling %d orphaned AIM block(s)", len(mismatches))
+        enqueue_targets(mismatches)
 
 
 def setup_job(scheduler: Any) -> None:

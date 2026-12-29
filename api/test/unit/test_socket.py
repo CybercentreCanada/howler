@@ -103,6 +103,10 @@ def test_socket(emit, mock_viewer_service, exists, update_hit):
 
 LISTENER_EVENTS = [
     ("hits", {"hit": {"howler": {"id": "hit-1"}, "classification": CLASSIFICATION.UNRESTRICTED}}),
+    (
+        "events",
+        {"event": {"howler": {"id": "event-1"}, "classification": CLASSIFICATION.UNRESTRICTED}, "version": "1---1"},
+    ),
     ("broadcast", {"id": "hit-1", "action": "typing", "username": "bob"}),
     ("action", {"id": "action-1", "status": "done"}),
     ("notification", {"recipient": "alice", "message": "hi"}),
@@ -141,6 +145,12 @@ def test_socket_listeners_enforce_live_reader_filters():
 
     with patch("howler.api.socket.is_classification_accessible", return_value=False):
         listeners["hits"]({"hit": {"howler": {"id": "hit-1"}, "classification": CLASSIFICATION.RESTRICTED}})
+        listeners["events"](
+            {
+                "event": {"howler": {"id": "event-1"}, "classification": CLASSIFICATION.RESTRICTED},
+                "version": "1---1",
+            }
+        )
         listeners["cases"]({"case": {"case_id": "case-1", "classification": CLASSIFICATION.RESTRICTED}})
         listeners["annotations"](
             {"annotation": {"annotation_id": "ann-1", "classification": CLASSIFICATION.RESTRICTED}}
@@ -167,6 +177,7 @@ def test_socket_listeners_enforce_live_reader_filters():
     ("event", "payload"),
     [
         ("hits", {"hit": {"howler": {"id": "hit-1"}}}),
+        ("events", {"event": {"howler": {"id": "event-1"}}}),
         ("cases", {"case": {"case_id": "case-1"}}),
         ("annotations", {"annotation": {"annotation_id": "ann-1", "classification": CLASSIFICATION.UNRESTRICTED}}),
     ],
@@ -195,6 +206,15 @@ def test_socket_listeners_reject_unversioned_events_under_custom_access_control(
             "hit",
             "hit-1",
             {"hit": {"howler": {"id": "hit-1"}, "classification": CLASSIFICATION.UNRESTRICTED}, "version": "1---1"},
+        ),
+        (
+            "events",
+            "event",
+            "event-1",
+            {
+                "event": {"howler": {"id": "event-1"}, "classification": CLASSIFICATION.UNRESTRICTED},
+                "version": "1---1",
+            },
         ),
         ("cases", "case", "case-1", {"case": {"case_id": "case-1", "classification": CLASSIFICATION.UNRESTRICTED}}),
         (
@@ -249,6 +269,28 @@ def test_socket_listeners_enforce_custom_access_control(event, collection_name, 
         listeners[event](payload)
         ws.send.assert_called_once()
         collection.exists.assert_called_once_with(doc_id, access_control=effective_acl, version="v1")
+
+
+def test_event_socket_listener_is_registered_and_removed():
+    registered = {}
+    removed = []
+
+    def register(event, listener):
+        registered[event] = listener
+
+    def remove(event, listener):
+        removed.append((event, listener))
+
+    with (
+        patch("howler.api.socket.comms_service.on", side_effect=register),
+        patch("howler.api.socket.comms_service.off", side_effect=remove),
+    ):
+        cast(Any, connect).__wrapped__.__wrapped__(
+            _make_ws(), ws_id="ws-1", current_reader=lambda: _make_reader(), required_type=["admin", "user"]
+        )
+
+    assert "events" in registered
+    assert ("events", registered["events"]) in removed
 
 
 def test_socket_incoming_message_rechecks_reader_and_cleans_up_with_actor():

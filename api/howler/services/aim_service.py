@@ -43,12 +43,22 @@ if (howler == null) {
     }
     boolean changed = false;
     for (def entry : params.values.entrySet()) {
+        if (entry.getKey() == 'tier') {
+            continue;
+        }
         def current = aim.get(entry.getKey());
         def proposed = entry.getValue();
         if (current == null || current.toString() != proposed.toString()) {
             aim.put(entry.getKey(), proposed);
             changed = true;
         }
+    }
+    def override = aim.get('tier_override');
+    def effective_tier = override != null ? override : params.values.get('calculated_tier');
+    def current_tier = aim.get('tier');
+    if (current_tier == null || current_tier.toString() != effective_tier.toString()) {
+        aim.put('tier', effective_tier);
+        changed = true;
     }
     if (changed) {
         aim.put('calculated', params.calculated);
@@ -69,6 +79,9 @@ if (howler == null) {
     } else {
         boolean changed = false;
         for (def field : params.fields) {
+            if (field == 'tier' && aim.get('tier_override') != null) {
+                continue;
+            }
             if (aim.containsKey(field)) {
                 aim.remove(field);
                 changed = true;
@@ -205,23 +218,10 @@ def resolve_effective_tier(aim: dict[str, Any]) -> int:
     return cast(int, override if override is not None else aim["calculated_tier"])
 
 
-def has_profile_mismatch(record: dict[str, Any]) -> bool:
-    """Return whether a stored AIM block was calculated with a different profile.
-
-    Args:
-        record: Raw hit or event document from the datastore.
-    """
-    howler = cast("dict[str, Any] | None", record.get("howler"))
-    aim = cast("dict[str, Any] | None", howler.get("aim")) if howler is not None else None
-    if not isinstance(aim, dict) or not aim:
-        return False
-    return aim.get("profile_hash") != profile_hash(record=record)
-
-
 def update_records_aim(
     collection: Any,
     record_type: AimRecordType,
-    records: list[tuple[str, dict[str, Any], dict[str, Any] | None]],
+    records: list[tuple[str, dict[str, Any], str, dict[str, Any] | None]],
 ) -> tuple[list[str], list[str]]:
     """Apply changed AIM blocks and emit events using at most one write and read batch.
 
@@ -234,12 +234,12 @@ def update_records_aim(
         Changed record IDs and IDs that need a worker retry.
 
     """
-    changes = [entry for entry in records if _aim_differs(entry[1], entry[2])]
+    changes = [entry for entry in records if _aim_differs(entry[1], entry[3])]
     if not changes:
         return [], []
 
     plan = collection.get_bulk_plan()
-    for record_id, _record, calculated_aim in changes:
+    for record_id, _record, version, calculated_aim in changes:
         if calculated_aim is None:
             script = {"lang": "painless", "source": _AIM_DELETE_SCRIPT, "params": {"fields": AIM_OWNED_FIELDS}}
         else:
@@ -248,7 +248,8 @@ def update_records_aim(
                 "source": _AIM_SET_SCRIPT,
                 "params": {"values": calculated_aim, "calculated": now_as_iso()},
             }
-        plan.add_script_update_operation(record_id, script, index=collection.name, retry_on_conflict=3)
+        target_index = collection.get_version_write_target(version)[0]
+        plan.add_script_update_operation(record_id, script, index=target_index, retry_on_conflict=3)
 
     success = collection.bulk(plan, refresh="wait_for")
     updated_ids = list(plan.written_ids)
@@ -272,7 +273,9 @@ def update_records_aim(
             except Exception:
                 logger.exception("Unable to emit the AIM update event for %s %s", record_type, record_id)
 
-    failed_ids = [] if success else [record_id for record_id, _record, _aim in changes if record_id not in updated_ids]
+    failed_ids = (
+        [] if success else [record_id for record_id, _record, _version, _aim in changes if record_id not in updated_ids]
+    )
     return updated_ids, failed_ids
 
 
@@ -307,9 +310,22 @@ def _aim_differs(record: dict[str, Any], calculated_aim: dict[str, Any] | None) 
         return calculated_aim is not None
 
     if calculated_aim is None:
-        return not current_aim or any(field in current_aim for field in AIM_OWNED_FIELDS)
+        owned_fields = AIM_OWNED_FIELDS
+        if current_aim.get("tier_override") is not None:
+            owned_fields = tuple(field for field in AIM_OWNED_FIELDS if field != "tier")
+        return not current_aim or any(field in current_aim for field in owned_fields)
 
     return any(not _same_value(current_aim.get(field), value) for field, value in calculated_aim.items())
+
+
+def aim_matches_calculation(record: dict[str, Any], calculated_aim: dict[str, Any] | None) -> bool:
+    """Return whether the stored AIM block agrees with the current calculation.
+
+    Args:
+        record: Raw hit or event record.
+        calculated_aim: Current calculated AIM values, or ``None`` if no annotation counts.
+    """
+    return not _aim_differs(record, calculated_aim)
 
 
 def _same_value(current: Any, proposed: Any) -> bool:
