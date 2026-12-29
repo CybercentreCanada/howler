@@ -39,6 +39,13 @@ def _create_target(datastore_connection, message: str = "a😀bc") -> Hit:
     return hit
 
 
+def _create_event_target(datastore_connection) -> str:
+    event_id = get_random_id()
+    event = Event({"howler": {"id": event_id, "hash": "a"}})
+    datastore_connection.event.save(event_id, event, refresh="wait_for")
+    return event_id
+
+
 @pytest.fixture
 def annotation_target(datastore_connection):
     hit_id = _create_target(datastore_connection).howler.id
@@ -67,6 +74,390 @@ def annotation_reader(datastore_connection):
 
 def _whole_hit_note(hit_id, **fields):
     return {"link": f"$hit:{hit_id}", "rationale": "A note", "source": {"method": "analyst"}, **fields}
+
+
+def test_bulk_create_rejects_every_item_when_one_item_is_invalid(
+    datastore_connection, login_session, annotation_target
+):
+    session, host = login_session
+    response = session.post(
+        f"{host}/api/v2/annotation",
+        params={"refresh": "wait_for"},
+        json=[
+            _whole_hit_note(annotation_target),
+            _whole_hit_note(annotation_target, link=f"$hit:{annotation_target}:missing.field"),
+        ],
+    )
+
+    assert response.status_code == 400, response.text
+    body = response.json()
+    assert set(body["api_response"]["errors"]) == {"1"}
+    assert "link.field" in body["api_response"]["errors"]["1"]
+    assert datastore_connection.annotation.search(f"link.id:{annotation_target}", rows=0)["total"] == 0
+
+
+def test_bulk_create_writes_once_and_emits_one_event_per_annotation(
+    datastore_connection, annotation_target, monkeypatch
+):
+    client = _mocked_annotation_client(datastore_connection, monkeypatch)
+    bulk = Mock(wraps=datastore_connection.annotation.bulk)
+    target_get = Mock(wraps=datastore_connection.hit.get)
+    target_multiget = Mock(wraps=datastore_connection.hit.multiget)
+    annotation_get = Mock(wraps=datastore_connection.annotation.get)
+    annotation_multiget = Mock(wraps=datastore_connection.annotation.multiget)
+    access_check = Mock(wraps=user_service.matches_access_control)
+    enqueue = Mock()
+    emit = Mock()
+    monkeypatch.setattr(datastore_connection.annotation, "bulk", bulk)
+    monkeypatch.setattr(datastore_connection.hit, "get", target_get)
+    monkeypatch.setattr(datastore_connection.hit, "multiget", target_multiget)
+    monkeypatch.setattr(datastore_connection.annotation, "get", annotation_get)
+    monkeypatch.setattr(datastore_connection.annotation, "multiget", annotation_multiget)
+    monkeypatch.setattr(user_service, "matches_access_control", access_check)
+    monkeypatch.setattr(annotation_queue_service, "enqueue_targets", enqueue)
+    monkeypatch.setattr(comms_service, "emit", emit)
+    annotation_ids = []
+
+    try:
+        response = client.post(
+            "/api/v2/annotation",
+            json=[_whole_hit_note(annotation_target), _whole_hit_note(annotation_target, context="Second")],
+            headers={"Authorization": "Basic mocked"},
+        )
+        assert response.status_code == 201, response.json
+        annotations = response.json["api_response"]
+        annotation_ids = [annotation["annotation_id"] for annotation in annotations]
+
+        assert len(annotations) == 2
+        assert bulk.call_count == 1
+        assert target_get.call_count == 0
+        assert target_multiget.call_count == 2
+        assert access_check.call_count == 1
+        assert annotation_get.call_count == 0
+        assert annotation_multiget.call_count == 1
+        enqueue.assert_called_once_with([{"type": "hit", "id": annotation_target}])
+        assert [event.args[1]["action"] for event in emit.call_args_list] == ["created", "created"]
+        assert {event.args[1]["annotation"]["annotation_id"] for event in emit.call_args_list} == set(annotation_ids)
+        assert datastore_connection.annotation.search(f"link.id:{annotation_target}", rows=0)["total"] == 2
+    finally:
+        for annotation_id in annotation_ids:
+            datastore_connection.annotation.delete(annotation_id)
+
+
+@pytest.mark.parametrize("raise_after_partial_write", [False, True])
+def test_bulk_create_removes_partial_writes_when_bulk_fails(
+    datastore_connection, monkeypatch, raise_after_partial_write
+):
+    client = _mocked_annotation_client(datastore_connection, monkeypatch)
+    target_id = _create_target(datastore_connection).howler.id
+    real_bulk = datastore_connection.annotation.bulk
+    emit = Mock()
+    monkeypatch.setattr(comms_service, "emit", emit)
+
+    def partial_bulk(plan, refresh=None):
+        partial_plan = datastore_connection.annotation.get_bulk_plan()
+        partial_plan.operations = plan.operations[:2]
+        assert real_bulk(partial_plan, refresh=refresh)
+        plan.written_ids = partial_plan.written_ids
+        if raise_after_partial_write:
+            raise RuntimeError("bulk write failed after a partial success")
+        return False
+
+    monkeypatch.setattr(datastore_connection.annotation, "bulk", partial_bulk)
+    try:
+        response = client.post(
+            "/api/v2/annotation",
+            json=[_whole_hit_note(target_id), _whole_hit_note(target_id, context="Second")],
+            headers={"Authorization": "Basic mocked"},
+        )
+
+        assert response.status_code == 500
+        assert datastore_connection.annotation.search(f"link.id:{target_id}", rows=0)["total"] == 0
+        emit.assert_not_called()
+    finally:
+        datastore_connection.annotation.delete_by_query(f"link.id:{target_id}", refresh="wait_for")
+        if datastore_connection.hit.exists(target_id):
+            datastore_connection.hit.delete(target_id)
+
+
+def test_bulk_create_removes_writes_when_version_multiget_fails(datastore_connection, monkeypatch):
+    client = _mocked_annotation_client(datastore_connection, monkeypatch)
+    target_id = _create_target(datastore_connection).howler.id
+    emit = Mock()
+    monkeypatch.setattr(comms_service, "emit", emit)
+    monkeypatch.setattr(
+        datastore_connection.annotation,
+        "multiget",
+        Mock(side_effect=RuntimeError("version multiget failed")),
+    )
+
+    try:
+        response = client.post(
+            "/api/v2/annotation",
+            json=[_whole_hit_note(target_id), _whole_hit_note(target_id, context="Second")],
+            headers={"Authorization": "Basic mocked"},
+        )
+
+        assert response.status_code == 500
+        assert datastore_connection.annotation.search(f"link.id:{target_id}", rows=0)["total"] == 0
+        emit.assert_not_called()
+    finally:
+        datastore_connection.annotation.delete_by_query(f"link.id:{target_id}", refresh="wait_for")
+        if datastore_connection.hit.exists(target_id):
+            datastore_connection.hit.delete(target_id)
+
+
+def test_bulk_create_removes_writes_when_final_target_multiget_fails(datastore_connection, monkeypatch):
+    client = _mocked_annotation_client(datastore_connection, monkeypatch)
+    target_id = _create_target(datastore_connection).howler.id
+    real_multiget = datastore_connection.hit.multiget
+    emit = Mock()
+    calls = 0
+    monkeypatch.setattr(comms_service, "emit", emit)
+
+    def fail_final_multiget(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("final target multiget failed")
+        return real_multiget(*args, **kwargs)
+
+    monkeypatch.setattr(datastore_connection.hit, "multiget", fail_final_multiget)
+    try:
+        response = client.post(
+            "/api/v2/annotation",
+            json=[_whole_hit_note(target_id), _whole_hit_note(target_id, context="Second")],
+            headers={"Authorization": "Basic mocked"},
+        )
+
+        assert response.status_code == 500
+        assert calls == 2
+        assert datastore_connection.annotation.search(f"link.id:{target_id}", rows=0)["total"] == 0
+        emit.assert_not_called()
+    finally:
+        datastore_connection.annotation.delete_by_query(f"link.id:{target_id}", refresh="wait_for")
+        if datastore_connection.hit.exists(target_id):
+            datastore_connection.hit.delete(target_id)
+
+
+def test_bulk_create_returns_indexed_errors_when_a_target_disappears(datastore_connection, monkeypatch):
+    client = _mocked_annotation_client(datastore_connection, monkeypatch)
+    target_id = _create_target(datastore_connection).howler.id
+    real_bulk = datastore_connection.annotation.bulk
+    emit = Mock()
+    monkeypatch.setattr(comms_service, "emit", emit)
+
+    def delete_target_after_write(plan, refresh=None):
+        succeeded = real_bulk(plan, refresh=refresh)
+        datastore_connection.hit.delete(target_id, refresh="wait_for")
+        return succeeded
+
+    monkeypatch.setattr(datastore_connection.annotation, "bulk", delete_target_after_write)
+    try:
+        response = client.post(
+            "/api/v2/annotation",
+            json=[_whole_hit_note(target_id), _whole_hit_note(target_id, context="Second")],
+            headers={"Authorization": "Basic mocked"},
+        )
+
+        assert response.status_code == 400
+        assert set(response.json["api_response"]["errors"]) == {"0", "1"}
+        assert all("target does not exist" in error for error in response.json["api_response"]["errors"].values())
+        assert datastore_connection.annotation.search(f"link.id:{target_id}", rows=0)["total"] == 0
+        emit.assert_not_called()
+    finally:
+        datastore_connection.annotation.delete_by_query(f"link.id:{target_id}", refresh="wait_for")
+        if datastore_connection.hit.exists(target_id):
+            datastore_connection.hit.delete(target_id)
+
+
+def test_bulk_create_respects_the_configured_limit(datastore_connection, annotation_target, monkeypatch):
+    client = _mocked_annotation_client(datastore_connection, monkeypatch)
+    monkeypatch.setattr(annotation_service.config.system, "annotation_bulk_create_limit", 1)
+
+    response = client.post(
+        "/api/v2/annotation",
+        json=[_whole_hit_note(annotation_target), _whole_hit_note(annotation_target)],
+        headers={"Authorization": "Basic mocked"},
+    )
+
+    assert response.status_code == 400
+    assert "maximum of 1" in response.json["api_error_message"]
+    assert datastore_connection.annotation.search(f"link.id:{annotation_target}", rows=0)["total"] == 0
+
+
+def test_list_annotations_by_record_pages_sorts_and_filters_by_field(
+    datastore_connection, login_session, annotation_target
+):
+    session, host = login_session
+    annotation_ids = []
+    try:
+        for field in ("message", "howler.analytic", "howler.hash"):
+            response = session.post(
+                f"{host}/api/v2/annotation",
+                params={"refresh": "wait_for"},
+                json=_whole_hit_note(annotation_target, link=f"$hit:{annotation_target}:{field}"),
+            )
+            assert response.status_code == 201, response.text
+            annotation_ids.append(response.json()["api_response"]["annotation_id"])
+
+        ordered_ids = sorted(annotation_ids)
+        url = f"{host}/api/v2/annotation/hit/{annotation_target}"
+        first_page = session.get(url, params={"rows": 2, "sort": "annotation_id asc"})
+        assert first_page.status_code == 200, first_page.text
+        first_result = first_page.json()["api_response"]
+        assert first_result["total"] == 3
+        assert [item["annotation_id"] for item in first_result["items"]] == ordered_ids[:2]
+
+        second_page = session.get(url, params={"offset": 1, "rows": 2, "sort": "annotation_id asc"})
+        assert [item["annotation_id"] for item in second_page.json()["api_response"]["items"]] == ordered_ids[1:]
+
+        filtered = session.get(url, params={"field": "message", "fl": "annotation_id,link.*"})
+        assert filtered.status_code == 200, filtered.text
+        filtered_result = filtered.json()["api_response"]
+        assert filtered_result["total"] == 1
+        assert filtered_result["items"][0]["link"]["field"] == "message"
+        assert set(filtered_result["items"][0]) == {"annotation_id", "link"}
+    finally:
+        for annotation_id in annotation_ids:
+            datastore_connection.annotation.delete(annotation_id)
+
+
+def test_list_annotations_by_record_hides_unreadable_targets(datastore_connection, login_session, annotation_reader):
+    reader = annotation_reader
+    _, host = login_session
+    target_id = get_random_id()
+    datastore_connection.hit.save(
+        target_id,
+        Hit(
+            {
+                "classification": CLASSIFICATION.RESTRICTED,
+                "howler": {"id": target_id, "analytic": "Private analytic", "hash": "a"},
+            }
+        ),
+        refresh="wait_for",
+    )
+
+    try:
+        url = f"{host}/api/v2/annotation/hit/{target_id}"
+        response = reader.get(url)
+        missing = reader.get(f"{host}/api/v2/annotation/hit/{get_random_id()}")
+        assert response.status_code == missing.status_code == 404
+    finally:
+        datastore_connection.hit.delete(target_id)
+
+
+def test_annotation_metadata_is_opt_in_filtered_and_supported_for_hits_and_events(
+    datastore_connection, login_session, annotation_reader, annotation_target
+):
+    admin, host = login_session
+    reader = annotation_reader
+    event_id = get_random_id()
+    datastore_connection.event.save(
+        event_id,
+        Event({"howler": {"id": event_id, "hash": "a"}, "tags": ["event-tag"]}),
+        refresh="wait_for",
+    )
+    annotation_ids = []
+
+    def create_annotation(data):
+        response = admin.post(f"{host}/api/v2/annotation", json=data, params={"refresh": "wait_for"})
+        assert response.status_code == 201, response.text
+        annotation_id = response.json()["api_response"]["annotation_id"]
+        annotation_ids.append(annotation_id)
+        return annotation_id
+
+    try:
+        readable_hit_id = create_annotation(
+            _whole_hit_note(annotation_target, link=f"$hit:{annotation_target}:message")
+        )
+        readable_hit_second_id = create_annotation(
+            _whole_hit_note(annotation_target, link=f"$hit:{annotation_target}:message", context="Second")
+        )
+        hidden_hit_id = create_annotation(
+            _whole_hit_note(
+                annotation_target,
+                link=f"$hit:{annotation_target}:message",
+                classification=CLASSIFICATION.RESTRICTED,
+            )
+        )
+        readable_event_id = create_annotation(_whole_hit_note(event_id, link=f"$event:{event_id}"))
+        hidden_event_id = create_annotation(
+            _whole_hit_note(
+                event_id,
+                link=f"$event:{event_id}",
+                classification=CLASSIFICATION.RESTRICTED,
+            )
+        )
+
+        hit_url = f"{host}/api/v1/hit/{annotation_target}"
+        hit_without_metadata = reader.get(hit_url)
+        assert hit_without_metadata.status_code == 200, hit_without_metadata.text
+        assert "__annotations" not in hit_without_metadata.json()["api_response"]
+        hit_with_metadata = reader.get(
+            hit_url,
+            params={"metadata": "annotations", "fl": "annotation_id,link.*,classification,created"},
+        )
+        assert hit_with_metadata.status_code == 200, hit_with_metadata.text
+        hit_annotations = hit_with_metadata.json()["api_response"]["__annotations"]
+        assert [annotation["annotation_id"] for annotation in hit_annotations] == [
+            readable_hit_id,
+            readable_hit_second_id,
+        ]
+        assert [annotation["created"] for annotation in hit_annotations] == sorted(
+            annotation["created"] for annotation in hit_annotations
+        )
+        assert not {"log", "original_state", "original_version"}.intersection(hit_annotations[0])
+        assert set(hit_annotations[0]) == {"annotation_id", "link", "classification", "created"}
+        assert hit_annotations[0]["link"].get("field") == "message", hit_annotations[0]
+        assert reader.get(hit_url).json()["api_response"] == hit_without_metadata.json()["api_response"]
+
+        hit_search_url = f"{host}/api/v2/search/hit"
+        hit_search_without_metadata = reader.get(hit_search_url, params={"query": f"howler.id:{annotation_target}"})
+        assert hit_search_without_metadata.status_code == 200, hit_search_without_metadata.text
+        (plain_hit,) = hit_search_without_metadata.json()["api_response"]["items"]
+        assert "__annotations" not in plain_hit
+        hit_search = reader.get(
+            hit_search_url,
+            params={"query": f"howler.id:{annotation_target}", "metadata": "annotations"},
+        )
+        assert hit_search.status_code == 200, hit_search.text
+        (annotated_hit,) = hit_search.json()["api_response"]["items"]
+        assert [annotation["created"] for annotation in annotated_hit["__annotations"]] == sorted(
+            annotation["created"] for annotation in annotated_hit["__annotations"]
+        )
+        assert not {"log", "original_state", "original_version"}.intersection(annotated_hit["__annotations"][0])
+        projected_hit = reader.get(
+            hit_search_url,
+            params={
+                "query": f"howler.id:{annotation_target}",
+                "metadata": "annotations",
+                "fl": "howler.id,annotation_id",
+            },
+        )
+        assert projected_hit.status_code == 200, projected_hit.text
+        (projected_hit_item,) = projected_hit.json()["api_response"]["items"]
+        assert set(projected_hit_item["__annotations"][0]) == {"annotation_id"}
+        after_hit_search = reader.get(hit_search_url, params={"query": f"howler.id:{annotation_target}"})
+        assert (
+            after_hit_search.json()["api_response"]["items"]
+            == hit_search_without_metadata.json()["api_response"]["items"]
+        )
+
+        event_search_url = f"{host}/api/v2/search/event"
+        event_search = reader.get(
+            event_search_url,
+            params={"query": f"howler.id:{event_id}", "metadata": "annotations"},
+        )
+        assert event_search.status_code == 200, event_search.text
+        (annotated_event,) = event_search.json()["api_response"]["items"]
+        assert [annotation["annotation_id"] for annotation in annotated_event["__annotations"]] == [readable_event_id]
+        assert hidden_hit_id not in {annotation["annotation_id"] for annotation in hit_annotations}
+        assert hidden_event_id not in {annotation["annotation_id"] for annotation in annotated_event["__annotations"]}
+    finally:
+        for annotation_id in annotation_ids:
+            datastore_connection.annotation.delete(annotation_id)
+        datastore_connection.event.delete(event_id)
 
 
 def test_create_and_read_substring_annotation(datastore_connection, login_session, annotation_target):
@@ -876,7 +1267,8 @@ def test_target_reclassification_preserves_annotation_classification(datastore_c
 def test_hit_deletion_removes_linked_annotations(datastore_connection, login_session, delete_path):
     admin, host = login_session
     hit_id = _create_target(datastore_connection).howler.id
-    annotation_id = None
+    other_hit_id = _create_target(datastore_connection).howler.id
+    annotation_id = other_annotation_id = None
     try:
         resp = admin.post(
             f"{host}/api/v2/annotation",
@@ -886,13 +1278,134 @@ def test_hit_deletion_removes_linked_annotations(datastore_connection, login_ses
         assert resp.status_code == 201, resp.text
         annotation_id = resp.json()["api_response"]["annotation_id"]
 
+        other_resp = admin.post(
+            f"{host}/api/v2/annotation",
+            json=_whole_hit_note(other_hit_id, link=f"$hit:{other_hit_id}:message"),
+            params={"refresh": "wait_for"},
+        )
+        assert other_resp.status_code == 201, other_resp.text
+        other_annotation_id = other_resp.json()["api_response"]["annotation_id"]
+
         delete_resp = admin.delete(f"{host}{delete_path}", json=[hit_id], params={"refresh": "wait_for"})
         assert delete_resp.status_code == 204
         assert admin.get(f"{host}/api/v2/annotation/{annotation_id}").status_code == 404
         search = admin.get(f"{host}/api/v2/search/annotation", params={"query": f"annotation_id:{annotation_id}"})
         assert search.json()["api_response"]["total"] == 0
+        assert admin.get(f"{host}/api/v2/annotation/{other_annotation_id}").status_code == 200
     finally:
         if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+        if other_annotation_id:
+            datastore_connection.annotation.delete(other_annotation_id)
+        datastore_connection.hit.delete(hit_id)
+        datastore_connection.hit.delete(other_hit_id)
+
+
+def test_event_deletion_removes_only_its_linked_annotations(datastore_connection, login_session):
+    admin, host = login_session
+    event_id = _create_event_target(datastore_connection)
+    other_event_id = _create_event_target(datastore_connection)
+    annotation_id = other_annotation_id = None
+    try:
+        response = admin.post(
+            f"{host}/api/v2/annotation",
+            json={"link": f"$event:{event_id}", "rationale": "Event note", "source": {"method": "analyst"}},
+            params={"refresh": "wait_for"},
+        )
+        assert response.status_code == 201, response.text
+        annotation_id = response.json()["api_response"]["annotation_id"]
+
+        other_response = admin.post(
+            f"{host}/api/v2/annotation",
+            json={
+                "link": f"$event:{other_event_id}",
+                "rationale": "Other event note",
+                "source": {"method": "analyst"},
+            },
+            params={"refresh": "wait_for"},
+        )
+        assert other_response.status_code == 201, other_response.text
+        other_annotation_id = other_response.json()["api_response"]["annotation_id"]
+
+        deleted = admin.delete(f"{host}/api/v2/ingest/event", json=[event_id], params={"refresh": "wait_for"})
+        assert deleted.status_code == 204
+        assert admin.get(f"{host}/api/v2/annotation/{annotation_id}").status_code == 404
+        assert admin.get(f"{host}/api/v2/annotation/{other_annotation_id}").status_code == 200
+    finally:
+        if annotation_id:
+            datastore_connection.annotation.delete(annotation_id)
+        if other_annotation_id:
+            datastore_connection.annotation.delete(other_annotation_id)
+        datastore_connection.event.delete(event_id)
+        datastore_connection.event.delete(other_event_id)
+
+
+def test_deleted_annotation_socket_events_respect_custom_access_control(datastore_connection, login_session):
+    admin, host = login_session
+    hit_id = _create_target(datastore_connection).howler.id
+    annotation_ids: list[str] = []
+    reader_name = f"annotation-deleted-reader-{get_random_id()}"
+    admin_ws = reader_ws = default_reader_ws = None
+    try:
+        for rationale in ("Visible deletion", "Hidden deletion"):
+            response = admin.post(
+                f"{host}/api/v2/annotation",
+                json=_whole_hit_note(hit_id, rationale=rationale),
+                params={"refresh": "wait_for"},
+            )
+            assert response.status_code == 201, response.text
+            annotation_ids.append(response.json()["api_response"]["annotation_id"])
+
+        reader = User(
+            {
+                "uname": reader_name,
+                "name": "Annotation deletion reader",
+                "type": ["user"],
+                "classification": CLASSIFICATION.UNRESTRICTED,
+                "password": "unused",
+            }
+        )
+        reader.access_control = f'annotation_id:"{annotation_ids[0]}"'
+        datastore_connection.user.save(reader_name, reader, refresh="wait_for")
+        persisted_reader = datastore_connection.user.get(reader_name)
+        _, annotation_version = datastore_connection.annotation.get(annotation_ids[0], as_obj=False, version=True)
+        assert user_service.matches_access_control(
+            persisted_reader,
+            lambda: datastore_connection.annotation,
+            annotation_ids[0],
+            version=annotation_version,
+        )
+        admin_ws = _connect(host, "admin")
+        reader_ws = _connect(host, reader_name, create_token(reader_name, ["R"]))
+        default_reader_ws = _connect(host, "huey")
+
+        deleted = admin.delete(f"{host}/api/v1/hit", json=[hit_id], params={"refresh": "wait_for"})
+        assert deleted.status_code == 204
+
+        admin_events = [_next_annotation(admin_ws, hit_id), _next_annotation(admin_ws, hit_id)]
+        assert {event["annotation"]["annotation_id"] for event in admin_events} == set(annotation_ids)
+        for event in admin_events:
+            assert event["action"] == "deleted"
+            assert "_authorized_filters" not in event
+            assert set(event["annotation"]) == {"annotation_id", "link", "classification"}
+            assert event["version"]
+
+        visible_event = _next_annotation(reader_ws, hit_id)
+        assert visible_event["action"] == "deleted"
+        assert visible_event["annotation"]["annotation_id"] == annotation_ids[0]
+        _assert_annotation_skipped(admin_ws, reader_ws, annotation_ids[1])
+        default_event = _next_annotation(default_reader_ws, hit_id)
+        assert default_event["action"] == "deleted"
+        assert default_event["annotation"]["annotation_id"] in annotation_ids
+    finally:
+        if admin_ws:
+            admin_ws.close()
+        if reader_ws:
+            reader_ws.close()
+        if default_reader_ws:
+            default_reader_ws.close()
+        datastore_connection.user.delete(reader_name)
+        for annotation_id in annotation_ids:
             datastore_connection.annotation.delete(annotation_id)
         datastore_connection.hit.delete(hit_id)
 

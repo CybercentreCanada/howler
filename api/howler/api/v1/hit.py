@@ -291,7 +291,7 @@ def get_hit(id: str, server_version: str, record: Hit | None, user: User, **kwar
         metadata = raw_metadata.split(",")
 
         if len(metadata) > 0:
-            hit_service.augment_metadata(hit, metadata, user)
+            hit_service.augment_metadata(hit, metadata, user, fl=request.args.get("fl", type=str), target_types={"hit"})
 
     return ok(hit), server_version
 

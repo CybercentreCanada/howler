@@ -403,3 +403,157 @@ def test_get_annotation_hides_record_excluded_by_custom_access_control(monkeypat
         "ann-1", access_control=user_service.resolve_user_access_control(user), version="v1"
     )
     ds.hit.get.assert_not_called()
+
+
+def test_capture_deleted_annotations_checks_only_custom_filters_once_per_id_chunk():
+    """Deleted event capture batches each custom filter and omits classification-derived filters."""
+    ds = MagicMock()
+    ds.annotation.ilm_config = None
+    custom_reader = _analyst(uname="custom-reader", access_control="owner:analyst")
+    default_reader = _analyst(uname="default-reader")
+    ds.user.stream_search.return_value = iter([{"uname": custom_reader.uname}, {"uname": default_reader.uname}])
+    ds.user.multiget.return_value = [custom_reader, default_reader]
+    annotations = [
+        (
+            {
+                "annotation_id": f"ann-{index:03d}",
+                "link": {"type": "hit", "id": "hit-1", "ref": "$hit:hit-1"},
+                "classification": CLASSIFICATION.UNRESTRICTED,
+            },
+            f"{index}---1",
+        )
+        for index in range(201)
+    ]
+
+    def search(_method, **kwargs):
+        query_ids = kwargs["query"]["bool"]["filter"][0]["ids"]["values"]
+        version = int(query_ids[0].removeprefix("ann-"))
+        return {
+            "timed_out": False,
+            "_shards": {"failed": 0},
+            "hits": {"hits": [{"_id": query_ids[0], "_seq_no": version, "_primary_term": 1}]},
+        }
+
+    ds.annotation.with_retries.side_effect = search
+
+    captured = annotation_service.capture_deleted_annotations(annotations, ds=ds)
+
+    assert len(captured) == 201
+    custom_filter = user_service.resolve_custom_access_control(custom_reader)
+    assert custom_filter is not None
+    assert captured[0]["_authorized_filters"] == [custom_filter]
+    assert captured[1]["_authorized_filters"] == []
+    assert captured[200]["_authorized_filters"] == [custom_filter]
+    assert ds.annotation.with_retries.call_count == 2
+    assert ds.annotation.exists.call_count == 0
+    assert [call.kwargs["size"] for call in ds.annotation.with_retries.call_args_list] == [200, 1]
+    assert all(
+        call.kwargs["query"]["bool"]["filter"][1] == {"query_string": {"query": custom_filter}}
+        for call in ds.annotation.with_retries.call_args_list
+    )
+    ds.user.stream_search.assert_called_once_with("type:(user OR admin) AND is_active:true", fl="uname", as_obj=False)
+    ds.user.multiget.assert_called_once_with(
+        [custom_reader.uname, default_reader.uname], as_dictionary=False, as_obj=True, error_on_missing=False
+    )
+
+
+def test_capture_deleted_annotations_fails_closed_when_custom_filter_search_fails():
+    """A failed custom-filter query does not authorize that reader for the deleted event."""
+    ds = MagicMock()
+    ds.annotation.ilm_config = None
+    reader = _analyst(uname="custom-reader", access_control="owner:analyst")
+    ds.user.stream_search.return_value = iter([{"uname": reader.uname}])
+    ds.user.multiget.return_value = [reader]
+    ds.annotation.with_retries.side_effect = RuntimeError("search unavailable")
+    annotation = {
+        "annotation_id": "ann-1",
+        "link": {"type": "hit", "id": "hit-1", "ref": "$hit:hit-1"},
+        "classification": CLASSIFICATION.UNRESTRICTED,
+    }
+
+    captured = annotation_service.capture_deleted_annotations([(annotation, "1---1")], ds=ds)
+
+    assert captured[0]["_authorized_filters"] == []
+
+
+def test_capture_deleted_annotations_skips_reader_lookups_for_empty_input():
+    """No deleted annotations means no user-index scan or filter query."""
+    ds = MagicMock()
+
+    assert annotation_service.capture_deleted_annotations([], ds=ds) == []
+
+    ds.user.stream_search.assert_not_called()
+    ds.annotation.with_retries.assert_not_called()
+
+
+def test_emit_deleted_annotations_only_emits_confirmed_ids_and_continues_after_emit_error(monkeypatch):
+    """Emission skips unconfirmed removals and isolates socket publisher failures per annotation."""
+    events = [
+        {"action": "deleted", "annotation": {"annotation_id": "ann-1"}, "version": "v1"},
+        {"action": "deleted", "annotation": {"annotation_id": "ann-2"}, "version": "v2"},
+        {"action": "deleted", "annotation": {"annotation_id": "ann-3"}, "version": "v3"},
+    ]
+    emit = MagicMock(side_effect=[RuntimeError("publisher unavailable"), None])
+    monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
+
+    annotation_service.emit_deleted_annotations(events, {"ann-1", "ann-2"})
+
+    assert [call.args[1]["annotation"]["annotation_id"] for call in emit.call_args_list] == ["ann-1", "ann-2"]
+
+
+def test_delete_target_annotations_emits_only_after_delete_and_confirmation(monkeypatch):
+    """Target cleanup confirms absent annotation IDs before asking the shared emitter to publish them."""
+    ds = MagicMock()
+    annotation = {
+        "annotation_id": "ann-1",
+        "link": {"type": "hit", "id": "hit-1", "ref": "$hit:hit-1"},
+        "classification": CLASSIFICATION.UNRESTRICTED,
+    }
+    ds.annotation.stream_search.return_value = iter([{"annotation_id": "ann-1"}])
+    ds.annotation.multiget.return_value = [(annotation, "v1")]
+    ds.annotation.existing_ids.return_value = set()
+    order = []
+
+    def capture(annotations, *, ds):
+        assert list(annotations) == [(annotation, "v1")]
+        order.append("capture")
+        return [{"action": "deleted", "annotation": {"annotation_id": "ann-1"}, "version": "v1"}]
+
+    def delete(_query, **_kwargs):
+        order.append("delete")
+
+    def emit(events, deleted_ids):
+        assert deleted_ids == {"ann-1"}
+        order.append("emit")
+
+    monkeypatch.setattr(annotation_service, "capture_deleted_annotations", capture)
+    monkeypatch.setattr(annotation_service, "emit_deleted_annotations", emit)
+    ds.annotation.delete_by_search_object.side_effect = delete
+    ds.annotation.existing_ids.side_effect = lambda _ids: order.append("confirm") or set()
+
+    annotation_service.delete_target_annotations("hit", ["hit-1"], ds=ds)
+
+    assert order == ["capture", "delete", "confirm", "emit"]
+
+
+def test_delete_target_annotations_does_not_emit_for_annotations_still_present(monkeypatch):
+    """The shared emitter receives only IDs absent after the target cleanup query."""
+    ds = MagicMock()
+    annotations = [
+        {"annotation_id": annotation_id, "link": {"type": "hit", "id": "hit-1"}, "classification": "UNRESTRICTED"}
+        for annotation_id in ("ann-1", "ann-2")
+    ]
+    ds.annotation.stream_search.return_value = iter([{"annotation_id": "ann-1"}, {"annotation_id": "ann-2"}])
+    ds.annotation.multiget.return_value = [(annotation, "v1") for annotation in annotations]
+    ds.annotation.existing_ids.return_value = {"ann-2"}
+    events = [
+        {"action": "deleted", "annotation": {"annotation_id": annotation_id}, "version": "v1"}
+        for annotation_id in ("ann-1", "ann-2")
+    ]
+    emit = MagicMock()
+    monkeypatch.setattr(annotation_service, "capture_deleted_annotations", lambda _annotations, *, ds: events)
+    monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
+
+    annotation_service.delete_target_annotations("hit", ["hit-1"], ds=ds)
+
+    emit.assert_called_once_with("annotations", events[0])

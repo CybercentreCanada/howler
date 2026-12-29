@@ -9,7 +9,7 @@ from howler.api.v1.utils.etag import add_etag
 from howler.api.v1.utils.params import parse_parameters, parse_refresh
 from howler.common.exceptions import HowlerValueError, NotFoundException
 from howler.common.swagger import generate_swagger_docs
-from howler.datastore.exceptions import VersionConflictException
+from howler.datastore.exceptions import SearchException, VersionConflictException
 from howler.odm.models.annotation import Annotation
 from howler.odm.models.user import User
 from howler.security.login import api_login
@@ -29,7 +29,7 @@ ANNOTATION_CREATE_TYPES = ["admin", "user", "automation_basic", "automation_adva
 @parse_parameters(refresh=parse_refresh)
 @add_etag()
 def create_annotation(user: User, refresh: Literal["true", "false", "wait_for"] | None = None, **kwargs: Any):
-    """Create one annotation on a hit or event.
+    """Create one or more annotations on hits or events.
 
     Automation-only accounts can also create annotations, but cannot use the analyst source method.
     The account needs both read and write privilege, because the response includes the captured target content.
@@ -47,6 +47,9 @@ def create_annotation(user: User, refresh: Literal["true", "false", "wait_for"] 
         "source": {"method": "analyst"}
     }
 
+    A list of up to the configured annotation bulk-create limit may be sent instead.
+    Bulk validation errors are returned under ``api_response.errors`` by item index.
+
     Result Example:
     {
         "annotation_id": "6RRpmAABvOxqpANH",
@@ -55,9 +58,15 @@ def create_annotation(user: User, refresh: Literal["true", "false", "wait_for"] 
     }
     """
     if not request.is_json:
-        return bad_request(err="annotation: must be a JSON object")
+        return bad_request(err="annotation: must be a JSON object or array")
     try:
-        data = annotation_service.parse_create_body(request.get_data())
+        data = annotation_service.parse_create_payload(request.get_data())
+        if isinstance(data, list):
+            annotations, errors = annotation_service.create_annotations(data, user=user, refresh=refresh)
+            if errors:
+                return bad_request({"errors": errors}, err="One or more annotations are invalid")
+            return created(annotations)
+
         annotation, version = annotation_service.create_annotation(data, user=user, refresh=refresh)
     except NotFoundException as exc:
         return not_found(err=str(exc))
@@ -91,3 +100,49 @@ def get_annotation(id: str, user: User, record: Annotation | None = None, **kwar
     if record is None:
         return not_found(err="Annotation does not exist")
     return ok(annotation_service.serialize_details(record.as_primitives()))
+
+
+@generate_swagger_docs()
+@annotation_api.route("/<target_type>/<target_id>", methods=["GET"])
+@api_login(required_priv=["R"])
+def list_target_annotations(target_type: str, target_id: str, user: User, **kwargs: Any):
+    """List annotations attached to a readable hit or event.
+
+    Variables:
+    target_type => The target type (hit or event)
+    target_id => The target record ID
+
+    Optional Arguments:
+    offset => Number of matching annotations to skip
+    rows => Maximum number of annotations to return (default 25)
+    sort => Sort expression (default created asc)
+    fl => Comma-separated annotation fields to return
+    field => Exact link field to filter by
+
+    Args:
+        target_type: The target type (hit or event).
+        target_id: The target record ID.
+        user: Authenticated reader.
+    """
+    if target_type not in ("hit", "event"):
+        return not_found(err="Target does not exist")
+
+    try:
+        result = annotation_service.list_target_annotations(
+            target_type,
+            target_id,
+            user=user,
+            offset=request.args.get("offset", 0, type=int),
+            rows=request.args.get("rows", 25, type=int),
+            sort=request.args.get("sort", "created asc", type=str),
+            fl=request.args.get("fl", type=str),
+            field=request.args.get("field", type=str),
+        )
+    except NotFoundException as exc:
+        return not_found(err=str(exc))
+    except HowlerValueError as exc:
+        return bad_request(err=str(exc))
+    except SearchException as exc:
+        return bad_request(err=str(exc))
+
+    return ok(result)
