@@ -89,6 +89,10 @@ plugins:
 
 ### Upgrade
 
+The plugin requires a Howler API release newer than 4.2.0, which provides
+versioned case socket events (`comms_service.emit_case`). On 4.2.0 or older,
+ingestion fails after the incident data has been saved.
+
 Configure every tenant that should be allowed to ingest before upgrading. The
 empty default rejects missing, blank, and unmapped tenant IDs with HTTP 400
 before datastore access. This release does not migrate historical Sentinel
