@@ -432,16 +432,12 @@ def update_hit(
             )
         )
 
+        # add_etag has already confirmed that the hit exists, so a delete during this request is not handled.
         new_hit, new_version = hit_service.update_hit(
             record.howler.id, operations, user, server_version, refresh=refresh
         )
 
-        if not new_hit:
-            return not_found(err=f"Hit {id} does not exist")
-
         return ok(new_hit), new_version
-    except NotFoundException as e:
-        return not_found(err=str(e))
     except HowlerValueError as e:
         return bad_request(err=e.message)
 
@@ -626,7 +622,7 @@ def add_label(
     if not isinstance(label_data, dict):
         return bad_request("Invalid data format")
 
-    labels = cast(list[str], label_data["value"])
+    labels: list[str] = label_data["value"]
 
     if not labels or len(labels) == 0:
         return bad_request(err="Labels were not provided")
@@ -636,21 +632,17 @@ def add_label(
     if not set(labels).isdisjoint(set(existing_labels)):
         return bad_request(err=f"Cannot add duplicate labels: {set(labels) & set(existing_labels)}")
 
-    try:
-        hit_service.update_hit(
-            id,
-            [hit_helper.list_add(f"howler.labels.{label_set}", label) for label in labels],
-            user=user,
-            version=server_version,
-            refresh="true" if DEBUG_FORCE_REFRESH else refresh,
-            cause="add_label",
-        )
-    except NotFoundException as e:
-        return not_found(err=str(e))
+    # add_etag has already confirmed that the hit exists, so a delete during this request is not handled.
+    hit_service.update_hit(
+        id,
+        [hit_helper.list_add(f"howler.labels.{label_set}", label) for label in labels],
+        user=user,
+        version=server_version,
+        refresh="true" if DEBUG_FORCE_REFRESH else refresh,
+        cause="add_label",
+    )
 
     hit, version = hit_service.get_hit(id, as_odm=False, version=True)
-    if not hit:
-        return not_found(err=f"Hit {id} does not exist")
 
     return ok(hit), version
 
@@ -699,26 +691,22 @@ def remove_labels(
     if not isinstance(label_data, dict):
         return bad_request("Invalid data format")
 
-    labels = cast(list[str], label_data["value"])
+    labels: list[str] = label_data["value"]
 
     if not labels or len(labels) == 0:
         return bad_request(err="Labels were not provided")
 
-    try:
-        hit_service.update_hit(
-            id,
-            [hit_helper.list_remove(f"howler.labels.{label_set}", label) for label in labels],
-            user=user,
-            version=server_version,
-            refresh="true" if DEBUG_FORCE_REFRESH else refresh,
-            cause="remove_label",
-        )
-    except NotFoundException as e:
-        return not_found(err=str(e))
+    # add_etag has already confirmed that the hit exists, so a delete during this request is not handled.
+    hit_service.update_hit(
+        id,
+        [hit_helper.list_remove(f"howler.labels.{label_set}", label) for label in labels],
+        user=user,
+        version=server_version,
+        refresh="true" if DEBUG_FORCE_REFRESH else refresh,
+        cause="remove_label",
+    )
 
     hit, version = hit_service.get_hit(id, as_odm=False, version=True)
-    if not hit:
-        return not_found(err=f"Hit {id} does not exist")
 
     return ok(hit), version
 
@@ -728,7 +716,7 @@ def remove_labels(
 @api_login(audit=False, required_priv=["W"])
 @add_etag(getter=hit_service.get_hit, check_if_match=True)
 @parse_parameters(refresh=parse_refresh)
-def transition(  # noqa: C901
+def transition(
     id: str,
     user: User,
     record: Hit | None,
@@ -787,20 +775,16 @@ def transition(  # noqa: C901
                 f"{HitStatusTransition.list()}"
             )
 
+        # add_etag has already confirmed that the hit exists, so a delete during this request is not handled.
         hit, version = hit_service.transition_hit(
             id, transition, **kwargs, **transition_args, user=user, version=version, refresh=refresh
         )
     except (WorkflowException, DataStoreException, InvalidDataException) as e:
         return bad_request(err=str(e))
-    except NotFoundException as e:
-        return not_found(err=str(e))
     except VersionConflictException as e:
         return conflict(err=str(e))
     except HowlerException as e:
         return internal_error(err=str(e))
-
-    if not hit:
-        return not_found(err=f"Hit {id} does not exist")
 
     return ok(hit), version
 
@@ -878,6 +862,7 @@ def add_comment(id: str, user: User, record: Hit | None, server_version: str | N
         return not_found(err=f"Hit {id} does not exist")
 
     try:
+        # add_etag has already confirmed that the hit exists, so a delete during this request is not handled.
         hit_service.update_hit(
             id,
             [
@@ -891,14 +876,10 @@ def add_comment(id: str, user: User, record: Hit | None, server_version: str | N
             user=user,
             version=server_version,
         )
-    except NotFoundException as e:
-        return not_found(err=str(e))
     except DataStoreException as e:
         return bad_request(err=str(e))
 
     hit, version = hit_service.get_hit(id, as_odm=True, version=True)
-    if not hit:
-        return not_found(err=f"Hit {id} does not exist")
 
     return ok(hit), version
 
@@ -907,9 +888,7 @@ def add_comment(id: str, user: User, record: Hit | None, server_version: str | N
 @hit_api.route("/<id>/comments/<comment_id>", methods=["PUT"])
 @api_login(audit=False, required_priv=["W"])
 @add_etag(getter=hit_service.get_hit, check_if_match=False)
-def edit_comment(  # noqa: C901
-    id: str, comment_id: str, user: User, record: Hit | None, server_version: str | None = None, **kwargs: Any
-):
+def edit_comment(id: str, comment_id: str, user: User, record: Hit | None, server_version: str | None = None, **kwargs):
     """Edit a comment
 
     Variables:
@@ -956,30 +935,25 @@ def edit_comment(  # noqa: C901
     new_comment["value"] = comment_value
     new_comment["modified"] = "NOW"
 
-    diff: list[str] = []
+    diff = []
     for line in difflib.unified_diff(comment.value.split("\n"), new_comment["value"].split("\n")):
         if line[:3] not in ("+++", "---", "@@ "):
             diff.append(line)
 
-    try:
-        (new_hit, version) = hit_service.update_hit(
-            id,
-            [
-                hit_helper.list_remove("howler.comment", comment, silent=True),
-                hit_helper.list_add(
-                    "howler.comment",
-                    new_comment,
-                    explanation="Edited a comment. Changes:\n\n````diff\n" + "\n".join(diff) + "\n````",
-                ),
-            ],
-            user=user,
-            version=server_version,
-        )
-    except NotFoundException as e:
-        return not_found(err=str(e))
-
-    if not new_hit:
-        return not_found(err=f"Hit {id} does not exist")
+    # add_etag has already confirmed that the hit exists, so a delete during this request is not handled.
+    (new_hit, version) = hit_service.update_hit(
+        id,
+        [
+            hit_helper.list_remove("howler.comment", comment, silent=True),
+            hit_helper.list_add(
+                "howler.comment",
+                new_comment,
+                explanation="Edited a comment. Changes:\n\n````diff\n" + "\n".join(diff) + "\n````",
+            ),
+        ],
+        user=user,
+        version=server_version,
+    )
 
     return ok(new_hit), version
 
@@ -1024,6 +998,7 @@ def delete_comments(id: str, user: User, record: Hit | None, server_version: str
         return not_found(err=f"Comment with id {missing_id} not found")
 
     try:
+        # add_etag has already confirmed that the hit exists, so a delete during this request is not handled.
         hit_service.update_hit(
             id,
             [
@@ -1037,15 +1012,11 @@ def delete_comments(id: str, user: User, record: Hit | None, server_version: str
             user=user,
             version=server_version,
         )
-    except NotFoundException as e:
-        return not_found(err=str(e))
+
     except DataStoreException as e:
         return bad_request(err=str(e))
 
     new_hit, version = hit_service.get_hit(id, as_odm=False, version=True)
-    if not new_hit:
-        return not_found(err=f"Hit {id} does not exist")
-
     return ok(new_hit), version
 
 
