@@ -40,7 +40,6 @@ from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
 from howler.services import (
     aim_validation_service,
-    comms_service,
     hit_service,
     ingest_service,
     post_write_service,
@@ -452,8 +451,6 @@ def update_hit(
         new_hit, new_version = hit_service.update_hit(
             record.howler.id, operations, user, server_version, refresh=refresh, allow_tier_override=True
         )
-
-        comms_service.emit("hits", {"hit": new_hit, "version": new_version})
 
         return ok(new_hit), new_version
     except HowlerValueError as e:
