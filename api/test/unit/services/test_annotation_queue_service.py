@@ -418,12 +418,28 @@ def test_reconciliation_retries_hits_when_analytic_lookup_fails_and_checks_stale
 
 
 def test_aim_update_skips_when_only_the_calculated_timestamp_would_change(monkeypatch):
+    from howler.odm.models.config import AimProfile, AimSettings
+
     ds = FakeDatastore()
     update_records_aim = aim_service.update_records_aim
+    monkeypatch.setattr(
+        aim_service.config.system,
+        "aim",
+        AimSettings(
+            default_profile=AimProfile(
+                score_thresholds=[1, 2, 3, 4, 5],
+                ambiguity_thresholds=[1, 2, 3, 4, 5],
+            )
+        ),
+    )
     ds.hit.save("hit-1", _hit("before"))
-    annotation = _annotation(weight=4)
-    ds.annotation.save(annotation.annotation_id, annotation)
-    _stub_annotation_search(ds, annotation)
+    annotations = [
+        _annotation(annotation_id="ann-positive", weight=4),
+        _annotation(annotation_id="ann-negative", weight=-1),
+    ]
+    for annotation in annotations:
+        ds.annotation.save(annotation.annotation_id, annotation)
+    _stub_annotation_search(ds, *annotations)
     _stub_aim_updates(monkeypatch, ds)
     monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
     annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
@@ -991,12 +1007,29 @@ def test_reconciliation_enqueues_profile_hash_mismatches(monkeypatch):
 
 
 def test_reconciliation_finds_missing_and_outdated_aim_with_batched_reads(monkeypatch):
+    from howler.odm.models.config import AimProfile, AimSettings
+
     annotations = [
-        _annotation(target_id=f"hit-{index}", annotation_id=f"ann-{index}", weight=4) for index in range(1, 4)
+        _annotation(target_id="hit-1", annotation_id="ann-1", weight=4),
+        _annotation(target_id="hit-2", annotation_id="ann-2", weight=4),
+        _annotation(target_id="hit-2", annotation_id="ann-2-assurance", weight=-1),
+        _annotation(target_id="hit-3", annotation_id="ann-3", weight=4),
     ]
     ds = FakeDatastore()
     records = [_hit("before", target_id=f"hit-{index}") for index in range(1, 4)]
-    expected_aim = aim_service.calculate_aim([annotations[0]], records[1].as_primitives(hidden_fields=True))
+    monkeypatch.setattr(
+        aim_service.config.system,
+        "aim",
+        AimSettings(
+            default_profile=AimProfile(
+                score_thresholds=[1, 2, 3, 4, 5],
+                ambiguity_thresholds=[1, 2, 3, 4, 5],
+            )
+        ),
+    )
+    expected_aim = aim_service.calculate_aim(
+        annotations[1:3], records[1].as_primitives(hidden_fields=True), matching_analytics={}
+    )
     assert expected_aim is not None
     records[1].howler.aim = {**expected_aim, "calculated": "2026-01-01T00:00:00Z"}
     records[2].howler.aim = {
@@ -1021,7 +1054,9 @@ def test_reconciliation_finds_missing_and_outdated_aim_with_batched_reads(monkey
 
     assert targets == [{"type": "hit", "id": "hit-1"}, {"type": "hit", "id": "hit-3"}]
     assert [call.args[0] for call in hit_multiget.call_args_list] == [["hit-1", "hit-2", "hit-3"]]
-    assert [call.args[0] for call in annotation_multiget.call_args_list] == [["ann-1", "ann-2", "ann-3"]]
+    assert [call.args[0] for call in annotation_multiget.call_args_list] == [
+        ["ann-1", "ann-2", "ann-2-assurance", "ann-3"]
+    ]
     assert ds.analytic.stream_search.call_count == 1
     assert len(ds.hit.writes) == len(records)
     assert len(ds.annotation.writes) == len(annotations)
