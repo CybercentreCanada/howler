@@ -4,8 +4,10 @@ from uuid import uuid4
 
 import pytest
 
+from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import DataStoreException, VersionConflictException
+from howler.odm.models.annotation import Annotation
 from howler.odm.models.case import Case
 from howler.odm.models.notification import Notification
 from howler.odm.randomizer import random_model_obj
@@ -51,6 +53,23 @@ def _notification() -> Notification:
             "resource_name": "Name",
             "message": "Message",
             "url_path": "/analytics",
+        }
+    )
+
+
+def _annotation() -> Annotation:
+    """Build a minimally valid annotation for the fake/Elasticsearch contract."""
+    return Annotation(
+        {
+            "annotation_id": str(uuid4()),
+            "owner": "contract-user",
+            "modified_by": "contract-user",
+            "classification": CLASSIFICATION.UNRESTRICTED,
+            "link": {"type": "hit", "id": "contract-hit", "ref": "$hit:contract-hit"},
+            "target": {"timestamp": "2026-01-01T00:00:00Z"},
+            "rationale": "Contract annotation",
+            "source": {"method": "analyst", "name": "contract-user"},
+            "snapshot": {},
         }
     )
 
@@ -170,6 +189,24 @@ def test_save_without_a_version_overwrites(collection):
     assert collection.get(case.case_id).title == "Overwritten"
 
 
+def test_multiget_returns_versioned_documents_and_omits_missing_keys(collection):
+    first, second = _case("First"), _case("Second")
+    first_version = collection.save(first.case_id, first)
+    second_version = collection.save(second.case_id, second)
+
+    results = collection.multiget(
+        [first.case_id, second.case_id, first.case_id, "missing"],
+        as_dictionary=True,
+        as_obj=False,
+        error_on_missing=False,
+        version=True,
+    )
+
+    assert set(results) == {first.case_id, second.case_id}
+    assert (results[first.case_id][0]["title"], results[first.case_id][1]) == ("First", first_version)
+    assert (results[second.case_id][0]["title"], results[second.case_id][1]) == ("Second", second_version)
+
+
 @pytest.mark.parametrize("index", ["analytic", "event", "hit", "notification"])
 def test_other_collections_read_back_what_elasticsearch_does(index, datastore_connection):
     fake = FakeDatastore()[index]
@@ -184,6 +221,23 @@ def test_other_collections_read_back_what_elasticsearch_does(index, datastore_co
         fake_record, stored_fake_version = fake.get(key, version=True)
     finally:
         real.delete(key)
+
+    assert fake_record.as_primitives() == real_record.as_primitives()
+    assert (stored_real_version, stored_fake_version) == (real_version, fake_version)
+
+
+def test_annotation_collection_reads_back_what_elasticsearch_does(datastore_connection):
+    fake = FakeCollection(Annotation)
+    real = datastore_connection.annotation
+    annotation = _annotation()
+
+    try:
+        real_version = real.save(annotation.annotation_id, annotation)
+        fake_version = fake.save(annotation.annotation_id, annotation)
+        real_record, stored_real_version = real.get(annotation.annotation_id, version=True)
+        fake_record, stored_fake_version = fake.get(annotation.annotation_id, version=True)
+    finally:
+        real.delete(annotation.annotation_id)
 
     assert fake_record.as_primitives() == real_record.as_primitives()
     assert (stored_real_version, stored_fake_version) == (real_version, fake_version)

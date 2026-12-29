@@ -554,6 +554,15 @@ def create_annotation(
 
     result = serialize_details(annotation.as_primitives())
     comms_service.emit("annotations", {"action": "created", "annotation": result, "version": version})
+    from howler.services import annotation_queue_service
+
+    targets: list[annotation_queue_service.AnnotationTarget] = [
+        {"type": cast(Literal["hit", "event"], annotation.link.type), "id": annotation.link.id}
+    ]
+    try:
+        annotation_queue_service.enqueue_targets(targets)
+    except Exception:
+        logger.exception("Annotation queue processing failed after creating annotation %s", annotation_id)
     return result, version
 
 
@@ -733,6 +742,19 @@ def _write_bulk_annotations(
 
     for event in events:
         comms_service.emit("annotations", event)
+
+    from howler.services import annotation_queue_service
+
+    targets: list[annotation_queue_service.AnnotationTarget] = [
+        {"type": cast(Literal["hit", "event"], target_type), "id": target_id}
+        for target_type, target_id in dict.fromkeys(
+            (annotation.link.type, annotation.link.id) for _, annotation, _ in prepared
+        )
+    ]
+    try:
+        annotation_queue_service.enqueue_targets(targets)
+    except Exception:
+        logger.exception("Annotation queue processing failed after bulk create")
 
     return results, {}
 

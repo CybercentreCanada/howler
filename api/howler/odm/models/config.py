@@ -475,6 +475,17 @@ class ActionQueue(BaseModel):
     batch_timeout: int = Field(default=10, description="Seconds to wait before flushing a partial batch.")
 
 
+class AnnotationQueue(BaseModel):
+    """Annotation queue worker configuration.
+
+    Controls asynchronous annotation staleness checks and their fallback batch size.
+    """
+
+    enabled: bool = Field(default=True, description="Enable the annotation queue worker?")
+    batch_size: int = Field(default=100, description="Max annotation target items per batch.")
+    batch_timeout: int = Field(default=10, description="Seconds to wait before flushing a partial batch.")
+
+
 class System(BaseModel):
     """System-level configuration for Howler.
 
@@ -501,6 +512,8 @@ class System(BaseModel):
         gt=0,
         description="Maximum number of annotations accepted in one bulk-create request.",
     )
+    annotation_queue: AnnotationQueue = AnnotationQueue()
+    "Annotation Queue Worker Configuration"
 
     @field_validator("encryption_key")
     @classmethod
