@@ -140,8 +140,10 @@ def search(indexes: str, user: User, **kwargs):  # noqa: C901
         else:
             result = search_service.search(indexes, query, user=user, **params)
 
-        if metadata and target_types:
+        if has_annotation_metadata:
             hit_service.augment_metadata(result["items"], metadata, user, fl=annotation_fl, target_types=target_types)
+        elif metadata and "hit" in index_list:
+            hit_service.augment_metadata(result["items"], metadata, user)
 
         strip_id_field(result["items"], enabled=strip_internal_id)
     except SensitiveUserFieldsException as e:
