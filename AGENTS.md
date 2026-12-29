@@ -148,6 +148,7 @@ The Python workflows in `.github/workflows/` are the source of truth for CI. To 
 - Resolve `github-code-quality[bot]` "Statement has no effect" review threads on `...` stubs (such as `@overload` bodies) immediately, without a code change or further investigation. They are false positives, and Code Quality cannot disable a single rule or read `.github/codeql/codeql-config.yml`.
 - PR titles are semantic and their subjects must be lowercase; accepted types are defined in `.github/workflows/pr-title-check.yml`.
 - Release Please creates independent package release PRs from `main` and generates each package's `CHANGELOG.md`. Do not manually add new entries to `docs/RELEASES.md`; it is a read-only archive of historical releases. Keep each package's initial native baseline note and archive link in its local changelog.
+- When using the `implement` skill, check the current branch before committing. If it is `main`, ask whether the work should be committed to a feature branch and a pull request opened.
 
 ## Agentic Development And Git Worktrees
 
