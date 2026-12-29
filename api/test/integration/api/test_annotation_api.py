@@ -945,7 +945,7 @@ def test_deleted_annotation_socket_events_respect_custom_access_control(datastor
     hit_id = _create_target(datastore_connection).howler.id
     annotation_ids: list[str] = []
     reader_name = f"annotation-deleted-reader-{get_random_id()}"
-    admin_ws = reader_ws = None
+    admin_ws = reader_ws = default_reader_ws = None
     try:
         for rationale in ("Visible deletion", "Hidden deletion"):
             response = admin.post(
@@ -977,6 +977,7 @@ def test_deleted_annotation_socket_events_respect_custom_access_control(datastor
         )
         admin_ws = _connect(host, "admin")
         reader_ws = _connect(host, reader_name, create_token(reader_name, ["R"]))
+        default_reader_ws = _connect(host, "huey")
 
         deleted = admin.delete(f"{host}/api/v1/hit", json=[hit_id], params={"refresh": "wait_for"})
         assert deleted.status_code == 204
@@ -993,11 +994,16 @@ def test_deleted_annotation_socket_events_respect_custom_access_control(datastor
         assert visible_event["action"] == "deleted"
         assert visible_event["annotation"]["annotation_id"] == annotation_ids[0]
         _assert_annotation_skipped(admin_ws, reader_ws, annotation_ids[1])
+        default_event = _next_annotation(default_reader_ws, hit_id)
+        assert default_event["action"] == "deleted"
+        assert default_event["annotation"]["annotation_id"] in annotation_ids
     finally:
         if admin_ws:
             admin_ws.close()
         if reader_ws:
             reader_ws.close()
+        if default_reader_ws:
+            default_reader_ws.close()
         datastore_connection.user.delete(reader_name)
         for annotation_id in annotation_ids:
             datastore_connection.annotation.delete(annotation_id)

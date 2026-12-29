@@ -211,7 +211,8 @@ def connect(  # noqa: C901
                 return
             if not is_classification_accessible(reader, classification):
                 return
-            if user_service.resolve_user_access_control(reader) not in authorized_filters:
+            custom_access_control = user_service.resolve_custom_access_control(reader)
+            if custom_access_control is not None and custom_access_control not in authorized_filters:
                 return
         elif not _can_read_document(
             reader,
