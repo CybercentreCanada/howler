@@ -2,23 +2,11 @@
 
 ## [1.0.0](https://github.com/CybercentreCanada/howler/compare/mcp-v0.1.1...mcp-v1.0.0) (2026-12-30)
 
-
-### ⚠ BREAKING CHANGES
-
-* **mcp:** updating MCP server to get all valid fields in Howler ([#674](https://github.com/CybercentreCanada/howler/issues/674))
-
-### Features
-
-* **mcp:** support api key backend authentication ([5cc2851](https://github.com/CybercentreCanada/howler/commit/5cc2851dc61bcfb79f4bd48ff4975b966460ea3a))
-* **mcp:** updating MCP server to get all valid fields in Howler ([#674](https://github.com/CybercentreCanada/howler/issues/674)) ([ec51d26](https://github.com/CybercentreCanada/howler/commit/ec51d26563bc7e972b9cdcd4e3882e80673880e1))
-* migrating to basedpyright from pyright ([#876](https://github.com/CybercentreCanada/howler/issues/876)) ([9391080](https://github.com/CybercentreCanada/howler/commit/93910808a869d4aa66e60bf93f8c6a8c24df6711))
-* **SPBK-4328:** updating howler mcp server with Howler validation tool ([#670](https://github.com/CybercentreCanada/howler/issues/670)) ([522bd52](https://github.com/CybercentreCanada/howler/commit/522bd52db8d8f8560045eb8dbff3bd2e0be9f929))
-
-
-### Bug Fixes
-
-* **mcp:** add descriptions for iconify tools ([b22f7f9](https://github.com/CybercentreCanada/howler/commit/b22f7f9818c216fdc527be1a10681d773003cd2d))
-* **mcp:** rename validate_table_for_ecs to generic validate_records ([d2f9bbd](https://github.com/CybercentreCanada/howler/commit/d2f9bbd4ff707e70d07652eb22d1d89b8a01f1da))
+- **Index Field Discovery** _(breaking change)_: Field discovery now accepts an index and optional regex filter; update MCP clients to replace `get_hit_fields` with `get_index_fields(index=...)` ([#674](https://github.com/CybercentreCanada/howler/pull/674)).
+- **Backend API-Key Authentication** _(new feature)_: Added opt-in API-key authentication for Howler requests using a dedicated backend account; configure `HOWLER_API_AUTH_MODE=apikey`, `HOWLER_API_USERNAME`, and an API key or key file to use the account's permissions instead of forwarding caller tokens.
+- **Record Validation** _(new feature)_: Added `validate_records` to check hit or event records against Howler and return per-record validation errors without ingesting them ([#670](https://github.com/CybercentreCanada/howler/pull/670)).
+- **Howler API Routing** _(technical update)_: MCP requests now use an API base URL ending in `/api` and include versioned route paths; update custom `HOWLER_API_BASE_URL` values that still end in `/api/v1` ([#670](https://github.com/CybercentreCanada/howler/pull/670)).
+- **Iconify Tool Descriptions** _(bugfix)_: Added descriptions and parameter guidance to the Iconify search and icon-check tools so MCP clients can identify and use them correctly.
 
 ## Changelog
 
