@@ -1,0 +1,21 @@
+api/howler/services/annotation_service.py
+  s_9f2dab63aaa9a1::t_1cf7f13e044a9a 345,347,352-357,364,370,426-429,434,438-466,468-469
+api/test/integration/api/test_annotation_api.py
+  s_9f2dab63aaa9a1::t_b91ca10af8858b 266-311
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "332ac6a53bbd94b7788cc3905621410c95c2c2d4",
+  "prompts": {},
+  "sessions": {
+    "s_9f2dab63aaa9a1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3dea7fbaffeXd61uSDSNFK74A",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
