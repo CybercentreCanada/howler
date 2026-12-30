@@ -345,9 +345,8 @@ def resolve_user_access_control(user: User | dict[str, Any] | None) -> str | Non
     """Return the effective search access-control filter for a user.
 
     Non-admins are always limited to their classification (defaulting to
-    ``CLASSIFICATION.UNRESTRICTED``) while classification enforcement is enabled;
-    a custom stored ``access_control`` predicate only narrows that filter. Admins
-    are limited by their stored predicate alone.
+    ``CLASSIFICATION.UNRESTRICTED``) while classification enforcement is enabled.
+    Admins are never limited. A filter stored on the user account is ignored.
 
     Args:
         user (User | dict[str, Any] | None): Requesting user object or dict.
@@ -358,11 +357,7 @@ def resolve_user_access_control(user: User | dict[str, Any] | None) -> str | Non
     if user is None:
         return None
 
-    stored = cast(str | None, user.get("access_control") if isinstance(user, dict) else user.access_control)
-    derived = _derived_access_control(user)
-    if not stored or not derived or stored == derived:
-        return stored or derived
-    return f"({derived}) AND ({stored})"
+    return _derived_access_control(user)
 
 
 def matches_access_control(

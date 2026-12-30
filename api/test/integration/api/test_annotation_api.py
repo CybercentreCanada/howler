@@ -243,7 +243,7 @@ def test_search_count_and_facet_filter_classification(
             assert response.status_code == 200, response.text
             assert response.json()["api_response"] == {"owner": {"admin": 1}}
 
-            # A custom filter matching both annotations cannot widen the reader's clearance.
+            # A stored filter cannot widen the reader's clearance.
             reader_user.access_control = "owner:admin"
             datastore_connection.user.save(reader_username, reader_user, refresh="wait_for")
             response = reader.get(f"{host}/api/v2/search/annotation", params={"query": query})
@@ -256,7 +256,7 @@ def test_search_count_and_facet_filter_classification(
             reader_user.access_control = original_reader_acl
             datastore_connection.user.save(reader_username, reader_user, refresh="wait_for")
 
-        # A stored access_control filter applies uniformly across mixed-index requests.
+        # A stored filter does not narrow an admin's access, or invalidate an open scroll.
         admin_user = datastore_connection.user.get("admin")
         original_filter = admin_user.access_control
         mixed_params = {"query": f"howler.id:{annotation_target} OR {query}", "sort": "timestamp desc"}
@@ -267,18 +267,18 @@ def test_search_count_and_facet_filter_classification(
             token = scroll.json()["api_response"]["next_deep_paging_id"]
 
             admin_user.access_control = f"howler.id:{get_random_id()}"
-            datastore_connection.user.save("admin", admin_user)
+            datastore_connection.user.save("admin", admin_user, refresh="wait_for")
             response = admin.get(mixed_url, params=mixed_params)
             assert response.status_code == 200, response.text
-            assert response.json()["api_response"]["items"] == []
+            assert len(response.json()["api_response"]["items"]) == 3
             response = admin.get(
                 f"{host}/api/v2/search/facet/hit,annotation",
                 params={"query": mixed_params["query"], "fields": "classification"},
             )
             assert response.status_code == 200, response.text
-            assert response.json()["api_response"]["classification"] == {}
+            assert sum(response.json()["api_response"]["classification"].values()) == 3
             continued = admin.get(mixed_url, params={**mixed_params, "deep_paging_id": token, "rows": 1})
-            assert continued.status_code == 403, continued.text
+            assert continued.status_code == 200, continued.text
             admin.delete(f"{host}/api/v2/search/scroll", json={"scroll_id": token})
         finally:
             admin_user.access_control = original_filter

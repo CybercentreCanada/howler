@@ -4,8 +4,7 @@ from typing import Literal, cast
 
 from flask import request
 
-from howler.api import bad_request, forbidden, make_subapi_blueprint, ok
-from howler.common.exceptions import ForbiddenException
+from howler.api import bad_request, make_subapi_blueprint, ok
 from howler.common.swagger import generate_swagger_docs
 from howler.odm.models.user import User
 from howler.security.login import api_login
@@ -81,8 +80,5 @@ def search_tasks(user: User, **kwargs):
     if task_filter not in TASK_FILTERS:
         return bad_request(err="'filter' must be one of: all, complete, incomplete.")
 
-    try:
-        result = task_service.search_tasks(user, offset=offset, rows=rows, task_filter=cast(TaskFilter, task_filter))
-        return ok(result)
-    except ForbiddenException as error:
-        return forbidden(err=error.message)
+    result = task_service.search_tasks(user, offset=offset, rows=rows, task_filter=cast(TaskFilter, task_filter))
+    return ok(result)

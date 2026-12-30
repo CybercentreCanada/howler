@@ -92,16 +92,10 @@ def test_response_size_limit_defaults_to_one_megabyte_and_must_be_positive():
 
 
 @pytest.mark.parametrize(
-    ("roles", "enforce", "outcome"),
-    [
-        (["user", "actionrunner_basic"], False, "success"),
-        (["user", "actionrunner_basic"], True, "success"),
-        (["admin"], True, "error"),
-    ],
+    ("roles", "enforce"),
+    [(["user", "actionrunner_basic"], False), (["user", "actionrunner_basic"], True), (["admin"], True)],
 )
-def test_action_requires_access_control_only_when_classification_is_enforced(
-    settings, monkeypatch, roles, enforce, outcome
-):
+def test_action_runs_for_users_without_an_access_filter(settings, monkeypatch, roles, enforce):
     monkeypatch.setattr(CLASSIFICATION, "enforce", enforce)
     enqueue = Mock(return_value=1)
     monkeypatch.setattr(service, "enqueue_alerts", enqueue)
@@ -111,8 +105,8 @@ def test_action_requires_access_control_only_when_classification_is_enforced(
 
     result = ai_triage.execute("event.kind:alert", user, auth_token="qa-token")
 
-    assert result[0]["outcome"] == outcome
-    assert enqueue.called == (outcome == "success")
+    assert result[0]["outcome"] == "success"
+    enqueue.assert_called_once()
 
 
 def test_selection_derives_access_control_when_missing_and_enforced(settings, monkeypatch):
@@ -243,7 +237,7 @@ def test_selection_fetches_only_ids_and_rejects_overflow(settings, monkeypatch, 
         as_obj=True,
         rows=max_hits + 1,
         fl="howler.id",
-        access_control=user.access_control,
+        access_control=service.user_service.resolve_user_access_control(user),
     )
     assert targets == (None if count > max_hits else [f"hit-{index}" for index in range(count)])
 

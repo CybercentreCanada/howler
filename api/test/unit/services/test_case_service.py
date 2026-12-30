@@ -523,7 +523,7 @@ class TestHideCases:
 
         case_service.hide_cases({"case-001"}, user=user)
 
-        fake_ds.case.stream_search.assert_called_once_with("items.value:(case-001)", access_control=user.access_control)
+        fake_ds.case.stream_search.assert_called_once_with("items.value:(case-001)", access_control=None)
         assert fake_ds.case.get("case-001").visible is False
 
     def test_hide_cases_does_not_overwrite_concurrent_changes(self, fake_ds):
@@ -646,10 +646,8 @@ class TestDeleteCases:
 
         case_service.delete_cases({"case-del"}, user=user)
 
-        mock_ds.case.stream_search.assert_called_once_with("items.value:(case-del)", access_control=user.access_control)
-        mock_ds.case.delete_by_query.assert_called_once_with(
-            "case_id:(case-del)", access_control=user.access_control, refresh=None
-        )
+        mock_ds.case.stream_search.assert_called_once_with("items.value:(case-del)", access_control=None)
+        mock_ds.case.delete_by_query.assert_called_once_with("case_id:(case-del)", access_control=None, refresh=None)
 
     def test_delete_cases_removes_cross_case_item_references(self, fake_ds):
         """delete_cases removes CaseItem entries that reference a deleted case from other cases."""
