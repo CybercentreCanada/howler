@@ -1,0 +1,39 @@
+api/howler/api/v1/analytic.py
+  s_6a7984a7506b12::t_e389ad9e3e7d03 61,76-77,80,184-185,234-235,298-299,329-330,364-365,422-423,551-552,594-595
+api/howler/services/action_service.py
+  s_6a7984a7506b12::t_e389ad9e3e7d03 50,54,58,62,66,70,74,78-88
+api/howler/services/event_service.py
+  s_6a7984a7506b12::t_e389ad9e3e7d03 42,46,50,54,58,62,66,90,92
+api/test/unit/services/test_dossier_service_unit.py
+  s_6a7984a7506b12::t_e389ad9e3e7d03 1-22
+api/test/unit/services/test_hit_service_unit.py
+  s_6a7984a7506b12::t_e389ad9e3e7d03 7,15,259-270
+api/howler/services/user_service.py
+  s_6a7984a7506b12::t_e389ad9e3e7d03 33,39,43,47,51,55,64-74
+api/howler/services/hit_service.py
+  s_6a7984a7506b12::t_e389ad9e3e7d03 378,383,390,397,422,424,562,566,693,718,720-721,726,730-732,966,981
+api/howler/services/analytic_service.py
+  s_6a7984a7506b12::t_e389ad9e3e7d03 27,31,35,39,43,47,51,59-68
+api/howler/services/dossier_service.py
+  s_6a7984a7506b12::t_e389ad9e3e7d03 59,63,67,71,75,79,83,99-100,196-198,305,311
+api/howler/api/v1/hit.py
+  s_6a7984a7506b12::t_e389ad9e3e7d03 451,651,715,794,881,959,1017
+api/test/unit/endpoints/test_analytic_endpoint.py
+  s_6a7984a7506b12::t_e389ad9e3e7d03 1-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a79049575fe9aed164890a5191ee14e6839b5e91",
+  "prompts": {},
+  "sessions": {
+    "s_6a7984a7506b12": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d392d98f6ffe46zd9JfBysE6gg",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
