@@ -2,20 +2,10 @@
 
 ## [3.5.0](https://github.com/CybercentreCanada/howler/compare/client-v3.4.0...client-v3.5.0) (2026-12-30)
 
-
-### Features
-
-* add configurable triggers and add-or-move to case rules ([#894](https://github.com/CybercentreCanada/howler/issues/894)) ([8e15680](https://github.com/CybercentreCanada/howler/commit/8e15680e91d0d1c5ffa1ca6b3f422ecfea00bf8f))
-* **client,api:** added elasticsearch scroll support ([#652](https://github.com/CybercentreCanada/howler/issues/652)) ([2d7cf10](https://github.com/CybercentreCanada/howler/commit/2d7cf109e34e324c659d1eef6d2ff34e098db7c0))
-* **client:** add methods for adding and removing hit labels ([#818](https://github.com/CybercentreCanada/howler/issues/818)) ([98d3cb4](https://github.com/CybercentreCanada/howler/commit/98d3cb4282d5a945d9d2e58090d4606a61046b40))
-* migrating to basedpyright from pyright ([#876](https://github.com/CybercentreCanada/howler/issues/876)) ([9391080](https://github.com/CybercentreCanada/howler/commit/93910808a869d4aa66e60bf93f8c6a8c24df6711))
-
-
-### Bug Fixes
-
-* **api:** paginate retention sweep and enforce single leader ([#893](https://github.com/CybercentreCanada/howler/issues/893)) ([e767298](https://github.com/CybercentreCanada/howler/commit/e7672987a573bb76b97ce9f7a3fd7105e908e701))
-* remove sticky pull requests pr comment ([#728](https://github.com/CybercentreCanada/howler/issues/728)) ([ca54427](https://github.com/CybercentreCanada/howler/commit/ca5442796b626ab38194d7c165a72be3a8b854a7))
-* updating the client for case creation to add refresh param ([#898](https://github.com/CybercentreCanada/howler/issues/898)) ([90abac7](https://github.com/CybercentreCanada/howler/commit/90abac72d9daa5c47d0c515c953d746135b0f48b))
+- **Search Scroll Support** _(new feature)_: Added `client.search.scroll` methods to open, advance, and clear Elasticsearch scroll searches, making it easier to page through large result sets ([#652](https://github.com/CybercentreCanada/howler/pull/652)).
+- **Case Rule Triggers** _(new feature)_: Added optional trigger configuration when creating or updating case correlation rules, so rules can run for selected events such as promotions, demotions, or label changes ([#894](https://github.com/CybercentreCanada/howler/pull/894)).
+- **Hit Label Management** _(new feature)_: Added methods to add or remove one or more labels on a hit, allowing clients to update labels without replacing the hit ([#818](https://github.com/CybercentreCanada/howler/pull/818)).
+- **Case Creation Refresh Control** _(improvement)_: Case creation now accepts a `refresh` option, including `wait_for`, so callers can control when new cases become searchable ([#898](https://github.com/CybercentreCanada/howler/pull/898)).
 
 ## [3.4.0](https://github.com/CybercentreCanada/howler/compare/client-v3.3.0...client-v3.4.0) (2026-10-24)
 
