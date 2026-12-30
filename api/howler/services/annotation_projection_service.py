@@ -175,7 +175,8 @@ def split_metadata_fl(fl: str | list[str] | None, target_types: set[str]) -> tup
 
     Returns:
         A tuple of ``(record_fields, annotation_fields)``. Both are None when no fields were requested.
-        ``annotation_fields`` is an empty string when only record fields were requested.
+        ``annotation_fields`` is an empty string when only record fields were requested, and ``record_fields``
+        is ``id`` when only annotation fields were, because an empty selection would return whole records.
     """
     if not fl:
         return None, None
@@ -213,6 +214,6 @@ def split_metadata_fl(fl: str | list[str] | None, target_types: set[str]) -> tup
             selected_records.append(field)
 
     return (
-        ",".join(selected_records) or None,
+        ",".join(selected_records) or "id",
         ",".join(selected_annotations),
     )

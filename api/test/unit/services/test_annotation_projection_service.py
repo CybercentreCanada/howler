@@ -17,6 +17,7 @@ from test.utils.fake_datastore import FakeDatastore
         ("howler.id", "howler.id", set()),
         ("howler.id,annotation_id", "howler.id", {"annotation_id"}),
         ("howler.id,__annotations.rationale", "howler.id", {"rationale"}),
+        ("annotation_id", "id", {"annotation_id"}),
     ],
 )
 def test_embedded_annotations_include_only_the_requested_fields(requested, record_fields, expected_fields):

@@ -483,6 +483,23 @@ def test_annotation_metadata_is_opt_in_filtered_and_supported_for_hits_and_event
         assert record_only_hit.status_code == 200, record_only_hit.text
         (record_only_item,) = record_only_hit.json()["api_response"]["items"]
         assert record_only_item["__annotations"] == [{}, {}]
+        for paging in ({}, {"deep_paging_id": "*"}):
+            annotation_only_hit = reader.get(
+                hit_search_url,
+                params={
+                    "query": f"howler.id:{annotation_target}",
+                    "metadata": "annotations",
+                    "fl": "annotation_id",
+                    **paging,
+                },
+            )
+            assert annotation_only_hit.status_code == 200, annotation_only_hit.text
+            (annotation_only_item,) = annotation_only_hit.json()["api_response"]["items"]
+            assert set(annotation_only_item) - {"__index"} == {"__annotations"}
+            assert [annotation["annotation_id"] for annotation in annotation_only_item["__annotations"]] == [
+                readable_hit_id,
+                readable_hit_second_id,
+            ]
         after_hit_search = reader.get(hit_search_url, params={"query": f"howler.id:{annotation_target}"})
         assert (
             after_hit_search.json()["api_response"]["items"]
