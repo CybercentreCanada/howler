@@ -20,12 +20,12 @@ exclude_also = [
 [tool.poetry.dependencies]
 python = "^3.12"
 mcp = "^1.30.0"
-fastmcp = { extras = ["server"], version = "^3.4.16" }
+fastmcp = { extras = ["server"], version = "^3.4.17" }
 pydantic = "^2.14.4"
 httpx = ">=0.29.0"
 pyjwt = { extras = ["crypto"], version = "^2.15.1" }
 cryptography = "^50.0.2"
-python-dotenv = "^1.2.4"
+python-dotenv = "^1.2.5"
 
 [build-system]
 requires = ["poetry-core"]
@@ -34,7 +34,7 @@ build-backend = "poetry.core.masonry.api"
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0.3"
 pytest-asyncio = "^1.5.0"
-coverage = { extras = ["toml"], version = "^7.18.0" }
+coverage = { extras = ["toml"], version = "^7.18.1" }
 pytest-cov = "^5.0.0"
 diff-cover = "^10.6.0"
 ruff = ">=0.17.8,<0.18"

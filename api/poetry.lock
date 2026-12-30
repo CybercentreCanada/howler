@@ -14,14 +14,14 @@ files = [
 
 [[package]]
 name = "apscheduler"
-version = "3.11.3"
+version = "3.11.4"
 description = "In-process task scheduler with Cron-like capabilities"
 optional = false
 python-versions = ">=3.8"
 groups = ["main"]
 files = [
-    {file = "apscheduler-3.11.3-py3-none-any.whl", hash = "sha256:bbeb2ec02d23d3c06a6c07ed7f0f3939ada6680eb121fae809a69bb42c537a30"},
-    {file = "apscheduler-3.11.3.tar.gz", hash = "sha256:cd2fcc9330039a81a5893472ad49facf23a6d5604cbe1d918c835c6de7834d5a"},
+    {file = "apscheduler-3.11.4-py3-none-any.whl", hash = "sha256:3f2382b3159137bd690363b816a44e8055f0a71b9365abe092d5883f9e1c9ab9"},
+    {file = "apscheduler-3.11.4.tar.gz", hash = "sha256:057fc1520780346156f980dfb74e67ac37a447f09ae0502d0acf814b2d157ed8"},
 ]
 
 [package.dependencies]
@@ -225,14 +225,14 @@ pywin32 = {version = ">=306", markers = "sys_platform == \"win32\""}
 
 [[package]]
 name = "basedpyright"
-version = "1.40.2"
+version = "1.40.3"
 description = "static type checking for Python (but based)"
 optional = false
 python-versions = ">=3.10"
 groups = ["dev"]
 files = [
-    {file = "basedpyright-1.40.2-py3-none-any.whl", hash = "sha256:3a53aeb93a86675ded0e12bc27bd8476c1742356de07ad8cab67bff18110c690"},
-    {file = "basedpyright-1.40.2.tar.gz", hash = "sha256:d4db36d095230379acc66c7e5fba7e4b50ca902f6e803d696782dd031cb8d7d7"},
+    {file = "basedpyright-1.40.3-py3-none-any.whl", hash = "sha256:ead5357f9b30f372479ef0f281d2cd386275a109d14f3ed1bfafff37dd5ed718"},
+    {file = "basedpyright-1.40.3.tar.gz", hash = "sha256:f8edcf70d7b0b22c2d15a0adf93fc5638b321b56fce9edb4514132c20cccc07b"},
 ]
 
 [package.dependencies]
@@ -2916,14 +2916,14 @@ filelock = ">=3.15.4"
 
 [[package]]
 name = "python-dotenv"
-version = "1.2.4"
+version = "1.2.5"
 description = "Read key-value pairs from a .env file and set them as environment variables"
 optional = false
 python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "python_dotenv-1.2.4-py3-none-any.whl", hash = "sha256:42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc"},
-    {file = "python_dotenv-1.2.4.tar.gz", hash = "sha256:f0d53e69935a851c0dcc78f3ab7aaccd8cabef0b92382b576b824212902873c0"},
+    {file = "python_dotenv-1.2.5-py3-none-any.whl", hash = "sha256:073c49d7fb901a4825ab4a42bb8c4b18e1a13b7b920344888a6f40dc1f9ae300"},
+    {file = "python_dotenv-1.2.5.tar.gz", hash = "sha256:1167a9181eac99aaee333b23145ef2c9c4f616bb079738aa7f4ccd2bbcaac245"},
 ]
 
 [package.extras]
@@ -3565,14 +3565,14 @@ files = [
 
 [[package]]
 name = "types-mock"
-version = "5.2.0.20261122"
+version = "5.2.0.20261226"
 description = "Typing stubs for mock"
 optional = false
 python-versions = ">=3.10"
 groups = ["types"]
 files = [
-    {file = "types_mock-5.2.0.20261122-py3-none-any.whl", hash = "sha256:c8d6c94a5ce72704c1d443eadd08a694b671fd74d869a0812d127ff2c3e71f5d"},
-    {file = "types_mock-5.2.0.20261122.tar.gz", hash = "sha256:c20a51c143181444b5f415d0648de8774e0ab0ac217c42dc9cf4c6ca6f11333d"},
+    {file = "types_mock-5.2.0.20261226-py3-none-any.whl", hash = "sha256:a48ba19faad13a68d8a8d21db78b3e43b4273215e217c2f1808967eac0f4ec53"},
+    {file = "types_mock-5.2.0.20261226.tar.gz", hash = "sha256:3ed9872e664223ae573d75670dc2d5b6ab2cabde0d8ad318364a1080bf4e6f7f"},
 ]
 
 [[package]]
@@ -3631,14 +3631,14 @@ files = [
 
 [[package]]
 name = "types-pyyaml"
-version = "6.0.12.20261220"
+version = "6.0.12.20261226"
 description = "Typing stubs for PyYAML"
 optional = false
 python-versions = ">=3.10"
 groups = ["types"]
 files = [
-    {file = "types_pyyaml-6.0.12.20261220-py3-none-any.whl", hash = "sha256:d64bf06d1c034cfbf3c9abebefdb3df3432511e21703a2225322b1d7f973feee"},
-    {file = "types_pyyaml-6.0.12.20261220.tar.gz", hash = "sha256:3b04312cb013424b07765f8ab386cd26b5e2b7f22026afe2ea74e3992726067e"},
+    {file = "types_pyyaml-6.0.12.20261226-py3-none-any.whl", hash = "sha256:2d7464f60c2ebd63502e8498f3d5dd04c5eb36b22bf2610855ca9a73ed5809c3"},
+    {file = "types_pyyaml-6.0.12.20261226.tar.gz", hash = "sha256:bc72ae110960900c6538e9c1e734d8a79f322479984ed85a1dbd4e0198da20b1"},
 ]
 
 [[package]]
@@ -3994,4 +3994,4 @@ testing = ["coverage[toml]", "zope.event", "zope.testing"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.10"
-content-hash = "953c03a5911c836bf121ea26cec2fb0bd63f1158c49386ca1718651acf9e8b85"
+content-hash = "64766cec8c737bc1aea0d01f5b5dace8fd9ad7357cbf36aa24e9f8c662e7a37c"
