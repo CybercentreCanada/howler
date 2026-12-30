@@ -56,39 +56,31 @@ def exists(dossier_id: str) -> bool:
 
 
 @overload
-def get_dossier(
-    id: str, as_odm: Literal[True], version: Literal[True]
-) -> tuple[Dossier, str]: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str, as_odm: Literal[True], version: Literal[True]) -> tuple[Dossier | None, str]: ...
 
 
 @overload
-def get_dossier(
-    id: str, as_odm: Literal[True], version: Literal[False]
-) -> Dossier: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str, as_odm: Literal[True], version: Literal[False]) -> Dossier | None: ...
 
 
 @overload
-def get_dossier(id: str, as_odm: Literal[True]) -> Dossier: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str, as_odm: Literal[True]) -> Dossier | None: ...
 
 
 @overload
-def get_dossier(id: str) -> Dossier: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str) -> Dossier | None: ...
 
 
 @overload
-def get_dossier(
-    id: str, as_odm: Literal[False], version: Literal[True]
-) -> tuple[dict[str, Any], str]: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str, as_odm: Literal[False], version: Literal[True]) -> tuple[dict[str, Any] | None, str]: ...
 
 
 @overload
-def get_dossier(
-    id: str, as_odm: Literal[False], version: Literal[False]
-) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str, as_odm: Literal[False], version: Literal[False]) -> dict[str, Any] | None: ...
 
 
 @overload
-def get_dossier(id: str, as_odm: Literal[False]) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
+def get_dossier(id: str, as_odm: Literal[False]) -> dict[str, Any] | None: ...
 
 
 def get_dossier(
@@ -104,10 +96,8 @@ def get_dossier(
         version: Whether to include version information in the response
 
     Returns:
-        Dossier object or dictionary containing dossier data
-
-    Raises:
-        NotFoundException: If the dossier doesn't exist
+        Dossier object or dictionary containing dossier data, or None if the dossier doesn't exist.
+        When version is True, a tuple of that value and the version token.
     """
     return datastore().dossier.get(key=id, as_obj=as_odm, version=version)
 
@@ -203,8 +193,9 @@ def update_dossier(  # noqa: C901
         InvalidDataException: If invalid fields are provided or data is malformed
         ForbiddenException: If user lacks permission to update the dossier
     """
-    # Verify the dossier exists before attempting to update
-    if not exists(dossier_id):
+    # Retrieve the existing dossier, which is also needed for the access control checks
+    existing_dossier, server_version = get_dossier(dossier_id, as_odm=True, version=True)
+    if existing_dossier is None:
         raise NotFoundException(f"Dossier with id '{dossier_id}' does not exist.")
 
     # Validate that only permitted fields are being updated
@@ -213,9 +204,6 @@ def update_dossier(  # noqa: C901
         raise InvalidDataException(f"Only {', '.join(PERMITTED_KEYS)} can be updated.")
 
     storage = datastore()
-
-    # Retrieve the existing dossier for access control checks
-    existing_dossier, server_version = get_dossier(dossier_id, as_odm=True, version=True)
 
     # Enforce access control for dossiers
     # Only the owner or admin users can modify personal dossiers
@@ -314,13 +302,13 @@ def _extract_hit_id(hit: Mapping[str, Any]) -> str | None:
 @overload
 def get_matching_dossiers(
     hits: dict[str, Any], dossiers: list[dict[str, Any]] | None = None, username: str | None = None
-) -> list[dict[str, Any]]: ...  # codeql[py/ineffectual-statement]
+) -> list[dict[str, Any]]: ...
 
 
 @overload
 def get_matching_dossiers(
     hits: Sequence[dict[str, Any]], dossiers: list[dict[str, Any]] | None = None, username: str | None = None
-) -> list[list[dict[str, Any]]]: ...  # codeql[py/ineffectual-statement]
+) -> list[list[dict[str, Any]]]: ...
 
 
 def get_matching_dossiers(

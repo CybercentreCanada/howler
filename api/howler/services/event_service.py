@@ -39,35 +39,31 @@ def exists(id: str) -> bool:
 @overload
 def get_event(
     id: str, as_odm: Literal[True], version: Literal[True], user: User | None = None
-) -> tuple[Event, str]: ...  # codeql[py/ineffectual-statement]
+) -> tuple[Event | None, str]: ...
 
 
 @overload
-def get_event(id: str, as_odm: Literal[True], version: Literal[False]) -> Event: ...  # codeql[py/ineffectual-statement]
+def get_event(id: str, as_odm: Literal[True], version: Literal[False]) -> Event | None: ...
 
 
 @overload
-def get_event(id: str, as_odm: Literal[True]) -> Event: ...  # codeql[py/ineffectual-statement]
+def get_event(id: str, as_odm: Literal[True]) -> Event | None: ...
 
 
 @overload
-def get_event(id: str) -> Event: ...  # codeql[py/ineffectual-statement]
+def get_event(id: str) -> Event | None: ...
 
 
 @overload
-def get_event(
-    id: str, as_odm: Literal[False], version: Literal[True]
-) -> tuple[dict[str, Any], str]: ...  # codeql[py/ineffectual-statement]
+def get_event(id: str, as_odm: Literal[False], version: Literal[True]) -> tuple[dict[str, Any] | None, str]: ...
 
 
 @overload
-def get_event(
-    id: str, as_odm: Literal[False], version: Literal[False]
-) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
+def get_event(id: str, as_odm: Literal[False], version: Literal[False]) -> dict[str, Any] | None: ...
 
 
 @overload
-def get_event(id: str, as_odm: Literal[False]) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
+def get_event(id: str, as_odm: Literal[False]) -> dict[str, Any] | None: ...
 
 
 @tracer.start_as_current_span(f"{__name__}.get_event")
@@ -91,9 +87,9 @@ def get_event(id: str, as_odm=False, version=False, user: User | None = None):
         return event
 
     if version:
-        obj, event_version = cast(tuple[dict[str, Any] | Event, str], event)
+        obj, event_version = cast(tuple[dict[str, Any] | Event | None, str], event)
     else:
-        obj = cast(Event | dict[str, Any], event)
+        obj = cast(Event | dict[str, Any] | None, event)
 
     classification: str | None = None
     if as_odm and obj:
