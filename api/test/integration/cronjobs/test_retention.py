@@ -1,6 +1,7 @@
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -266,59 +267,32 @@ def test_retention_rechecks_eligibility_and_treats_wildcard_id_literally(
 
 def test_retention_deletes_annotations_only_for_removed_hits(datastore_connection_no_extra_analytics, monkeypatch):
     ds = datastore_connection_no_extra_analytics
-    expired_hit_id = get_random_id()
-    live_hit_id = get_random_id()
-    expired_hit = Hit(
-        {
-            "howler": {"id": expired_hit_id, "analytic": "Retention test", "hash": "a"},
-            "event": {"created": "1900-01-01T00:00:00Z"},
-        }
-    )
-    live_hit = Hit({"howler": {"id": live_hit_id, "analytic": "Retention test", "hash": "b"}})
-    ds.hit.save(expired_hit_id, expired_hit, refresh="wait_for")
-    ds.hit.save(live_hit_id, live_hit, refresh="wait_for")
-
-    user = ds.user.get("admin")
-    expired_annotation, _ = annotation_service.create_annotation(
-        {
-            "link": f"$hit:{expired_hit_id}",
-            "rationale": "Expired target note",
-            "source": {"method": "analyst"},
-        },
-        user=user,
-        ds=ds,
-    )
-    live_annotation, _ = annotation_service.create_annotation(
-        {
-            "link": f"$hit:{live_hit_id}",
-            "rationale": "Live target note",
-            "source": {"method": "analyst"},
-        },
-        user=user,
-        ds=ds,
-    )
-    deleted_events = []
-
-    def capture_deleted_event(_name, payload):
-        if payload["action"] == "deleted":
-            deleted_events.append(payload)
-
-    monkeypatch.setattr(annotation_service.comms_service, "emit", capture_deleted_event)
+    hit_ids = [get_random_id(), get_random_id()]
+    annotation_ids = []
+    for hit_id, event in zip(hit_ids, ({"created": "1900-01-01T00:00:00Z"}, {})):
+        hit = Hit({"howler": {"id": hit_id, "analytic": "Retention test", "hash": "a"}, "event": event})
+        ds.hit.save(hit_id, hit, refresh="wait_for")
+        annotation, _ = annotation_service.create_annotation(
+            {"link": f"$hit:{hit_id}", "rationale": "Note", "source": {"method": "analyst"}},
+            user=ds.user.get("admin"),
+            ds=ds,
+        )
+        annotation_ids.append(annotation["annotation_id"])
+    emit = MagicMock()
+    monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
 
     try:
         outcome = retention_cronjob._delete_matching_hits(ds, "event.created:{* TO 1901-01-01}")
 
         assert outcome.status == "ok" and outcome.deleted == 1
-        assert ds.annotation.get(expired_annotation["annotation_id"]) is None
-        assert ds.annotation.get(live_annotation["annotation_id"]) is not None
-        assert [event["annotation"]["annotation_id"] for event in deleted_events] == [
-            expired_annotation["annotation_id"]
-        ]
+        assert [ds.annotation.get(key) is None for key in annotation_ids] == [True, False]
+        payloads = [call.args[1] for call in emit.call_args_list]
+        deleted = [event["annotation"]["annotation_id"] for event in payloads if event.get("action") == "deleted"]
+        assert deleted == annotation_ids[:1]
     finally:
-        ds.annotation.delete(expired_annotation["annotation_id"])
-        ds.annotation.delete(live_annotation["annotation_id"])
-        ds.hit.delete(expired_hit_id)
-        ds.hit.delete(live_hit_id)
+        for annotation_id, hit_id in zip(annotation_ids, hit_ids):
+            ds.annotation.delete(annotation_id)
+            ds.hit.delete(hit_id)
 
 
 def test_retention_related_rule_cleans_case_across_pages(datastore_connection_no_extra_analytics):

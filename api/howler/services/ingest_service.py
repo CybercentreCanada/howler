@@ -222,10 +222,7 @@ def overwrite_ingested_record(
     validate_howler_id_unchanged(flattened_fields, record_id)
     new_record = cast(
         dict[str, Any],
-        cast(
-            Any,
-            merge,
-        )(
+        cast(Any, merge)(
             flatten(current_record, odm=odm),
             flattened_fields,
             strategy=Strategy.REPLACE if replace else Strategy.ADDITIVE,
@@ -269,10 +266,8 @@ def overwrite_ingested_record(
         raise RuntimeError(f"Record {record_id} was not available after the confirmed overwrite")
 
     if override_changed:
-        event_type = "hits" if index == "hit" else "events"
-        record_key = "hit" if index == "hit" else "event"
         try:
-            comms_service.emit(event_type, {record_key: stored_record, "version": new_version})
+            comms_service.emit(f"{index}s", {index: stored_record, "version": new_version})
         except Exception:
             logger.exception("Failed to emit %s update after tier override on %s", index, record_id)
 

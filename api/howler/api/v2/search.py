@@ -119,14 +119,11 @@ def search(indexes: str, user: User, **kwargs):  # noqa: C901
     annotation_fl = None
     requested_fl = params.get("fl")
     if "annotations" in metadata and target_types:
-        if isinstance(requested_fl, str):
-            params["fl"], annotation_fl = annotation_projection_service.split_metadata_fl(requested_fl, target_types)
-        elif isinstance(requested_fl, list):
-            fields = cast(list[Any], requested_fl)
-            if all(isinstance(field, str) for field in fields):
-                params["fl"], annotation_fl = annotation_projection_service.split_metadata_fl(
-                    cast(list[str], fields), target_types
-                )
+        fields = cast(list[Any], requested_fl if isinstance(requested_fl, list) else [requested_fl])
+        if all(isinstance(field, str) for field in fields):
+            params["fl"], annotation_fl = annotation_projection_service.split_metadata_fl(
+                cast(str | list[str], requested_fl), target_types
+            )
 
     try:
         has_annotation_metadata = "annotations" in metadata and bool(target_types)

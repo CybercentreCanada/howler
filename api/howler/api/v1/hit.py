@@ -38,13 +38,7 @@ from howler.odm.models.log import LogOperationType
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import (
-    aim_validation_service,
-    hit_service,
-    ingest_service,
-    post_write_service,
-    user_service,
-)
+from howler.services import aim_validation_service, hit_service, ingest_service, post_write_service, user_service
 from howler.utils.constants import DEBUG_FORCE_REFRESH
 from howler.utils.str_utils import sanitize_lucene_query
 

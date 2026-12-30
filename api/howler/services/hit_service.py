@@ -553,9 +553,9 @@ def update_hit(
         hit_id: The unique identifier of the hit to update
         operations: List of ODM update operations to apply
         user: Optional acting user for logging and post-write processing
-        version: Optional version string for optimistic locking.
-        refresh: Optional datastore refresh strategy ("true", "false", "wait_for").
-        cause: Write cause passed to post-write processing (defaults to "update").
+        version: Optional version string for optimistic locking
+        refresh: Optional datastore refresh strategy ("true", "false", "wait_for")
+        cause: Write cause passed to post-write processing (defaults to "update")
         allow_tier_override: Whether this update endpoint may change the manual AIM tier override.
 
     Returns:
@@ -1107,19 +1107,18 @@ def augment_metadata(  # noqa: C901
     if "annotations" in metadata:
         annotation_types = target_types or {"hit"}
         default_target_type = next(iter(annotation_types)) if len(annotation_types) == 1 else "hit"
-        targets: list[tuple[Literal["hit", "event"], str]] = []
+        targets: list[tuple[dict[str, Any], tuple[Literal["hit", "event"], str]]] = []
         for record in hits:
             target_type = record.get("__index", default_target_type)
             target_id = record.get("howler", {}).get("id") or record.get("id")
             if target_type in annotation_types and isinstance(target_id, str):
-                targets.append((cast(Literal["hit", "event"], target_type), target_id))
+                targets.append((record, (cast(Literal["hit", "event"], target_type), target_id)))
 
-        annotations = annotation_projection_service.annotations_by_target(targets, user=user, fl=fl)
-        for record in hits:
-            target_type = record.get("__index", default_target_type)
-            target_id = record.get("howler", {}).get("id") or record.get("id")
-            if target_type in annotation_types and isinstance(target_id, str):
-                record["__annotations"] = annotations.get((cast(Literal["hit", "event"], target_type), target_id), [])
+        annotations = annotation_projection_service.annotations_by_target(
+            [key for _record, key in targets], user=user, fl=fl
+        )
+        for record, key in targets:
+            record["__annotations"] = annotations.get(key, [])
 
     hits = [hit for hit in hits if hit.get("__index", "hit") == "hit"]
 

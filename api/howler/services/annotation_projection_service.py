@@ -123,44 +123,23 @@ def _project_annotation_fields(annotation: dict[str, Any], fl: str) -> dict[str,
         if path == "*":
             return annotation
 
-        if path.endswith(".*"):
-            _copy_annotation_wildcard(annotation, projected, path[:-2])
-            continue
-
         _copy_annotation_path(annotation, projected, path)
 
     return projected
 
 
 def _copy_annotation_path(source: dict[str, Any], destination: dict[str, Any], path: str) -> None:
-    """Copy a dotted path from a serialized annotation into a projection."""
-    parts = path.split(".")
-    for part in parts[:-1]:
+    """Copy a dotted path, or every field below a ``.*`` path, from an annotation into a projection."""
+    *parents, leaf = path.removesuffix(".*").split(".")
+    for part in parents:
         child = source.get(part)
         if not isinstance(child, dict):
             return
         destination = cast(dict[str, Any], destination.setdefault(part, {}))
         source = cast(dict[str, Any], child)
 
-    leaf = parts[-1]
-    if leaf in source:
+    if leaf in source and (isinstance(source[leaf], dict) or not path.endswith(".*")):
         destination[leaf] = source[leaf]
-
-
-def _copy_annotation_wildcard(source: dict[str, Any], destination: dict[str, Any], parent_path: str) -> None:
-    """Copy all immediate child fields below a requested annotation path."""
-    parts = parent_path.split(".")
-    for part in parts[:-1]:
-        child = source.get(part)
-        if not isinstance(child, dict):
-            return
-        destination = cast(dict[str, Any], destination.setdefault(part, {}))
-        source = cast(dict[str, Any], child)
-
-    leaf = parts[-1]
-    child = source.get(leaf)
-    if isinstance(child, dict):
-        destination[leaf] = dict(cast(dict[str, Any], child))
 
 
 def split_metadata_fl(fl: str | list[str] | None, target_types: set[str]) -> tuple[str | None, str | None]:

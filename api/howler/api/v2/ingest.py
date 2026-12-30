@@ -19,13 +19,7 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
-from howler.services import (
-    event_service,
-    hit_service,
-    ingest_service,
-    post_write_service,
-    user_service,
-)
+from howler.services import event_service, hit_service, ingest_service, post_write_service, user_service
 
 MAX_COMMENT_LEN = 5000
 ALLOWED_INGEST_INDEXES = {"hit", "event"}
@@ -317,13 +311,12 @@ def overwrite(
     new_fields = request.json
     if not isinstance(new_fields, dict):
         return bad_request(err="The JSON payload must be a subset of a valid record.")
-    record_data = record
 
     try:
         new_record, new_version = ingest_service.overwrite_ingested_record(
             cast(Literal["hit", "event"], index),
             id,
-            record_data,
+            record,
             cast(dict[str, Any], new_fields),
             server_version,
             user,

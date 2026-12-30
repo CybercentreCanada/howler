@@ -1,5 +1,6 @@
 """Hit and event write paths reach the cause-aware hook once per batch."""
 
+from typing import cast
 from unittest.mock import ANY, MagicMock, call, patch
 
 import pytest
@@ -124,49 +125,29 @@ def test_records_written_actions_skip_refresh_when_search_visible_but_analytics_
 @pytest.mark.parametrize(
     ("record_type", "cause"),
     [
-        ("hit", "create"),
-        ("hit", "update"),
-        ("hit", "add_label"),
-        ("hit", "remove_label"),
-        ("hit", "promote"),
-        ("hit", "demote"),
-        ("hit", "link"),
-        ("event", "create"),
-        ("event", "update"),
-        ("event", "link"),
+        *(("hit", cause) for cause in ("create", "update", "add_label", "remove_label", "promote", "demote", "link")),
+        *(("event", cause) for cause in ("create", "update", "link")),
     ],
 )
-def test_records_written_enqueues_each_known_target_for_every_write_cause(record_type, cause):
-    from howler.services import action_service, analytic_service, annotation_queue_service, correlation_service
+def test_records_written_enqueues_each_known_target_for_every_write_cause(side_effects, record_type, cause):
+    from howler.services import annotation_queue_service
 
-    with (
-        patch.object(annotation_queue_service, "enqueue_targets") as enqueue_targets,
-        patch.object(correlation_service, "enqueue_for_correlation"),
-        patch.object(action_service, "enqueue_action_execution"),
-        patch.object(analytic_service, "save_from_hits"),
-    ):
-        records_written(record_type, ["one", "two"], WriteContext(cause=cause))
+    records_written(record_type, ["one", "two"], WriteContext(cause=cause))
 
-    enqueue_targets.assert_called_once_with([{"type": record_type, "id": "one"}, {"type": record_type, "id": "two"}])
+    cast(MagicMock, annotation_queue_service.enqueue_targets).assert_called_once_with(
+        [{"type": record_type, "id": "one"}, {"type": record_type, "id": "two"}]
+    )
 
 
-def test_annotation_queue_failure_does_not_skip_other_post_write_side_effects():
-    from howler.services import action_service, analytic_service, annotation_queue_service, correlation_service
+def test_annotation_queue_failure_does_not_skip_other_post_write_side_effects(side_effects):
+    from howler.services import annotation_queue_service
 
-    record = _hit("hit-1")
-    user = MagicMock(uname="analyst")
-    with (
-        patch.object(annotation_queue_service, "enqueue_targets", side_effect=RuntimeError("annotation worker down")),
-        patch.object(correlation_service, "enqueue_for_correlation") as enqueue_correlation,
-        patch.object(action_service, "enqueue_action_execution") as enqueue_action,
-        patch.object(analytic_service, "save_from_hits") as save_analytics,
-    ):
-        warnings = records_written("hit", ["hit-1"], WriteContext(cause="create", user=user, records=(record,)))
+    cast(MagicMock, annotation_queue_service.enqueue_targets).side_effect = RuntimeError("annotation worker down")
+    context = WriteContext(cause="create", user=MagicMock(uname="analyst"), records=(_hit("hit-1"),))
 
-    assert warnings == []
-    enqueue_correlation.assert_called_once()
-    enqueue_action.assert_called_once()
-    save_analytics.assert_called_once()
+    assert records_written("hit", ["hit-1"], context) == []
+    for side_effect in side_effects:
+        side_effect.assert_called_once()
 
 
 def test_record_written_delegates_once_to_batch_hook():

@@ -111,6 +111,17 @@ if (howler == null) {
 """
 
 
+def analytic_name(record: dict[str, Any]) -> str | None:
+    """Return a raw record's analytic name, or None when it has no usable name.
+
+    Args:
+        record: Raw hit or event document.
+    """
+    howler = cast("dict[str, Any] | None", record.get("howler"))
+    name = howler.get("analytic") if isinstance(howler, dict) else None
+    return name if isinstance(name, str) and name else None
+
+
 def matching_analytics_by_name(
     records: list[dict[str, Any]], ds: HowlerDatastore | None = None
 ) -> dict[str, list[Analytic]]:
@@ -120,13 +131,7 @@ def matching_analytics_by_name(
         records: Raw hit records from one worker or reconciliation batch.
         ds: Optional datastore override for the batch already being processed.
     """
-    hits = [
-        record
-        for record in records
-        if isinstance(record.get("howler"), dict)
-        and isinstance(record["howler"].get("analytic"), str)
-        and record["howler"]["analytic"]
-    ]
+    hits = [record for record in records if analytic_name(record)]
     if not hits:
         return {}
 
@@ -156,18 +161,15 @@ def resolve_effective_profile(
     if record is None or record_type != "hit":
         return default_profile
 
-    howler = cast("dict[str, Any] | None", record.get("howler"))
-    analytic_name = howler.get("analytic") if isinstance(howler, dict) else None
-    if not isinstance(analytic_name, str) or not analytic_name:
+    name = analytic_name(record)
+    if name is None:
         return default_profile
 
     analytics = matching_analytics
     if analytics is None:
         analytics = matching_analytics_by_name([record])
-    candidates = analytics.get(analytic_name.lower(), ())
-    analytic = next((candidate for candidate in candidates if candidate.name == analytic_name), None)
-    if analytic is None and candidates:
-        analytic = candidates[0]
+    candidates = analytics.get(name.lower(), ())
+    analytic = next((candidate for candidate in candidates if candidate.name == name), next(iter(candidates), None))
     if analytic is None:
         return default_profile
 
@@ -330,19 +332,16 @@ def update_records_aim(
 
     plan = collection.get_bulk_plan()
     for update in changes:
-        record_id = update.record_id
-        version = update.version
-        calculated_aim = update.calculated_aim
-        if calculated_aim is None:
+        if update.calculated_aim is None:
             script = {"lang": "painless", "source": _AIM_DELETE_SCRIPT, "params": {"fields": AIM_OWNED_FIELDS}}
         else:
             script = {
                 "lang": "painless",
                 "source": _AIM_SET_SCRIPT,
-                "params": {"values": calculated_aim, "calculated": now_as_iso()},
+                "params": {"values": update.calculated_aim, "calculated": now_as_iso()},
             }
-        target_index = collection.get_version_write_target(version)[0]
-        plan.add_script_update_operation(record_id, script, index=target_index, retry_on_conflict=3)
+        target_index = collection.get_version_write_target(update.version)[0]
+        plan.add_script_update_operation(update.record_id, script, index=target_index, retry_on_conflict=3)
 
     success = collection.bulk(plan, refresh="wait_for")
     updated_ids = list(plan.written_ids)
@@ -355,14 +354,12 @@ def update_records_aim(
             error_on_missing=False,
             version=True,
         )
-        record_key = "hit" if record_type == "hit" else "event"
-        event_name = "hits" if record_type == "hit" else "events"
         for record_id in updated_ids:
             if not (record_data := updated_records.get(record_id)):
                 continue
             updated_record, version = record_data
             try:
-                comms_service.emit(event_name, {record_key: updated_record, "version": version})
+                comms_service.emit(f"{record_type}s", {record_type: updated_record, "version": version})
             except Exception:
                 logger.exception("Unable to emit the AIM update event for %s %s", record_type, record_id)
 

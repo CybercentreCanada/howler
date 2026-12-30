@@ -47,18 +47,7 @@ def prepare_aim_update_operations(
     current_aim = _aim_values(current_record)
     next_override, next_reason = _resolve_update_override(current_aim, requested_override)
     next_aim = dict(current_aim)
-    if next_override is None:
-        next_aim.pop("tier_override", None)
-        next_aim.pop("tier_override_reason", None)
-        calculated_tier = next_aim.get("calculated_tier")
-        if calculated_tier is None:
-            next_aim.pop("tier", None)
-        else:
-            next_aim["tier"] = calculated_tier
-    else:
-        next_aim["tier_override"] = next_override
-        next_aim["tier_override_reason"] = next_reason
-        next_aim["tier"] = next_override
+    _apply_override(next_aim, next_override, next_reason)
 
     from howler.datastore.operations import OdmUpdateOperation
 
@@ -68,6 +57,17 @@ def prepare_aim_update_operations(
         retained.append(OdmUpdateOperation("DELETE", "howler", "aim", silent=True))
 
     return retained
+
+
+def _apply_override(aim: dict[str, Any], override: Any, reason: Any, prefix: str = "") -> None:
+    """Set or clear the override fields and the effective tier, which falls back to the calculated tier."""
+    calculated_tier = aim.get(f"{prefix}calculated_tier")
+    tier = calculated_tier if override is None else override
+    for field, value in (("tier_override", override), ("tier_override_reason", reason), ("tier", tier)):
+        if value is None:
+            aim.pop(f"{prefix}{field}", None)
+        else:
+            aim[f"{prefix}{field}"] = value
 
 
 def _partition_aim_update_operations(
@@ -88,27 +88,15 @@ def _partition_aim_update_operations(
         if not allow_tier_override:
             raise HowlerValueError("Client writes to howler.aim are not allowed")
 
-        field = _aim_override_operation_field(operation_type, key, value, allowed_paths)
-        if field is None:
+        path = f"{key}.{value}" if operation_type == "DELETE" and key == "howler.aim" else key
+        if operation_type not in ("SET", "DELETE") or path not in allowed_paths:
             raise HowlerValueError("Only SET or DELETE of howler.aim tier override fields is allowed")
+        field = path.removeprefix("howler.aim.")
         if field in overrides:
             raise HowlerValueError(f"howler.aim.{field} may only be changed once per request")
         overrides[field] = (operation_type, value)
 
     return retained, overrides
-
-
-def _aim_override_operation_field(operation_type: str, key: str, value: Any, allowed_paths: set[str]) -> str | None:
-    """Return the override field targeted by an allowed SET or DELETE operation."""
-    if operation_type == "SET" and key in allowed_paths:
-        return key.rsplit(".", maxsplit=1)[-1]
-    if operation_type != "DELETE":
-        return None
-    if key == "howler.aim" and isinstance(value, str) and value in AIM_OVERRIDE_FIELDS:
-        return value
-    if key in allowed_paths:
-        return key.rsplit(".", maxsplit=1)[-1]
-    return None
 
 
 def _resolve_update_override(
@@ -242,20 +230,9 @@ def prepare_aim_overwrite(
         proposed_reason=requested_aim.get(reason_key),
     )
     normalized = dict(merged_record)
-    if proposed_override is None:
-        normalized.pop(override_key, None)
-        normalized.pop(reason_key, None)
-        calculated_tier = normalized.get("howler.aim.calculated_tier")
-        if calculated_tier is None:
-            normalized.pop("howler.aim.tier", None)
-            if not any(key.startswith("howler.aim.") for key in normalized):
-                normalized.pop("howler.aim", None)
-        else:
-            normalized["howler.aim.tier"] = calculated_tier
-    else:
-        normalized[override_key] = proposed_override
-        normalized[reason_key] = proposed_reason
-        normalized["howler.aim.tier"] = proposed_override
+    _apply_override(normalized, proposed_override, proposed_reason, prefix="howler.aim.")
+    if not any(key.startswith("howler.aim.") for key in normalized):
+        normalized.pop("howler.aim", None)
 
     return normalized, (old_override, old_reason) != (proposed_override, proposed_reason)
 

@@ -271,11 +271,18 @@ def _create_ds(*target_reads, saves=("v1",)):
     return ds
 
 
+def _stored(annotation_id="ann-1"):
+    return {
+        "annotation_id": annotation_id,
+        "link": {"type": "hit", "id": "hit-1", "ref": "$hit:hit-1"},
+        "classification": CLASSIFICATION.UNRESTRICTED,
+    }
+
+
 @pytest.fixture
-def emit_mock(monkeypatch):
+def emit_mock(monkeypatch, enqueue_mock):
     emit = MagicMock()
     monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
-    monkeypatch.setattr(annotation_queue_service, "enqueue_targets", MagicMock())
     return emit
 
 
@@ -339,22 +346,16 @@ def test_create_annotation_marks_concurrently_modified_target_stale_before_emit(
     emit_mock.assert_called_once_with("annotations", {"action": "created", "annotation": result, "version": "v2"})
 
 
-def test_create_annotation_enqueues_its_target_once(emit_mock, enqueue_mock):
-    ds = _create_ds((_target(message="before"), "target-v1"), _target(message="before"))
-
-    annotation_service.create_annotation(FIELD_HIT, user=_analyst(), ds=ds)
-
-    enqueue_mock.assert_called_once_with([{"type": "hit", "id": "target1"}])
-
-
-def test_create_annotation_does_not_fail_when_queue_processing_raises(emit_mock, enqueue_mock):
-    enqueue_mock.side_effect = RuntimeError("annotation worker down")
+@pytest.mark.parametrize("queue_error", [None, RuntimeError("annotation worker down")])
+def test_create_annotation_enqueues_its_target_once_and_tolerates_queue_failures(emit_mock, enqueue_mock, queue_error):
+    enqueue_mock.side_effect = queue_error
     ds = _create_ds((_target(message="before"), "target-v1"), _target(message="before"))
 
     result, version = annotation_service.create_annotation(FIELD_HIT, user=_analyst(), ds=ds)
 
     assert result["annotation_id"]
     assert version == "v1"
+    enqueue_mock.assert_called_once_with([{"type": "hit", "id": "target1"}])
     ds.annotation.save.assert_called_once()
     emit_mock.assert_called_once()
 
@@ -446,17 +447,7 @@ def test_capture_deleted_annotations_checks_only_custom_filters_once_per_id_chun
     default_reader = _analyst(uname="default-reader")
     ds.user.stream_search.return_value = iter([{"uname": custom_reader.uname}, {"uname": default_reader.uname}])
     ds.user.multiget.return_value = [custom_reader, default_reader]
-    annotations = [
-        (
-            {
-                "annotation_id": f"ann-{index:03d}",
-                "link": {"type": "hit", "id": "hit-1", "ref": "$hit:hit-1"},
-                "classification": CLASSIFICATION.UNRESTRICTED,
-            },
-            f"{index}---1",
-        )
-        for index in range(201)
-    ]
+    annotations = [(_stored(f"ann-{index:03d}"), f"{index}---1") for index in range(201)]
 
     def search(_method, **kwargs):
         query_ids = kwargs["query"]["bool"]["filter"][0]["ids"]["values"]
@@ -501,13 +492,7 @@ def test_capture_deleted_annotations_fails_closed_when_custom_filter_search_fail
     ds.user.stream_search.return_value = iter([{"uname": reader.uname}])
     ds.user.multiget.return_value = [reader]
     ds.annotation.with_retries.side_effect = RuntimeError("search unavailable")
-    annotation = {
-        "annotation_id": "ann-1",
-        "link": {"type": "hit", "id": "hit-1", "ref": "$hit:hit-1"},
-        "classification": CLASSIFICATION.UNRESTRICTED,
-    }
-
-    captured = annotation_deletion_service.capture_deleted_annotations([(annotation, "1---1")], ds=ds)
+    captured = annotation_deletion_service.capture_deleted_annotations([(_stored(), "1---1")], ds=ds)
 
     assert captured[0]["_authorized_filters"] == []
 
@@ -522,17 +507,16 @@ def test_capture_deleted_annotations_skips_reader_lookups_for_empty_input():
     ds.annotation.with_retries.assert_not_called()
 
 
+def _deleted_events(*annotation_ids):
+    return [{"action": "deleted", "annotation": {"annotation_id": key}, "version": "v1"} for key in annotation_ids]
+
+
 def test_emit_deleted_annotations_only_emits_confirmed_ids_and_continues_after_emit_error(monkeypatch):
     """Emission skips unconfirmed removals and isolates socket publisher failures per annotation."""
-    events = [
-        {"action": "deleted", "annotation": {"annotation_id": "ann-1"}, "version": "v1"},
-        {"action": "deleted", "annotation": {"annotation_id": "ann-2"}, "version": "v2"},
-        {"action": "deleted", "annotation": {"annotation_id": "ann-3"}, "version": "v3"},
-    ]
     emit = MagicMock(side_effect=[RuntimeError("publisher unavailable"), None])
     monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
 
-    annotation_deletion_service.emit_deleted_annotations(events, {"ann-1", "ann-2"})
+    annotation_deletion_service.emit_deleted_annotations(_deleted_events("ann-1", "ann-2", "ann-3"), {"ann-1", "ann-2"})
 
     assert [call.args[1]["annotation"]["annotation_id"] for call in emit.call_args_list] == ["ann-1", "ann-2"]
 
@@ -540,23 +524,15 @@ def test_emit_deleted_annotations_only_emits_confirmed_ids_and_continues_after_e
 def test_delete_target_annotations_emits_only_after_delete_and_confirmation(monkeypatch):
     """Target cleanup confirms absent annotation IDs before asking the shared emitter to publish them."""
     ds = MagicMock()
-    annotation = {
-        "annotation_id": "ann-1",
-        "link": {"type": "hit", "id": "hit-1", "ref": "$hit:hit-1"},
-        "classification": CLASSIFICATION.UNRESTRICTED,
-    }
+    annotation = _stored()
     ds.annotation.stream_search.return_value = iter([{"annotation_id": "ann-1"}])
     ds.annotation.multiget.return_value = [(annotation, "v1")]
-    ds.annotation.existing_ids.return_value = set()
     order = []
 
     def capture(annotations, *, ds):
         assert list(annotations) == [(annotation, "v1")]
         order.append("capture")
-        return [{"action": "deleted", "annotation": {"annotation_id": "ann-1"}, "version": "v1"}]
-
-    def delete(_query, **_kwargs):
-        order.append("delete")
+        return _deleted_events("ann-1")
 
     def emit(events, deleted_ids):
         assert deleted_ids == {"ann-1"}
@@ -564,7 +540,7 @@ def test_delete_target_annotations_emits_only_after_delete_and_confirmation(monk
 
     monkeypatch.setattr(annotation_deletion_service, "capture_deleted_annotations", capture)
     monkeypatch.setattr(annotation_deletion_service, "emit_deleted_annotations", emit)
-    ds.annotation.delete_by_search_object.side_effect = delete
+    ds.annotation.delete_by_search_object.side_effect = lambda _query, **_kwargs: order.append("delete")
     ds.annotation.existing_ids.side_effect = lambda _ids: order.append("confirm") or set()
 
     annotation_deletion_service.delete_target_annotations("hit", ["hit-1"], ds=ds)
@@ -575,17 +551,10 @@ def test_delete_target_annotations_emits_only_after_delete_and_confirmation(monk
 def test_delete_target_annotations_does_not_emit_for_annotations_still_present(monkeypatch):
     """The shared emitter receives only IDs absent after the target cleanup query."""
     ds = MagicMock()
-    annotations = [
-        {"annotation_id": annotation_id, "link": {"type": "hit", "id": "hit-1"}, "classification": "UNRESTRICTED"}
-        for annotation_id in ("ann-1", "ann-2")
-    ]
     ds.annotation.stream_search.return_value = iter([{"annotation_id": "ann-1"}, {"annotation_id": "ann-2"}])
-    ds.annotation.multiget.return_value = [(annotation, "v1") for annotation in annotations]
+    ds.annotation.multiget.return_value = [(_stored(key), "v1") for key in ("ann-1", "ann-2")]
     ds.annotation.existing_ids.return_value = {"ann-2"}
-    events = [
-        {"action": "deleted", "annotation": {"annotation_id": annotation_id}, "version": "v1"}
-        for annotation_id in ("ann-1", "ann-2")
-    ]
+    events = _deleted_events("ann-1", "ann-2")
     emit = MagicMock()
     monkeypatch.setattr(annotation_deletion_service, "capture_deleted_annotations", lambda _annotations, *, ds: events)
     monkeypatch.setattr(annotation_service.comms_service, "emit", emit)

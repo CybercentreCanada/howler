@@ -1,7 +1,9 @@
 """Periodic reconciliation for annotation staleness missed by query-driven updates."""
 
 import os
+from collections.abc import Iterable, Iterator
 from datetime import datetime
+from itertools import islice
 from typing import Any, cast
 
 from apscheduler.triggers.cron import CronTrigger  # pyright: ignore[reportMissingTypeStubs]
@@ -24,23 +26,23 @@ RECONCILIATION_BATCH_SIZE = config.system.annotation_queue.batch_size
 STREAM_BUFFER_SIZE = max(50, min(RECONCILIATION_BATCH_SIZE, 2000))
 
 
+def _batches(rows: Iterable[Any]) -> Iterator[list[Any]]:
+    """Split a stream into bounded batches."""
+    iterator = iter(rows)
+    while batch := list(islice(iterator, RECONCILIATION_BATCH_SIZE)):
+        yield batch
+
+
 def execute() -> None:
     """Stream annotations and stored AIM blocks to enqueue only mismatched targets."""
     ds = datastore()
-    batch: list[dict[str, Any]] = []
     annotations = ds.annotation.stream_search(
         "*:*",
         fl=",".join(ANNOTATION_STALENESS_FIELDS),
         item_buffer_size=STREAM_BUFFER_SIZE,
         as_obj=False,
     )
-    for annotation in annotations:
-        batch.append(annotation)
-        if len(batch) >= RECONCILIATION_BATCH_SIZE:
-            _enqueue_mismatches(ds, batch)
-            batch.clear()
-
-    if batch:
+    for batch in _batches(annotations):
         _enqueue_mismatches(ds, batch)
 
     _reconcile_unannotated_aim_blocks(ds)
@@ -63,7 +65,6 @@ def _reconcile_unannotated_aim_blocks(ds: Any) -> None:
     """Stream only records with an AIM count to find stale blocks after annotation deletion."""
     for record_type in ("hit", "event"):
         collection = ds.hit if record_type == "hit" else ds.event
-        batch: list[AnnotationTarget] = []
         try:
             records = collection.stream_search(
                 "howler.aim.count:*",
@@ -71,19 +72,12 @@ def _reconcile_unannotated_aim_blocks(ds: Any) -> None:
                 item_buffer_size=STREAM_BUFFER_SIZE,
                 as_obj=False,
             )
-            for record in records:
-                howler = cast("dict[str, Any] | None", record.get("howler"))
-                record_id = howler.get("id") if howler is not None else None
-                if not isinstance(record_id, str) or not record_id:
-                    continue
-
-                batch.append({"type": record_type, "id": record_id})
-                if len(batch) >= RECONCILIATION_BATCH_SIZE:
-                    _enqueue_aim_mismatches(ds, batch)
-                    batch.clear()
-
-            if batch:
-                _enqueue_aim_mismatches(ds, batch)
+            for batch in _batches(records):
+                record_ids = [cast("dict[str, Any]", record.get("howler") or {}).get("id") for record in batch]
+                _enqueue_aim_mismatches(
+                    ds,
+                    [{"type": record_type, "id": key} for key in record_ids if isinstance(key, str) and key],
+                )
         except Exception:
             logger.exception("Unable to reconcile stored AIM blocks for %s records", record_type)
 

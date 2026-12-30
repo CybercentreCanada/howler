@@ -54,206 +54,136 @@ def _annotation(record_type: str, record_id: str) -> Annotation:
     )
 
 
+OVERRIDE = {"tier_override": 6, "tier_override_reason": "human override", "tier": 6}
+
+
+@pytest.fixture
+def emit(monkeypatch):
+    emit = MagicMock()
+    monkeypatch.setattr(annotation_queue_service.comms_service, "emit", emit)
+    return emit
+
+
+@pytest.fixture
+def ds(monkeypatch, datastore_connection: HowlerDatastore, emit):
+    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: datastore_connection)
+    return datastore_connection
+
+
+def _save_annotated(ds: HowlerDatastore, record_type: str = "hit", **howler) -> tuple[str, Annotation]:
+    record = _record(record_type)
+    for field, value in howler.items():
+        setattr(record.howler, field, value)
+    ds[record_type].save(record.howler.id, record, refresh="wait_for")
+    annotation = _annotation(record_type, record.howler.id)
+    ds.annotation.save(annotation.annotation_id, annotation, refresh="wait_for")
+    return record.howler.id, annotation
+
+
+def _update_source(collection, record_id: str, **kwargs) -> None:
+    collection.datastore.client.update(index=collection.name, id=record_id, refresh="wait_for", **kwargs)
+
+
+def _stored_aim(ds: HowlerDatastore, hit_id: str):
+    return ds.hit.get(hit_id, as_obj=False)["howler"].get("aim")
+
+
 @pytest.mark.parametrize("record_type", ["hit", "event"])
 def test_worker_partially_updates_aim_without_overwriting_other_fields_or_requeueing(
-    monkeypatch, datastore_connection: HowlerDatastore, record_type: str
+    monkeypatch, ds: HowlerDatastore, emit, record_type: str
 ):
-    ds = datastore_connection
-    record = _record(record_type)
-    record_id = record.howler.id
-    collection = ds.hit if record_type == "hit" else ds.event
-    collection.save(record_id, record, refresh="wait_for")
-    annotation = _annotation(record_type, record_id)
-    ds.annotation.save(annotation.annotation_id, annotation, refresh="wait_for")
-
+    record_id, _ = _save_annotated(ds, record_type)
+    collection = ds[record_type]
     original_bulk = collection.bulk
 
     def update_concurrently_then_apply(plan, refresh=None):
-        concurrent_update, _version = collection.update(
-            record_id,
-            [(collection.UPDATE_SET, "message", "concurrent analyst edit")],
-            refresh="wait_for",
-        )
-        assert concurrent_update is True
-        collection.datastore.client.update(
-            index=collection.name,
-            id=record_id,
-            doc={"howler": {"aim": {"tier_override": 6, "tier_override_reason": "human override", "tier": 6}}},
-            refresh="wait_for",
-        )
+        _update_source(collection, record_id, doc={"message": "concurrent analyst edit", "howler": {"aim": OVERRIDE}})
         return original_bulk(plan, refresh=refresh)
 
-    emit = MagicMock()
-    record_written = MagicMock()
-    enqueue_targets = MagicMock()
+    record_written, enqueue_targets = MagicMock(), MagicMock()
     monkeypatch.setattr(collection, "bulk", update_concurrently_then_apply)
-    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
-    monkeypatch.setattr(annotation_queue_service.comms_service, "emit", emit)
     monkeypatch.setattr(post_write_service, "record_written", record_written)
     monkeypatch.setattr(annotation_queue_service, "enqueue_targets", enqueue_targets)
 
-    failed = annotation_queue_service.process_targets([{"type": record_type, "id": record_id}])
+    assert annotation_queue_service.process_targets([{"type": record_type, "id": record_id}]) == []
 
-    updated = collection.get(record_id, as_obj=False)
-    assert failed == []
-    assert updated["message"] == "concurrent analyst edit"
-    assert updated["howler"]["aim"]["score"] == 4
-    assert updated["howler"]["aim"]["calculated_tier"] == 0
-    assert updated["howler"]["aim"]["tier_override"] == 6
-    assert updated["howler"]["aim"]["tier"] == 6
-    assert updated["howler"]["aim"]["count"] == 1
-    assert record_written.call_count == 0
-    assert enqueue_targets.call_count == 0
-    assert emit.call_args.args[0] == ("hits" if record_type == "hit" else "events")
-    assert emit.call_args.args[1]["version"]
-    emitted_record = emit.call_args.args[1]["hit" if record_type == "hit" else "event"]
-    assert emitted_record["message"] == "concurrent analyst edit"
-    assert emitted_record["howler"]["aim"]["score"] == 4
-    assert emitted_record["howler"]["aim"]["calculated_tier"] == 0
-    assert emitted_record["howler"]["aim"]["tier"] == 6
+    record_written.assert_not_called()
+    enqueue_targets.assert_not_called()
+    event_name, payload = emit.call_args.args
+    assert event_name == f"{record_type}s"
+    assert payload["version"]
+    for updated in (collection.get(record_id, as_obj=False), payload[record_type]):
+        assert updated["message"] == "concurrent analyst edit"
+        assert updated["howler"]["aim"].items() >= {"score": 4, "calculated_tier": 0, "count": 1, **OVERRIDE}.items()
 
 
-def test_worker_does_not_restore_an_override_cleared_during_recalculation(
-    monkeypatch, datastore_connection: HowlerDatastore
-):
-    ds = datastore_connection
-    record = _record("hit")
-    record_id = record.howler.id
-    ds.hit.save(record_id, record, refresh="wait_for")
-    ds.hit.datastore.client.update(
-        index=ds.hit.name,
-        id=record_id,
-        doc={"howler": {"aim": {"tier_override": 6, "tier_override_reason": "human override", "tier": 6}}},
-        refresh="wait_for",
-    )
-    annotation = _annotation("hit", record_id)
-    ds.annotation.save(annotation.annotation_id, annotation, refresh="wait_for")
+def test_worker_does_not_restore_an_override_cleared_during_recalculation(monkeypatch, ds: HowlerDatastore):
+    hit_id, _ = _save_annotated(ds)
+    _update_source(ds.hit, hit_id, doc={"howler": {"aim": OVERRIDE}})
     original_bulk = ds.hit.bulk
 
     def clear_override_then_apply(plan, refresh=None):
-        ds.hit.datastore.client.update(
-            index=ds.hit.name,
-            id=record_id,
-            script={"lang": "painless", "source": "ctx._source.howler.remove('aim')"},
-            refresh="wait_for",
-        )
+        _update_source(ds.hit, hit_id, script={"lang": "painless", "source": "ctx._source.howler.remove('aim')"})
         return original_bulk(plan, refresh=refresh)
 
     monkeypatch.setattr(ds.hit, "bulk", clear_override_then_apply)
-    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
-    monkeypatch.setattr(annotation_queue_service.comms_service, "emit", MagicMock())
 
-    failed = annotation_queue_service.process_targets([{"type": "hit", "id": record_id}])
+    assert annotation_queue_service.process_targets([{"type": "hit", "id": hit_id}]) == []
 
-    aim = ds.hit.get(record_id, as_obj=False)["howler"]["aim"]
-    assert failed == []
+    aim = _stored_aim(ds, hit_id)
     assert aim.get("tier_override") is None
     assert aim.get("tier_override_reason") is None
     assert aim["tier"] == aim["calculated_tier"] == 0
 
 
-def test_worker_clears_the_aim_block_after_the_last_annotation_is_deleted(
-    monkeypatch, datastore_connection: HowlerDatastore
-):
-    ds = datastore_connection
-    annotated_hit = _record("hit")
+def test_worker_clears_the_aim_block_after_the_last_annotation_is_deleted(monkeypatch, ds: HowlerDatastore):
     unannotated_hit = _record("hit")
-    ds.hit.save(annotated_hit.howler.id, annotated_hit, refresh="wait_for")
     ds.hit.save(unannotated_hit.howler.id, unannotated_hit, refresh="wait_for")
-    annotation = _annotation("hit", annotated_hit.howler.id)
-    ds.annotation.save(annotation.annotation_id, annotation, refresh="wait_for")
-    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
-
-    annotation_queue_service.process_targets([{"type": "hit", "id": annotated_hit.howler.id}])
-    assert ds.hit.get(annotated_hit.howler.id, as_obj=False)["howler"]["aim"]["count"] == 1
+    hit_id, annotation = _save_annotated(ds)
+    targets = [{"type": "hit", "id": hit_id}, {"type": "hit", "id": unannotated_hit.howler.id}]
+    annotation_queue_service.process_targets(targets)
+    assert _stored_aim(ds, hit_id)["count"] == 1
 
     ds.annotation.delete(annotation.annotation_id, refresh="wait_for")
     hit_multiget = MagicMock(wraps=ds.hit.multiget)
     monkeypatch.setattr(ds.hit, "multiget", hit_multiget)
-    monkeypatch.setattr(annotation_queue_service.comms_service, "emit", MagicMock())
 
-    failed = annotation_queue_service.process_targets(
-        [
-            {"type": "hit", "id": annotated_hit.howler.id},
-            {"type": "hit", "id": unannotated_hit.howler.id},
-        ]
-    )
-
-    updated = ds.hit.get(annotated_hit.howler.id, as_obj=False)
-    assert failed == []
-    assert updated["howler"].get("aim") is None
-    hit_multiget_batches = [call.args[0] for call in hit_multiget.call_args_list]
-    assert all(len(batch) <= 200 for batch in hit_multiget_batches)
-    assert {target_id for batch in hit_multiget_batches for target_id in batch} == {annotated_hit.howler.id}
+    assert annotation_queue_service.process_targets(targets) == []
+    assert _stored_aim(ds, hit_id) is None
+    # Records without annotations or an AIM block are never loaded.
+    assert {target_id for call in hit_multiget.call_args_list for target_id in call.args[0]} == {hit_id}
 
 
-def test_worker_keeps_manual_tier_when_clearing_calculated_aim_fields(
-    monkeypatch, datastore_connection: HowlerDatastore
-):
-    ds = datastore_connection
-    hit = _record("hit")
-    ds.hit.save(hit.howler.id, hit, refresh="wait_for")
-    annotation = _annotation("hit", hit.howler.id)
-    ds.annotation.save(annotation.annotation_id, annotation, refresh="wait_for")
-    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
-
-    annotation_queue_service.process_targets([{"type": "hit", "id": hit.howler.id}])
-    ds.hit.datastore.client.update(
-        index=ds.hit.name,
-        id=hit.howler.id,
-        doc={"howler": {"aim": {"tier_override": 6, "tier_override_reason": "human override", "tier": 6}}},
-        refresh="wait_for",
-    )
+def test_worker_keeps_manual_tier_when_clearing_calculated_aim_fields(ds: HowlerDatastore):
+    hit_id, annotation = _save_annotated(ds)
+    annotation_queue_service.process_targets([{"type": "hit", "id": hit_id}])
+    _update_source(ds.hit, hit_id, doc={"howler": {"aim": OVERRIDE}})
     ds.annotation.delete(annotation.annotation_id, refresh="wait_for")
 
-    annotation_queue_service.process_targets([{"type": "hit", "id": hit.howler.id}])
+    annotation_queue_service.process_targets([{"type": "hit", "id": hit_id}])
 
-    stored = ds.hit.get(hit.howler.id, as_obj=False)["howler"]["aim"]
-    assert stored == {"tier_override": 6, "tier_override_reason": "human override", "tier": 6}
+    assert _stored_aim(ds, hit_id) == OVERRIDE
 
 
-def test_analytic_profile_change_is_reconciled_for_existing_hits(monkeypatch, datastore_connection: HowlerDatastore):
-    ds = datastore_connection
-    analytic_name = "AIM Profile Reconciliation"
-    analytic = Analytic(
-        {
-            "analytic_id": str(uuid4()),
-            "name": analytic_name,
-            "owner": "admin",
-            "aim_profile": None,
-            "log": [],
-        }
-    )
+def test_analytic_profile_change_is_reconciled_for_existing_hits(ds: HowlerDatastore):
+    name = "AIM Profile Reconciliation"
+    analytic = Analytic({"analytic_id": str(uuid4()), "name": name, "owner": "admin"})
     ds.analytic.save(analytic.analytic_id, analytic, refresh="wait_for")
-    hit = _record("hit")
-    hit.howler.analytic = analytic_name.lower()
-    ds.hit.save(hit.howler.id, hit, refresh="wait_for")
-    annotation = _annotation("hit", hit.howler.id)
-    ds.annotation.save(annotation.annotation_id, annotation, refresh="wait_for")
-    monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
-    monkeypatch.setattr(annotation_queue_service.comms_service, "emit", MagicMock())
+    hit_id, annotation = _save_annotated(ds, analytic=name.lower())
+    annotation_queue_service.process_targets([{"type": "hit", "id": hit_id}])
+    before = _stored_aim(ds, hit_id)
 
-    annotation_queue_service.process_targets([{"type": "hit", "id": hit.howler.id}])
-    before = ds.hit.get(hit.howler.id, as_obj=False)["howler"]["aim"]
-
-    analytic = ds.analytic.get(analytic.analytic_id)
-    analytic.aim_profile = {
-        "score_thresholds": [1, 2, 3, 4, 5],
-        "ambiguity_thresholds": [13, 25, 41, 58, 82],
-    }
+    analytic.aim_profile = {"score_thresholds": [1, 2, 3, 4, 5]}
     ds.analytic.save(analytic.analytic_id, analytic, refresh="wait_for")
 
     mismatches = annotation_queue_service.targets_with_stale_mismatches(
-        ds,
-        [annotation.as_primitives(hidden_fields=True)],
+        ds, [annotation.as_primitives(hidden_fields=True)]
     )
-    assert mismatches == [{"type": "hit", "id": hit.howler.id}]
-
+    assert mismatches == [{"type": "hit", "id": hit_id}]
     annotation_queue_service.process_targets(mismatches)
 
-    recalculated = ds.hit.get(hit.howler.id, as_obj=False)["howler"]["aim"]
-    assert recalculated["score"] == 4
-    assert recalculated["score_tier"] == 4
+    recalculated = _stored_aim(ds, hit_id)
+    assert recalculated["score"] == recalculated["score_tier"] == 4
     assert recalculated["profile_hash"] != before["profile_hash"]
 
 
