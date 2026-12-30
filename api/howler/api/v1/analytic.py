@@ -92,6 +92,7 @@ def update_analytic(
     user: User,
     record: Analytic | None = None,
     server_version: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
     **kwargs: Any,
 ):
     """Update an analytic
@@ -113,8 +114,6 @@ def update_analytic(
         ...analytic     # The updated analytic data
     }
     """
-    refresh = typing.cast(Literal["true", "false", "wait_for"] | None, kwargs.get("refresh"))
-
     if record is None or server_version is None:
         return not_found(err="This analytic does not exist")
 
@@ -394,7 +393,9 @@ def delete_comments(id: str, user: User, **kwargs):
 @analytic_api.route("/<id>/owner", methods=["POST"])
 @api_login(required_priv=["W"])
 @parse_parameters(refresh=parse_refresh)
-def set_analytic_owner(id: str, user: dict[str, Any], **kwargs):
+def set_analytic_owner(
+    id: str, user: dict[str, Any], refresh: Literal["true", "false", "wait_for"] | None = None, **kwargs
+):
     """Set the analytic's owner
 
     Variables:
@@ -417,8 +418,6 @@ def set_analytic_owner(id: str, user: dict[str, Any], **kwargs):
         ...analytic            # The claimed analytic
     }
     """
-    refresh = kwargs.get("refresh")
-
     analytic = analytic_service.get_analytic(id, as_odm=True)
     if not analytic:
         return not_found(err=f"Analytic {id} does not exist")
