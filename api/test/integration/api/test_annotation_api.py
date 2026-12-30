@@ -47,6 +47,8 @@ def annotation_target(datastore_connection):
     try:
         yield hit_id
     finally:
+        # Deletes by query conflict with documents the test already deleted until the index is refreshed.
+        datastore_connection.annotation.refresh_all()
         datastore_connection.annotation.delete_by_query(f"link.id:{hit_id}")
         datastore_connection.hit.delete(hit_id)
 
