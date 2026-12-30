@@ -62,7 +62,7 @@ def annotations_by_target(
     Args:
         targets: Target type and record ID pairs from one result page.
         user: Reader whose annotation access is enforced by classification and ACL filters.
-        fl: Optional list of annotation fields to include in each result.
+        fl: Annotation fields to include in each result. None includes every field; an empty string includes none.
         ds: Optional datastore override.
 
     Returns:
@@ -101,7 +101,7 @@ def annotations_by_target(
             snapshot_fields.pop("original_version", None)
         data.pop("log", None)
         created = str(data.get("created") or "")
-        if fl:
+        if fl is not None:
             data = _project_annotation_fields(data, fl)
         annotations_by_target.setdefault(key, []).append((created, data))
 
@@ -174,8 +174,8 @@ def split_metadata_fl(fl: str | list[str] | None, target_types: set[str]) -> tup
         target_types: Record types included in the search.
 
     Returns:
-        A tuple of ``(record_fields, annotation_fields)``; either can be None
-        when that side has no explicit projection.
+        A tuple of ``(record_fields, annotation_fields)``. Both are None when no fields were requested.
+        ``annotation_fields`` is an empty string when only record fields were requested.
     """
     if not fl:
         return None, None
@@ -214,5 +214,5 @@ def split_metadata_fl(fl: str | list[str] | None, target_types: set[str]) -> tup
 
     return (
         ",".join(selected_records) or None,
-        ",".join(selected_annotations) or None,
+        ",".join(selected_annotations),
     )

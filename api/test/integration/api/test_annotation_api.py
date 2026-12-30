@@ -476,6 +476,13 @@ def test_annotation_metadata_is_opt_in_filtered_and_supported_for_hits_and_event
         assert projected_hit.status_code == 200, projected_hit.text
         (projected_hit_item,) = projected_hit.json()["api_response"]["items"]
         assert set(projected_hit_item["__annotations"][0]) == {"annotation_id"}
+        record_only_hit = reader.get(
+            hit_search_url,
+            params={"query": f"howler.id:{annotation_target}", "metadata": "annotations", "fl": "howler.id"},
+        )
+        assert record_only_hit.status_code == 200, record_only_hit.text
+        (record_only_item,) = record_only_hit.json()["api_response"]["items"]
+        assert record_only_item["__annotations"] == [{}, {}]
         after_hit_search = reader.get(hit_search_url, params={"query": f"howler.id:{annotation_target}"})
         assert (
             after_hit_search.json()["api_response"]["items"]
