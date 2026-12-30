@@ -2,46 +2,16 @@
 
 ## [4.3.0](https://github.com/CybercentreCanada/howler/compare/api-v4.2.0...api-v4.3.0) (2026-12-30)
 
-
-### Features
-
-* add configurable triggers and add-or-move to case rules ([#894](https://github.com/CybercentreCanada/howler/issues/894)) ([8e15680](https://github.com/CybercentreCanada/howler/commit/8e15680e91d0d1c5ffa1ca6b3f422ecfea00bf8f))
-* **api:** create, read and search single annotations ([#895](https://github.com/CybercentreCanada/howler/issues/895)) ([6810f6a](https://github.com/CybercentreCanada/howler/commit/6810f6a8a3d5cb4575bd0b37db97c4e4dc03e0b2))
-* **api:** replace id-based searches and single-get loops with get/multiget ([#924](https://github.com/CybercentreCanada/howler/issues/924)) ([d657634](https://github.com/CybercentreCanada/howler/commit/d6576340cc634a50398320683b1d2331f549bad8))
-* **api:** replace search-backed ilm lookups with real-time multi-get ([#909](https://github.com/CybercentreCanada/howler/issues/909)) ([cfe9693](https://github.com/CybercentreCanada/howler/commit/cfe96930afb7d241a8339e95eea79b621f44f57b))
-* send notification on hit assignment ([#940](https://github.com/CybercentreCanada/howler/issues/940)) ([6e9e436](https://github.com/CybercentreCanada/howler/commit/6e9e436c464445401908190bbe6b62c151aeb9ff))
-
-
-### Bug Fixes
-
-* **api:** delete elasticsearch resources after each test run ([#947](https://github.com/CybercentreCanada/howler/issues/947)) ([c0f09de](https://github.com/CybercentreCanada/howler/commit/c0f09dee024371e5d90cbd0d300c32d7dc5a3336))
-* **api:** handle elasticsearch 8 errors in datastore retries and searches ([ea2fda1](https://github.com/CybercentreCanada/howler/commit/ea2fda16ee2b22f0c4feeb114e2c3d313ec54480)), refs [#880](https://github.com/CybercentreCanada/howler/issues/880)
-* **api:** handle missing records from service getters ([#970](https://github.com/CybercentreCanada/howler/issues/970)) ([4e75318](https://github.com/CybercentreCanada/howler/commit/4e753180fe316507394ff139151e6572f7018463))
-* **api:** move case item classification filtering into search policy ([#936](https://github.com/CybercentreCanada/howler/issues/936)) ([a5961d7](https://github.com/CybercentreCanada/howler/commit/a5961d71a43778f15587908569584415ec7fddb7))
-* **api:** move case item classification filtering into search policy ([#939](https://github.com/CybercentreCanada/howler/issues/939)) ([a5961d7](https://github.com/CybercentreCanada/howler/commit/a5961d71a43778f15587908569584415ec7fddb7))
-* **api:** pass eql access control via filters ([#937](https://github.com/CybercentreCanada/howler/issues/937)) ([aa2d3e7](https://github.com/CybercentreCanada/howler/commit/aa2d3e7391f7159b94e1ced9901c95a5aa92d069))
-* **api:** pass eql access control via filters ([#941](https://github.com/CybercentreCanada/howler/issues/941)) ([aa2d3e7](https://github.com/CybercentreCanada/howler/commit/aa2d3e7391f7159b94e1ced9901c95a5aa92d069))
-* **api:** retry correlation link conflicts ([#900](https://github.com/CybercentreCanada/howler/issues/900)) ([2a4c5b1](https://github.com/CybercentreCanada/howler/commit/2a4c5b1e3d39a5c202e820975a05a65a61bb6747))
-* **api:** return false when updating a missing ILM document ([#949](https://github.com/CybercentreCanada/howler/issues/949)) ([0544ba8](https://github.com/CybercentreCanada/howler/commit/0544ba80acbb347b650b99c3e4baf7763856d83b))
-* **api:** route ilm bulk overwrites to existing backing indexes ([#950](https://github.com/CybercentreCanada/howler/issues/950)) ([6767152](https://github.com/CybercentreCanada/howler/commit/676715275ec38484c1ae00d2d9f53824c90f0d61)), refs [#914](https://github.com/CybercentreCanada/howler/issues/914)
-* **api:** send a single hit event on hit update ([#955](https://github.com/CybercentreCanada/howler/issues/955)) ([de7cb12](https://github.com/CybercentreCanada/howler/commit/de7cb1225bcfbae37d0aa6d079ff738cd27e70dd)), refs [#954](https://github.com/CybercentreCanada/howler/issues/954)
-
-
-### Performance Improvements
-
-* **api:** make escollection.get default to no-retry reads ([#945](https://github.com/CybercentreCanada/howler/issues/945)) ([62f141d](https://github.com/CybercentreCanada/howler/commit/62f141dd8a0849cbf1bee15b1acd0b9b3684f54a))
-
-
-### Code Refactoring
-
-* **api:** remove get_if_exists ([#946](https://github.com/CybercentreCanada/howler/issues/946)) ([0f4c52a](https://github.com/CybercentreCanada/howler/commit/0f4c52aaa594d0cad899ecc873b6b89d14d35f78))
-* **api:** remove or justify type ignores hidden from ty ([111be28](https://github.com/CybercentreCanada/howler/commit/111be2819b0b7f03e84f4dffc28b6fe77450df24)), refs [#880](https://github.com/CybercentreCanada/howler/issues/880)
-
-
-### Tests
-
-* **api:** assert on saved state with an in-memory fake datastore ([#943](https://github.com/CybercentreCanada/howler/issues/943)) ([68e75b7](https://github.com/CybercentreCanada/howler/commit/68e75b7f0edb06940f0b69077580bc5c6812e359))
-* **api:** consolidate redundant tests and speed up action tests ([#927](https://github.com/CybercentreCanada/howler/issues/927)) ([a9f2d78](https://github.com/CybercentreCanada/howler/commit/a9f2d7808b28269e5029c1f2ca365a0d84c9a996))
+- **Classification-Aware Search** _(bugfix)_: Search now enforces case-item classification and access-control filters for EQL queries, preventing results from exposing records or case items a user cannot access ([#936](https://github.com/CybercentreCanada/howler/pull/936), [#939](https://github.com/CybercentreCanada/howler/pull/939), [#937](https://github.com/CybercentreCanada/howler/pull/937), [#941](https://github.com/CybercentreCanada/howler/pull/941)).
+- **Individual Annotation API** _(new feature)_: Added authenticated support to create, retrieve, and search individual annotations, with permission checks to protect annotation content ([#895](https://github.com/CybercentreCanada/howler/pull/895)).
+- **Case Rule Triggers and Moves** _(new feature)_: Case rules can now select which events trigger evaluation and move an existing hit or event when its rendered destination changes, keeping case contents aligned with rule results ([#894](https://github.com/CybercentreCanada/howler/pull/894)).
+- **Hit Assignment Notifications** _(new feature)_: Users now receive a notification when a hit is assigned to them, so assignments are visible without repeatedly checking the hit ([#940](https://github.com/CybercentreCanada/howler/pull/940)).
+- **ILM Document Updates** _(bugfix)_: ILM lookups now use real-time multi-get, missing-document updates return `false`, and bulk overwrites target the existing backing index to avoid duplicate documents ([#909](https://github.com/CybercentreCanada/howler/pull/909), [#949](https://github.com/CybercentreCanada/howler/pull/949), [#950](https://github.com/CybercentreCanada/howler/pull/950)).
+- **Missing Record Responses** _(bugfix)_: Service endpoints now return `404` when a record disappears during a request instead of producing a `500` or a successful response with a null body ([#970](https://github.com/CybercentreCanada/howler/pull/970)).
+- **Correlation Link Reliability** _(bugfix)_: Concurrent correlation updates now retry link conflicts and append only missing case IDs, preventing reverse links from being lost ([#900](https://github.com/CybercentreCanada/howler/pull/900)).
+- **Single Hit Update Event** _(bugfix)_: Hit updates now emit one event containing the saved hit and its new version, avoiding duplicate update notifications ([#955](https://github.com/CybercentreCanada/howler/pull/955)).
+- **Elasticsearch 8 Error Handling** _(bugfix)_: Datastore retries and searches now recognize Elasticsearch 8 HTTP errors and safely report errors without a root cause, avoiding failures in error handling.
+- **Datastore Read Efficiency** _(backend improvement)_: Service lookups now batch document retrieval, while ordinary `get` reads return missing records immediately instead of retrying, reducing request overhead and latency ([#924](https://github.com/CybercentreCanada/howler/pull/924), [#945](https://github.com/CybercentreCanada/howler/pull/945)).
 
 ## [4.2.0](https://github.com/CybercentreCanada/howler/compare/api-v4.1.0...api-v4.2.0) (2026-12-17)
 
