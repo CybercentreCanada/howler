@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.0](https://github.com/CybercentreCanada/howler/compare/sync-v0.0.2...sync-v0.1.0) (2026-12-30)
+
+- **Sync Interval Date Formatting** _(technical update)_: Updated sync interval queries to use the ODM date-format constant directly, keeping generated timestamp ranges consistent with Howler's date format ([#652](https://github.com/CybercentreCanada/howler/pull/652)).
+
 ## [0.0.2](https://github.com/CybercentreCanada/howler/compare/sync-v0.0.1...sync-v0.0.2) (2026-10-08)
 
 
