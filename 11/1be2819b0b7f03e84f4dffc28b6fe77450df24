@@ -1,0 +1,128 @@
+api/howler/api/v1/auth.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 43
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 225
+api/howler/utils/notebook_utils.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 21
+api/howler/api/v1/configs.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 12
+api/howler/api/v1/view.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 19
+api/howler/odm/howler_enum.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 13
+api/howler/api/v1/overview.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 26-28
+api/howler/api/v2/notification.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 13
+api/howler/services/hit_service.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 860
+api/howler/actions/models.py
+  s_54bfe1fbd8620c::t_675d3a9c837836 50
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 231
+api/howler/api/v1/notebook.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 9
+api/howler/datastore/store.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 93,238-246,250,255,259
+api/howler/helper/ws.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 208,246
+api/howler/api/socket.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 9,14,27-32
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 112
+api/howler/api/v1/search.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 23
+api/howler/common/logging/__init__.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 10
+api/howler/api/v1/action.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 24
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 240
+api/howler/services/auth_service.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 465
+api/howler/api/v2/task.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 15
+api/howler/common/swagger.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 69
+api/howler/odm/randomizer.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 474
+api/howler/common/classification.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 752,938,985,1064
+api/howler/remote/datatypes/events.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 7-8,52,68
+api/howler/api/v1/clue.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 17
+api/howler/datastore/support/build.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 78
+api/howler/odm/constants.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 3
+api/howler/utils/compat.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 14
+api/howler/odm/base.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 546
+api/howler/remote/datatypes/__init__.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 216,219
+api/howler/api/v1/help.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 9
+api/howler/utils/str_utils.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 169
+api/howler/api/v1/dossier.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 135,164
+  s_54bfe1fbd8620c::t_d04bacc9cef500 21-23
+api/howler/services/case_service.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 170
+api/howler/odm/helper.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 329
+api/howler/api/__init__.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 26-51,53-55
+  s_54bfe1fbd8620c::t_5cf9cceb0e3ae1 181
+api/howler/api/v2/annotation.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 18-20
+docs/api/plugins.md
+  s_54bfe1fbd8620c::t_d04bacc9cef500 224
+api/howler/api/v1/analytic.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 28
+api/howler/api/v1/template.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 27-29
+api/howler/api/v2/search.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 21
+api/howler/api/v2/fuzzy.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 16
+api/howler/datastore/migrations/case_rule_triggers.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 100
+api/howler/datastore/collection.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 821,1435
+api/howler/api/v2/ingest.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 31
+api/howler/api/v1/user.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 28
+api/howler/api/v1/__init__.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 1,6
+api/howler/api/v2/__init__.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 1,6
+api/howler/api/v2/case.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 25
+api/howler/api/v1/tool.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 24
+api/howler/api/v1/hit.py
+  s_54bfe1fbd8620c::t_d04bacc9cef500 48
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 558-559
+api/howler/app.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 104
+api/howler/odm/models/annotation.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 77,187
+api/howler/services/jwt_service.py
+  s_54bfe1fbd8620c::t_620ddb9995ecc5 173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "111be2819b0b7f03e84f4dffc28b6fe77450df24",
+  "prompts": {},
+  "sessions": {
+    "s_54bfe1fbd8620c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d391d21b0ffe5y6ZjLc8JkRE3u",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
