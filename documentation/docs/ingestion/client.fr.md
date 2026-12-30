@@ -13,10 +13,6 @@ interagir programmatiquement avec l'API Howler. Il permet aux développeurs de :
 Le client gère l'authentification, le formatage des requêtes et l'analyse des réponses, ce qui facilite la création
 d'outils et d'intégrations avec Howler.
 
-> **Champ obsolète :** `howler.score` est l'ancien score d'enrichissement. Il reste stocké sur les enregistrements
-> ingérés pour assurer la compatibilité ; les nouvelles intégrations devraient utiliser `howler.aim.score` et
-> `howler.aim.tier`, calculés à partir des annotations.
-
 Le package est publié sur [PyPI](https://pypi.org/project/howler-client/) et le code source se trouve dans le
 dossier `client/` du [monorepo Howler](https://github.com/CybercentreCanada/howler).
 

@@ -247,8 +247,7 @@ const ViewComposer: FC = () => {
 
       setTitle(_view.title ?? '');
       setAdvanceOnTriage(_view.settings?.advance_on_triage ?? false);
-      const display = _view.settings?.display;
-      setDisplayType(display === 'grid' ? 'grid' : 'list');
+      setDisplayType(_view.settings?.display ?? 'list');
       setType(_view.type!);
 
       const loadedQuery = _view.query || DEFAULT_QUERY;

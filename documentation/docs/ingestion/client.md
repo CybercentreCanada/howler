@@ -13,10 +13,6 @@ programmatically interacting with the Howler API. It allows developers to:
 The client handles authentication, request formatting, and response parsing, making it easy to build tools and
 integrations with Howler.
 
-> **Deprecated field:** `howler.score` is the legacy enrichment score. It remains stored on ingested records for
-> backward compatibility; new integrations should use the annotation-derived `howler.aim.score` and
-> `howler.aim.tier` values.
-
 The package is published on [PyPI](https://pypi.org/project/howler-client/) and the source code is located in the
 `client/` folder of the [Howler monorepo](https://github.com/CybercentreCanada/howler).
 
