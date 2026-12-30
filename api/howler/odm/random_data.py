@@ -28,6 +28,7 @@ import yaml
 from pydantic import ValidationError
 
 from howler.common import loader
+from howler.common.exceptions import HowlerRuntimeError
 from howler.common.logging import get_logger
 from howler.config import config
 from howler.datastore.howler_store import HowlerDatastore
@@ -37,11 +38,14 @@ from howler.helper.oauth import VALID_CHARS
 from howler.odm.base import Keyword
 from howler.odm.helper import generate_useful_case, generate_useful_dossier, generate_useful_event, generate_useful_hit
 from howler.odm.models.action import Action
-from howler.odm.models.analytic import Analytic, Comment, Notebook, TriageOptions
+from howler.odm.models.analytic import Analytic, AnalyticAimProfileOverride, Comment, Notebook, TriageOptions
+from howler.odm.models.annotation import Annotation
+from howler.odm.models.case import CaseEnrichment, CaseLog
 from howler.odm.models.dossier import Dossier
 from howler.odm.models.ecs.event import EVENT_CATEGORIES
 from howler.odm.models.hit import Hit
 from howler.odm.models.howler_data import Assessment, Escalation, Scrutiny, Status
+from howler.odm.models.log import Log
 from howler.odm.models.overview import Overview
 from howler.odm.models.pivot import Pivot
 from howler.odm.models.template import Template
@@ -504,6 +508,7 @@ def create_views(ds: HowlerDatastore):
             "title": "CMT Hits",
             "query": "howler.analytic:cmt.*",
             "type": "global",
+            "settings": {"display": "grid", "columns": [{"field": "timestamp", "width": 120}]},
             **_get_ownership_data(users, "admin"),
         }
     )
@@ -525,6 +530,7 @@ def create_views(ds: HowlerDatastore):
                 "title": get_random_word(),
                 "query": query,
                 "type": "global",
+                "settings": {"display": "grid", "columns": [{"field": "timestamp", "width": 120}]},
                 **_get_ownership_data(users, owner),
             }
         )
@@ -659,9 +665,19 @@ def create_annotations(ds: HowlerDatastore, num_annotations: int = 20, *, hit_qu
     hits = ds.hit.search(hit_query, rows=num_annotations, fl="howler.id", as_obj=False)["items"]
     for hit in hits:
         hit_id = hit["howler"]["id"]
-        annotation_service.create_annotation(
+        annotation_data, version = annotation_service.create_annotation(
             {
                 "link": choice([f"$hit:{hit_id}", f"$hit:{hit_id}:message"]),
+                "context": "Synthetic annotation context",
+                "entity": {"persona": "organization", "name": "Example organization"},
+                "descriptor": {
+                    "scope": "technique",
+                    "title": "Synthetic descriptor",
+                    "code": "EXAMPLE-001",
+                    "framework": "Example",
+                    "version": "1",
+                    "definition": "Synthetic descriptor for generated API type samples.",
+                },
                 "rationale": f"Sample annotation: {get_random_word()}",
                 "opinion": {
                     "criteria": "behaviour",
@@ -669,11 +685,45 @@ def create_annotations(ds: HowlerDatastore, num_annotations: int = 20, *, hit_qu
                     "factor": get_random_word(),
                     "rating": {"sign": choice(["concern", "assurance"]), "scale": randint(1, 5)},
                 },
-                "source": {"method": "routine", "name": "Random data"},
+                "efficacy": {"outcome": "unknown"},
+                "presentation": {
+                    "style": ["bold"],
+                    "icon": "mdi:tag",
+                    "link": "https://example.test/annotation",
+                    "tooltip": "Synthetic presentation",
+                },
+                "source": {"method": "routine", "name": "Random data", "details": {"seed": "random_data"}},
             },
             user=SYSTEM_USER,
             ds=ds,
         )
+        annotation_id = annotation_data["annotation_id"]
+        annotation = ds.annotation.get(annotation_id)
+        if annotation is None:
+            raise HowlerRuntimeError(f"Created annotation {annotation_id} could not be read back")
+
+        annotation_data = annotation.as_primitives()
+        verdicts = cast(list[dict[str, Any]], annotation_data.get("verdicts") or [])
+        verdicts.append(
+            {
+                "vote": "support",
+                "voter": "admin",
+                "rationale": "Synthetic seed vote",
+                "outdated": False,
+            }
+        )
+
+        logs = cast(list[dict[str, Any]], annotation_data.get("log") or [])
+        logs.append(
+            {
+                "timestamp": datetime.now().isoformat(),
+                "user": SYSTEM_USER.uname,
+                "explanation": "Synthetic annotation seed",
+            }
+        )
+        annotation_data["verdicts"] = verdicts
+        annotation_data["log"] = logs
+        ds.annotation.save(annotation_id, Annotation(annotation_data), version=version)
     ds.annotation.commit()
 
 
@@ -686,12 +736,57 @@ def wipe_annotations(ds: HowlerDatastore):
     ds.annotation.wipe()
 
 
+def _seed_analytic_aim_fields(analytic: Analytic) -> None:
+    """Populate the optional AIM profile and log fields used by live schema generation."""
+    analytic.aim_profile = AnalyticAimProfileOverride(
+        {
+            "score_thresholds": [13.0, 25.0, 41.0, 58.0, 82.0],
+            "ambiguity_thresholds": [13.0, 25.0, 41.0, 58.0, 82.0],
+            "efficacy": "latest",
+        }
+    )
+    analytic.log = [
+        Log(
+            {
+                "timestamp": datetime.now().isoformat(),
+                "user": analytic.owner or SYSTEM_USER.uname,
+                "explanation": "Synthetic analytic seed",
+            }
+        )
+    ]
+
+
 def create_cases(ds: HowlerDatastore, num_cases: int = 5):
     """Create random cases using references to random alerts and events."""
     generated_case_ids: list[str] = []
+    annotation_ids: list[str] = []
+    for annotation in ds.annotation.search("*:*", rows=1)["items"]:
+        annotation_data = annotation.as_primitives()
+        annotation_id = annotation_data.get("annotation_id")
+        if isinstance(annotation_id, str):
+            annotation_ids.append(annotation_id)
 
     for _ in range(num_cases):
         case = generate_useful_case(ds, generated_case_ids)
+        case_item_id = case.items[0].id if case.items else get_random_string()
+        case.enrichments = [
+            CaseEnrichment(
+                {
+                    "item": case_item_id,
+                    "annotations": annotation_ids or [get_random_string()],
+                }
+            )
+        ]
+        case.log = [
+            *(case.log or []),
+            CaseLog(
+                {
+                    "timestamp": datetime.now().isoformat(),
+                    "user": SYSTEM_USER.uname,
+                    "explanation": "Synthetic case seed",
+                }
+            ),
+        ]
 
         case = run_modifications("case", case)
 
@@ -735,6 +830,7 @@ def create_analytics(ds: HowlerDatastore, num_analytics: int = 10):
     users = [user.uname for user in ds.user.search("*:*")["items"]]
 
     for analytic in ds.analytic.search("*:*")["items"]:
+        _seed_analytic_aim_fields(analytic)
         for detection in analytic.detections:
             analytic.comment.append(
                 Comment(
@@ -782,6 +878,7 @@ def create_analytics(ds: HowlerDatastore, num_analytics: int = 10):
         a.rule = None
         a.rule_crontab = None
         a.rule_type = None
+        _seed_analytic_aim_fields(a)
 
         cast(TriageOptions, a.triage_settings).valid_assessments = list(
             set(random.sample(assessments, counts=([3] * len(assessments)), k=random.randint(1, len(assessments) * 3)))
@@ -794,6 +891,7 @@ def create_analytics(ds: HowlerDatastore, num_analytics: int = 10):
     for rule_type in ["lucene", "eql", "sigma"]:
         a = random_model_obj(cast(Any, Analytic))
         a.rule_type = rule_type
+        _seed_analytic_aim_fields(a)
         a.name = " ".join([get_random_word().capitalize() for _ in range(random.randint(1, 3))])
         a.detections = ["Rule"]
         a.owner = random.choice(users)

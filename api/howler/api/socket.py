@@ -150,6 +150,21 @@ def connect(  # noqa: C901
         logger.debug("Sending hit update: %s", hit_id)
         send_ws_event(ws, "hits", data)
 
+    def send_event(data: dict[str, Any]):
+        """Send an access-controlled event update to the websocket client."""
+        reader = require_current_reader(ws, current_reader, required_type)
+        if reader is None:
+            return
+        event_data = data["event"]
+        event_id = event_data.get("howler", {}).get("id")
+        if not _can_read_document(
+            reader, event_data.get("classification"), lambda: datastore().event, event_id, data.get("version")
+        ):
+            return
+
+        logger.debug("Sending event update: %s", event_id)
+        send_ws_event(ws, "events", data)
+
     def send_broadcast(data: dict[str, str]):
         """Send a broadcast event to the websocket client."""
         if require_current_reader(ws, current_reader, required_type) is None:
@@ -209,7 +224,16 @@ def connect(  # noqa: C901
 
         if not {"user", "admin"}.intersection(reader.type):
             return
-        if not _can_read_document(
+        if data.get("action") == "deleted" and "_authorized_filters" in data:
+            authorized_filters = data["_authorized_filters"]
+            if not isinstance(authorized_filters, list):
+                return
+            if not is_classification_accessible(reader, classification):
+                return
+            custom_access_control = user_service.resolve_custom_access_control(reader)
+            if custom_access_control is not None and custom_access_control not in authorized_filters:
+                return
+        elif not _can_read_document(
             reader,
             classification,
             lambda: datastore().annotation,
@@ -218,7 +242,8 @@ def connect(  # noqa: C901
         ):
             return
 
-        send_ws_event(ws, "annotations", data)
+        event_data = {key: value for key, value in data.items() if key != "_authorized_filters"}
+        send_ws_event(ws, "annotations", event_data)
 
     def send_viewers_update(data: dict[str, Any]):  # pragma: no cover
         """Send a viewer-presence update to the websocket client."""
@@ -234,6 +259,7 @@ def connect(  # noqa: C901
             ws_id,
         )
         comms_service.on("hits", send_hit)
+        comms_service.on("events", send_event)
         comms_service.on("broadcast", send_broadcast)
         comms_service.on("action", send_action)
         comms_service.on("notification", send_notification)
@@ -283,6 +309,7 @@ def connect(  # noqa: C901
     finally:
         logger.debug("%s: Deregistering comms listeners", ws_id)
         comms_service.off("hits", send_hit)
+        comms_service.off("events", send_event)
         comms_service.off("broadcast", send_broadcast)
         comms_service.off("action", send_action)
         comms_service.off("notification", send_notification)

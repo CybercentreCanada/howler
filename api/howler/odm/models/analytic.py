@@ -2,6 +2,7 @@
 
 from howler import odm
 from howler.odm.models.howler_data import Assessment
+from howler.odm.models.log import Log
 
 
 @odm.model(index=True, store=True, description="Comment definition.")
@@ -58,6 +59,17 @@ class Notebook(odm.Model):
     user = odm.Keyword(description="User ID who added the notebook.")
 
 
+@odm.model(  # pyright: ignore[reportUnknownMemberType]
+    index=True,
+    store=True,
+    description="A partial AIM profile override for an analytic.",
+)
+class AnalyticAimProfileOverride(odm.Model):
+    score_thresholds: list[float] | None = odm.Optional(odm.List(odm.Float()))
+    ambiguity_thresholds: list[float] | None = odm.Optional(odm.List(odm.Float()))
+    efficacy: str | None = odm.Optional(odm.Keyword())
+
+
 @odm.model(index=True, store=True, description="Metadata concerning a howler analytic, including configuration.")
 class Analytic(odm.Model):
     analytic_id: str = odm.UUID(description="A UUID for this analytic")
@@ -92,3 +104,5 @@ class Analytic(odm.Model):
         description="Settings for triaging this analytic.",
         default=DEFAULT_TRIAGE,
     )
+    aim_profile: AnalyticAimProfileOverride | None = odm.Optional(odm.Compound(AnalyticAimProfileOverride))
+    log: list[Log] = odm.List(odm.Compound(Log), default=[])

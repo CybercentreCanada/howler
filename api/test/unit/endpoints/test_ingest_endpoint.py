@@ -1,8 +1,8 @@
 """Unit tests for the ingest API endpoint (howler.api.v2.ingest)."""
 
 import uuid
-from typing import cast
-from unittest.mock import MagicMock, patch
+from typing import Any, cast
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 from flask import Flask, Response
@@ -891,7 +891,8 @@ class TestValidateEndpoint:
 class TestOverwrite:
     """Tests for the overwrite endpoint."""
 
-    @patch("howler.api.v2.ingest.INDEXES", {"hit": None})
+    @patch("howler.services.annotation_queue_service.enqueue_targets", Mock())
+    @patch("howler.services.ingest_service.INDEXES", {"hit": None})
     @patch("howler.services.ingest_service.datastore")
     @patch("howler.api.v2.ingest.datastore")
     @patch("howler.security.login.auth_service")
@@ -926,6 +927,106 @@ class TestOverwrite:
                 {"howler.id": "hit-001", "howler.analytic": "B", "event.kind": "alert"},
             )
             assert save.call_args.kwargs["version"] == "v1"
+
+    @pytest.fixture
+    def tier_override(self, request_context: Flask):
+        """Overwrite a hit through the v2 route, backed by a mocked collection."""
+        with (
+            patch("howler.security.login.auth_service") as mock_auth_service,
+            patch("howler.api.v2.ingest.datastore") as mock_ds,
+            patch("howler.services.ingest_service.datastore", mock_ds),
+            patch("howler.services.ingest_service.INDEXES", {"hit": None}),
+            patch("howler.services.ingest_service.post_write_service.record_saved"),
+        ):
+            from howler.api.v2.ingest import overwrite
+
+            user = _build_user()
+            _mock_auth(mock_auth_service, user)
+
+            def overwrite_hit(payload: dict[str, Any]) -> Response:
+                with request_context.test_request_context(
+                    method="PATCH", json=payload, headers={"Authorization": "Bearer ."}
+                ):
+                    return overwrite(index="hit", id="hit-001", user=user)
+
+            yield mock_ds.return_value.__getitem__.return_value, overwrite_hit
+
+    def test_overwrite_applies_override_and_effective_tier_together(self, tier_override, monkeypatch):
+        collection, overwrite_hit = tier_override
+        emit = Mock()
+        monkeypatch.setattr("howler.services.ingest_service.comms_service.emit", emit)
+        aim = {"score": 4, "calculated_tier": 0, "tier": 0}
+        override = {"tier_override": 6, "tier_override_reason": "urgent investigation"}
+        existing = {"howler": {"id": "hit-001", "aim": aim, "log": []}}
+        overridden = {"howler": {"id": "hit-001", "aim": {**aim, **override, "tier": 6}, "log": []}}
+        collection.get.side_effect = [(existing, "v1"), (overridden, "v2"), (overridden, "v2"), (existing, "v3")]
+
+        assert overwrite_hit({"howler": {"aim": override}}).status_code == 200
+        assert overwrite_hit({"howler": {"aim": {"tier_override": None}}}).status_code == 200
+
+        saved, cleared = (call.args[1] for call in collection.save.call_args_list)
+        assert (
+            saved.items()
+            >= {f"howler.aim.{key}": value for key, value in {**aim, **override, "tier": 6}.items()}.items()
+        )
+        assert "urgent investigation" in saved["howler.log"][-1]["explanation"]
+        assert {key: value for key, value in cleared.items() if key.startswith("howler.aim.")} == {
+            f"howler.aim.{key}": value for key, value in aim.items()
+        }
+        assert [call.args for call in emit.call_args_list] == [
+            ("hits", {"hit": overridden, "version": "v2"}),
+            ("hits", {"hit": existing, "version": "v3"}),
+        ]
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            *(
+                {"howler.aim.tier_override": value, "howler.aim.tier_override_reason": "invalid"}
+                for value in (True, 6.0, "6", -1, 7)
+            ),
+            {"howler.aim.tier_override": 6},
+            {"howler": {"aim": {"tier_override": 6, "tier_override_reason": "   "}}},
+            {"howler": {"aim": {"score": 99}}},
+        ],
+    )
+    def test_overwrite_rejects_invalid_override_or_computed_field_change(self, tier_override, payload):
+        collection, overwrite_hit = tier_override
+        existing = {"howler": {"id": "hit-001", "aim": {"score": 4, "calculated_tier": 0, "tier": 0}}}
+        collection.get.return_value = (existing, "v1")
+
+        assert overwrite_hit(payload).status_code == 400
+        collection.save.assert_not_called()
+
+    @patch("howler.api.v1.hit.hit_service.save_hit")
+    @patch("howler.security.login.auth_service")
+    def test_v1_overwrite_rejects_boolean_matching_an_existing_override(
+        self, mock_auth_service, mock_save_hit, request_context: Flask
+    ):
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        record = Hit(
+            {
+                "howler": {
+                    "id": "hit-001",
+                    "analytic": "Test",
+                    "hash": "a",
+                    "aim": {"tier_override": 1, "tier_override_reason": "existing reason", "tier": 1},
+                }
+            }
+        )
+
+        with request_context.test_request_context(
+            method="PUT",
+            json={"howler": {"aim": {"tier_override": True, "tier_override_reason": "existing reason"}}},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v1.hit import overwrite_hit
+
+            result: Response = overwrite_hit("hit-001", user=user, record=record, server_version="v1")
+
+        assert result.status_code == 400
+        mock_save_hit.assert_not_called()
 
     @patch("howler.api.v2.ingest.datastore")
     @patch("howler.security.login.auth_service")

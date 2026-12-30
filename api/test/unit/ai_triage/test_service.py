@@ -326,6 +326,7 @@ def test_save_emits_search_visible_dossier_after_wait_for_refresh(settings, monk
     monkeypatch.setattr(service.hit_service, "get_hit", Mock(return_value=(make_hit(id="hit-1"), version)))
     monkeypatch.setattr(service.hit_service, "datastore", lambda: storage)
     monkeypatch.setattr(service.hit_service.comms_service, "emit", emit)
+    monkeypatch.setattr("howler.services.annotation_queue_service.enqueue_targets", Mock())
 
     assert service.save_ai_lead("hit-1", make_user(), "generated note")
 

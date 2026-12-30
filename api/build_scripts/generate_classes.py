@@ -6,9 +6,10 @@ import re
 import shutil
 import sys
 import textwrap
+from copy import deepcopy
 from os import path
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import requests
 
@@ -32,43 +33,7 @@ log.basicConfig(level=log.INFO)
 # randomized data added to each of the endpoints we want to pull from, so we can validate the model we create.
 API_PATH = "http://localhost:5000/api/v1/"
 
-# We'll try and find the howler client and howler-ui paths this way
-howler_client_default_path = None
-howler_ui_default_path = None
-exclude = [
-    "node_modules",
-    "env",
-    "venv",
-    "pkg",
-    "plugins",
-    "snap",
-    "build",
-    "src",
-    "target",
-    "master_modules",
-]
-
-# Let's walk the user's home directory and find the howler client and howler ui repos
-for root, dirs, files in os.walk(os.environ["HOME"]):
-    # We've found what we needed, stop iteration
-    if howler_client_default_path and howler_ui_default_path:
-        break
-
-    # Remove any unnecessary child folders
-    dirs[:] = [d for d in dirs if (not d.startswith(".") or d == ".git") and d not in exclude]
-
-    # Found the howler ui! Remove child dirs and continue
-    if re.search(r"howler[-_]ui([-_]internal)?$", root) and ".git" in dirs:
-        howler_ui_default_path = root
-        dirs[:] = []
-        continue
-
-    # If this isn't either the howler ui or client, but is a git repo, don't bother checking the child dirs
-    if ".git" in dirs:
-        dirs[:] = []
-        continue
-
-# Where should we place the generated classes?
+# The generator runs from the API package and writes into its sibling UI checkout.
 HOWLER_UI_PATH = (Path(__file__).parent.parent.parent / "ui").resolve()
 TS_GENERATED_PATH = HOWLER_UI_PATH / "src/models/entities/generated"
 
@@ -92,6 +57,14 @@ TYPE_TS_MAPPING = {
     "object": "{ [index: string]: string }",
     "long": "number",
 }
+
+# These JSON-backed fields are decoded by the annotation API. Their stored ES
+# representation and one sampled value do not describe the full response type.
+JSON_VALUE_FIELDS = {
+    ("annotation", "snapshot.original_state"),
+    ("annotation", "source.details"),
+}
+JSON_VALUE_TYPE = "JsonValue"
 
 # This mapping mirrors the above - we use it for type validation on the dummy data.
 TYPE_PYTHON_MAPPING = {
@@ -123,17 +96,21 @@ TS_MEMBER_LIST_TEMPLATE_NOTNULL = "  {}: {}[];"
 TS_IMPORT_TEMPLATE = "import type {{ {name} }} from './{name}';"
 
 
-def generate_structure():  # noqa: C901
+def generate_structure() -> dict[str, Any]:  # noqa: C901
     """Step 1: Generate the type structure based on the ES indexes, and validate it on an example object"""
     headers = {"Authorization": f"Basic {base64.b64encode(b'user:devkey:user').decode('utf-8')}"}
     config_req = requests.get(API_PATH + "configs", headers=headers)
-    indexes: dict[str, dict[str, dict]] = config_req.json()["api_response"]["indexes"]
+    indexes = cast(dict[str, dict[str, dict[str, Any]]], config_req.json()["api_response"]["indexes"])
 
     # This object will actually contain the links between our various generated classes, as well as any primitives
     # in each class.
     structure: dict[str, Any] = dict()
     for index, index_data in indexes.items():
-        validation_req = requests.get(API_PATH + "search/" + index + "/?query=*:*", headers=headers)
+        compound_list_paths = _compound_list_paths(index_data)
+        params = {"query": "*:*"}
+        if index == "annotation":
+            params["fl"] = "*"
+        validation_req = requests.get(API_PATH + "search/" + index + "/", headers=headers, params=params)
 
         if validation_req.status_code == 401:
             log.fatal(
@@ -146,7 +123,7 @@ def generate_structure():  # noqa: C901
             log.fatal("400 when pulling validation data! Response: %s", validation_req.json())
             sys.exit(1)
 
-        validation_list = validation_req.json()["api_response"]["items"]
+        validation_list: list[dict[str, Any]] = validation_req.json()["api_response"]["items"]
 
         if len(validation_list) == 0:
             log.critical("No validation object found for index %s, aborting", index)
@@ -155,7 +132,18 @@ def generate_structure():  # noqa: C901
         validation_obj = next(
             obj
             for obj in validation_list
-            if index in ["user", "template", "overview", "analytic", "view", "action", "dossier", "case"]
+            if index
+            in [
+                "user",
+                "template",
+                "overview",
+                "analytic",
+                "view",
+                "action",
+                "dossier",
+                "case",
+                "annotation",
+            ]
             or obj.get("agent", {}).get("id", False)
         )
         log.debug("  Processing %s", index)
@@ -180,7 +168,8 @@ def generate_structure():  # noqa: C901
             # the validation object. The goal is to keep these in sync so we can easily compare the two and resolve
             # any discrepancies.
             current = structure[index]
-            current_validation = validation_obj
+            current_validation: Any = validation_obj
+            current_path: list[str] = []
 
             indent = "    "
 
@@ -188,6 +177,7 @@ def generate_structure():  # noqa: C901
             while len(fields) > 1:
                 # Starting at the top, and working our way downward.
                 current_field = fields.pop(0)
+                current_path.append(current_field)
 
                 if current.get(current_field, None) is None:
                     # If we haven't initialized this node yet, we'll do so now
@@ -197,16 +187,20 @@ def generate_structure():  # noqa: C901
                 # Descend down the tree we're creating, and the validation object.
                 current = current[current_field]
                 current["__required"] = required or current.get("__required", False)
-                current_validation = current_validation.get(current_field, None)
+                current_validation = (
+                    cast(Any, current_validation).get(current_field) if isinstance(current_validation, dict) else None
+                )
 
                 # The index information returned by the server doesn't actually tell us if intermediate nodes in the
                 # tree are arrays, so we need to check that ourselves.
                 if isinstance(current_validation, list):
                     # We also need to descend into the array, so we can continue validating the types.
-                    current_validation = current_validation[0]
+                    current_validation = current_validation[0] if current_validation else None
 
                     # We'll annotate the structure we are generating with some private context info. Anything starting
                     # with __ we know we can safely ignore later!
+                    current["__list"] = True
+                elif ".".join(current_path) in compound_list_paths and current_validation is None:
                     current["__list"] = True
 
                 indent = indent + "  "
@@ -214,21 +208,22 @@ def generate_structure():  # noqa: C901
             # We've now arrived at the leaf! Time to figure out the types of the primitives, and check that they match
             # the example object we fetched earlier.
             current_field = fields[0]
+            is_json_value_field = (index, key) in JSON_VALUE_FIELDS
 
             # The specification will tell us if the primitive keys are of type list, BUT this can lead to trouble if any
             # of the parent nodes are list as well, as this will be set to true in that case too. So we'll need to
             # verify this using the validation object.
             is_list = index_data[key]["list"]
             is_dict = False
+            current_value: Any
             try:
                 if isinstance(current_validation, list):
-                    current_value = current_validation[0].get(current_field)
+                    current_value = cast(Any, current_validation[0]).get(current_field) if current_validation else None
+                elif isinstance(current_validation, dict):
+                    current_value = cast(Any, current_validation).get(current_field)
                 else:
-                    try:
-                        current_value = current_validation.get(current_field)
-                    except Exception:
-                        log.info("\tMissing value at %s.%s, setting to None.", index, key)
-                        current_value = None
+                    log.info("\tMissing value at %s.%s, setting to None.", index, key)
+                    current_value = None
 
                 if isinstance(current_value, list):
                     # Even though the specification claimed the type isn't list, it actually is. We'll reflect that in
@@ -237,10 +232,9 @@ def generate_structure():  # noqa: C901
                     try:
                         current_value = current_value[0]
                     except IndexError:
-                        current_value = TYPE_PYTHON_MAPPING[index_data[key]["type"]]()
-                else:
-                    # Even though the specification claimed the type is list, it actually isn't. We'll reflect that in
-                    # the generated class.
+                        current_value = None if is_json_value_field else TYPE_PYTHON_MAPPING[index_data[key]["type"]]()
+                elif current_value is not None or current.get("__list", False):
+                    # Preserve mapping metadata for missing fields unless a parent list makes it ambiguous.
                     is_list = False
 
                 if isinstance(current_value, dict):
@@ -255,8 +249,10 @@ def generate_structure():  # noqa: C901
                     # apikeys currently doesn't work, but we shouldn't really care about them, so we can skip
                     if key == "apikeys":
                         continue
+                    if not is_json_value_field:
+                        raise
 
-                if current_value is not None:
+                if current_value is not None and not is_json_value_field:
                     assert isinstance(
                         current_value,
                         python_type,
@@ -270,11 +266,14 @@ def generate_structure():  # noqa: C901
             # Get the corresponding Typescript type, and make it an array if necessary
             ts_field_type = TYPE_TS_MAPPING[index_data[key]["type"]]
 
-            if is_dict and index_data[key]["type"] != "object":
-                ts_field_type = f"{{ [index: string]: {ts_field_type} }}"
+            if is_json_value_field:
+                ts_field_type = JSON_VALUE_TYPE
+            else:
+                if is_dict and index_data[key]["type"] != "object":
+                    ts_field_type = f"{{ [index: string]: {ts_field_type} }}"
 
-            if is_list:
-                ts_field_type = f"{ts_field_type}[]"
+                if is_list:
+                    ts_field_type = f"{ts_field_type}[]"
 
             # We're done processing this leaf! Onto the next
             current[current_field] = {
@@ -287,22 +286,104 @@ def generate_structure():  # noqa: C901
     return structure
 
 
-def dedupe_objects(names, structure, existing_classes):
+def _compound_list_paths(index_data: dict[str, dict[str, Any]]) -> set[str]:
+    """Infer missing compound-list nodes without confusing a compound of lists for a list."""
+    descendants: dict[str, list[bool]] = {}
+    for field_path, field_data in index_data.items():
+        parts = field_path.split(".")
+        for depth in range(1, len(parts)):
+            parent = ".".join(parts[:depth])
+            descendants.setdefault(parent, []).append(bool(field_data.get("list", False)))
+
+    candidates = {
+        parent
+        for parent, child_list_flags in descendants.items()
+        if len(child_list_flags) > 1 and all(child_list_flags)
+    }
+    for parent in candidates.copy():
+        child_names = {
+            descendant.removeprefix(f"{parent}.").split(".", 1)[0]
+            for descendant in descendants
+            if descendant.startswith(f"{parent}.")
+        }
+        if child_names and all(f"{parent}.{child}" in candidates for child in child_names):
+            candidates.remove(parent)
+
+    return candidates
+
+
+def _merge_model_structures(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
+    """Merge two compatible model trees, making fields absent from either side optional."""
+    if "__ts_field_type" in left or "__ts_field_type" in right:
+        if "__ts_field_type" not in left:
+            merged = deepcopy(right)
+            merged["__required"] = False
+            return merged
+        if "__ts_field_type" not in right:
+            merged = deepcopy(left)
+            merged["__required"] = False
+            return merged
+
+        merged = deepcopy(left)
+        if left["__ts_field_type"] != right["__ts_field_type"]:
+            merged["__ts_field_type"] = f"{left['__ts_field_type']} | {right['__ts_field_type']}"
+        merged["__required"] = bool(left.get("__required") and right.get("__required"))
+        return merged
+
+    merged: dict[str, Any] = {}
+    for key in dict.fromkeys([*left.keys(), *right.keys()]):
+        if key.startswith("__"):
+            continue
+        if key in left and key in right:
+            merged[key] = _merge_model_structures(left[key], right[key])
+        else:
+            merged[key] = deepcopy(left[key] if key in left else right[key])
+            merged[key]["__required"] = False
+
+    merged["__required"] = bool(left.get("__required") and right.get("__required"))
+    if left.get("__list") or right.get("__list"):
+        merged["__list"] = bool(left.get("__list") and right.get("__list"))
+    return merged
+
+
+def _merge_hit_and_event_howler(structure: dict[str, Any]) -> None:
+    """Give hits and events a common Howler interface for shared UI record consumers."""
+    hit_structure = cast(dict[str, Any], structure.get("hit", {}))
+    event_structure = cast(dict[str, Any], structure.get("event", {}))
+    hit_howler = cast(dict[str, Any] | None, hit_structure.get("howler"))
+    event_howler = cast(dict[str, Any] | None, event_structure.get("howler"))
+    if not isinstance(hit_howler, dict) or not isinstance(event_howler, dict):
+        return
+
+    merged_howler = _merge_model_structures(hit_howler, event_howler)
+    event_structure["howler"] = deepcopy(merged_howler)
+    # Clue is a runtime record extension for the shared hit/event UI record shape.
+    if "clue" in hit_structure and "clue" not in event_structure:
+        event_clue = deepcopy(hit_structure["clue"])
+        event_clue["__required"] = False
+        event_structure["clue"] = event_clue
+
+
+def dedupe_objects(names: list[str], structure: dict[str, Any], existing_classes: dict[str, dict[str, Any]]) -> None:
     """Step 2: Look for any duplicate classes and remove them, preserving the reference"""
     # This is a primitive type definition, we don't want to mess with this stuff
     if len(names) > 0 and "__ts_field_type" in structure:
         return None
 
     if len(names) > 0:
+        class_key = names[-1]
+        if structure.get("__list", False) and class_key.lower() not in ["antivirus"]:
+            class_key = re.sub(r"(.+)s$", r"\1", class_key)
+
         # If we have two models with the same name but different types, one will need to be renamed
         # This can likely be made more efficient and remove duplicate classes that *don't* share a name, but for now we
         # just want to avoid conflicts!
-        if names[-1] in existing_classes:
+        if class_key in existing_classes:
             # We need to pop this property if it exists, so equality checks work
-            existing_names = existing_classes[names[-1]].pop("__name")
+            existing_names = existing_classes[class_key].pop("__name")
 
             # Luckily, we are working with pretty basic types so a simple == will check deep equality correctly.
-            if existing_classes[names[-1]] == structure:
+            if existing_classes[class_key] == structure:
                 log.debug("Model Match: {} and {}".format(".".join(names), existing_names))
 
                 # If a class doesn't need to be generated (since it's a duplicate) we simply skip the rest of the
@@ -317,10 +398,10 @@ def dedupe_objects(names, structure, existing_classes):
                     structure["__class_name"] = names[0] + "_" + names[0]
 
             # Add the property back, if it exists
-            existing_classes[names[-1]]["__name"] = existing_names
+            existing_classes[class_key]["__name"] = existing_names
         else:
             # No class of this name exists yet, so add it
-            existing_classes[names[-1]] = {**structure, "__name": ".".join(names)}
+            existing_classes[class_key] = {**structure, "__name": ".".join(names)}
 
     for entry in list(structure.keys()):
         # Ignore any private fields
@@ -331,7 +412,7 @@ def dedupe_objects(names, structure, existing_classes):
         dedupe_objects([*names, entry], structure[entry], existing_classes)
 
 
-def generate_class_member_and_field(name, structure):
+def generate_class_member_and_field(name: str, structure: dict[str, Any]) -> tuple[str, str]:
     structure_name = structure.get("__class_name", name)
     if structure.get("__list", False) and structure_name.lower() not in ["antivirus"]:
         structure_name = re.sub(r"(.+)s$", r"\1", structure_name)
@@ -350,15 +431,21 @@ def generate_class_member_and_field(name, structure):
     )
 
 
-def generate_primitive_member_and_field(name, structure):
+def generate_primitive_member_and_field(name: str, structure: dict[str, Any]) -> tuple[str, str | None]:
     ts_member_rendered = (
         TS_MEMBER_TEMPLATE_NOTNULL if structure.get("__required", False) else TS_MEMBER_TEMPLATE
     ).format(name, structure["__ts_field_type"])
 
-    return ts_member_rendered, None
+    ts_import_rendered = (
+        TS_IMPORT_TEMPLATE.format(name=JSON_VALUE_TYPE) if structure.get("__ts_field_type") == JSON_VALUE_TYPE else None
+    )
+    if deprecated_description := structure.get("deprecated_description"):
+        ts_member_rendered = f"  /** @deprecated {deprecated_description} */\n{ts_member_rendered}"
+
+    return ts_member_rendered, ts_import_rendered
 
 
-def generate_class(name, structure):
+def generate_class(name: str, structure: dict[str, Any]) -> tuple[str, str | None]:
     # This is one of those special case leaves, a duplicate class. No writing, just generate the reference
     if structure.get("__skip", False):
         return generate_class_member_and_field(name, structure)
@@ -367,7 +454,12 @@ def generate_class(name, structure):
         return generate_primitive_member_and_field(name, structure)
     else:
         # Generate the references for this class
-        values = [generate_class(obj, structure[obj]) for obj in structure.keys() if not obj.startswith("__")]
+        values: list[tuple[str, str | None]] = [
+            generate_class(obj, structure[obj]) for obj in structure.keys() if not obj.startswith("__")
+        ]
+        root_index = cast(str | None, structure.get("__root_index"))
+        if root_index:
+            values.append((TS_MEMBER_TEMPLATE_NOTNULL.format("__index", f"'{root_index}'"), None))
 
         structure_name = structure.get("__class_name", name)
         if structure.get("__list", False) and structure_name.lower() not in ["antivirus"]:
@@ -397,12 +489,14 @@ def generate_class(name, structure):
         return generate_class_member_and_field(name, structure)
 
 
-def generate_api_config_types():
+def generate_api_config_types():  # noqa: C901
     headers = {"Authorization": f"Basic {base64.b64encode(b'user:devkey:user').decode('utf-8')}"}
     config_req = requests.get(API_PATH + "configs", headers=headers).json()["api_response"]
 
     ts_file_name = TS_GENERATED_PATH / "ApiType.d.ts"
     with open(ts_file_name, "w") as file:
+        file.write("import type { ClassificationDefinition } from 'utils/classificationParser';\n\n")
+
         # We handle each field slightly differently. First up is the indexes!
         # This is quite trivial as it is simply a dict of dicts of the same object, repeated.
         # We simply drill down two levels to the dicts for the first entry in the index, and replicate it for all
@@ -411,10 +505,19 @@ def generate_api_config_types():
         indexes = config_req.pop("indexes")
 
         index_fields = "\n".join(
-            [
-                TS_MEMBER_TEMPLATE_NOTNULL.format(k, PYTHON_TS_MAPPING.get(type(v).__name__, "string"))
-                for k, v in indexes["hit"][next(key for key in indexes["hit"].keys())].items()
-            ]
+            TS_MEMBER_TEMPLATE_NOTNULL.format(key, type_name)
+            for key, type_name in (
+                ("default", "boolean"),
+                ("indexed", "boolean"),
+                ("list", "boolean"),
+                ("stored", "boolean"),
+                ("deprecated", "boolean"),
+                ("type", "string"),
+                ("description", "string"),
+                ("regex", "string"),
+                ("values", "string[]"),
+                ("deprecated_description", "string"),
+            )
         )
 
         # First we write the reused type
@@ -437,10 +540,14 @@ def generate_api_config_types():
         # We handle each of these cases
         log.info("Step 4.2: Handling 'lookups' key")
         lookups = config_req.pop("lookups")
-        lookup_members = []
+        lookup_members: list[str] = []
         for lookup_name, lookup_data in lookups.items():
             # "simple" list format (i.e. ["one", "two"])
             if isinstance(lookup_data, list):
+                if not lookup_data:
+                    lookup_members.append(TS_MEMBER_LIST_TEMPLATE_NOTNULL.format(lookup_name, "string"))
+                    continue
+
                 sub_type = type(lookup_data[0]).__name__
 
                 # If there's only a few values in the lookup, we create an enum style list instead
@@ -554,6 +661,12 @@ def generate_api_config_types():
                 "apps: { alt: string; name: string; img_d: string; img_l: string; route: "
                 "string; classification: string }[];",
             )
+            config_type = config_type.replace(
+                "apps: []",
+                "apps: { alt: string; name: string; img_d: string; img_l: string; route: "
+                "string; classification: string }[];",
+            )
+            config_type = re.sub(r"(\w+:\s*)\[\],?", r"\1string[];", config_type)
 
             # Finally, we convert any null values into unknown types.
             config_type = re.sub(r"(.+): null.+", r"\1?: unknown;", config_type)
@@ -563,6 +676,27 @@ def generate_api_config_types():
             config_type = config_type.replace("},", "};")
             config_type = config_type.replace("}\n", "};\n")
             config_type = config_type.replace("[],", "[];")
+
+            if key == "configuration":
+                config_type = re.sub(r"mapping: \{[\s\S]*?\};", "mapping: { [index: string]: string };", config_type)
+                config_type = re.sub(
+                    r"features: \{[\s\S]*?\};",
+                    "features: { [feature: string]: boolean; };",
+                    config_type,
+                )
+                config_type = re.sub(
+                    r"max_apikey_duration_amount: number;",
+                    "max_apikey_duration_amount?: number;",
+                    config_type,
+                )
+                config_type = re.sub(
+                    r"max_apikey_duration_unit: string;",
+                    "max_apikey_duration_unit?: 'seconds' | 'minutes' | 'hours' | 'days' | 'weeks' | 'months' "
+                    "| 'years';",
+                    config_type,
+                )
+            elif key == "c12nDef":
+                config_type = "export interface APIC12Ndef extends ClassificationDefinition {}"
 
             # All done!
             file.write("\n\n" + config_type)
@@ -592,6 +726,11 @@ def run():
     log.info("Step 1: Generate and validate type structure")
     structure = generate_structure()
 
+    _merge_hit_and_event_howler(structure)
+    for root in ("hit", "event", "case"):
+        if root in structure:
+            structure[root]["__root_index"] = root
+
     log.info("Step 2: Deduplicate objects")
     dedupe_objects([], structure, {})
 
@@ -604,6 +743,11 @@ def run():
 
     if TS_GENERATED_PATH and not path.exists(TS_GENERATED_PATH):
         os.mkdir(TS_GENERATED_PATH)
+
+    (TS_GENERATED_PATH / f"{JSON_VALUE_TYPE}.d.ts").write_text(
+        "/**\n * NOTE: This is an auto-generated file. Don't edit this manually.\n */\n"
+        "export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };\n"
+    )
 
     for root in structure.keys():
         generate_class(root, structure[root])

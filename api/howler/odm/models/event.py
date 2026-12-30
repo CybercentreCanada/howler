@@ -5,6 +5,7 @@ from howler.common.logging import get_logger
 from howler.odm.howler_enum import HowlerEnum
 from howler.odm.mixins import DatastoreMixin
 from howler.odm.models.header import Header
+from howler.odm.models.howler_data import AimData
 from howler.odm.models.log import Log
 from howler.odm.models.record import Record
 
@@ -61,7 +62,16 @@ class EventData(odm.Model):
         description="The user specified header of the event.",
     )
     score: float | None = odm.Optional(
-        odm.Float(description="A score assigned by an enrichment to help prioritize triage.", default=0)
+        odm.Float(
+            description="Deprecated enrichment score. Use howler.aim.score; ingested values remain unchanged.",
+            default=0,
+            deprecated=True,
+            deprecated_description="Use howler.aim.score instead.",
+        )
+    )
+    aim: AimData | None = odm.Optional(
+        odm.Compound(AimData),
+        description="Calculated Annotated Insight Model (AIM) score and tier.",
     )
     escalation = odm.Enum(
         values=Escalation,

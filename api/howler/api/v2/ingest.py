@@ -2,7 +2,6 @@ import json
 from typing import Any, Literal, cast
 
 from flask import request
-from mergedeep import Strategy, merge
 
 from howler.api import bad_request, created, forbidden, internal_error, make_subapi_blueprint, no_content, not_found, ok
 from howler.api.v1.utils.etag import add_etag
@@ -13,7 +12,6 @@ from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import DataStoreException
-from howler.datastore.howler_store import INDEXES
 from howler.datastore.operations import OdmHelper, OdmUpdateOperation
 from howler.helper.search import has_access_control
 from howler.odm.models.event import Event
@@ -22,7 +20,6 @@ from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.security.utils import is_classification_accessible, validate_bulk_operation_targets
 from howler.services import event_service, hit_service, ingest_service, post_write_service, user_service
-from howler.utils.dict_utils import flatten
 
 MAX_COMMENT_LEN = 5000
 ALLOWED_INGEST_INDEXES = {"hit", "event"}
@@ -282,6 +279,9 @@ def overwrite(
     Arguments:
     replace => Should lists of values be replaced or merged?
 
+    Unchanged ``howler.aim`` fields may be sent back unchanged. A tier override reason may be edited on its own
+    while an override is active; changing only the reason still updates the record and audit log.
+
     Data Block:
     {
         ...record
@@ -312,36 +312,16 @@ def overwrite(
         return bad_request(err="The JSON payload must be a subset of a valid record.")
 
     try:
-        odm = INDEXES[index]
-        flattened_new_fields = flatten(new_fields, odm=odm)
-        ingest_service.validate_howler_id_unchanged(flattened_new_fields, id)
-
-        # TODO: This is inefficient. We can use elastic's `update` command to just directly patch the document
-        new_record = cast(
-            dict[str, Any],
-            merge(
-                flatten(record, odm=odm),
-                flattened_new_fields,
-                strategy=Strategy.REPLACE
-                if bool(request.args.get("replace", False, type=lambda v: v.lower() == "true"))
-                else Strategy.ADDITIVE,
-            ),
-        )
-
-        if has_access_control(index) and not is_classification_accessible(user, new_record.get("classification")):
-            return bad_request(err=f"Cannot set classification to {new_record.get('classification')}")
-
-        ingest_service.overwrite_record(
-            index,
+        new_record, new_version = ingest_service.overwrite_ingested_record(
+            cast(Literal["hit", "event"], index),
             id,
-            odm(new_record) if odm else new_record,
-            version=server_version,
-            user=user,
+            record,
+            cast(dict[str, Any], new_fields),
+            server_version,
+            user,
+            replace=bool(request.args.get("replace", False, type=lambda v: v.lower() == "true")),
             refresh=refresh,
         )
-
-        new_record, new_version = ds[index].get(id, as_obj=False, version=True)
-
         return ok(new_record), new_version
     except HowlerValueError as e:
         return bad_request(err=e.message)

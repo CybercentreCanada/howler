@@ -1,6 +1,7 @@
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -16,6 +17,8 @@ from howler.odm.models.case import Case, CaseItemTypes
 from howler.odm.models.config import RetentionRule
 from howler.odm.models.hit import Hit
 from howler.odm.randomizer import random_model_obj
+from howler.services import annotation_service
+from howler.utils.uid import get_random_id
 
 
 @pytest.fixture(scope="function")
@@ -260,6 +263,36 @@ def test_retention_rechecks_eligibility_and_treats_wildcard_id_literally(
     assert result.status == "ok" and result.deleted == 1
     assert get_hit_count(ds) == before - 1
     assert ds.hit.get("*") is None and ds.hit.get(extended.howler.id) is not None
+
+
+def test_retention_deletes_annotations_only_for_removed_hits(datastore_connection_no_extra_analytics, monkeypatch):
+    ds = datastore_connection_no_extra_analytics
+    hit_ids = [get_random_id(), get_random_id()]
+    annotation_ids = []
+    for hit_id, event in zip(hit_ids, ({"created": "1900-01-01T00:00:00Z"}, {})):
+        hit = Hit({"howler": {"id": hit_id, "analytic": "Retention test", "hash": "a"}, "event": event})
+        ds.hit.save(hit_id, hit, refresh="wait_for")
+        annotation, _ = annotation_service.create_annotation(
+            {"link": f"$hit:{hit_id}", "rationale": "Note", "source": {"method": "analyst"}},
+            user=ds.user.get("admin"),
+            ds=ds,
+        )
+        annotation_ids.append(annotation["annotation_id"])
+    emit = MagicMock()
+    monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
+
+    try:
+        outcome = retention_cronjob._delete_matching_hits(ds, "event.created:{* TO 1901-01-01}")
+
+        assert outcome.status == "ok" and outcome.deleted == 1
+        assert [ds.annotation.get(key) is None for key in annotation_ids] == [True, False]
+        payloads = [call.args[1] for call in emit.call_args_list]
+        deleted = [event["annotation"]["annotation_id"] for event in payloads if event.get("action") == "deleted"]
+        assert deleted == annotation_ids[:1]
+    finally:
+        for annotation_id, hit_id in zip(annotation_ids, hit_ids):
+            ds.annotation.delete(annotation_id)
+            ds.hit.delete(hit_id)
 
 
 def test_retention_related_rule_cleans_case_across_pages(datastore_connection_no_extra_analytics):

@@ -34,10 +34,9 @@ poetry run python -m build_scripts.cleanup_test_resources
 
 ## The fake datastore
 
-`test/utils/fake_datastore.py` keeps documents in memory for `analytic`, `case`, `event`,
-`hit` and `notification`. Its `get`, `save` and
-`delete` raise the same version conflicts as Elasticsearch does for an index without ILM. Other methods,
-including `multiget` and `exists`, are not implemented.
+`test/utils/fake_datastore.py` keeps documents in memory for `analytic`, `annotation`, `case`, `event`,
+`hit` and `notification`. Its `get`, `multiget`, `save` and `delete` raise the same version conflicts as Elasticsearch
+does for an index without ILM. `exists` is not implemented.
 
 Patch `datastore` in every module that reaches it. Saving a model goes through `howler.odm.mixins`:
 

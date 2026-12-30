@@ -16,7 +16,7 @@ from howler.datastore.operations import OdmHelper
 from howler.odm.models.case import CaseItemTypes
 from howler.odm.models.hit import Hit
 from howler.remote.datatypes import retry_call
-from howler.services import case_service
+from howler.services import annotation_deletion_service, case_service
 from howler.utils.chunk import chunk
 from howler.utils.str_utils import sanitize_lucene_query
 from howler.utils.uid import get_random_id
@@ -230,9 +230,7 @@ def _clean_related_hits(ds: HowlerDatastore, deleted_ids: list[str]) -> None:
 
 def _clean_annotations(ds: HowlerDatastore, deleted_ids: list[str]) -> None:
     """Remove annotations that point at deleted hits."""
-    from howler.services import annotation_service
-
-    annotation_service.delete_target_annotations("hit", deleted_ids, refresh="true", ds=ds)
+    annotation_deletion_service.delete_target_annotations("hit", deleted_ids, refresh="true", ds=ds)
 
 
 def _process_hit_page(

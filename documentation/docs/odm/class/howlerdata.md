@@ -19,7 +19,8 @@
 | severity | Float | Metric decoupled from the value in the detection information. | :material-minus-box-outline: Optional | `None` |
 | volume | Float | Metric decoupled from the value in the detection information. | :material-minus-box-outline: Optional | `None` |
 | confidence | Float | Metric decoupled from the value in the detection information. | :material-minus-box-outline: Optional | `None` |
-| score | Float | A score assigned by an enrichment to help prioritize triage. | :material-minus-box-outline: Optional | `0` |
+| score | Float | Deprecated enrichment score. Use howler.aim.score; ingested values remain unchanged. | :material-minus-box-outline: Optional :material-alert-box-outline: Deprecated - Use howler.aim.score instead. | `0` |
+| aim | [AimData](/howler/odm/class/aimdata) | Calculated Annotated Insight Model (AIM) score and tier. | :material-minus-box-outline: Optional | `None` |
 | status | Enum | Status of the hit.<br>Values:<br>`"in-progress", "on-hold", "open", "resolved"` | :material-checkbox-marked-outline: Yes | `open` |
 | scrutiny | Enum | Level of scrutiny done to this hit.<br>Values:<br>`"inspected", "investigated", "scanned", "surveyed", "unseen"` | :material-checkbox-marked-outline: Yes | `unseen` |
 | escalation | Enum | Level of escalation of this hit.<br>Values:<br>`"alert", "evidence", "hit", "miss"` | :material-checkbox-marked-outline: Yes | `hit` |

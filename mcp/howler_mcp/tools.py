@@ -446,7 +446,8 @@ def register_tools(mcp, api_client: HowlerApiClient):
             howler.assessment: Analyst assessment such as
                 ``false-positive``.
             howler.analytic: Analytic name.
-            howler.score: Numeric hit score.
+            howler.aim.score: Annotation-derived AIM score.
+            howler.score: Deprecated legacy enrichment score, retained on older hits.
             howler.outline.indicators: Indicator values extracted from the
                 hit.
             howler.outline.target: Target values associated with the hit.
@@ -457,7 +458,7 @@ def register_tools(mcp, api_client: HowlerApiClient):
             howler.assignment:user
             howler.analytic:"Password Checker"
             howler.escalation:alert AND event.created:[now-7d TO now]
-            howler.score:[50 TO 100] AND NOT howler.assessment:false-positive
+            howler.aim.score:[50 TO 100] AND NOT howler.assessment:false-positive
             howler.outline.indicators:(example.com OR 1.2.3.4)
 
         If you are unsure which field names are valid, call

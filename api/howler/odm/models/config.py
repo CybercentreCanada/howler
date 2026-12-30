@@ -1,8 +1,9 @@
 # mypy: ignore-errors
 import logging
+import math
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict, YamlConfigSettingsSource
@@ -475,6 +476,78 @@ class ActionQueue(BaseModel):
     batch_timeout: int = Field(default=10, description="Seconds to wait before flushing a partial batch.")
 
 
+class AnnotationQueue(BaseModel):
+    """Annotation queue worker configuration.
+
+    Controls asynchronous annotation staleness checks and their fallback batch size.
+    """
+
+    enabled: bool = Field(default=True, description="Enable the annotation queue worker?")
+    batch_size: int = Field(default=100, description="Max annotation target items per batch.")
+    batch_timeout: int = Field(default=10, description="Seconds to wait before flushing a partial batch.")
+
+
+class AimProfile(BaseModel):
+    """Thresholds and efficacy strategy used to calculate AIM scores and tiers."""
+
+    score_thresholds: list[float] = Field(
+        default_factory=lambda: [13, 25, 41, 58, 82],
+        description="Five increasing score thresholds for tiers 1 through 5.",
+    )
+    ambiguity_thresholds: list[float] = Field(
+        default_factory=lambda: [13, 25, 41, 58, 82],
+        description="Five increasing ambiguity thresholds for tiers 1 through 5.",
+    )
+    efficacy: Literal["latest", "min", "max", "product"] = Field(
+        default="latest",
+        description="How annotation efficacy values combine into the record multiplier.",
+    )
+
+    @field_validator("score_thresholds", "ambiguity_thresholds", mode="before")
+    @classmethod
+    def reject_non_numeric_thresholds(cls, value: Any) -> Any:
+        """Reject booleans and non-numeric values before Pydantic coerces them.
+
+        Args:
+            value: Raw threshold list supplied during profile validation.
+
+        Returns:
+            The unchanged value when it is a list of numeric values or not a list.
+        """
+        if not isinstance(value, list):
+            return value
+
+        thresholds = cast(list[Any], value)
+        if any(isinstance(threshold, bool) or not isinstance(threshold, (int, float)) for threshold in thresholds):
+            raise ValueError("AIM thresholds must contain only numbers")
+        return thresholds
+
+    @field_validator("score_thresholds", "ambiguity_thresholds")
+    @classmethod
+    def validate_thresholds(cls, value: list[float]) -> list[float]:
+        """Validate the number, range, and order of AIM thresholds.
+
+        Args:
+            value: Parsed thresholds for score or ambiguity tiers.
+
+        Returns:
+            The validated threshold list.
+        """
+        if len(value) != 5:
+            raise ValueError("AIM thresholds must contain exactly five values")
+        if any(not math.isfinite(threshold) or threshold < 0 for threshold in value):
+            raise ValueError("AIM thresholds must be finite and non-negative")
+        if any(left >= right for left, right in zip(value, value[1:])):
+            raise ValueError("AIM thresholds must be strictly increasing")
+        return value
+
+
+class AimSettings(BaseModel):
+    """System-wide AIM calculation configuration."""
+
+    default_profile: AimProfile = Field(default_factory=AimProfile)
+
+
 class System(BaseModel):
     """System-level configuration for Howler.
 
@@ -496,6 +569,15 @@ class System(BaseModel):
     "Correlation Worker Configuration"
     action_queue: ActionQueue = ActionQueue()
     "Action Queue Worker Configuration"
+    annotation_bulk_create_limit: int = Field(
+        default=1000,
+        gt=0,
+        description="Maximum number of annotations accepted in one bulk-create request.",
+    )
+    annotation_queue: AnnotationQueue = AnnotationQueue()
+    "Annotation Queue Worker Configuration"
+    aim: AimSettings = AimSettings()
+    "AIM calculation configuration"
 
     @field_validator("encryption_key")
     @classmethod

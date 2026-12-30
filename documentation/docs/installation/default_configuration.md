@@ -158,6 +158,26 @@ mapping:
   url.subdomain: domain
   url.top_level_domain: domain
 system:
+  aim:
+    default_profile:
+      ambiguity_thresholds:
+      - 13.0
+      - 25.0
+      - 41.0
+      - 58.0
+      - 82.0
+      efficacy: latest
+      score_thresholds:
+      - 13.0
+      - 25.0
+      - 41.0
+      - 58.0
+      - 82.0
+  annotation_bulk_create_limit: 1000
+  annotation_queue:
+    batch_size: 100
+    batch_timeout: 10
+    enabled: true
   retention:
     crontab: 0 0 * * *
     enabled: true

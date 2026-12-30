@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from elasticsearch import BadRequestError
 from flask import request
@@ -14,7 +14,7 @@ from howler.datastore.utils import needs_internal_id_for_dossiers, strip_id_fiel
 from howler.helper.search import get_collection, has_access_control
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import hit_service, lucene_service, search_service, user_service
+from howler.services import annotation_projection_service, hit_service, lucene_service, search_service, user_service
 from howler.utils.net_utils import generate_params
 
 SUB_API = "search"
@@ -114,9 +114,21 @@ def search(indexes: str, user: User, **kwargs):  # noqa: C901
 
     metadata = params.pop("metadata", [])
     scroll = params.pop("scroll", None)
+    target_types = {"hit", "event"}.intersection(index_list)
+    annotation_fl = None
+    requested_fl = params.get("fl")
+    if "annotations" in metadata and target_types:
+        fields = cast(list[Any], requested_fl if isinstance(requested_fl, list) else [requested_fl])
+        if all(isinstance(field, str) for field in fields):
+            params["fl"], annotation_fl = annotation_projection_service.split_metadata_fl(
+                cast(str | list[str], requested_fl), target_types
+            )
 
     try:
-        strip_internal_id = "hit" in index_list and needs_internal_id_for_dossiers(params.get("fl"), metadata)
+        has_annotation_metadata = "annotations" in metadata and bool(target_types)
+        strip_internal_id = has_annotation_metadata or (
+            "hit" in index_list and needs_internal_id_for_dossiers(params.get("fl"), metadata)
+        )
         if strip_internal_id:
             params["include_id"] = True
         if params.get("deep_paging_id") is not None:
@@ -124,7 +136,9 @@ def search(indexes: str, user: User, **kwargs):  # noqa: C901
         else:
             result = search_service.search(indexes, query, user=user, **params)
 
-        if metadata and "hit" in index_list:
+        if has_annotation_metadata:
+            hit_service.augment_metadata(result["items"], metadata, user, fl=annotation_fl, target_types=target_types)
+        elif metadata and "hit" in index_list:
             hit_service.augment_metadata(result["items"], metadata, user)
 
         strip_id_field(result["items"], enabled=strip_internal_id)

@@ -4,6 +4,7 @@
 export interface Related {
   hash?: string[];
   hosts?: string[];
+  /** @deprecated related.ids should be used instead of related.id. */
   id?: string;
   ids?: string[];
   ip?: string[];

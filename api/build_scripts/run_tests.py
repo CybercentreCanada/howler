@@ -117,6 +117,7 @@ def main():  # noqa: C901
             "TESTING": "true",
             "HWL_START_BACKGROUND_SERVICES": "false",
             "HWL_CORRELATION_QUEUE_NAME": f"howler.ingestion_queue.test.{run_id}",
+            "HWL_ANNOTATION_QUEUE_NAME": f"howler.annotation_queue.test.{run_id}",
         }
 
         if coverage_enabled:

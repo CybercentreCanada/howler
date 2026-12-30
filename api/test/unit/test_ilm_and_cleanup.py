@@ -8,7 +8,7 @@ from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import DataStoreException
 from howler.odm.models.case import CaseItemTypes
 from howler.odm.models.config import ILMIndexConfig
-from howler.services import annotation_service, hit_service
+from howler.services import annotation_deletion_service, hit_service
 
 
 @pytest.fixture(autouse=True)
@@ -95,7 +95,7 @@ def test_delete_hits_cleans_annotations_only_for_confirmed_deletions(monkeypatch
     datastore.hit.delete.side_effect = lambda hit_id, **_kwargs: hit_id in deleted_ids
     cleanup = MagicMock()
     monkeypatch.setattr(hit_service, "datastore", lambda: datastore)
-    monkeypatch.setattr(annotation_service, "delete_target_annotations", cleanup)
+    monkeypatch.setattr(annotation_deletion_service, "delete_target_annotations", cleanup)
 
     assert hit_service.delete_hits({"hit-failed", "hit-success"}, refresh="wait_for") is expected
 
@@ -119,7 +119,7 @@ def test_delete_hits_cleans_confirmed_deletions_when_a_later_step_fails(monkeypa
         datastore.hit.update_by_query.side_effect = RuntimeError("update_by_query failed")
     cleanup = MagicMock(side_effect=cleanup_error)
     monkeypatch.setattr(hit_service, "datastore", lambda: datastore)
-    monkeypatch.setattr(annotation_service, "delete_target_annotations", cleanup)
+    monkeypatch.setattr(annotation_deletion_service, "delete_target_annotations", cleanup)
 
     with pytest.raises(RuntimeError, match=f"{failing_call} failed"):
         hit_service.delete_hits({"hit-1", "hit-2"})
@@ -199,7 +199,7 @@ def test_ingest_delete_cleans_annotations_only_for_confirmed_deletions(monkeypat
     cleanup = MagicMock()
     monkeypatch.setattr(ingest_api, "datastore", lambda: ds)
     monkeypatch.setattr(ingest_api.user_service, "resolve_user_access_control", resolver)
-    monkeypatch.setattr(annotation_service, "delete_target_annotations", cleanup)
+    monkeypatch.setattr(annotation_deletion_service, "delete_target_annotations", cleanup)
 
     with (
         patch("howler.security.login.auth_service") as auth_service,

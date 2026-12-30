@@ -37,6 +37,7 @@ def _build_request(test_client, endpoint: str, method: str, data: str, refresh: 
 def _external_hit_payload(hit: Hit) -> dict[str, Any]:
     payload = hit.as_primitives()
     payload.pop("__index", None)
+    payload["howler"].pop("aim", None)
     return payload
 
 

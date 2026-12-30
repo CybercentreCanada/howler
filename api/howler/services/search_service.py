@@ -33,7 +33,7 @@ from howler.datastore.utils import (
 )
 from howler.helper.search import INDEX_MAP, get_collection, get_default_sort, has_access_control
 from howler.odm.models.user import User
-from howler.services import annotation_service, case_service, user_service
+from howler.services import annotation_link_service, annotation_projection_service, case_service, user_service
 from howler.utils.indexes import get_logical_index_name, normalize_indexes
 
 DEFAULT_OFFSET = 0
@@ -55,7 +55,7 @@ def _decode_annotation(item: dict[str, Any]) -> None:
         item: Annotation search item to update in place.
     """
     present = {block: item[block] for block in ("snapshot", "source") if isinstance(item.get(block), dict)}
-    annotation_service.serialize_details(present)
+    annotation_link_service.serialize_details(present)
 
 
 def _filter_case_items(item: dict[str, Any], user_classification: str | None) -> None:
@@ -85,7 +85,7 @@ class SearchPolicy:
 
 SEARCH_POLICIES: dict[str, SearchPolicy] = {
     "annotation": SearchPolicy(
-        default_excludes=annotation_service.SEARCH_DETAIL_FIELDS,
+        default_excludes=annotation_projection_service.SEARCH_DETAIL_FIELDS,
         whole_fields=frozenset({"log"}),
         format_item=_decode_annotation,
     ),

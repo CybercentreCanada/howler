@@ -7,13 +7,19 @@ from howler.common.exceptions import HowlerValueError, InvalidClassification, No
 from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import VersionConflictException
+from howler.odm.models.annotation import Annotation
 from howler.odm.models.user import User
-from howler.services import annotation_service, user_service
-from howler.services.annotation_service import (
-    _classification,
+from howler.services import (
+    annotation_deletion_service,
+    annotation_queue_service,
+    annotation_service,
+    user_service,
+)
+from howler.services.annotation_link_service import (
     capture_value,
     is_stale,
     normalize_link,
+    validate_classification,
     validate_descriptor,
 )
 
@@ -265,11 +271,26 @@ def _create_ds(*target_reads, saves=("v1",)):
     return ds
 
 
+def _stored(annotation_id="ann-1"):
+    return {
+        "annotation_id": annotation_id,
+        "link": {"type": "hit", "id": "hit-1", "ref": "$hit:hit-1"},
+        "classification": CLASSIFICATION.UNRESTRICTED,
+    }
+
+
 @pytest.fixture
-def emit_mock(monkeypatch):
+def emit_mock(monkeypatch, enqueue_mock):
     emit = MagicMock()
     monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
     return emit
+
+
+@pytest.fixture
+def enqueue_mock(monkeypatch):
+    enqueue = MagicMock()
+    monkeypatch.setattr(annotation_queue_service, "enqueue_targets", enqueue)
+    return enqueue
 
 
 WHOLE_HIT = {"link": "$hit:target1", "rationale": "A note", "source": {"method": "analyst"}}
@@ -286,7 +307,7 @@ def test_classification_rejects_disjoint_release_groups_as_field_error(monkeypat
     monkeypatch.setattr(CLASSIFICATION, "max_classification", _disjoint)
 
     with pytest.raises(HowlerValueError) as error:
-        _classification("TLP:A//REL TO D2", "TLP:A//REL TO D1", _analyst())
+        validate_classification("TLP:A//REL TO D2", "TLP:A//REL TO D1", _analyst())
     assert error.value.message == "classification: Incompatible release groups"
 
 
@@ -325,17 +346,58 @@ def test_create_annotation_marks_concurrently_modified_target_stale_before_emit(
     emit_mock.assert_called_once_with("annotations", {"action": "created", "annotation": result, "version": "v2"})
 
 
-def test_create_annotation_does_not_emit_fresh_state_if_staleness_save_conflicts(emit_mock):
-    """A stale-state version conflict must not emit the initially fresh annotation."""
+@pytest.mark.parametrize("queue_error", [None, RuntimeError("annotation worker down")])
+def test_create_annotation_enqueues_its_target_once_and_tolerates_queue_failures(emit_mock, enqueue_mock, queue_error):
+    enqueue_mock.side_effect = queue_error
+    ds = _create_ds((_target(message="before"), "target-v1"), _target(message="before"))
+
+    result, version = annotation_service.create_annotation(FIELD_HIT, user=_analyst(), ds=ds)
+
+    assert result["annotation_id"]
+    assert version == "v1"
+    enqueue_mock.assert_called_once_with([{"type": "hit", "id": "target1"}])
+    ds.annotation.save.assert_called_once()
+    emit_mock.assert_called_once()
+
+
+@pytest.mark.parametrize("already_stale", [True, False])
+def test_create_annotation_publishes_stale_state_after_a_concurrent_annotation_write(
+    emit_mock, enqueue_mock, already_stale
+):
+    """A conflict on the stale-state save is resolved against the stored annotation."""
     ds = _create_ds(
         (_target(message="before"), "target-v1"),
         _target(message="after"),
-        saves=("v1", VersionConflictException()),
+        saves=("v1", VersionConflictException(), "v3"),
     )
 
-    with pytest.raises(VersionConflictException):
+    def stored_annotation(annotation_id, **_kwargs):
+        created = ds.annotation.save.call_args_list[0].args[1].as_primitives()
+        return Annotation({**created, "context": "concurrent edit", "stale": already_stale}), "v2"
+
+    ds.annotation.get.side_effect = stored_annotation
+
+    result, version = annotation_service.create_annotation(FIELD_HIT, user=_analyst(), ds=ds)
+
+    assert result["stale"] is True
+    assert result["context"] == "concurrent edit"
+    assert version == ("v2" if already_stale else "v3")
+    emit_mock.assert_called_once_with("annotations", {"action": "created", "annotation": result, "version": version})
+    enqueue_mock.assert_called_once_with([{"type": "hit", "id": "target1"}])
+    ds.annotation.delete.assert_not_called()
+
+
+def test_create_annotation_is_rolled_back_when_its_stale_state_cannot_be_saved(emit_mock):
+    """A failed create must not leave an annotation that the client was never told about."""
+    ds = _create_ds(
+        (_target(message="before"), "target-v1"), _target(message="after"), saves=("v1", RuntimeError("save failed"))
+    )
+
+    with pytest.raises(RuntimeError, match="save failed"):
         annotation_service.create_annotation(FIELD_HIT, user=_analyst(), ds=ds)
 
+    annotation_id = ds.annotation.save.call_args_list[0].args[0]
+    ds.annotation.delete.assert_called_once_with(annotation_id, refresh="wait_for", version="v1")
     emit_mock.assert_not_called()
 
 
@@ -375,3 +437,128 @@ def test_get_annotation_hides_record_excluded_by_custom_access_control(monkeypat
         "ann-1", access_control=user_service.resolve_user_access_control(user), version="v1"
     )
     ds.hit.get.assert_not_called()
+
+
+def test_capture_deleted_annotations_checks_only_custom_filters_once_per_id_chunk():
+    """Deleted event capture batches each custom filter and omits classification-derived filters."""
+    ds = MagicMock()
+    ds.annotation.ilm_config = None
+    custom_reader = _analyst(uname="custom-reader", access_control="owner:analyst")
+    default_reader = _analyst(uname="default-reader")
+    ds.user.stream_search.return_value = iter([{"uname": custom_reader.uname}, {"uname": default_reader.uname}])
+    ds.user.multiget.return_value = [custom_reader, default_reader]
+    annotations = [(_stored(f"ann-{index:03d}"), f"{index}---1") for index in range(201)]
+
+    def search(_method, **kwargs):
+        query_ids = kwargs["query"]["bool"]["filter"][0]["ids"]["values"]
+        version = int(query_ids[0].removeprefix("ann-"))
+        return {
+            "timed_out": False,
+            "_shards": {"failed": 0},
+            "hits": {"hits": [{"_id": query_ids[0], "_seq_no": version, "_primary_term": 1}]},
+        }
+
+    ds.annotation.with_retries.side_effect = search
+
+    captured = annotation_deletion_service.capture_deleted_annotations(annotations, ds=ds)
+
+    assert len(captured) == 201
+    custom_filter = user_service.resolve_custom_access_control(custom_reader)
+    assert custom_filter is not None
+    assert captured[0]["_authorized_filters"] == [custom_filter]
+    assert captured[1]["_authorized_filters"] == []
+    assert captured[200]["_authorized_filters"] == [custom_filter]
+    annotation_batches = [call.kwargs["size"] for call in ds.annotation.with_retries.call_args_list]
+    assert annotation_batches
+    assert all(batch_size <= 200 for batch_size in annotation_batches)
+    assert sum(annotation_batches) == len(annotations)
+    assert all(
+        call.kwargs["query"]["bool"]["filter"][1] == {"query_string": {"query": custom_filter}}
+        for call in ds.annotation.with_retries.call_args_list
+    )
+    assert all(
+        call.args[0] == "type:(user OR admin) AND is_active:true" for call in ds.user.stream_search.call_args_list
+    )
+    reader_batches = [call.args[0] for call in ds.user.multiget.call_args_list]
+    assert all(len(batch) <= 200 for batch in reader_batches)
+    assert {reader_id for batch in reader_batches for reader_id in batch} == {custom_reader.uname, default_reader.uname}
+
+
+def test_capture_deleted_annotations_fails_closed_when_custom_filter_search_fails():
+    """A failed custom-filter query does not authorize that reader for the deleted event."""
+    ds = MagicMock()
+    ds.annotation.ilm_config = None
+    reader = _analyst(uname="custom-reader", access_control="owner:analyst")
+    ds.user.stream_search.return_value = iter([{"uname": reader.uname}])
+    ds.user.multiget.return_value = [reader]
+    ds.annotation.with_retries.side_effect = RuntimeError("search unavailable")
+    captured = annotation_deletion_service.capture_deleted_annotations([(_stored(), "1---1")], ds=ds)
+
+    assert captured[0]["_authorized_filters"] == []
+
+
+def test_capture_deleted_annotations_skips_reader_lookups_for_empty_input():
+    """No deleted annotations means no user-index scan or filter query."""
+    ds = MagicMock()
+
+    assert annotation_deletion_service.capture_deleted_annotations([], ds=ds) == []
+
+    ds.user.stream_search.assert_not_called()
+    ds.annotation.with_retries.assert_not_called()
+
+
+def _deleted_events(*annotation_ids):
+    return [{"action": "deleted", "annotation": {"annotation_id": key}, "version": "v1"} for key in annotation_ids]
+
+
+def test_emit_deleted_annotations_only_emits_confirmed_ids_and_continues_after_emit_error(monkeypatch):
+    """Emission skips unconfirmed removals and isolates socket publisher failures per annotation."""
+    emit = MagicMock(side_effect=[RuntimeError("publisher unavailable"), None])
+    monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
+
+    annotation_deletion_service.emit_deleted_annotations(_deleted_events("ann-1", "ann-2", "ann-3"), {"ann-1", "ann-2"})
+
+    assert [call.args[1]["annotation"]["annotation_id"] for call in emit.call_args_list] == ["ann-1", "ann-2"]
+
+
+def test_delete_target_annotations_emits_only_after_delete_and_confirmation(monkeypatch):
+    """Target cleanup confirms absent annotation IDs before asking the shared emitter to publish them."""
+    ds = MagicMock()
+    annotation = _stored()
+    ds.annotation.stream_search.return_value = iter([{"annotation_id": "ann-1"}])
+    ds.annotation.multiget.return_value = [(annotation, "v1")]
+    order = []
+
+    def capture(annotations, *, ds):
+        assert list(annotations) == [(annotation, "v1")]
+        order.append("capture")
+        return _deleted_events("ann-1")
+
+    def emit(events, deleted_ids):
+        assert deleted_ids == {"ann-1"}
+        order.append("emit")
+
+    monkeypatch.setattr(annotation_deletion_service, "capture_deleted_annotations", capture)
+    monkeypatch.setattr(annotation_deletion_service, "emit_deleted_annotations", emit)
+    ds.annotation.delete_by_search_object.side_effect = lambda _query, **_kwargs: order.append("delete")
+    ds.annotation.existing_ids.side_effect = lambda _ids: order.append("confirm") or set()
+
+    annotation_deletion_service.delete_target_annotations("hit", ["hit-1"], ds=ds)
+
+    assert order == ["capture", "delete", "confirm", "emit"]
+
+
+def test_delete_target_annotations_does_not_emit_for_annotations_still_present(monkeypatch):
+    """The shared emitter receives only IDs absent after the target cleanup query."""
+    ds = MagicMock()
+    ds.annotation.stream_search.return_value = iter([{"annotation_id": "ann-1"}, {"annotation_id": "ann-2"}])
+    ds.annotation.multiget.return_value = [(_stored(key), "v1") for key in ("ann-1", "ann-2")]
+    ds.annotation.existing_ids.return_value = {"ann-2"}
+    events = _deleted_events("ann-1", "ann-2")
+    emit = MagicMock()
+    monkeypatch.setattr(annotation_deletion_service, "capture_deleted_annotations", lambda _annotations, *, ds: events)
+    monkeypatch.setattr(annotation_service.comms_service, "emit", emit)
+
+    annotation_deletion_service.delete_target_annotations("hit", ["hit-1"], ds=ds)
+
+    emit.assert_called_once_with("annotations", events[0])

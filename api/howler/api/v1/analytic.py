@@ -1,27 +1,29 @@
 import typing
-from typing import Any
+from typing import Any, Literal
 
 from flask import Response, request
 
 from howler.api import (
     bad_request,
+    conflict,
     forbidden,
     make_subapi_blueprint,
     no_content,
     not_found,
     ok,
 )
+from howler.api.v1.utils.etag import add_etag
 from howler.api.v1.utils.params import parse_parameters, parse_refresh
-from howler.common.exceptions import HowlerException
+from howler.common.exceptions import HowlerException, VersionConflict
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
-from howler.datastore.exceptions import DataStoreException
+from howler.datastore.exceptions import DataStoreException, VersionConflictException
 from howler.datastore.operations import OdmHelper
-from howler.odm.models.analytic import Analytic, Comment, Notebook, TriageOptions
+from howler.odm.models.analytic import Analytic, Comment, Notebook
 from howler.odm.models.user import User
 from howler.security.login import api_login
-from howler.services import analytic_service, user_service
+from howler.services import analytic_service, etag_service, user_service
 
 MAX_COMMENT_LEN = 5000
 SUB_API = "analytic"
@@ -83,7 +85,15 @@ def get_analytic(id: str, **kwargs: Any):
 @analytic_api.route("/<id>", methods=["PUT"])
 @api_login(required_priv=["R", "W"])
 @parse_parameters(refresh=parse_refresh)
-def update_analytic(id: str, user: User, **kwargs):
+@add_etag(getter=analytic_service.get_analytic_for_etag, check_if_match=False)
+def update_analytic(
+    id: str,
+    user: User,
+    record: Analytic | None = None,
+    server_version: str | None = None,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+    **kwargs: Any,
+):
     """Update an analytic
 
     Variables:
@@ -103,34 +113,33 @@ def update_analytic(id: str, user: User, **kwargs):
         ...analytic     # The updated analytic data
     }
     """
-    refresh = kwargs.get("refresh")
-
-    storage = datastore()
-
-    existing_analytic = storage.analytic.get(id)
-    if not existing_analytic:
+    if record is None or server_version is None:
         return not_found(err="This analytic does not exist")
 
-    new_data = request.json
-
-    if not new_data:
+    raw_data: Any = request.get_json(silent=True)
+    if not isinstance(raw_data, dict) or not raw_data:
         return bad_request(err="You must provide updated data.")
+    new_data = typing.cast(dict[str, Any], raw_data)
 
     try:
-        existing_analytic.description = new_data.get("description", existing_analytic.description)
+        etag_service.validate_if_match(server_version, request.headers.get("If-Match"), "Analytic")
+        if "aim_profile" in new_data and not analytic_service.can_update_aim_profile(
+            record, user, new_data["aim_profile"]
+        ):
+            return forbidden(err="Only the analytic owner, its contributors or admins can change aim_profile")
 
-        if existing_analytic.triage_settings is not None:
-            existing_triage_data = existing_analytic.triage_settings.as_primitives()
-        else:
-            existing_triage_data = {}
-
-        existing_analytic.triage_settings = TriageOptions(
-            {**existing_triage_data, **new_data.get("triage_settings", {})}
+        updated_analytic, new_version = analytic_service.update_analytic_from_request(
+            record,
+            new_data,
+            user,
+            server_version,
+            refresh=refresh,
         )
-
-        storage.analytic.save(existing_analytic.analytic_id, existing_analytic, refresh=refresh)
-
-        return ok(existing_analytic)
+        return ok(updated_analytic), new_version
+    except VersionConflict as e:
+        return conflict(err=str(e))
+    except VersionConflictException:
+        return conflict(err="Analytic version conflict")
     except HowlerException as e:
         return bad_request(err=str(e))
 
@@ -383,7 +392,9 @@ def delete_comments(id: str, user: User, **kwargs):
 @analytic_api.route("/<id>/owner", methods=["POST"])
 @api_login(required_priv=["W"])
 @parse_parameters(refresh=parse_refresh)
-def set_analytic_owner(id: str, user: dict[str, Any], **kwargs):
+def set_analytic_owner(
+    id: str, user: dict[str, Any], refresh: Literal["true", "false", "wait_for"] | None = None, **kwargs
+):
     """Set the analytic's owner
 
     Variables:
@@ -406,8 +417,6 @@ def set_analytic_owner(id: str, user: dict[str, Any], **kwargs):
         ...analytic            # The claimed analytic
     }
     """
-    refresh = kwargs.get("refresh")
-
     analytic = analytic_service.get_analytic(id, as_odm=True)
     if not analytic:
         return not_found(err=f"Analytic {id} does not exist")

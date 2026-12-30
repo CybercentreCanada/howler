@@ -365,6 +365,25 @@ def resolve_user_access_control(user: User | dict[str, Any] | None) -> str | Non
     return f"({derived}) AND ({stored})"
 
 
+def resolve_custom_access_control(user: User | dict[str, Any] | None) -> str | None:
+    """Return the effective filter that ``matches_access_control`` must query, if any.
+
+    Args:
+        user: Requesting user object or dict.
+
+    Returns:
+        The effective custom Lucene filter, or ``None`` when classification checks alone are sufficient.
+    """
+    if user is None:
+        return None
+
+    access_control = resolve_user_access_control(user)
+    if not access_control or access_control == _derived_access_control(user):
+        return None
+
+    return access_control
+
+
 def matches_access_control(
     user: User | dict[str, Any] | None,
     collection_factory: "Callable[[], ESCollection[Any]]",

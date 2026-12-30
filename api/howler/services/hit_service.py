@@ -36,7 +36,10 @@ from howler.odm.models.notification import Notification
 from howler.odm.models.user import User
 from howler.security.utils import is_classification_accessible
 from howler.services import (
+    aim_validation_service,
     analytic_service,
+    annotation_deletion_service,
+    annotation_projection_service,
     dossier_service,
     ingest_service,
     notification_service,
@@ -274,6 +277,7 @@ def convert_hit(  # noqa: C901
         - Validates analytic and detection names against best practices (letters and spaces only)
     """
     data = flatten(data, odm=Hit)
+    aim_validation_service.validate_aim_create(data)
 
     if "howler.hash" not in data:
         hash_contents = {
@@ -538,6 +542,7 @@ def update_hit(
     version: str | None = None,
     refresh: Literal["true", "false", "wait_for"] | None = None,
     cause: WriteCause = "update",
+    allow_tier_override: bool = False,
 ):
     """Update one or more properties of a hit in the database.
 
@@ -551,6 +556,7 @@ def update_hit(
         version: Optional version string for optimistic locking
         refresh: Optional datastore refresh strategy ("true", "false", "wait_for")
         cause: Write cause passed to post-write processing (defaults to "update")
+        allow_tier_override: Whether this update endpoint may change the manual AIM tier override.
 
     Returns:
         Tuple of (updated_hit_data, new_version). The hit is None if it was deleted before it could be read back.
@@ -565,7 +571,15 @@ def update_hit(
             "Status of a Hit cannot be modified like other properties. Please use a transition to do so."
         )
 
-    return _update_hit(hit_id, operations, user=user, version=version, refresh=refresh, cause=cause)
+    return _update_hit(
+        hit_id,
+        operations,
+        user=user,
+        version=version,
+        refresh=refresh,
+        cause=cause,
+        allow_tier_override=allow_tier_override,
+    )
 
 
 @tracer.start_as_current_span(f"{__name__}.overwrite_hits")
@@ -684,6 +698,7 @@ def _update_hit(  # noqa: C901
     refresh: Literal["true", "false", "wait_for"] | None = None,
     cause: WriteCause = "update",
     automated: bool = False,
+    allow_tier_override: bool = False,
 ) -> tuple[Hit | None, str | None]:
     """Internal function to update a hit with proper logging and event emission.
 
@@ -715,12 +730,16 @@ def _update_hit(  # noqa: C901
     if current_hit is None:
         raise NotFoundException(f"Hit {hit_id} does not exist")
 
+    operations = aim_validation_service.prepare_aim_update_operations(
+        operations, current_hit.as_primitives(), allow_tier_override=allow_tier_override
+    )
+
     for operation in operations:
         if not operation:
             continue
 
         try:
-            is_list = current_hit.flat_fields()[operation.key].multivalued
+            is_list = current_hit.flat_fields(show_compound=True)[operation.key].multivalued
             try:
                 previous_value = current_hit[operation.key]
             except (TypeError, KeyError):
@@ -916,12 +935,10 @@ def delete_hits(hit_ids: set[str], refresh: Literal["true", "false", "wait_for"]
     """
     ds = datastore()
 
-    from howler.services import annotation_service
-
     success = True
     operations: list[OdmUpdateOperation] = []
 
-    with annotation_service.cleanup_deleted_targets("hit", refresh=refresh, ds=ds) as deleted_ids:
+    with annotation_deletion_service.cleanup_deleted_targets("hit", refresh=refresh, ds=ds) as deleted_ids:
         for hit_id in hit_ids:
             deleted = bool(cast("Any", ds.hit.delete)(hit_id, refresh=refresh))
             success = deleted and success
@@ -1056,17 +1073,25 @@ def __match_metadata(candidates: list[dict[str, Any]], hit: dict[str, Any]) -> d
     return sorted(matching_candidates, key=functools.cmp_to_key(__compare_metadata))[0]
 
 
-def augment_metadata(data: list[dict[str, Any]] | dict[str, Any] | None, metadata: list[str], user: User):  # noqa: C901
+def augment_metadata(  # noqa: C901
+    data: list[dict[str, Any]] | dict[str, Any] | None,
+    metadata: list[str],
+    user: User,
+    fl: str | None = None,
+    target_types: set[str] | None = None,
+):
     """Augment hit search results with additional metadata.
 
-    This function enriches hit data by adding related information such as templates,
-    overviews, and matching dossiers. The metadata is added as special fields prefixed
-    with double underscores (e.g., __template, __overview, __dossiers).
+    This function enriches hit and event data with requested metadata, including
+    annotations, templates, overviews, and matching dossiers. The metadata is added
+    as special fields prefixed with double underscores (e.g., __annotations).
 
     Args:
         data: Hit data - either a single hit dictionary or list of hit dictionaries
-        metadata: List of metadata types to include ('template', 'overview', 'dossiers')
+        metadata: Metadata types to include (for example, 'annotations', 'template', 'overview', 'dossiers')
         user: User context for determining accessible templates and other user-specific data
+        fl: Optional field projection for embedded annotations.
+        target_types: Target record types represented by the result data.
 
     Note:
         This function modifies the input data in-place, adding metadata fields.
@@ -1078,6 +1103,22 @@ def augment_metadata(data: list[dict[str, Any]] | dict[str, Any] | None, metadat
         hits = [data]
     else:
         hits = []
+
+    if "annotations" in metadata:
+        annotation_types = target_types or {"hit"}
+        default_target_type = next(iter(annotation_types)) if len(annotation_types) == 1 else "hit"
+        targets: list[tuple[dict[str, Any], tuple[Literal["hit", "event"], str]]] = []
+        for record in hits:
+            target_type = record.get("__index", default_target_type)
+            target_id = record.get("howler", {}).get("id") or record.get("id")
+            if target_type in annotation_types and isinstance(target_id, str):
+                targets.append((record, (cast(Literal["hit", "event"], target_type), target_id)))
+
+        annotations = annotation_projection_service.annotations_by_target(
+            [key for _record, key in targets], user=user, fl=fl
+        )
+        for record, key in targets:
+            record["__annotations"] = annotations.get(key, [])
 
     hits = [hit for hit in hits if hit.get("__index", "hit") == "hit"]
 

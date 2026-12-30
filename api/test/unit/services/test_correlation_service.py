@@ -1225,6 +1225,7 @@ class TestCorrelationBulkRouting:
         assert persisted.index("case:wait_for") < persisted.index("notify")
         assert persisted.count("notify") == 2
 
+    @patch("howler.services.annotation_queue_service.enqueue_targets", MagicMock())
     @patch("howler.services.correlation_service.comms_service")
     @patch("howler.services.correlation_service.search_service")
     @patch("howler.services.correlation_service.get_active_rules")

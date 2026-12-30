@@ -1,19 +1,27 @@
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, Literal, TypeVar, cast
 
+from mergedeep import Strategy, merge  # type: ignore[reportMissingTypeStubs]
+
 from howler.common.exceptions import HowlerValueError, ResourceExists
 from howler.common.loader import datastore
+from howler.common.logging import get_logger
 from howler.datastore.collection import ESCollection
-from howler.datastore.howler_store import HowlerDatastore
+from howler.datastore.howler_store import INDEXES, HowlerDatastore
 from howler.datastore.write_context import WriteContext
+from howler.helper.search import has_access_control
 from howler.odm.base import Model
 from howler.odm.models.event import Event
 from howler.odm.models.hit import Hit
+from howler.odm.models.log import LogOperationType
 from howler.odm.models.user import User
-from howler.services import annotation_service, post_write_service
+from howler.security.utils import is_classification_accessible
+from howler.services import aim_validation_service, annotation_deletion_service, comms_service, post_write_service
 from howler.services.post_write_service import RecordType
+from howler.utils.dict_utils import flatten  # type: ignore[reportUnknownVariableType]
 
 RecordT = TypeVar("RecordT", Hit, Event)
+logger = get_logger(__file__)
 
 
 def bulk_create_records(
@@ -110,7 +118,7 @@ def delete_records(
         list[str]: IDs of the records that were deleted.
     """
     store = ds if ds is not None else datastore()
-    with annotation_service.cleanup_deleted_targets(index, refresh=refresh, ds=store) as deleted:
+    with annotation_deletion_service.cleanup_deleted_targets(index, refresh=refresh, ds=store) as deleted:
         for record_id in record_ids:
             if cast("Any", store[index].delete)(record_id, refresh=refresh):
                 deleted.append(record_id)
@@ -178,3 +186,89 @@ def overwrite_record(
     post_write_service.record_saved(index, id, write_context)
 
     return result
+
+
+def overwrite_ingested_record(
+    index: Literal["hit", "event"],
+    record_id: str,
+    current_record: dict[str, Any],
+    fields: dict[str, Any],
+    version: str,
+    user: User,
+    *,
+    replace: bool = False,
+    refresh: Literal["true", "false", "wait_for"] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Apply a v2 ingest overwrite, audit tier overrides, and publish confirmed changes.
+
+    Args:
+        index: Hit or event collection being overwritten.
+        record_id: Existing record ID.
+        current_record: Current raw record and the version that was checked by the route.
+        fields: Partial request body.
+        version: Version token for the existing record.
+        user: Authenticated writer.
+        replace: Whether the overwrite replaces rather than merges fields.
+        refresh: Datastore refresh policy.
+
+    Returns:
+        The stored raw record and confirmed version token.
+
+    Raises:
+        HowlerValueError: If the overwrite changes the record ID, AIM fields or access marking.
+    """
+    odm = INDEXES[index]
+    flattened_fields = cast(dict[str, Any], cast(Any, flatten)(fields, odm=odm))
+    validate_howler_id_unchanged(flattened_fields, record_id)
+    new_record = cast(
+        dict[str, Any],
+        cast(Any, merge)(
+            flatten(current_record, odm=odm),
+            flattened_fields,
+            strategy=Strategy.REPLACE if replace else Strategy.ADDITIVE,
+        ),
+    )
+    new_record, override_changed = aim_validation_service.prepare_aim_overwrite(
+        current_record, fields, new_record, allow_tier_override=True
+    )
+    if override_changed:
+        current_howler = cast(dict[str, Any], current_record.get("howler") or {})
+        current_aim = cast(dict[str, Any], current_howler.get("aim") or {})
+        current_override = cast(int | None, current_aim.get("tier_override"))
+        new_override = cast(int | None, new_record.get("howler.aim.tier_override"))
+        reason = cast(str | None, new_record.get("howler.aim.tier_override_reason"))
+        explanation = (
+            f"Tier override cleared from {current_override}."
+            if new_override is None
+            else f"Tier override set to {new_override}: {reason}"
+        )
+        new_record.setdefault("howler.log", []).append(
+            {
+                "timestamp": "NOW",
+                "previous_version": version,
+                "key": "howler.aim.tier_override",
+                "explanation": explanation,
+                "new_value": str(new_override) if new_override is not None else "None",
+                "previous_value": str(current_override) if current_override is not None else "None",
+                "type": LogOperationType.SET if new_override is not None else LogOperationType.REMOVED,
+                "user": user.uname,
+            }
+        )
+
+    if has_access_control(index) and not is_classification_accessible(user, new_record.get("classification")):
+        raise HowlerValueError(f"Cannot set classification to {new_record.get('classification')}")
+
+    overwrite_record(
+        index, record_id, odm(new_record) if odm else new_record, version=version, user=user, refresh=refresh
+    )
+    stored_record, new_version = datastore()[index].get(record_id, as_obj=False, version=True)
+    if stored_record is None:
+        raise RuntimeError(f"Record {record_id} was not available after the confirmed overwrite")
+
+    if override_changed:
+        try:
+            comms_service.emit(f"{index}s", {index: stored_record, "version": new_version})
+        except Exception:
+            logger.exception("Failed to emit %s update after tier override on %s", index, record_id)
+
+    return stored_record, new_version

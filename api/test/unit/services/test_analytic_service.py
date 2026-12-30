@@ -1,19 +1,56 @@
 """Unit tests for the analytic service."""
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 import pytest
 
-from howler.datastore.exceptions import DataStoreException
+from howler.datastore.exceptions import DataStoreException, SearchException
 from howler.odm.models.analytic import Analytic
 from howler.odm.models.notification import Notification
 from howler.services import analytic_service
+from test.utils.fake_datastore import FakeDatastore
 
 ANALYTIC_ID = "a7c2f1f0-2f43-4d2b-9b4c-2c7e9f6d1e11"
 
 
 def _analytic(owner: str | None = "owner") -> Analytic:
     return Analytic({"analytic_id": ANALYTIC_ID, "name": "Suspicious Login", "owner": owner})
+
+
+def test_get_matching_analytics_loads_every_match_for_a_batch_larger_than_the_default_page():
+    datastore = FakeDatastore()
+    analytics = [Analytic({"analytic_id": str(uuid4()), "name": f"analytic-{index}"}) for index in range(30)]
+    stream_search = MagicMock(return_value=iter(analytics))
+    datastore.analytic.stream_search = stream_search
+    hits = [{"howler": {"analytic": analytic.name}} for analytic in analytics]
+
+    matched = analytic_service.get_matching_analytics(hits, ds=datastore)
+
+    assert len(matched) == 30
+    assert stream_search.call_count == 1
+
+
+def test_get_matching_analytics_discards_case_insensitive_substring_matches():
+    datastore = FakeDatastore()
+    exact = Analytic({"analytic_id": str(uuid4()), "name": "powershell"})
+    same_name_other_case = Analytic({"analytic_id": str(uuid4()), "name": "PowerShell"})
+    containing_name = Analytic({"analytic_id": str(uuid4()), "name": "PowerShell Behavior"})
+    datastore.analytic.stream_search = MagicMock(return_value=iter([containing_name, exact, same_name_other_case]))
+
+    matched = analytic_service.get_matching_analytics([{"howler": {"analytic": "powershell"}}], ds=datastore)
+
+    assert [analytic.analytic_id for analytic in matched] == [exact.analytic_id, same_name_other_case.analytic_id]
+
+
+def test_get_matching_analytics_keeps_metadata_fallback_but_can_propagate_search_errors():
+    datastore = FakeDatastore()
+    datastore.analytic.stream_search = MagicMock(side_effect=SearchException("analytic index unavailable"))
+    hit = [{"howler": {"analytic": "Suspicious Login"}}]
+
+    assert analytic_service.get_matching_analytics(hit, ds=datastore) == []
+    with pytest.raises(SearchException, match="analytic index unavailable"):
+        analytic_service.get_matching_analytics(hit, ds=datastore, raise_on_error=True)
 
 
 class TestNotifyOwnerOfComment:
