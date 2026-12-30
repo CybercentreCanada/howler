@@ -857,7 +857,7 @@ def transition_hit(
         # Determine the trigger action (promote/demote) based on transition type
         if transition == HitStatusTransition.ASSESS:
             # For assessments, determine promotion/demotion based on escalation level
-            new_escalation = AssessmentEscalationMap[kwargs["assessment"]]  # pyright: ignore[reportInvalidTypeArguments]
+            new_escalation = AssessmentEscalationMap[kwargs["assessment"]]
             trigger = "promote" if new_escalation == Escalation.EVIDENCE else "demote"
         elif transition == HitStatusTransition.RE_EVALUATE:
             # Re-evaluation always promotes the hit

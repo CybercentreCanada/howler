@@ -18,8 +18,9 @@ from howler.security.login import api_login
 from howler.services import dossier_service
 
 SUB_API = "dossier"
-dossier_api = make_subapi_blueprint(SUB_API, api_version=1)
-dossier_api._doc = "Manage the different dossiers created for filtering hits"  # type: ignore
+dossier_api = make_subapi_blueprint(
+    SUB_API, api_version=1, doc="Manage the different dossiers created for filtering hits"
+)
 permission_helper.add_access_control_endpoints(dossier_api, Dossier)
 
 logger = get_logger(__file__)
@@ -131,7 +132,7 @@ def get_dossier(id: str, user: User, **kwargs):
     ]
     """
     try:
-        result = datastore().dossier.get(id, as_obj=False)  # pyright: ignore[reportUnknownMemberType]
+        result = datastore().dossier.get(id, as_obj=False)
 
         if result is None:
             return not_found(err="Dossier not found")
@@ -160,7 +161,7 @@ def get_dossier_for_hit(id: str, user: User, **kwargs):
     """
     storage = datastore()
     try:
-        hit = storage.hit.get(id, as_obj=False)  # pyright: ignore[reportUnknownMemberType]
+        hit = storage.hit.get(id, as_obj=False)
 
         if hit is None:
             return not_found(err="Hit does not exist.")

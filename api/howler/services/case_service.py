@@ -167,7 +167,7 @@ def create_case(
     user: User | None = None,
     *,
     case_id: str | None = None,
-) -> Case:  # type: ignore
+) -> Case:
     """Create a new case without replacing an existing case.
 
     Trusted internal callers may supply a stable ``case_id`` for first-time

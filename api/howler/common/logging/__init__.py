@@ -7,7 +7,7 @@ from traceback import format_exception
 from typing import TYPE_CHECKING
 
 from flask import request
-from typing_extensions import override  # type: ignore
+from typing_extensions import override
 
 from howler.common import loader
 from howler.common.logging.format import (

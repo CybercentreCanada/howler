@@ -15,8 +15,9 @@ from howler.odm.models.user import User
 from howler.security.login import api_login
 from howler.services import annotation_service
 
-annotation_api = make_subapi_blueprint("annotation", api_version=2)
-annotation_api._doc = "Create and read annotations on hits and events"  # type: ignore
+annotation_api = make_subapi_blueprint(
+    "annotation", api_version=2, doc="Create and read annotations on hits and events"
+)
 
 ANNOTATION_CREATE_TYPES = ["admin", "user", "automation_basic", "automation_advanced"]
 

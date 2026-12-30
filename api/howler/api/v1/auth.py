@@ -40,8 +40,7 @@ logger = get_logger(__file__)
 
 
 SUB_API = "auth"
-auth_api = make_subapi_blueprint(SUB_API, api_version=1)
-auth_api._doc = "Allow user to authenticate to the web server"  # type: ignore
+auth_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Allow user to authenticate to the web server")
 
 logger = get_logger(__file__)
 
@@ -223,7 +222,7 @@ def login(**_):  # noqa: C901
     """
     data: dict[str, Any]
     if request.is_json and len(request.data) > 0:
-        data = request.json  # type: ignore
+        data = request.json
     else:
         data = request.values
 

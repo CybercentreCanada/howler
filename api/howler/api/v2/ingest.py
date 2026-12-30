@@ -28,8 +28,7 @@ MAX_COMMENT_LEN = 5000
 ALLOWED_INGEST_INDEXES = {"hit", "event"}
 
 SUB_API = "ingest"
-ingest_api = make_subapi_blueprint(SUB_API, api_version=2)
-ingest_api._doc = "Manage the different records across indexes"  # type: ignore
+ingest_api = make_subapi_blueprint(SUB_API, api_version=2, doc="Manage the different records across indexes")
 
 FIELDS = Hit.flat_fields()
 

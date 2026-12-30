@@ -45,8 +45,7 @@ from howler.utils.str_utils import sanitize_lucene_query
 MAX_COMMENT_LEN = 5000
 
 SUB_API = "hit"
-hit_api = make_subapi_blueprint(SUB_API, api_version=1)
-hit_api._doc = "Manage the different hits in the system"  # type: ignore
+hit_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Manage the different hits in the system")
 
 FIELDS = Hit.flat_fields()
 
@@ -556,8 +555,8 @@ def get_assigned_hits(user: User, **kwargs: Any):
         result = hit_service.search(
             query=query,
             deep_paging_id=resolve_deep_paging_id(user, "hit", request.args.get("deep_paging_id", None), query),
-            offset=request.args.get("offset", 0, type=int),  # type: ignore[union-attr]
-            rows=request.args.get("rows", None, type=int),  # type: ignore[union-attr]
+            offset=request.args.get("offset", 0, type=int),
+            rows=request.args.get("rows", None, type=int),
             sort=request.args.get("sort", None, type=str),
             fl=request.args.get("fl", None, type=str),
             timeout=request.args.get("timeout", None, type=int),

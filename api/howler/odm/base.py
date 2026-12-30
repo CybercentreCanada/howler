@@ -543,7 +543,7 @@ class Enum(Keyword):
         elif isinstance(values, (list, tuple)):
             self.values = set(values)
         elif isinstance(values, (PyEnum, PyStrEnum, EnumMeta)):
-            self.values = set([e.value for e in values])  # type: ignore
+            self.values = set([e.value for e in values])
         else:
             raise HowlerTypeError(f"Type unsupported for Enum odm: {type(values)}")
 

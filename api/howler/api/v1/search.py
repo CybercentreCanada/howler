@@ -20,8 +20,7 @@ from howler.services.search_service import SensitiveUserFieldsException, prepare
 from howler.utils.net_utils import generate_params
 
 SUB_API = "search"
-search_api = make_subapi_blueprint(SUB_API, api_version=1)
-search_api._doc = "Perform search queries"  # type: ignore
+search_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Perform search queries")
 
 logger = get_logger(__file__)
 

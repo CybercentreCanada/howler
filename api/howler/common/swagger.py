@@ -66,6 +66,7 @@ def generate_swagger_docs(responses: dict[int, str] = {}):  # noqa: C901
     def decorator(function: Callable):  # noqa: ANN202
         "Decorator function for generating the swagger docs"
         func_signature = inspect.signature(function)
+        # The decorated function can have any signature, so its type is only partially known.
         func_doc = inspect.getdoc(function)  # type: ignore
         module_name = None
         if module := inspect.getmodule(function):

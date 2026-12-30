@@ -14,8 +14,7 @@ from howler.security.login import api_login
 from howler.utils.constants import TESTING
 
 SUB_API = "clue"
-clue_api = make_subapi_blueprint(SUB_API, api_version=1)
-clue_api._doc = "Proxy enrichment requests to clue"  # type: ignore
+clue_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Proxy enrichment requests to clue")
 
 logger = get_logger(__file__)
 

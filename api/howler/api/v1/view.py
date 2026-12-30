@@ -16,8 +16,7 @@ from howler.odm.models.view import View
 from howler.security.login import api_login
 
 SUB_API = "view"
-view_api = make_subapi_blueprint(SUB_API, api_version=1)
-view_api._doc = "Manage the different views created for filtering hits"  # type: ignore
+view_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Manage the different views created for filtering hits")
 permission_helper.add_access_control_endpoints(view_api, View)
 
 logger = get_logger(__file__)

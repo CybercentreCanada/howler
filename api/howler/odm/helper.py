@@ -326,6 +326,7 @@ def generate_useful_hit(  # noqa: C901
 
             if hit.howler.analytic.lower() != "assemblyline":
                 hit.assemblyline = None
+            # ODM fields are resolved dynamically, so the attribute type is only partially known.
             elif hit.assemblyline is not None:  # pyright: ignore[reportUnknownMemberType]
                 verdict = choice(["info", "malicious", "safe", "suspicious"])
                 for host in hit.assemblyline.antivirus:

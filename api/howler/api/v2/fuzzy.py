@@ -13,8 +13,7 @@ from howler.security.login import api_login
 from howler.services import fuzzy_service, user_service
 
 SUB_API = "fuzzy"
-fuzzy_api = make_subapi_blueprint(SUB_API, api_version=2)
-fuzzy_api._doc = "Perform fuzzy plain-text searches across indexes"  # type: ignore
+fuzzy_api = make_subapi_blueprint(SUB_API, api_version=2, doc="Perform fuzzy plain-text searches across indexes")
 
 logger = get_logger(__file__)
 

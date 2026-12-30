@@ -74,6 +74,7 @@ class PresentationStyle(str, HowlerEnum):
 
 @odm.model(index=True, store=True)
 class AnnotationLink(odm.Model):
+    # ODM fields are declared with the type they return on an instance, not the field class assigned here.
     type: str = odm.Enum(values=TargetType)  # pyright: ignore[reportAssignmentType]
     id: str = odm.Keyword()  # pyright: ignore[reportAssignmentType]
     field: str | None = odm.Optional(odm.Keyword())  # pyright: ignore[reportAssignmentType]
@@ -183,6 +184,7 @@ class Annotation(odm.Model):
     value = odm.Optional(odm.EmptyableKeyword(copyto="__text__"))
     # Model.context is the validation path. The ODM serializes context_ as context.
     context_ = odm.Optional(odm.Text(copyto="__text__"))
+    # As in AnnotationLink, the annotation is the instance type rather than the field class.
     link: AnnotationLink = odm.Compound(AnnotationLink)  # pyright: ignore[reportAssignmentType]
     target = odm.Compound(AnnotationTarget)
     entity = odm.Optional(odm.Compound(AnnotationEntity))

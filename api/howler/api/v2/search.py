@@ -18,8 +18,7 @@ from howler.services import hit_service, lucene_service, search_service, user_se
 from howler.utils.net_utils import generate_params
 
 SUB_API = "search"
-search_api = make_subapi_blueprint(SUB_API, api_version=2)
-search_api._doc = "Perform search queries"  # type: ignore
+search_api = make_subapi_blueprint(SUB_API, api_version=2, doc="Perform search queries")
 
 logger = get_logger(__file__)
 

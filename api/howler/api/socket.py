@@ -6,12 +6,12 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from flask import Blueprint, request
+from flask import request
 from opentelemetry import trace
 
 import howler.services.comms_service as comms_service
 import howler.services.viewer_service as viewer_service
-from howler.api import ok, unauthorized
+from howler.api import DocumentedBlueprint, ok, unauthorized
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.helper.ws import ConnectionClosed, Server
@@ -24,9 +24,12 @@ from howler.utils.socket_utils import check_action
 
 HWL_INTERPOD_COMMS_SECRET = os.getenv("HWL_INTERPOD_COMMS_SECRET", "secret")
 
-socket_api = Blueprint("socket", "socket", url_prefix="/socket/v1")
-
-socket_api._doc = "Endpoints concerning websocket connectivity between the client and server"  # type: ignore
+socket_api = DocumentedBlueprint(
+    "socket",
+    "socket",
+    url_prefix="/socket/v1",
+    doc="Endpoints concerning websocket connectivity between the client and server",
+)
 
 logger = get_logger(__file__)
 tracer = trace.get_tracer(__name__)
@@ -106,6 +109,7 @@ def get_viewers(entity_id: str, **kwargs):  # pragma: no cover
 
 
 @tracer.start_as_current_span(f"{__name__}.connect")
+# websocket_auth supplies the arguments, so the signature does not match what Flask's route expects.
 @socket_api.route("/connect", websocket=True)  # type: ignore
 @websocket_auth(required_priv=["R"])
 def connect(  # noqa: C901

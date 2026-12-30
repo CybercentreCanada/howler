@@ -213,10 +213,10 @@ def get_client(
                 extra_conn_config["ssl_ca_path"] = host_config.tls_ca_cert
 
     if host_config.is_cluster is True:
-        return redis.RedisCluster(host=host, port=port, **extra_conn_config)  # type: ignore
+        return redis.RedisCluster(host=host, port=port, **extra_conn_config)
 
     if private:
-        return redis.StrictRedis(host=host, port=port, **extra_conn_config)  # type: ignore
+        return redis.StrictRedis(host=host, port=port, **extra_conn_config)
     else:
         return redis.StrictRedis(connection_pool=get_pool(host, port, **extra_conn_config))
 

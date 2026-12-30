@@ -23,10 +23,36 @@ RAW_API_COUNTER = Counter(
 logger = get_logger(__file__)
 
 
-def make_subapi_blueprint(name: str, api_version: int = 1) -> Blueprint:
-    """Create a flask Blueprint for a subapi in a standard way."""
+class DocumentedBlueprint(Blueprint):
+    """A Flask blueprint with a description for the API documentation."""
+
+    def __init__(self, *args: Any, doc: str = "", **kwargs: Any):
+        """Create the blueprint.
+
+        Args:
+            *args: Positional arguments for the Flask blueprint.
+            doc: Description shown in the API documentation.
+            **kwargs: Keyword arguments for the Flask blueprint.
+        """
+        super().__init__(*args, **kwargs)
+        self._doc = doc
+
+
+def make_subapi_blueprint(name: str, api_version: int = 1, doc: str = "") -> DocumentedBlueprint:
+    """Create a flask Blueprint for a subapi in a standard way.
+
+    Args:
+        name: Name of the subapi, used in its URL.
+        api_version: API version the subapi belongs to.
+        doc: Description shown in the API documentation.
+
+    Returns:
+        The blueprint for the subapi.
+    """
     full_name = f"v{api_version}_{name}"
-    return Blueprint(full_name, full_name, url_prefix="/".join([API_PREFIX, f"v{api_version}", name]))
+    return DocumentedBlueprint(
+        full_name, full_name, url_prefix="/".join([API_PREFIX, f"v{api_version}", name]), doc=doc
+    )
 
 
 def _format_api_error_message(err: Exception) -> str:
@@ -152,7 +178,7 @@ def bad_request(data: Any = DEFAULT_DATA[False], err: str = "", cookies: Any = N
     return _make_api_response(data, err, status_code=400, cookies=cookies, warnings=warnings)
 
 
-def unauthorized(data=DEFAULT_DATA[False], err="", cookies=None):
+def unauthorized(data: Any = DEFAULT_DATA[False], err: str | Exception = "", cookies: Any = None) -> Response:
     """Returns response with status code 401"""
     return _make_api_response(data, err, status_code=401, cookies=cookies)
 

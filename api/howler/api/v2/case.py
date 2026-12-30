@@ -22,8 +22,7 @@ from howler.security.login import api_login
 from howler.services import case_service, comms_service, correlation_service
 
 SUB_API = "case"
-case_api = make_subapi_blueprint(SUB_API, api_version=2)
-case_api._doc = "Manage the different cases created"  # type: ignore
+case_api = make_subapi_blueprint(SUB_API, api_version=2, doc="Manage the different cases created")
 
 logger = get_logger(__file__)
 

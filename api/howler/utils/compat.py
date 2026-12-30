@@ -11,7 +11,7 @@ if sys.version_info >= (3, 11):
 else:
     from enum import Enum as _Enum
 
-    class StrEnum(str, _Enum):  # type: ignore[no-redef]
+    class StrEnum(str, _Enum):
         """str + Enum backport for Python < 3.11."""
 
         def __str__(self) -> str:

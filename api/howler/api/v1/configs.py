@@ -9,8 +9,7 @@ from howler.odm.models.user import User
 from howler.security.utils import get_disco_url
 
 SUB_API = "configs"
-config_api = make_subapi_blueprint(SUB_API, api_version=1)
-config_api._doc = "Read configuration data about the system"  # type: ignore
+config_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Read configuration data about the system")
 
 
 @generate_swagger_docs()

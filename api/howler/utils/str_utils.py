@@ -166,7 +166,7 @@ def translate_str(s: str | bytes, min_confidence: float = 0.7) -> dict:
     r["encoding"] = r["encoding"] or "unknown"
     r["language"] = r["language"] or "unknown"
 
-    return r  # type: ignore
+    return r
 
 
 # This method not really necessary. More to stop people from rolling their own.

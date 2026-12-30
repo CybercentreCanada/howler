@@ -205,6 +205,7 @@ class Base:
                 elif isinstance(event, CloseConnection):
                     if self.is_server:
                         out_data += self.ws.send(event.response())
+                    # Peers may send any integer close code, not only the CloseReason members.
                     self.close_reason = event.code  # type: ignore
                     self.close_message = event.reason
                     self.connected = False
@@ -242,7 +243,7 @@ class Base:
                         elif isinstance(self.incoming_message, bytearray):
                             # append to bytearray
                             self.incoming_message += event.data
-                    if not event.message_finished:  # type: ignore
+                    if not event.message_finished:
                         continue
                     if isinstance(self.incoming_message, (str, bytes)):
                         # single part message

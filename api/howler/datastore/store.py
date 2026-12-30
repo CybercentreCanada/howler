@@ -90,7 +90,7 @@ class ESStore:
         self._apikey: tuple[str, str] | None = None
         self._username: str | None = None
         self._password: str | None = None
-        self._hosts = []
+        self._hosts: list[str] = []
         self._cert: str | None = None
         self._fingerprint: str | None = None
 
@@ -235,31 +235,28 @@ class ESStore:
         Returns:
             A freshly constructed ``Elasticsearch`` client.
         """
+        # Typed as Any because the client accepts None for the certificate options, but its type hints do not.
+        connection_options: dict[str, Any] = {
+            "hosts": self._hosts,
+            "ca_certs": self._cert,
+            "ssl_assert_fingerprint": self._fingerprint,
+            "max_retries": 0,
+            "request_timeout": TRANSPORT_TIMEOUT,
+        }
+
         if self._apikey is not None:
             return elasticsearch.Elasticsearch(
-                hosts=self._hosts,  # type: ignore
-                ca_certs=self._cert,  # type: ignore
-                ssl_assert_fingerprint=self._fingerprint,  # type: ignore
                 api_key=self._apikey,
-                max_retries=0,
-                request_timeout=TRANSPORT_TIMEOUT,
+                **connection_options,
             )
         elif self._username is not None and self._password is not None:
             return elasticsearch.Elasticsearch(
-                hosts=self._hosts,  # type: ignore
-                ca_certs=self._cert,  # type: ignore
-                ssl_assert_fingerprint=self._fingerprint,  # type: ignore
                 basic_auth=(self._username, self._password),
-                max_retries=0,
-                request_timeout=TRANSPORT_TIMEOUT,
+                **connection_options,
             )
         else:
             return elasticsearch.Elasticsearch(
-                hosts=self._hosts,  # type: ignore
-                ca_certs=self._cert,  # type: ignore
-                ssl_assert_fingerprint=self._fingerprint,  # type: ignore
-                max_retries=0,
-                request_timeout=TRANSPORT_TIMEOUT,
+                **connection_options,
             )
 
     def connection_reset(self):

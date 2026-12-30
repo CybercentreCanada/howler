@@ -818,6 +818,7 @@ class ESCollection(Generic[ModelType]):
                 logger.info("The target shards is not a factor of the current shards, aborting...")
                 return
             else:
+                # With format="json" the client returns a list of nodes, but it is typed as an object or text response.
                 target_node = self.with_retries(self.datastore.client.cat.nodes, format="json")[0]["name"]  # type: ignore
                 clone_setup_settings = {
                     "index.number_of_replicas": 0,
@@ -1431,6 +1432,7 @@ class ESCollection(Generic[ModelType]):
                 value: Any = data_output["__non_doc_raw__"]
             else:
                 data_output.pop("id", None)
+                # normalize has untyped overloads, so basedpyright sees its type as partially unknown.
                 value = self.normalize(data_output, as_obj=as_obj)  # pyright: ignore[reportUnknownMemberType]
 
             if version:

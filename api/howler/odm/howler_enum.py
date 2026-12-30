@@ -10,6 +10,7 @@ class HowlerEnumMeta(EnumMeta):
         lowercase = str(obj)
         uppercase = lowercase.upper().replace("-", "_")
 
+        # Iterating the metaclass yields enum members, but type checkers only see instances of cls.
         return uppercase in [e.name for e in cls] or lowercase in [e.value for e in cls]  # type: ignore
 
     def __getitem__(cls, name):

@@ -10,8 +10,7 @@ from howler.security.login import api_login
 from howler.services import notification_service
 
 SUB_API = "notification"
-notification_api = make_subapi_blueprint(SUB_API, api_version=2)
-notification_api._doc = "Send user notifications"  # type: ignore
+notification_api = make_subapi_blueprint(SUB_API, api_version=2, doc="Send user notifications")
 
 
 @generate_swagger_docs()

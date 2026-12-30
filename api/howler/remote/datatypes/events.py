@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import json
-import threading
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
+
+from redis.client import PubSubWorkerThread
 
 from howler.common.logging import get_logger
 from howler.remote.datatypes import get_client, retry_call
@@ -48,7 +49,7 @@ class EventWatcher(Generic[MessageType]):
     ):
         client = get_client(host, port, bool(private))
         self.pubsub = retry_call(client.pubsub)
-        self.worker: threading.Thread | None = None
+        self.worker: PubSubWorkerThread | None = None
         self.deserializer = deserializer
 
     def register(self, path: str, callback: Callable[[MessageType], None]):
@@ -64,4 +65,4 @@ class EventWatcher(Generic[MessageType]):
 
     def stop(self):
         if self.worker is not None:
-            self.worker.stop()  # type: ignore
+            self.worker.stop()

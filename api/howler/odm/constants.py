@@ -1,5 +1,6 @@
 import re
 
+# python-dateutil ships no type information and its stubs are not installed.
 from dateutil.tz import tzutc  # type: ignore
 
 from howler.odm.howler_enum import HowlerEnum

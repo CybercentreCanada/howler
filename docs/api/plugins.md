@@ -221,8 +221,7 @@ from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
 
 SUB_API = "your_api_name"
-your_api = make_subapi_blueprint(SUB_API, api_version=1)
-your_api._doc = "Your custom API endpoints" # type: ignore
+your_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Your custom API endpoints")
 
 logger = get_logger(__file__)
 

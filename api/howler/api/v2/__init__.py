@@ -1,12 +1,9 @@
-from flask import Blueprint
-
-from howler.api import ok
+from howler.api import DocumentedBlueprint, ok
 from howler.security.login import api_login
 from howler.services import docs_service
 
 API_PREFIX = "/api/v2"
-apiv2 = Blueprint("apiv2", __name__, url_prefix=API_PREFIX)
-apiv2._doc = "Api Documentation Version 2"  # type: ignore[attr-defined] # type: ignore
+apiv2 = DocumentedBlueprint("apiv2", __name__, url_prefix=API_PREFIX, doc="Api Documentation Version 2")
 
 
 @apiv2.route("/")

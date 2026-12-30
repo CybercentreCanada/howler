@@ -97,6 +97,7 @@ class CaseRuleTriggersMigration(Migration):
             Number of case documents updated in Elasticsearch.
         """
         collection = datastore.case
+        # Migrations need the raw update-by-query call, which has no public equivalent and is only partly typed.
         result = collection._update_async(  # pyright: ignore[reportPrivateUsage, reportUnknownMemberType]
             collection.name,
             script={

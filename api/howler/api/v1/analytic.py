@@ -25,8 +25,7 @@ from howler.services import analytic_service, user_service
 
 MAX_COMMENT_LEN = 5000
 SUB_API = "analytic"
-analytic_api = make_subapi_blueprint(SUB_API, api_version=1)
-analytic_api._doc = "Manage the analytics that create hits"  # type: ignore
+analytic_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Manage the analytics that create hits")
 
 logger = get_logger(__file__)
 

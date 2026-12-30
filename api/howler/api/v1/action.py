@@ -21,8 +21,7 @@ SUB_API = "action"
 MAX_ACTION_RESULTS = 250
 classification_definition = CLASSIFICATION.get_parsed_classification_definition()
 
-action_api = make_subapi_blueprint(SUB_API, api_version=1)
-action_api._doc = "Endpoints relating to bulk actions and automation"  # type: ignore
+action_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Endpoints relating to bulk actions and automation")
 permission_helper.add_access_control_endpoints(action_api, Action)
 
 
@@ -238,7 +237,7 @@ def delete_action(id: str, user: User, **kwargs) -> Response:
 
     ds = datastore()
 
-    action: Action | None = ds.action.get(id)  # pyright: ignore[reportUnknownMemberType]
+    action: Action | None = ds.action.get(id)
 
     if action is None:
         return not_found(err="Action does not exist")

@@ -25,8 +25,7 @@ from howler.security.login import api_login
 from howler.security.utils import check_password_requirements, get_password_hash, get_password_requirement_message
 
 SUB_API = "user"
-user_api = make_subapi_blueprint(SUB_API, api_version=1)
-user_api._doc = "Manage the different users of the system"  # type: ignore
+user_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Manage the different users of the system")
 
 logger = get_logger(__file__)
 

@@ -75,7 +75,7 @@ def build_mapping(field_data, prefix=None, allow_refuse_implicit=True):
             if es_data_type == "keyword":
                 data["ignore_above"] = 8191  # The maximum always safe value in elasticsearch
             if field.__class__ in NORMALIZER_MAPPING:
-                data["normalizer"] = NORMALIZER_MAPPING[field.__class__]  # type: ignore
+                data["normalizer"] = NORMALIZER_MAPPING[field.__class__]
             mappings[name.strip(".")] = set_mapping(field, data)
 
         elif isinstance(field, Date):

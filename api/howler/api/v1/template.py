@@ -24,8 +24,9 @@ from howler.security.login import api_login
 from howler.utils.str_utils import sanitize_lucene_query
 
 SUB_API = "template"
-template_api = make_subapi_blueprint(SUB_API, api_version=1)
-template_api._doc = "Manage the different templates created for viewing hits"  # type: ignore
+template_api = make_subapi_blueprint(
+    SUB_API, api_version=1, doc="Manage the different templates created for viewing hits"
+)
 
 logger = get_logger(__file__)
 

@@ -18,7 +18,7 @@ _raw = object.__getattribute__
 class _SafeTemplateScope:
     """Expose safe mapping/sequence protocols, but no Python attributes to templates."""
 
-    __slots__ = ("_value",)  # pyright: ignore[reportUninitializedInstanceVariable, reportUnannotatedClassAttribute]
+    __slots__ = ("_value",)
 
     def __init__(self, value: Any) -> None:
         object.__setattr__(self, "_value", value)

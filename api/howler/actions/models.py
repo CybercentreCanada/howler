@@ -47,6 +47,7 @@ def one_of(name: str, values: Iterable[str] | Callable[[], Iterable[str]]) -> Af
         AfterValidator: A validator to use in an ``Annotated`` argument type.
     """
     if callable(values):
+        # ty does not fully narrow values with callable(), but basedpyright does and calls the cast redundant.
         compute_allowed: Callable[[], Iterable[str]] | None = cast(Callable[[], Iterable[str]], values)  # pyright: ignore[reportUnnecessaryCast]
         static_allowed: dict[str, None] | None = None
     else:
@@ -227,6 +228,7 @@ def _field_adapter(field: FieldInfo) -> TypeAdapter[Any]:
     if not field.metadata:
         return TypeAdapter(annotation)
 
+    # Annotated is built at runtime from the field metadata, which type checkers cannot evaluate.
     return TypeAdapter(Annotated[(annotation, *field.metadata)])  # type: ignore
 
 

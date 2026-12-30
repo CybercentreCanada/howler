@@ -101,6 +101,7 @@ if config.core.telemetry.enabled:
 app.url_map.strict_slashes = False
 app.config["JSON_SORT_KEYS"] = False
 
+# Flask documents replacing wsgi_app to add middleware, but it is typed as a method.
 app.wsgi_app = DispatcherMiddleware(app.wsgi_app, {"/metrics": make_wsgi_app()})  # type: ignore[method-assign]
 
 swagger_template = {

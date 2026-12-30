@@ -6,8 +6,7 @@ from howler.security.login import api_login
 SUB_API = "help"
 classification_definition = CLASSIFICATION.get_parsed_classification_definition()
 
-help_api = make_subapi_blueprint(SUB_API, api_version=1)
-help_api._doc = "Provide information about the system configuration"  # type: ignore
+help_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Provide information about the system configuration")
 
 
 @generate_swagger_docs()

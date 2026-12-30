@@ -6,8 +6,7 @@ from howler.security.login import api_login
 from howler.services import notebook_service
 
 SUB_API = "notebook"
-notebook_api = make_subapi_blueprint(SUB_API, api_version=1)
-notebook_api._doc = "Get notebook information"  # type: ignore
+notebook_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Get notebook information")
 
 
 @generate_swagger_docs()

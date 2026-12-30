@@ -170,6 +170,7 @@ def decode(
 
     try:
         logger.debug("Validating token against audience %s", audience)
+        # get_jwk fills in a missing key above, but its key is untyped so checkers still see None as possible.
         return jwt.decode(jwt=access_token, key=key, algorithms=algorithms, audience=audience, **kwargs)  # type: ignore
     except jwt.ExpiredSignatureError as err:
         logger.info("JWT has expired.")

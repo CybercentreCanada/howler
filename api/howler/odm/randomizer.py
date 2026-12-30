@@ -471,6 +471,7 @@ def random_data_for_field(field: _Field, name: str, minimal: bool = False) -> _A
             (
                 random_data_for_field(field.child_type, name)
                 if not (isinstance(field.child_type, type) and issubclass(field.child_type, Model))
+                # child_type is declared as a field, but can be a Model class at runtime.
                 else random_model_obj(field.child_type, as_json=True)  # pyright: ignore[reportArgumentType]
             )
             for _ in range(random.randint(1, 4))

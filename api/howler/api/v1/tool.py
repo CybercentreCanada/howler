@@ -21,8 +21,7 @@ from howler.utils.str_utils import get_parent_key
 from howler.utils.uid import get_random_id
 
 SUB_API = "tools"
-tool_api = make_subapi_blueprint(SUB_API, api_version=1)
-tool_api._doc = "Manage the tools"  # type: ignore
+tool_api = make_subapi_blueprint(SUB_API, api_version=1, doc="Manage the tools")
 
 logger = get_logger(__file__)
 

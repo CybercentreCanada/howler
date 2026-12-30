@@ -749,7 +749,7 @@ class Classification:
         subgroups = list(set(subgroups_1) & set(subgroups_2))
 
         return self._get_normalized_classification_text(
-            min(lvl_idx_1, lvl_idx_2),  # type: ignore
+            min(lvl_idx_1, lvl_idx_2),
             req,
             groups,
             subgroups,
@@ -935,7 +935,7 @@ class Classification:
             req,
             groups,
             subgroups,
-            long_format=long_format,  # type: ignore
+            long_format=long_format,
         )
 
     def min_classification(self, c12n_1: str, c12n_2: str, long_format: bool = True) -> str:
@@ -982,7 +982,7 @@ class Classification:
             req,
             groups,
             subgroups,
-            long_format=long_format,  # type: ignore
+            long_format=long_format,
         )
 
     def normalize_classification(
@@ -1061,7 +1061,7 @@ class Classification:
         subgroups = list(set(subgroups_1) | set(subgroups_2))
 
         return self._get_normalized_classification_text(
-            max(lvl_idx_1, lvl_idx_2),  # type: ignore
+            max(lvl_idx_1, lvl_idx_2),
             req,
             groups,
             subgroups,

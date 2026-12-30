@@ -462,6 +462,7 @@ def basic_auth(
         validated_user, priv = validate_apikey(username, data)
 
     # Bruteforce protection
+    # The config dict mixes str and int values, so checkers cannot match each one to its parameter.
     auth_fail_queue: NamedQueue = NamedQueue(f"ui-failed-{username}", **nonpersistent_config)  # type: ignore
     if auth_fail_queue.length() >= config.auth.internal.max_failures:
         # Failed 'max_failures' times, stop trying... This will timeout in 'failure_ttl' seconds
