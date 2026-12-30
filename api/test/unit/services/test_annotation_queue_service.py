@@ -726,6 +726,7 @@ def test_worker_removes_aim_after_last_annotation_is_deleted_without_loading_una
     _stub_annotation_search(ds, annotation)
     _stub_aim_updates(monkeypatch, ds)
     monkeypatch.setattr(annotation_queue_service, "datastore", lambda: ds)
+    monkeypatch.setattr(annotation_queue_service.comms_service, "emit", MagicMock())
 
     annotation_queue_service.process_targets([{"type": "hit", "id": "hit-1"}])
     assert ds.hit.get("hit-1", as_obj=False)["howler"].get("aim")["count"] == 1
@@ -1027,7 +1028,9 @@ def test_reconciliation_enqueues_profile_hash_mismatches(monkeypatch):
     ds = FakeDatastore()
     hit = _hit("before")
     annotation = _annotation(weight=1)
-    calculated_aim = aim_service.calculate_aim([annotation], hit.as_primitives(hidden_fields=True))
+    calculated_aim = aim_service.calculate_aim(
+        [annotation], hit.as_primitives(hidden_fields=True), matching_analytics={}
+    )
     assert calculated_aim is not None
     hit.howler.aim = {**calculated_aim, "calculated": "2026-01-01T00:00:00Z"}
     ds.hit.save("hit-1", hit)
@@ -1115,7 +1118,9 @@ def test_reconciliation_finds_aim_blocks_after_all_linked_annotations_are_remove
     ds = FakeDatastore()
     hit = _hit("before")
     annotation = _annotation(weight=4)
-    calculated_aim = aim_service.calculate_aim([annotation], hit.as_primitives(hidden_fields=True))
+    calculated_aim = aim_service.calculate_aim(
+        [annotation], hit.as_primitives(hidden_fields=True), matching_analytics={}
+    )
     assert calculated_aim is not None
     hit.howler.aim = {**calculated_aim, "calculated": "2026-01-01T00:00:00Z"}
     ds.hit.save("hit-1", hit)

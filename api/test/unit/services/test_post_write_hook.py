@@ -18,9 +18,10 @@ HOOK = "howler.services.post_write_service.records_written"
 
 @pytest.fixture
 def side_effects():
-    from howler.services import action_service, analytic_service, correlation_service
+    from howler.services import action_service, analytic_service, annotation_queue_service, correlation_service
 
     with (
+        patch.object(annotation_queue_service, "enqueue_targets"),
         patch.object(correlation_service, "enqueue_for_correlation") as enqueue_correlation,
         patch.object(action_service, "enqueue_action_execution") as enqueue_action,
         patch.object(analytic_service, "save_from_hits") as save_analytics,
@@ -95,9 +96,12 @@ def test_records_written_batches_each_side_effect_once_and_filters_unwritten_rec
 
 
 def test_records_written_returns_warning_if_correlation_enqueue_fails():
-    from howler.services import correlation_service
+    from howler.services import annotation_queue_service, correlation_service
 
-    with patch.object(correlation_service, "enqueue_for_correlation", side_effect=HowlerRuntimeError("redis down")):
+    with (
+        patch.object(annotation_queue_service, "enqueue_targets"),
+        patch.object(correlation_service, "enqueue_for_correlation", side_effect=HowlerRuntimeError("redis down")),
+    ):
         warnings = records_written("event", ["event-1"], WriteContext(cause="create"))
 
     assert warnings == ["Correlation processing could not be scheduled."]
@@ -380,6 +384,11 @@ def _real_bulk(collection_mock: MagicMock, *responses, model: type | None = None
 
 
 class TestHitService:
+    @pytest.fixture(autouse=True)
+    def notifications(self):
+        with patch("howler.services.hit_service.notification_service") as mock_notifications:
+            yield mock_notifications
+
     @pytest.mark.parametrize(
         ("has_user", "defer_post_write", "expected"),
         [(False, False, None), (True, False, "wait_for"), (True, True, None)],

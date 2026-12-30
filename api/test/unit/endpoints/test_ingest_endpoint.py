@@ -950,6 +950,7 @@ class TestValidateEndpoint:
 class TestOverwrite:
     """Tests for the overwrite endpoint."""
 
+    @patch("howler.services.annotation_queue_service.enqueue_targets", Mock())
     @patch("howler.services.ingest_service.INDEXES", {"hit": None})
     @patch("howler.services.ingest_service.datastore")
     @patch("howler.api.v2.ingest.datastore")
