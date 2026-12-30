@@ -454,21 +454,20 @@ class ESCollection(Generic[ModelType]):
                 self.datastore.connection_reset()
                 retries += 1
 
-            except elasticsearch.exceptions.TransportError as e:
-                err_code, _msg, _cause = e.args
-                if err_code == 503 or err_code == "503":
+            except elasticsearch.exceptions.ApiError as e:
+                if e.status_code == 503:
                     logger.warning("Looks like index %s is not ready yet, retrying...", self.name)
                     time.sleep(min(retries, self.MAX_RETRY_BACKOFF))
                     self.datastore.connection_reset()
                     retries += 1
-                elif err_code == 429 or err_code == "429":
+                elif e.status_code == 429:
                     logger.warning(
                         f"Elasticsearch is too busy to perform the requested task on index {self.name}, retrying..."
                     )
                     time.sleep(min(retries, self.MAX_RETRY_BACKOFF))
                     self.datastore.connection_reset()
                     retries += 1
-                elif err_code == 403 or err_code == "403":
+                elif e.status_code == 403:
                     logger.warning(
                         "Elasticsearch cluster is preventing writing operations on index %s, retrying...",
                         self.name,
@@ -479,6 +478,17 @@ class ESCollection(Generic[ModelType]):
 
                 else:
                     raise
+
+    @staticmethod
+    def _get_error_reason(error: elasticsearch.ApiError | elasticsearch.TransportError) -> str:
+        """Return the root cause reported by Elasticsearch, or the error text when there is none."""
+        if not isinstance(error, elasticsearch.ApiError):
+            return str(error)
+
+        try:
+            return error.info["error"]["root_cause"][0]["reason"]
+        except (KeyError, IndexError, TypeError):
+            return str(error)
 
     @staticmethod
     def _task_response_mapping(response, description: str) -> ABCMapping:
@@ -628,9 +638,8 @@ class ESCollection(Generic[ModelType]):
             try:
                 res = self.datastore.client.cluster.health(index=index, timeout="5s", wait_for_status=min_status)
                 status_ok = not res["timed_out"]
-            except elasticsearch.exceptions.TransportError as e:
-                err_code, _, _ = e.args
-                if err_code == 408 or err_code == "408":
+            except elasticsearch.exceptions.ApiError as e:
+                if e.status_code == 408:
                     logger.warning("Waiting for index %s to get to status %s...", index, min_status)
                 else:
                     raise
@@ -2492,12 +2501,7 @@ class ESCollection(Generic[ModelType]):
             raise SearchRetryException(f"collection: {self.name}, query: {query_body}, error: {str(error)}")
 
         except (elasticsearch.TransportError, elasticsearch.RequestError) as e:
-            try:
-                err_msg = e.info["error"]["root_cause"][0]["reason"]  # type: ignore
-            except (ValueError, KeyError, IndexError):
-                err_msg = str(e)
-
-            raise SearchException(err_msg)
+            raise SearchException(self._get_error_reason(e))
 
         except Exception as error:
             raise SearchException(f"collection: {self.name}, query: {query_body}, error: {str(error)}")
@@ -2885,12 +2889,7 @@ class ESCollection(Generic[ModelType]):
             return ret_data
 
         except (elasticsearch.TransportError, elasticsearch.RequestError) as e:
-            try:
-                err_msg = e.info["error"]["root_cause"][0]["reason"]  # type: ignore
-            except (ValueError, KeyError, IndexError):
-                err_msg = str(e)
-
-            raise SearchException(err_msg)
+            raise SearchException(self._get_error_reason(e))
         except Exception as error:
             raise SearchException(f"collection: {self.name}, error: {str(error)}")
 
