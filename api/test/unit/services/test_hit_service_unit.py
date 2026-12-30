@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from howler.common.exceptions import NotFoundException
 from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import VersionConflictException
 from howler.datastore.operations import OdmUpdateOperation
@@ -11,6 +12,7 @@ from howler.odm.models.hit import Hit
 from howler.odm.models.howler_data import HitStatusTransition
 from howler.odm.randomizer import random_model_obj
 from howler.services import hit_service
+from test.utils.fake_datastore import FakeDatastore
 
 
 def test_filter_accessible_hits_empty_skips_datastore():
@@ -254,3 +256,15 @@ def test_transition_hit_passes_automated_flag_and_still_notifies_matching_user()
     assert notification.recipient == "analyst"
     assert notification.sender is None
     assert notification.message == "Suspicious Login has been assigned to you."
+
+
+@pytest.mark.parametrize("version", [None, "0---1"])
+def test_update_missing_hit_raises_not_found(version: str | None):
+    """Updating a missing hit reports it as missing, whether or not the caller holds a version."""
+    operation = OdmUpdateOperation(ESCollection.UPDATE_SET, "howler.score", 42)
+
+    with (
+        patch.object(hit_service, "datastore", return_value=FakeDatastore()),
+        pytest.raises(NotFoundException, match="hit-123"),
+    ):
+        hit_service.update_hit("hit-123", [operation], version=version)

@@ -23,45 +23,32 @@ from howler.utils.str_utils import sanitize_lucene_query
 logger = get_logger(__file__)
 
 
-def does_analytic_exist(analytic_id: str) -> bool:
-    """Returns true if the analytic_id is already in use."""
-    return datastore().analytic.exists(analytic_id)
+@overload
+def get_analytic(id: str, as_odm: Literal[True], version: Literal[True]) -> tuple[Analytic | None, str]: ...
 
 
 @overload
-def get_analytic(
-    id: str, as_odm: Literal[True], version: Literal[True]
-) -> tuple[Analytic, str]: ...  # codeql[py/ineffectual-statement]
+def get_analytic(id: str, as_odm: Literal[True], version: Literal[False]) -> Analytic | None: ...
 
 
 @overload
-def get_analytic(
-    id: str, as_odm: Literal[True], version: Literal[False]
-) -> Analytic: ...  # codeql[py/ineffectual-statement]
+def get_analytic(id: str, as_odm: Literal[True]) -> Analytic | None: ...
 
 
 @overload
-def get_analytic(id: str, as_odm: Literal[True]) -> Analytic: ...  # codeql[py/ineffectual-statement]
+def get_analytic(id: str) -> Analytic | None: ...
 
 
 @overload
-def get_analytic(id: str) -> Analytic: ...  # codeql[py/ineffectual-statement]
+def get_analytic(id: str, as_odm: Literal[False], version: Literal[True]) -> tuple[dict[str, Any] | None, str]: ...
 
 
 @overload
-def get_analytic(
-    id: str, as_odm: Literal[False], version: Literal[True]
-) -> tuple[dict[str, Any], str]: ...  # codeql[py/ineffectual-statement]
+def get_analytic(id: str, as_odm: Literal[False], version: Literal[False]) -> dict[str, Any] | None: ...
 
 
 @overload
-def get_analytic(
-    id: str, as_odm: Literal[False], version: Literal[False]
-) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
-
-
-@overload
-def get_analytic(id: str, as_odm: Literal[False]) -> dict[str, Any]: ...  # codeql[py/ineffectual-statement]
+def get_analytic(id: str, as_odm: Literal[False]) -> dict[str, Any] | None: ...
 
 
 def get_analytic(
@@ -69,7 +56,16 @@ def get_analytic(
     as_odm=False,
     version=False,
 ):
-    """Return analytic object as either an ODM or Dict"""
+    """Retrieve an analytic from the datastore.
+
+    Args:
+        id: Unique identifier of the analytic
+        as_odm: Whether to return an ODM object (True) or dictionary (False)
+        version: Whether to also return the version token
+
+    Returns:
+        The analytic, or None if it doesn't exist. When version is True, a tuple of that value and the version token.
+    """
     return datastore().analytic.get(key=id, as_obj=as_odm, version=version)
 
 

@@ -58,7 +58,7 @@ def get_analytics(**kwargs: Any) -> Response:
 @generate_swagger_docs()
 @analytic_api.route("/<id>", methods=["GET"])
 @api_login(required_priv=["R"])
-def get_analytic(id, **kwargs):
+def get_analytic(id: str, **kwargs: Any):
     """Get a specific analytic
 
     Variables:
@@ -73,10 +73,11 @@ def get_analytic(id, **kwargs):
     }
     """
     try:
-        if not analytic_service.does_analytic_exist(id):
+        analytic = analytic_service.get_analytic(id, as_odm=False)
+        if not analytic:
             return not_found(err="Analytic does not exist")
 
-        return ok(analytic_service.get_analytic(id, as_odm=False))
+        return ok(analytic)
     except ValueError as e:
         return bad_request(err=str(e))
 
@@ -179,10 +180,9 @@ def add_comment(id: str, user: dict[str, Any], **kwargs):
     if len(comment_data) > MAX_COMMENT_LEN:
         return bad_request(err="Comment is too long.")
 
-    if not analytic_service.does_analytic_exist(id):
-        return not_found(err=f"Analytic {id} does not exist")
-
     analytic = analytic_service.get_analytic(id, as_odm=True)
+    if not analytic:
+        return not_found(err=f"Analytic {id} does not exist")
 
     try:
         analytic.comment.append(
@@ -231,7 +231,8 @@ def edit_comment(id: str, comment_id: str, user: dict[str, Any], **kwargs):
     if not isinstance(updated_comment, dict):
         return bad_request(err="Incorrect data format")
 
-    if not analytic_service.does_analytic_exist(id):
+    analytic = analytic_service.get_analytic(id, as_odm=True)
+    if not analytic:
         return not_found(err=f"Analytic {id} does not exist")
 
     comment_data: str | None = updated_comment.get("value")
@@ -240,8 +241,6 @@ def edit_comment(id: str, comment_id: str, user: dict[str, Any], **kwargs):
 
     if len(comment_data) > MAX_COMMENT_LEN:
         return bad_request(err="Comment is too long.")
-
-    analytic = analytic_service.get_analytic(id, as_odm=True)
 
     comment: Comment | None = next((c for c in analytic.comment if c.id == comment_id), None)
 
@@ -295,10 +294,9 @@ def react_comment(id: str, comment_id: str, user: dict[str, Any], **kwargs):
     if not react_data:
         return bad_request(err="Type cannot be empty.")
 
-    if not analytic_service.does_analytic_exist(id):
-        return not_found(err=f"Analytic {id} does not exist")
-
     analytic = analytic_service.get_analytic(id, as_odm=True)
+    if not analytic:
+        return not_found(err=f"Analytic {id} does not exist")
 
     for comment in analytic.comment:
         if comment.id == comment_id:
@@ -327,10 +325,9 @@ def remove_react_comment(id: str, comment_id: str, user: dict[str, Any], **kwarg
         ...analytic            # The new data for the analytic
     }
     """
-    if not analytic_service.does_analytic_exist(id):
-        return not_found(err=f"Analytic {id} does not exist")
-
     analytic = analytic_service.get_analytic(id, as_odm=True)
+    if not analytic:
+        return not_found(err=f"Analytic {id} does not exist")
 
     for comment in analytic.comment:
         if comment.id == comment_id:
@@ -364,15 +361,14 @@ def delete_comments(id: str, user: User, **kwargs):
     {
     }
     """
-    if not analytic_service.does_analytic_exist(id):
+    analytic = analytic_service.get_analytic(id, as_odm=True)
+    if not analytic:
         return not_found(err=f"Analytic {id} does not exist")
 
     comment_ids: list[str] = request.json or []
 
     if len(comment_ids) == 0:
         return bad_request(err="Supply at least one comment to delete.")
-
-    analytic = analytic_service.get_analytic(id, as_odm=True)
 
     new_comments = []
     for comment in analytic.comment:
@@ -423,14 +419,13 @@ def set_analytic_owner(id: str, user: dict[str, Any], **kwargs):
     """
     refresh = kwargs.get("refresh")
 
-    if not analytic_service.does_analytic_exist(id):
+    analytic = analytic_service.get_analytic(id, as_odm=True)
+    if not analytic:
         return not_found(err=f"Analytic {id} does not exist")
 
     data: dict[str, Any] = typing.cast(dict[str, Any], request.json)
     if not user_service.get_user(data["username"]):
         return not_found(err=f"User {data['username']} does not exist")
-
-    analytic = analytic_service.get_analytic(id, as_odm=True)
 
     analytic.owner = data["username"]
 
@@ -552,10 +547,9 @@ def add_notebook(id: str, user: dict[str, Any], **kwargs):
     if "nbgallery." not in link:
         return bad_request(err="Only nbgallery is supported for now.")
 
-    if not analytic_service.does_analytic_exist(id):
-        return not_found(err=f"Analytic {id} does not exist")
-
     analytic = analytic_service.get_analytic(id, as_odm=True)
+    if not analytic:
+        return not_found(err=f"Analytic {id} does not exist")
 
     try:
         analytic.notebooks.append(
@@ -597,15 +591,14 @@ def delete_notebook(id: str, user: User, **kwargs):
     {
     }
     """
-    if not analytic_service.does_analytic_exist(id):
+    analytic = analytic_service.get_analytic(id, as_odm=True)
+    if not analytic:
         return not_found(err=f"Analytic {id} does not exist")
 
     notebook_ids: list[str] = request.json or []
 
     if len(notebook_ids) == 0:
         return bad_request(err="A notebook id is necessary for deletion.")
-
-    analytic = analytic_service.get_analytic(id, as_odm=True)
 
     new_notebooks = []
     for notebook in analytic.notebooks:
