@@ -968,15 +968,10 @@ def _delete_annotation_candidates(
     ds: HowlerDatastore,
 ) -> dict[str, dict[str, Any]]:
     """Capture one batch of socket permissions, then delete and emit confirmed rows."""
-    events: list[dict[str, Any]] = []
-    if candidates:
-        try:
-            events = annotation_deletion_service.capture_deleted_annotations(
-                [(annotation.as_primitives(), version) for _annotation_id, annotation, version in candidates], ds=ds
-            )
-        except Exception:
-            logger.exception("Unable to capture access filters for %d annotation deletions", len(candidates))
-
+    # Every deletion needs a socket event, so a failure here must stop the request before anything is deleted.
+    events = annotation_deletion_service.capture_deleted_annotations(
+        [(annotation.as_primitives(), version) for _annotation_id, annotation, version in candidates], ds=ds
+    )
     confirmed_deleted_ids: set[str] = set()
     results: dict[str, dict[str, Any]] = {}
     try:

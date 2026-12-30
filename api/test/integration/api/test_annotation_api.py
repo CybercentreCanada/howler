@@ -1538,6 +1538,38 @@ def test_delete_returns_per_id_permission_results_and_minimal_socket_payload(
         datastore_connection.user.delete(other_name)
 
 
+def test_delete_keeps_annotations_when_their_socket_events_cannot_be_prepared(
+    datastore_connection, annotation_target, monkeypatch
+):
+    client = _mocked_annotation_client(datastore_connection, monkeypatch)
+    created, _ = annotation_service.create_annotation(
+        _whole_hit_note(annotation_target),
+        user=datastore_connection.user.get("admin"),
+        ds=datastore_connection,
+    )
+    annotation_id = created["annotation_id"]
+    emit = Mock()
+    monkeypatch.setattr(comms_service, "emit", emit)
+    monkeypatch.setattr(
+        annotation_service.annotation_deletion_service,
+        "capture_deleted_annotations",
+        Mock(side_effect=RuntimeError("capture failed")),
+    )
+
+    try:
+        response = client.delete(
+            "/api/v2/annotation",
+            json={"ids": [annotation_id]},
+            headers={"Authorization": "Basic mocked"},
+        )
+
+        assert response.status_code == 500
+        assert datastore_connection.annotation.get(annotation_id) is not None
+        emit.assert_not_called()
+    finally:
+        datastore_connection.annotation.delete(annotation_id)
+
+
 def test_delete_does_not_emit_deleted_event_when_versioned_delete_fails(
     datastore_connection, annotation_target, monkeypatch
 ):
