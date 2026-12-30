@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.0](https://github.com/CybercentreCanada/howler/compare/client-v3.4.0...client-v3.5.0) (2026-12-30)
+
+- **Search Scroll Support** _(new feature)_: Added `client.search.scroll` methods to open, advance, and clear Elasticsearch scroll searches, making it easier to page through large result sets ([#652](https://github.com/CybercentreCanada/howler/pull/652)).
+- **Case Rule Triggers** _(new feature)_: Added optional trigger configuration when creating or updating case correlation rules, so rules can run for selected events such as promotions, demotions, or label changes ([#894](https://github.com/CybercentreCanada/howler/pull/894)).
+- **Hit Label Management** _(new feature)_: Added methods to add or remove one or more labels on a hit, allowing clients to update labels without replacing the hit ([#818](https://github.com/CybercentreCanada/howler/pull/818)).
+- **Case Creation Refresh Control** _(improvement)_: Case creation now accepts a `refresh` option, including `wait_for`, so callers can control when new cases become searchable ([#898](https://github.com/CybercentreCanada/howler/pull/898)).
+
 ## [3.4.0](https://github.com/CybercentreCanada/howler/compare/client-v3.3.0...client-v3.4.0) (2026-10-24)
 
 
