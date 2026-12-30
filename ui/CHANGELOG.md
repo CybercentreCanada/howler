@@ -2,16 +2,9 @@
 
 ## [3.3.0](https://github.com/CybercentreCanada/howler/compare/ui-v3.2.0...ui-v3.3.0) (2026-12-30)
 
-
-### Features
-
-* add configurable triggers and add-or-move to case rules ([#894](https://github.com/CybercentreCanada/howler/issues/894)) ([8e15680](https://github.com/CybercentreCanada/howler/commit/8e15680e91d0d1c5ffa1ca6b3f422ecfea00bf8f))
-* send notification on hit assignment ([#940](https://github.com/CybercentreCanada/howler/issues/940)) ([6e9e436](https://github.com/CybercentreCanada/howler/commit/6e9e436c464445401908190bbe6b62c151aeb9ff))
-
-
-### Bug Fixes
-
-* **ui:** pin jsonforms to 3.8 until mui v9 ([8aaf5e3](https://github.com/CybercentreCanada/howler/commit/8aaf5e32b398fba767e16983ca92adde28229c64))
+- **Hit Assignment Notifications** _(new feature)_: Added notifications when a hit is assigned, showing who assigned it when available and linking to the hit ([#940](https://github.com/CybercentreCanada/howler/pull/940)).
+- **Configurable Case Rule Triggers** _(new feature)_: Case rules can now run on selected hit events, including creation, promotion, demotion, and label changes, and display their configured triggers ([#894](https://github.com/CybercentreCanada/howler/pull/894)).
+- **Clue Action Form Compatibility** _(bugfix)_: Pinned JSON Forms to version 3.8 so enum fields in Clue action forms work with the UI's MUI version instead of crashing.
 
 ## [3.2.0](https://github.com/CybercentreCanada/howler/compare/ui-v3.1.0...ui-v3.2.0) (2026-12-21)
 
