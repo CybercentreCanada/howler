@@ -288,6 +288,7 @@ api/test/integration/api/test_etag.py
   h_f221159cc9f457 6
 api/test/unit/test_search_api_utils.py
   s_39910e5f2afa66::t_f9a20470151f4d 16,21-25,27-28
+  s_bad41729f1e8aa::t_f359cf62e1ab31 20,26
 api/howler/security/system_user.py
   s_17f404db60e066::t_fa3dd8a7e73e56 4
   s_17f404db60e066::t_6ec6ee5d2620f4 6
