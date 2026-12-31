@@ -4,10 +4,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from howler.config_models import ILMIndexConfig
 from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import DataStoreException
-from howler.odm.models.case import CaseItemTypes
-from howler.odm.models.config import ILMIndexConfig
+from howler.models.case import CaseItemTypes
 from howler.services import annotation_service, hit_service
 
 
@@ -162,11 +162,11 @@ def test_ingest_delete_cleans_annotations_only_for_confirmed_deletions(monkeypat
     from flask import Flask
 
     from howler.api.v2 import ingest as ingest_api
-    from howler.odm.models.user import User
+    from howler.models.user import User
 
     app = Flask("test_ingest_delete")
     app.config.update(SECRET_KEY="test-secret", TESTING=True)
-    admin = User(
+    admin = User.model_validate(
         {
             "uname": "admin",
             "name": "Admin",

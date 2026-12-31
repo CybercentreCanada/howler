@@ -6,10 +6,9 @@ from typing import TYPE_CHECKING, Any, cast
 
 import redis
 
-from howler.config import CORRELATION_QUEUE_NAME
+from howler.config import CORRELATION_QUEUE_NAME, config
 from howler.datastore.exceptions import DataStoreException
 from howler.datastore.migrations.base import Migration
-from howler.odm.models.config import config
 from howler.remote.datatypes import get_client
 
 if TYPE_CHECKING:

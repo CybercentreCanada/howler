@@ -1,18 +1,24 @@
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any, Literal, TypeVar, cast
+from typing import Any, Literal, TypeVar, cast, get_origin, overload
+
+from mergedeep import Strategy, merge  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType] - untyped
 
 from howler.common.exceptions import HowlerValueError, ResourceExists
 from howler.common.loader import datastore
 from howler.datastore.collection import ESCollection
 from howler.datastore.howler_store import HowlerDatastore
 from howler.datastore.write_context import WriteContext
-from howler.odm.base import Model
-from howler.odm.models.event import Event
-from howler.odm.models.hit import Hit
-from howler.odm.models.user import User
+from howler.models import HowlerESModel
+from howler.models.event import Event
+from howler.models.hit import Hit
+from howler.models.registry import model_annotation, model_registry, unwrap_annotation
+from howler.models.user import User
+from howler.security.utils import is_classification_accessible
 from howler.services import annotation_service, post_write_service
 from howler.services.post_write_service import RecordType
+from howler.utils.dict_utils import flatten
 
+Record = TypeVar("Record", bound=HowlerESModel)
 RecordT = TypeVar("RecordT", Hit, Event)
 
 
@@ -144,7 +150,7 @@ def validate_howler_id_unchanged(fields: Mapping[str, Any], id: str) -> None:
 def overwrite_record(
     index: str,
     id: str,
-    record: Model | dict[str, Any],
+    record: HowlerESModel | dict[str, Any],
     version: str | None,
     user: User | None = None,
     refresh: Literal["true", "false", "wait_for"] | None = None,
@@ -167,14 +173,95 @@ def overwrite_record(
     Raises:
         HowlerValueError: If the record's embedded ``howler.id`` does not match ``id``.
     """
-    if isinstance(record, (Hit, Event)):
-        validate_howler_id_unchanged({"howler.id": record.howler.id}, id)
+    records: tuple[Hit | Event, ...] = ()
+    if isinstance(record, dict):
+        validate_howler_id_unchanged(record, id)
     else:
-        validate_howler_id_unchanged(cast(dict[str, Any], record), id)
+        # Plugin extensions can finalize separate Hit and Event classes, so do not check for the exported ones.
+        model = cast("Hit | Event", record)
+        validate_howler_id_unchanged({"howler.id": model.howler.id}, id)
+        records = (model,)
 
     result = datastore()[index].save(id, record, version=version, refresh=refresh)
-    records = (record,) if isinstance(record, (Hit, Event)) else ()
     write_context = WriteContext(cause="update", user=user, records=records, refresh=refresh)
     post_write_service.record_saved(index, id, write_context)
 
     return result
+
+
+@overload
+def prepare_overwrite(
+    stored: dict[str, Any],
+    updates: dict[str, Any],
+    model: type[Record],
+    *,
+    user: User | None,
+    replace: bool,
+    flatten_patch_mappings: bool = False,
+) -> Record: ...
+
+
+@overload
+def prepare_overwrite(
+    stored: dict[str, Any],
+    updates: dict[str, Any],
+    model: None,
+    *,
+    user: User | None,
+    replace: bool,
+    flatten_patch_mappings: bool = False,
+) -> dict[str, Any]: ...
+
+
+def prepare_overwrite(
+    stored: dict[str, Any],
+    updates: dict[str, Any],
+    model: type[Record] | None,
+    *,
+    user: User | None,
+    replace: bool,
+    flatten_patch_mappings: bool = False,
+) -> Record | dict[str, Any]:
+    """Merge a partial update, check the resulting classification, then validate the record.
+
+    Only the stored copy has a synthetic index to discard. V1 accepts updates as leaf paths
+    even within dynamic mappings; v2 preserves mapping fields when flattening both inputs.
+    """
+    source = {key: value for key, value in stored.items() if key != "__index"}
+    patch_model = None if flatten_patch_mappings else model
+    patch = flatten(updates, odm=patch_model, preserve_empty=False)
+    fields = model_registry.flat_fields(model, show_compound=True) if model is not None else {}
+    # Keep the original route-specific flattening for mappings and unknown fields. The
+    # exceptions are string scalar empties (never stringify {}) and explicitly empty single
+    # compounds, provided the latter do not shadow existing descendants.
+    for key, value in list(patch.items()):
+        field = fields.get(key)
+        if value == {} and field is not None:
+            annotation = unwrap_annotation(field.annotation)
+            if annotation is str and (field.metadata is None or field.metadata.kind != "Json"):
+                del patch[key]
+
+    stored_leaves = flatten(source)
+    # The patch pass drops empty branches. Revisit explicit {} values so new single
+    # compounds can be created without clearing any stored descendants.
+    for key, value in flatten(updates, odm=patch_model).items():
+        field = fields.get(key)
+        if (
+            value == {}
+            and field is not None
+            and model_annotation(unwrap_annotation(field.annotation)) is not None
+            and get_origin(unwrap_annotation(field.annotation)) is not list
+            and not any(path.startswith(f"{key}.") for path in stored_leaves)
+        ):
+            patch[key] = value
+
+    merged: dict[str, Any] = {}
+    merge(
+        merged,
+        flatten(source, odm=model),
+        patch,
+        strategy=Strategy.REPLACE if replace else Strategy.ADDITIVE,
+    )
+    if not is_classification_accessible(user, merged.get("classification")):
+        raise HowlerValueError(f"Cannot set classification to {merged.get('classification')}")
+    return model.model_validate(merged) if model is not None else merged

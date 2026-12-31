@@ -12,7 +12,7 @@ from authlib.jose import JsonWebEncryption
 from howler.common.logging import get_logger
 from howler.config import config
 from howler.datastore.exceptions import InvalidScrollTokenException, SearchException
-from howler.odm.models.user import User
+from howler.models.user import User
 from howler.services import user_service
 
 logger = get_logger(__file__)
@@ -96,7 +96,7 @@ def issue_scroll_token(user: User, indexes: str, scroll_id: str, query: str) -> 
         "i": indexes,
         "q": _query_fingerprint(query),
         "s": scroll_id,
-        "u": cast(str, user["uname"]),
+        "u": user.uname,
     }
     payload = json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()
     return _jwe.serialize_compact(dict(_SCROLL_TOKEN_HEADER), payload, _scroll_token_key()).decode("ascii")
@@ -132,7 +132,7 @@ def resolve_deep_paging_id(user: User, indexes: str, deep_paging_id: str | None,
     claims = read_scroll_token(deep_paging_id)
     indexes = _normalize_indexes(indexes)
     if (
-        claims["u"] != user["uname"]
+        claims["u"] != user.uname
         or claims["i"] != indexes
         or not hmac.compare_digest(claims["q"].encode(), _query_fingerprint(query).encode())
         or not hmac.compare_digest(claims["a"].encode(), _access_fingerprint(user).encode())

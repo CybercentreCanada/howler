@@ -4,11 +4,11 @@ import requests
 from howler.common.exceptions import HowlerRuntimeError
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
-from howler.odm.models.action import VALID_TRIGGERS
-from howler.odm.models.hit import Hit
+from howler.models.action import VALID_TRIGGERS
+from howler.models.hit import Hit
 
 from sentinel.utils.hit_types import is_derived_evidence
-from sentinel.utils.tenant_utils import get_token
+from sentinel.utils.tenant_utils import get_hit_tenant_id, get_token
 
 logger = get_logger(__file__)
 
@@ -50,11 +50,8 @@ def execute(query: str, **kwargs) -> list[dict[str, Any]]:
             )
             continue
 
-        if hit.azure and hit.azure.tenant_id:
-            tenant_id = hit.azure.tenant_id
-        elif hit.organization.id:
-            tenant_id = hit.organization.id
-        else:
+        tenant_id = get_hit_tenant_id(hit)
+        if not tenant_id:
             report.append(
                 {
                     "query": f"howler.id:{hit.howler.id}",
@@ -90,6 +87,17 @@ def execute(query: str, **kwargs) -> list[dict[str, Any]]:
                     "message": (
                         f"The tenant ID ({tenant_id}) associated with this alert has not been correctly configured."
                     ),
+                }
+            )
+            continue
+
+        if not hit.event or not hit.event.ingested:
+            report.append(
+                {
+                    "query": f"howler.id:{hit.howler.id}",
+                    "outcome": "error",
+                    "title": "Event data is missing",
+                    "message": "This alert does not have event data, so its ingestion time is unknown.",
                 }
             )
             continue

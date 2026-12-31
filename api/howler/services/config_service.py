@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from math import ceil
 
 from flask import request
@@ -11,11 +11,12 @@ from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION, config, get_branch, get_commit, get_version
 from howler.helper.discover import get_apps_list
 from howler.helper.search import list_all_fields
-from howler.odm.constants import CaseEscalation
-from howler.odm.models.howler_data import Assessment, Escalation, Scrutiny, Status
-from howler.odm.models.user import User
+from howler.models.constants import CaseEscalation, Status
+from howler.models.howler_data import Assessment, Escalation, Scrutiny
+from howler.models.user import User
 from howler.plugins import get_plugins
 from howler.services import jwt_service
+from howler.utils.isotime import now_as_datetime
 from howler.utils.str_utils import default_string_value
 
 classification_definition = CLASSIFICATION.get_parsed_classification_definition()
@@ -53,15 +54,15 @@ def _get_apikey_max_duration():
             options={"verify_signature": False},
         )
         amount, unit = (
-            ceil((datetime.fromtimestamp(data["exp"]) - datetime.now()).total_seconds()),
+            ceil((datetime.fromtimestamp(data["exp"], timezone.utc) - now_as_datetime()).total_seconds()),
             "seconds",
         )
     except ForbiddenException:
         logger.warning("Access token is expired.")
     except HowlerException:
         logger.exception("Error occurred when decoding access token.")
-    finally:
-        return amount, unit
+
+    return amount, unit
 
 
 @tracer.start_as_current_span(f"{__name__}.get_configuration")
@@ -90,7 +91,7 @@ def get_configuration(user: User | None, **kwargs):
             "howler.scrutiny": Scrutiny.list(),
             "howler.escalation": Escalation.list(),
             "howler.assessment": Assessment.list(),
-            "transitions": {status: hit_service.get_transitions(status) for status in Status.list()},
+            "transitions": {status.value: hit_service.get_transitions(status) for status in Status},
             **lookups,
         },
         "configuration": {
@@ -129,5 +130,5 @@ def get_configuration(user: User | None, **kwargs):
             "clue": {"status_checks": config.core.clue.status_checks},
         },
         "c12nDef": classification_definition,
-        "indexes": list_all_fields("admin" in user["type"] if user is not None else False),
+        "indexes": list_all_fields("admin" in user.type if user is not None else False),
     }

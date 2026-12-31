@@ -11,19 +11,20 @@ from typing import Any
 from howler.common import loader
 from howler.config import config
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.helper import generate_useful_event, generate_useful_hit
-from howler.odm.models.clue import Clue
-from howler.odm.models.event import Event
-from howler.odm.models.hit import Hit
-from howler.odm.models.howler_data import Assessment, AssessmentEscalationMap, Escalation, Status
-from howler.odm.random_data import (
+from howler.models.clue import Clue
+from howler.models.constants import Status
+from howler.models.event import Event
+from howler.models.hit import Hit
+from howler.models.howler_data import Assessment, AssessmentEscalationMap, Escalation
+from howler.sample_data.helper import generate_useful_event, generate_useful_hit
+from howler.sample_data.random_data import (
     create_overviews,
     create_templates,
     wipe_analytics,
     wipe_events,
     wipe_hits,
 )
-from howler.odm.randomizer import get_random_string
+from howler.sample_data.randomizer import get_random_string
 from howler.services import analytic_service
 
 _CLASSIFICATION = loader.get_classification()
@@ -31,7 +32,7 @@ _CLASSIFICATION = loader.get_classification()
 
 def _clue_metadata() -> Clue:
     """Build the standard Clue field-type mapping used by seeded hits."""
-    return Clue(
+    return Clue.model_validate(
         {
             "types": [
                 {"field": "destination.user.group.id", "type": "domain"},
@@ -48,10 +49,10 @@ def _apply_random_assessment(hit: Hit, users: Sequence[Any]) -> None:
     assessment = random.choice(Assessment.list())
     user = random.choice(users)
     hit.howler.assessment = assessment
-    hit.howler.escalation = Escalation(AssessmentEscalationMap[assessment])
+    hit.howler.escalation = Escalation(AssessmentEscalationMap[Assessment(assessment).name].value)
     hit.howler.rationale = get_random_string()
     hit.howler.triaged = datetime.now(timezone.utc).isoformat()
-    hit.howler.assignment = user.get("uname", user.get("username", None))
+    hit.howler.assignment = user.uname
     hit.howler.status = Status.RESOLVED
 
 
@@ -92,8 +93,8 @@ def _build_seeded_hit(
         hit.howler.analytic = "SecretAnalytic"
         hit.howler.detection = None
 
-    if config.core.clue.enabled:
-        hit.clue = _clue_metadata()
+    if config.core.clue.enabled and "clue" in type(hit).model_fields:
+        setattr(hit, "clue", _clue_metadata())
 
     if users and random.choice([True, False, False, False]):
         _apply_random_assessment(hit, users)
@@ -113,7 +114,7 @@ def bulk_create_hits(
 ) -> list[Hit]:
     """Bulk-create random hits (plus optional explicit hits) without per-hit refreshes.
 
-    Mirrors ``howler.odm.random_data.create_hits`` semantics while batching index writes
+    Mirrors ``howler.sample_data.random_data.create_hits`` semantics while batching index writes
     and analytic creation so integration test setup runs in a fraction of the time.
 
     Args:

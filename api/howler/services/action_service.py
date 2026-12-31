@@ -18,8 +18,8 @@ from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.logging.audit import audit
 from howler.config import config
-from howler.odm.models.action import VALID_TRIGGERS, Action
-from howler.odm.models.user import User
+from howler.models.action import VALID_TRIGGERS, Action
+from howler.models.user import User
 from howler.remote.datatypes.queues.named import NamedQueue
 from howler.security.system_user import SYSTEM_USER
 from howler.services import auth_service
@@ -106,7 +106,7 @@ def _parse_and_audit_operation(
     audit(
         [],
         {**op_data, "user": user, "query": query, "operation_id": operation_id},
-        user["uname"] if user is not None else "unknown",
+        user.uname if user is not None else "unknown",
         user,
         audit_fn,
     )
@@ -458,9 +458,7 @@ def bulk_execute_on_query(query: str, trigger: str = "create", user: User | None
     if trigger not in VALID_TRIGGERS:
         raise HowlerValueError(f"{trigger} is not a valid trigger. It must be one of {','.join(VALID_TRIGGERS)}")
 
-    on_trigger_actions: list[Action] = storage.action.search(f"triggers:{sanitize_lucene_query(trigger)}", rows=10000)[
-        "items"
-    ]
+    on_trigger_actions = storage.action.search(f"triggers:{sanitize_lucene_query(trigger)}", rows=10000)["items"]
 
     for action in on_trigger_actions:
         intersected_query = f"({query}) AND ({action.query})"

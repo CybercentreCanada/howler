@@ -11,12 +11,12 @@ from websocket import ABNF, create_connection
 from howler.api.v2.annotation import annotation_api
 from howler.common import loader
 from howler.config import CLASSIFICATION
+from howler.config_models import ILMIndexConfig
 from howler.datastore.exceptions import VersionConflictException
-from howler.odm.models.config import ILMIndexConfig
-from howler.odm.models.event import Event
-from howler.odm.models.hit import Hit
-from howler.odm.models.user import User
-from howler.odm.random_data import create_annotations
+from howler.models.event import Event
+from howler.models.hit import Hit
+from howler.models.user import User
+from howler.sample_data.random_data import create_annotations
 from howler.security.socket import _reader_lookup
 from howler.services import annotation_service, auth_service, comms_service, config_service, user_service
 from howler.services.auth_service import create_token
@@ -26,7 +26,7 @@ from howler.utils.uid import get_random_id
 
 def _create_target(datastore_connection, message: str = "a😀bc") -> Hit:
     hit_id = get_random_id()
-    hit = Hit({"howler": {"id": hit_id, "analytic": "Test analytic", "hash": "a"}, "message": message})
+    hit = Hit.model_validate({"howler": {"id": hit_id, "analytic": "Test analytic", "hash": "a"}, "message": message})
     datastore_connection.hit.save(hit_id, hit, refresh="wait_for")
     return hit
 
@@ -43,7 +43,7 @@ def annotation_target(datastore_connection):
 @pytest.fixture
 def annotation_reader(datastore_connection):
     username = f"annotation-reader-{get_random_id()}"
-    user_data = User(
+    user_data = User.model_validate(
         {"uname": username, "name": "Annotation reader", "type": ["user"], "password": "unused"}
     ).as_primitives()
     user_service.add_access_control(user_data)
@@ -377,7 +377,13 @@ def test_create_does_not_disclose_unreadable_targets(datastore_connection, login
     event_id = get_random_id()
     datastore_connection.event.save(
         event_id,
-        Event({"classification": CLASSIFICATION.RESTRICTED, "howler": {"id": event_id, "hash": "a"}, "tags": ["one"]}),
+        Event.model_validate(
+            {
+                "classification": CLASSIFICATION.RESTRICTED,
+                "howler": {"id": event_id, "hash": "a"},
+                "tags": ["one"],
+            }
+        ),
         refresh="wait_for",
     )
     annotation_id = None
@@ -397,7 +403,7 @@ def test_create_does_not_disclose_unreadable_targets(datastore_connection, login
         unrestricted_hit_id = get_random_id()
         datastore_connection.hit.save(
             unrestricted_hit_id,
-            Hit({"howler": {"id": unrestricted_hit_id, "analytic": "Test", "hash": "a"}}),
+            Hit.model_validate({"howler": {"id": unrestricted_hit_id, "analytic": "Test", "hash": "a"}}),
             refresh="wait_for",
         )
         try:
@@ -451,12 +457,12 @@ def test_create_reserves_analyst_source_and_requires_write_privilege(
 ):
     admin, host = login_session
     url = f"{host}/api/v2/annotation"
-    automation_only_data = User(
+    automation_only_data = User.model_validate(
         {"uname": "annotation-bot-only", "name": "Annotation bot", "type": ["automation_basic"], "password": "unused"}
         | {"classification": CLASSIFICATION.RESTRICTED}
     ).as_primitives()
     user_service.add_access_control(automation_only_data)
-    automation_reader_data = User(
+    automation_reader_data = User.model_validate(
         {
             "uname": "annotation-bot",
             "name": "Annotation bot reader",
@@ -647,7 +653,12 @@ def test_create_accepts_hyphenated_uuid_hit_and_dotted_source_details(datastore_
     uuid_hit_id = str(uuid4())
     datastore_connection.hit.save(
         uuid_hit_id,
-        Hit({"howler": {"id": uuid_hit_id, "analytic": "Sentinel analytic", "hash": "a"}, "message": "hello"}),
+        Hit.model_validate(
+            {
+                "howler": {"id": uuid_hit_id, "analytic": "Sentinel analytic", "hash": "a"},
+                "message": "hello",
+            }
+        ),
         refresh="wait_for",
     )
     annotation_ids = []
@@ -798,7 +809,7 @@ def test_target_reclassification_preserves_annotation_classification(datastore_c
     reader_uname = f"reader-{get_random_id()}"
     datastore_connection.user.save(
         reader_uname,
-        User(
+        User.model_validate(
             {
                 "uname": reader_uname,
                 "name": "Unrestricted Reader",

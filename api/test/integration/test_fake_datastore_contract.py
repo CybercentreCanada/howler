@@ -6,9 +6,9 @@ import pytest
 
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import DataStoreException, VersionConflictException
-from howler.odm.models.case import Case
-from howler.odm.models.notification import Notification
-from howler.odm.randomizer import random_model_obj
+from howler.models.case import Case
+from howler.models.notification import Notification
+from howler.sample_data.randomizer import random_model_obj
 from test.utils.fake_datastore import FakeCollection, FakeDatastore
 
 
@@ -38,12 +38,12 @@ def collection(request):
 
 def _case(title: str = "Contract") -> Case:
     """Build a case with an unused ID."""
-    return Case({"case_id": str(uuid4()), "title": title, "summary": "Summary"})
+    return Case.model_validate({"case_id": str(uuid4()), "title": title, "summary": "Summary"})
 
 
 def _notification() -> Notification:
     """Build a notification; the randomizer cannot satisfy its ``url_path`` validator."""
-    return Notification(
+    return Notification.model_validate(
         {
             "recipient": "alice",
             "resource_type": "analytic",

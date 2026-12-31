@@ -1,10 +1,8 @@
 from datetime import datetime, timedelta
-from typing import cast
 from unittest import mock
 from unittest.mock import MagicMock
 
 from howler.config import config
-from howler.odm.models.user import User
 from howler.services import jwt_service
 
 time = datetime.now() + timedelta(seconds=10)
@@ -27,7 +25,7 @@ def test_config_service_config_on_oauth():
     ):
         from howler.services import config_service
 
-        result = config_service.get_configuration(user=cast(User, None), discovery_url=None)
+        result = config_service.get_configuration(user=None, discovery_url=None)
 
         assert result["lookups"]["case.escalation"] == ["normal", "focus", "crisis"]
         assert result["configuration"]["auth"]["max_apikey_duration_amount"] <= 10
@@ -48,9 +46,7 @@ def test_config_service_apps_empty_when_eureka_disabled():
     ):
         from howler.services import config_service
 
-        result = config_service.get_configuration(
-            user=cast(User, None), discovery_url="https://discover.example.com/eureka/apps"
-        )
+        result = config_service.get_configuration(user=None, discovery_url="https://discover.example.com/eureka/apps")
 
         assert result["configuration"]["ui"]["apps"] == []
 

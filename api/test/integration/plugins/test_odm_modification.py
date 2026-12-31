@@ -4,10 +4,10 @@ from pathlib import Path
 import pytest
 from pydantic_settings import SettingsConfigDict
 
-from howler.common.loader import config
-from howler.datastore.howler_store import HowlerDatastore
-from howler.datastore.store import ESStore
-from howler.plugins.config import BasePluginConfig
+from howler.models import declare_model_extensions, model_extensions
+from howler.models.hit import BaseHit
+from howler.plugins import get_plugins
+from howler.plugins.config import BasePluginConfig, PluginReference
 
 
 class HowlerTestPluginConfig(BasePluginConfig):
@@ -27,13 +27,15 @@ def mock_plugin():
 
     conf = HowlerTestPluginConfig(name="test-plugin")
 
-    conf.modules.odm.modify_odm["hit"] = generate
+    conf.modules.models.declare_extensions["hit"] = PluginReference.of(lambda: None, plugin="test-plugin")
 
     PLUGINS["test-plugin"] = conf
+    yield
+    PLUGINS.pop("test-plugin", None)
 
 
-def test_odm_mods(caplog):
-    with caplog.at_level(logging.INFO):
-        HowlerDatastore(ESStore(config=config))
+def test_typed_extension_declaration(caplog):
+    with caplog.at_level(logging.INFO), model_extensions.isolated():
+        declare_model_extensions(BaseHit, index="hit", plugins=get_plugins())
 
-    assert "Modifying hit odm with function from plugin test-plugin" in caplog.text
+    assert "Declaring hit model extension with function from plugin test-plugin" in caplog.text

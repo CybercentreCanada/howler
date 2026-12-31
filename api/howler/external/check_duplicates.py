@@ -4,7 +4,9 @@ import argparse
 import heapq
 import sys
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
+
+from elasticsearch import dsl
 
 
 def iter_index_ids(collection: Any, index: str, batch_size: int) -> Iterator[str]:
@@ -12,18 +14,21 @@ def iter_index_ids(collection: Any, index: str, batch_size: int) -> Iterator[str
     search_after = None
 
     while True:
-        search_args = {
-            "index": index,
-            "query": {"match_all": {}},
-            "sort": [{"id": "asc"}],
-            "size": batch_size,
-            "_source": False,
-            "track_total_hits": False,
-        }
+        search_request = (
+            dsl.Search()
+            .query("match_all")
+            .sort(cast(Any, {"id": "asc"}))
+            .source(False)
+            .extra(size=batch_size, track_total_hits=False)
+        )
         if search_after is not None:
-            search_args["search_after"] = search_after
+            search_request = search_request.extra(search_after=search_after)
 
-        response = collection.with_retries(collection.datastore.client.search, **search_args)
+        response = collection.with_retries(
+            collection.datastore.client.search,
+            index=index,
+            **search_request.to_dict(),
+        )
         hits = response["hits"]["hits"]
         if not hits:
             return

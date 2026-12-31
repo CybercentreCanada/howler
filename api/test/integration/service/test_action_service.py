@@ -6,9 +6,9 @@ import pytest
 from howler.common import loader
 from howler.datastore.howler_store import HowlerDatastore
 from howler.helper.hit import Status
-from howler.odm.helper import generate_useful_hit
-from howler.odm.models.action import Action
-from howler.odm.random_data import create_users, wipe_users
+from howler.models.action import Action
+from howler.sample_data.helper import generate_useful_hit
+from howler.sample_data.random_data import create_users, wipe_users
 from howler.services import action_service
 
 
@@ -18,7 +18,7 @@ def test_process_action_batch_create_trigger(datastore_connection: HowlerDatasto
     wipe_users(datastore_connection)
     create_users(datastore_connection)
     users = datastore_connection.user.search("*:*")["items"]
-    user = next(u for u in users if "automation_basic" in u["type"])
+    user = next(u for u in users if "automation_basic" in u.type)
 
     test_hit = generate_useful_hit(lookups, users, False)
     test_hit.howler.assessment = None
@@ -29,7 +29,7 @@ def test_process_action_batch_create_trigger(datastore_connection: HowlerDatasto
 
     datastore_connection.action.wipe()
 
-    action = Action(
+    action = Action.model_validate(
         {
             "triggers": ["create"],
             "name": "Test batch create action",
@@ -48,7 +48,7 @@ def test_process_action_batch_create_trigger(datastore_connection: HowlerDatasto
     datastore_connection.hit.commit()
 
     batch = [
-        {"hit_ids": [test_hit.howler.id], "uname": user["uname"]},
+        {"hit_ids": [test_hit.howler.id], "uname": user.uname},
     ]
 
     with caplog.at_level(logging.INFO):
@@ -68,10 +68,10 @@ def test_process_action_batch_refreshes_unsearchable_hits(datastore_connection: 
     """Legacy unrefreshed queue items must be searchable before actions run."""
     ds = datastore_connection
     users = ds.user.search("*:*")["items"]
-    user = next(u for u in users if "automation_basic" in u["type"])
+    user = next(u for u in users if "automation_basic" in u.type)
     hit = generate_useful_hit(loader.get_lookups(), users, False)
     hit.howler.analytic = "test_batch_refresh"
-    action = Action(
+    action = Action.model_validate(
         {
             "triggers": ["create"],
             "name": "Test unrefreshed queued hit",
@@ -95,7 +95,7 @@ def test_process_action_batch_refreshes_unsearchable_hits(datastore_connection: 
         ds.hit.save(hit.howler.id, hit, refresh="false")
         assert ds.hit.search(f"howler.id:{hit.howler.id}")["total"] == 0
 
-        action_service.process_action_batch("create", [{"hit_ids": [hit.howler.id], "uname": user["uname"]}])
+        action_service.process_action_batch("create", [{"hit_ids": [hit.howler.id], "uname": user.uname}])
 
         updated = ds.hit.get(hit.howler.id)
         assert "batch_refreshed" in updated.howler.labels.generic
@@ -113,7 +113,7 @@ def test_process_action_batch_no_matching_action(
     wipe_users(datastore_connection)
     create_users(datastore_connection)
     users = datastore_connection.user.search("*:*")["items"]
-    user = next(u for u in users if "automation_basic" in u["type"])
+    user = next(u for u in users if "automation_basic" in u.type)
 
     test_hit = generate_useful_hit(lookups, users, False)
     test_hit.howler.analytic = "test_batch_no_match"
@@ -121,7 +121,7 @@ def test_process_action_batch_no_matching_action(
 
     datastore_connection.action.wipe()
 
-    action = Action(
+    action = Action.model_validate(
         {
             "triggers": ["promote"],
             "name": "Test batch no match",
@@ -140,7 +140,7 @@ def test_process_action_batch_no_matching_action(
     datastore_connection.hit.commit()
 
     batch = [
-        {"hit_ids": [test_hit.howler.id], "uname": user["uname"]},
+        {"hit_ids": [test_hit.howler.id], "uname": user.uname},
     ]
 
     with caplog.at_level(logging.DEBUG):
@@ -170,7 +170,7 @@ def test_process_action_batch_coalesces_duplicates(datastore_connection: HowlerD
     wipe_users(datastore_connection)
     create_users(datastore_connection)
     users = datastore_connection.user.search("*:*")["items"]
-    user = next(u for u in users if "automation_basic" in u["type"])
+    user = next(u for u in users if "automation_basic" in u.type)
 
     hit1 = generate_useful_hit(lookups, users, False)
     hit1.howler.assessment = None
@@ -188,7 +188,7 @@ def test_process_action_batch_coalesces_duplicates(datastore_connection: HowlerD
 
     datastore_connection.action.wipe()
 
-    action = Action(
+    action = Action.model_validate(
         {
             "triggers": ["create"],
             "name": "Test coalesce action",
@@ -208,8 +208,8 @@ def test_process_action_batch_coalesces_duplicates(datastore_connection: HowlerD
 
     # Simulate two separate queue items that get coalesced into one batch
     batch = [
-        {"hit_ids": [hit1.howler.id], "uname": user["uname"]},
-        {"hit_ids": [hit2.howler.id], "uname": user["uname"]},
+        {"hit_ids": [hit1.howler.id], "uname": user.uname},
+        {"hit_ids": [hit2.howler.id], "uname": user.uname},
     ]
 
     with caplog.at_level(logging.INFO):

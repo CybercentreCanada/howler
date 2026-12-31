@@ -4,7 +4,8 @@ import logging.handlers
 import os
 import re
 from traceback import format_exception
-from typing import TYPE_CHECKING
+from types import TracebackType
+from typing import TYPE_CHECKING, Any, cast
 
 from flask import request
 from typing_extensions import override
@@ -18,7 +19,7 @@ from howler.common.logging.format import (
 )
 
 if TYPE_CHECKING:
-    from howler.odm.models.config import Config
+    from howler.config_models import Config
 
 LOG_LEVEL_MAP = {
     "DEBUG": logging.DEBUG,
@@ -160,7 +161,7 @@ def get_logger(name: str = "default") -> logging.Logger:
     return logger
 
 
-def get_traceback_info(tb):
+def get_traceback_info(tb: TracebackType | None) -> tuple[Any, str, str, int] | None:
     """Prase the traceback information for a given traceback"""
     tb_list = []
     tb_id = 0
@@ -213,7 +214,7 @@ def __dumb_log(log, msg, is_exception=False):
         log.warning(message)
 
 
-def log_with_traceback(traceback, msg, is_exception=False, audit=False):
+def log_with_traceback(traceback: TracebackType | None, msg: object, is_exception: bool = False, audit: bool = False):
     """Log a message along with the stacktrace"""
     log = get_logger("traceback") if not audit else logging.getLogger("howler.api.audit")
 
@@ -227,8 +228,14 @@ def log_with_traceback(traceback, msg, is_exception=False, audit=False):
             args = ""
 
         try:
+            uname = cast("dict[str, Any]", tb_user)["uname"] if isinstance(tb_user, dict) else tb_user.uname
+            classification = (
+                cast("dict[str, Any]", tb_user)["classification"]
+                if isinstance(tb_user, dict)
+                else tb_user.classification
+            )
             message = (
-                f"{tb_user['uname']} [{tb_user['classification']}] :: {msg} - {tb_file}:{tb_function}:{tb_line_no}"
+                f"{uname} [{classification}] :: {msg} - {tb_file}:{tb_function}:{tb_line_no}"
                 f"[{os.environ.get('HOWLER_VERSION', '0.0.0.dev0')}] ({request.path}{args})"
             )
             if is_exception:

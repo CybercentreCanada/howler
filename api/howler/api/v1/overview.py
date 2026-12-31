@@ -1,4 +1,4 @@
-from typing import cast
+from typing import Any
 
 from flask import request
 
@@ -17,8 +17,8 @@ from howler.common.exceptions import HowlerException
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
-from howler.odm.models.overview import Overview
-from howler.odm.models.user import User
+from howler.models.overview import Overview
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.utils.str_utils import sanitize_lucene_query
 
@@ -63,7 +63,7 @@ def get_overviews(**kwargs):
 @overview_api.route("/", methods=["POST"])
 @api_login(required_priv=["R", "W"])
 @parse_parameters(refresh=parse_refresh)
-def create_overview(**kwargs):
+def create_overview(user: User, **kwargs: Any):
     """Create a new overview
 
     Variables:
@@ -97,9 +97,9 @@ def create_overview(**kwargs):
     storage = datastore()
 
     try:
-        overview = Overview(overview_data)
+        overview = Overview.model_validate(overview_data)
 
-        overview.owner = kwargs["user"]["uname"]
+        overview.owner = user.uname
 
         query_str = f"analytic:{sanitize_lucene_query(overview.analytic)}"
 
@@ -146,7 +146,9 @@ def delete_overview(id: str, user: User, **kwargs):
     if not storage.overview.exists(id):
         return not_found(err="This overview does not exist")
 
-    existing_overview = cast("Overview", storage.overview.get(id))
+    existing_overview = storage.overview.get(id)
+    if not existing_overview:
+        return not_found(err="This overview does not exist")
 
     if existing_overview.owner != user.uname and "admin" not in user.type:
         return forbidden(err="You cannot delete an overview that is not owned by you.")
@@ -195,7 +197,9 @@ def update_overview_content(id: str, user: User, **kwargs):
 
     content = data["content"]
 
-    existing_overview = cast("Overview", storage.overview.get(id))
+    existing_overview = storage.overview.get(id)
+    if not existing_overview:
+        return not_found(err="This overview does not exist")
 
     existing_overview.content = content
 

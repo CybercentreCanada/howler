@@ -1,4 +1,7 @@
+from typing import Any
+
 from howler.api import DocumentedBlueprint, ok
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.services import docs_service
 
@@ -8,7 +11,7 @@ apiv2 = DocumentedBlueprint("apiv2", __name__, url_prefix=API_PREFIX, doc="Api D
 
 @apiv2.route("/")
 @api_login(audit=False, required_priv=["R", "W"], required_type=["user", "admin"])
-def get_api_documentation(**kwargs):
+def get_api_documentation(user: User, **kwargs: Any):
     """Full API doc.
 
     Loop through all registered API paths and display their documentation.
@@ -36,6 +39,6 @@ def get_api_documentation(**kwargs):
         },
     ]
     """
-    user_types = kwargs["user"]["type"]
+    user_types = user.type
 
     return ok(docs_service.build_route_docs("v2", user_types))

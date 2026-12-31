@@ -10,27 +10,30 @@ path, regardless of how an ID entered the queue.
 """
 
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any, Literal, cast
 
 import chevron
 from opentelemetry import trace
 
+from howler.common import loader
 from howler.common.exceptions import HowlerRuntimeError, InvalidDataException, NotFoundException
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION, CORRELATION_QUEUE_NAME
+from howler.config_models import config
 from howler.datastore.bulk import ElasticBulkPlan
 from howler.datastore.write_context import WriteContext
-from howler.odm.models.action import VALID_TRIGGERS
-from howler.odm.models.case import Case, CaseItem, CaseRule, RuleIndexTypes
-from howler.odm.models.config import config
-from howler.odm.models.event import Event
-from howler.odm.models.hit import Hit
-from howler.odm.models.user import User
+from howler.models.action import VALID_TRIGGERS
+from howler.models.case import Case, CaseItem, CaseRule, RuleIndexTypes
+from howler.models.classification import ClassificationValue
+from howler.models.event import Event
+from howler.models.hit import Hit
+from howler.models.user import User
 from howler.remote.datatypes.queues.named import NamedQueue
 from howler.services import case_service, comms_service, post_write_service, search_service
 from howler.utils.compat import NotRequired, TypedDict
+from howler.utils.isotime import format_datetime, now_as_datetime, parse_datetime
 from howler.utils.str_utils import sanitize_lucene_query
 
 logger = get_logger(__file__)
@@ -42,17 +45,15 @@ CORRELATION_CONFLICT_RETRIES = case_service.BACKREFERENCE_CONFLICT_RETRIES
 APPEND_RELATED_SCRIPT = case_service.APPEND_RELATED_SCRIPT
 
 
-def _normalize_utc(ts: datetime) -> datetime:
-    """Normalize a datetime to UTC, assuming naive timestamps are UTC."""
-    # Datastore timestamps are normally timezone-aware, but treating naive values as
-    # UTC keeps expiry comparisons deterministic for older or test records.
-    if ts.tzinfo is None:
-        return ts.replace(tzinfo=timezone.utc)
-    return ts
-
-
 def get_backfill_rule(case_id: str, rule_id: str, user: User, since_value: object) -> tuple[CaseRule, datetime]:
-    """Validate case access, rule selection, and the backfill timestamp."""
+    """Validate case access, rule selection, and the backfill timestamp.
+
+    Args:
+        case_id: Case containing the rule.
+        rule_id: Enabled rule to backfill.
+        user: Requesting user.
+        since_value: ISO timestamp marking the start of the backfill.
+    """
     # Use the service's access-aware case getter so rule details aren't exposed for
     # cases the caller cannot read; only enabled rules can be explicitly backfilled.
     case = case_service.get_case(case_id, as_odm=True, version=False, user=user)
@@ -69,16 +70,9 @@ def get_backfill_rule(case_id: str, rule_id: str, user: User, since_value: objec
         raise InvalidDataException("A valid 'since' datetime is required")
 
     try:
-        since = datetime.fromisoformat(since_value.replace("Z", "+00:00"))
+        return rule, parse_datetime(since_value)
     except ValueError as error:
         raise InvalidDataException("A valid 'since' datetime is required") from error
-
-    # UI requests include an ISO timestamp with offset; accept naive ISO strings as
-    # UTC as well, and normalize the returned boundary before building the query.
-    if since.tzinfo is None:
-        since = since.replace(tzinfo=timezone.utc)
-
-    return rule, since.astimezone(timezone.utc)
 
 
 # The shared persistent queue lets web/API ingestion producers hand work to the
@@ -249,7 +243,7 @@ def _move_record_in_case(
 
     existing.parent = target_parent_id
     existing.name = resolved_name
-    existing.classification = classification
+    existing.classification = ClassificationValue(loader.get_classification(), classification)
     return True
 
 
@@ -288,7 +282,13 @@ def _add_record_to_case(
 
         parent = case_service.get_parent_from_path(case, path, create_if_missing=True)
 
-        item = CaseItem({"type": item_type, "value": record_id, "parent": parent.id if parent else None, "name": name})
+        item_data = {
+            "type": item_type,
+            "value": record_id,
+            "parent": parent.id if parent else None,
+            "name": name,
+        }
+        item = CaseItem.model_validate(item_data)
         if item.name is None:
             item.name = item.value
 
@@ -302,7 +302,7 @@ def _add_record_to_case(
 
         # Case items take the stricter record classification and the reverse
         # relation is maintained on that record for navigation from either side.
-        item.classification = classification
+        item.classification = ClassificationValue(loader.get_classification(), classification)
         case.items.append(item)
 
         if case_service.add_backreference(backing_obj, case.case_id):
@@ -355,10 +355,11 @@ def count_backfill_matches(case_id: str, rule_id: str, since_value: object, user
     rule, since = get_backfill_rule(case_id, rule_id, user, since_value)
     # SearchService applies classification access control for this user. Tracking
     # the full total ensures the confirmation count is exact even above 10,000.
+    indexes = [str(index) for index in rule.indexes] if rule.indexes else [RuleIndexTypes.HIT.value]
     result = search_service.search(
-        indexes=rule.indexes or [RuleIndexTypes.HIT],
+        indexes=indexes,
         query=rule.query,
-        filters=[f'timestamp:["{since.isoformat()}" TO *]'],
+        filters=[f'timestamp:["{format_datetime(since)}" TO *]'],
         rows=0,
         track_total_hits=True,
         user=user,
@@ -369,7 +370,7 @@ def count_backfill_matches(case_id: str, rule_id: str, since_value: object, user
 def enqueue_backfill(case_id: str, rule_id: str, since_value: object, user: User) -> int:
     """Stream matching accessible records into the rule-scoped correlation queue."""
     rule, since = get_backfill_rule(case_id, rule_id, user, since_value)
-    indexes = rule.indexes or [RuleIndexTypes.HIT]
+    indexes = [str(index) for index in rule.indexes] if rule.indexes else [RuleIndexTypes.HIT.value]
     query = rule.query
     count = 0
     # Deep paging keeps memory bounded for large historical ranges. Only fetch the
@@ -377,7 +378,7 @@ def enqueue_backfill(case_id: str, rule_id: str, since_value: object, user: User
     page = search_service.search(
         indexes=indexes,
         query=query,
-        filters=[f'timestamp:["{since.isoformat()}" TO *]'],
+        filters=[f'timestamp:["{format_datetime(since)}" TO *]'],
         rows=500,
         fl="howler.id",
         deep_paging_id="*",
@@ -400,7 +401,7 @@ def enqueue_backfill(case_id: str, rule_id: str, since_value: object, user: User
         page = search_service.search(
             indexes=indexes,
             query=query,
-            filters=[f'timestamp:["{since.isoformat()}" TO *]'],
+            filters=[f'timestamp:["{format_datetime(since)}" TO *]'],
             rows=500,
             fl="howler.id",
             deep_paging_id=next_page,
@@ -432,7 +433,7 @@ def get_active_rules(rule_id: str | None = None, trigger: str = "create") -> lis
     # Backfill passes rule_id to bypass the normal “currently active” timeframe
     # and trigger checks, while regular events only see live rules matching trigger.
     ds = datastore()
-    now = datetime.now(timezone.utc)
+    now = now_as_datetime()
     active: list[tuple[str, CaseRule]] = []
 
     # Only fetch cases that actually have rules. Rules without stored triggers fall back
@@ -474,7 +475,10 @@ def get_active_rules(rule_id: str | None = None, trigger: str = "create") -> lis
 
             start: datetime
             if not rule.expire_after_resolved:
-                start = datetime.fromisoformat(str(rule.created_at).replace("Z", "+00:00"))
+                if rule.created_at is None:
+                    logger.warning("Skipping rule %s without a creation timestamp", rule.rule_id)
+                    continue
+                start = parse_datetime(rule.created_at)
             else:
                 # For these rules, expiry is paused until the case has a resolution
                 # timestamp; look it up only once for cases with this rule type.
@@ -487,7 +491,7 @@ def get_active_rules(rule_id: str | None = None, trigger: str = "create") -> lis
                     active.append((_case.case_id, rule))
                     continue
 
-                start = _normalize_utc(_last_resolved)
+                start = parse_datetime(_last_resolved)
 
             expiry = start + timedelta(days=rule.timeframe)
             if expiry > now:

@@ -1,14 +1,16 @@
 import logging
+from datetime import datetime, timezone
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from howler.config_models import Retention
 from howler.cronjobs import retention
 from howler.cronjobs.retention import _delete_matching_hits, execute, setup_job
 from howler.datastore.exceptions import DataStoreException
-from howler.odm.models.case import CaseItemTypes
-from howler.odm.models.config import Retention
+from howler.models.case import CaseItemTypes
 
 
 class FakeHitClient:
@@ -240,6 +242,25 @@ def test_incomplete_aggregation_skips_analytics_cleanup(partial):
     retention._remove_analytics_without_hits(ds)
 
     ds.analytic.delete_by_search_object.assert_not_called()
+
+
+def test_retention_uses_utc_dates_and_precise_rule_cutoffs(fake_redis, monkeypatch):
+    now = datetime(2026, 1, 1, 0, 30, 0, 123456, tzinfo=timezone.utc)
+    rule = SimpleNamespace(enabled=True, name="alerts", query="kind:alert", limit_unit="hours", limit_amount=1)
+    delete = MagicMock(return_value=retention._Outcome())
+    monkeypatch.setattr(retention, "_delete_matching_hits", delete)
+    monkeypatch.setattr(retention, "_remove_analytics_without_hits", MagicMock())
+    with (
+        patch("howler.cronjobs.retention.config") as config,
+        patch("howler.cronjobs.retention.now_as_datetime", return_value=now),
+        patch("howler.common.loader.datastore"),
+    ):
+        config.system.retention = SimpleNamespace(limit_unit="days", limit_amount=1, rules=[rule])
+        execute()
+    assert [c.args[1] for c in delete.call_args_list] == [
+        "event.created:{* TO 2025-12-31} OR howler.expiry:{* TO now}",
+        "(kind:alert) AND event.created:{* TO 2025-12-31T23:30:00.123456Z}",
+    ]
 
 
 def test_page_size_bounds():

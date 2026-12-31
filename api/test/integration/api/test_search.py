@@ -7,7 +7,7 @@ import pytest
 from howler.datastore.collection import ESCollection
 from howler.datastore.howler_store import HowlerDatastore
 from howler.datastore.utils import project_stored_fields
-from howler.odm.constants import BANNED_FIELDS
+from howler.models.registry import BANNED_FIELDS
 from test.conftest import APIError, get_api_data
 from test.utils.seed import add_cloned_users, delete_docs, ensure_readonly_search_data
 
@@ -678,15 +678,15 @@ def test_count_hit_matches_search_total(datastore, login_session):
     assert count_resp["count"] == search_resp["total"]
 
 
-def test_count_filters_none_becomes_empty_list():
+def test_count_filters_none_produces_unfiltered_query():
     coll = _make_collection()
 
     result = coll.count(query="id:*", filters=None)
 
     assert result == {"count": 7}
-    # Verify the filter list in the query body is empty
+    # Verify no bool/filter wrapper is added when filters are omitted
     _, kwargs = coll.with_retries.call_args
-    assert kwargs["query"]["bool"]["filter"] == []
+    assert kwargs["query"] == {"query_string": {"query": "id:*"}}
 
 
 def test_count_single_filter():

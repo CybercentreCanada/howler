@@ -138,7 +138,7 @@ def generate_structure():  # noqa: C901
         if validation_req.status_code == 401:
             log.fatal(
                 "User account doesn't exist in Howler!\n"
-                + "Run howler/odm/random_data.py in howler-api before this script."
+                + "Run poetry run python -m howler.sample_data.random_data in api/ before this script."
             )
             sys.exit(1)
 

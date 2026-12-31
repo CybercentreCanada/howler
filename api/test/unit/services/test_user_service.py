@@ -11,11 +11,15 @@ The tests mock every collaborator (datastore, parse_profile, etc.) so no
 running server or Elasticsearch is required.
 """
 
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+from flask import Flask
 
+from howler.common.exceptions import AccessDeniedException
+from howler.models.user import User
 from howler.services import user_service
 
 # ---------------------------------------------------------------------------
@@ -181,14 +185,14 @@ def _save_user_account(existing: dict[str, Any], updated: dict[str, Any], actor:
     storage.user.get.return_value = existing
     storage.user.save.return_value = True
     fake_user_cls = MagicMock()
-    fake_user_cls.return_value.as_primitives.return_value = dict(updated)
+    fake_user_cls.model_validate.return_value.as_primitives.return_value = dict(updated)
 
     with (
         patch("howler.services.user_service.datastore", return_value=storage),
         patch("howler.services.user_service.User", fake_user_cls),
         patch("howler.services.user_service.add_access_control", **aac_kwargs) as mock_aac,
     ):
-        result = user_service.save_user_account(existing["uname"], updated, actor)
+        result = user_service.save_user_account(existing["uname"], updated, SimpleNamespace(**actor))
 
     saved = storage.user.save.call_args.args[1] if storage.user.save.called else None
     return result, mock_aac, saved
@@ -276,8 +280,6 @@ class TestSaveUserAccountAccessControl:
         assert saved.get("access_control") == expected_acl
 
     def test_save_user_account_rejects_non_admin_injecting_missing_access_control(self):
-        from howler.common.exceptions import AccessDeniedException
-
         with pytest.raises(AccessDeniedException, match="access_control"):
             _save_user_account(_make_existing_user(), _make_existing_user(access_control="id:*"), ALICE)
 
@@ -400,7 +402,10 @@ class TestAddUserAccountAccessControl:
             app.test_request_context(f"/api/v1/user/{payload['uname']}", method="POST", json=payload),
             patch("howler.api.v1.user.datastore", return_value=storage),
             patch("howler.api.v1.user.user_service.get_dynamic_classification", return_value=payload["classification"]),
-            patch("howler.api.v1.user.User", side_effect=lambda d: MagicMock(as_primitives=lambda: dict(d))),
+            patch(
+                "howler.api.v1.user.User.model_validate",
+                side_effect=lambda d: MagicMock(as_primitives=lambda: dict(d)),
+            ),
             patch("howler.api.v1.user.user_service.add_access_control") as mock_aac,
             patch("howler.api.v1.user.ok", side_effect=lambda body: body),
         ):
@@ -426,3 +431,87 @@ class TestAddUserAccountAccessControl:
         assert mock_aac.called is derived
         if not derived:
             assert saved.get("access_control") == expected_acl
+
+
+def test_convert_user_preserves_public_apikey_expiry_shape():
+    user = User.model_validate(
+        {
+            "uname": "alice",
+            "name": "Alice",
+            "password": "hash",
+            "apikeys": {
+                "no-expiry": {"acl": ["R"], "password": "key-hash"},
+                "expires": {"acl": ["R", "W"], "password": "key-hash", "expiry_date": "2025-01-01T00:00:00Z"},
+            },
+        }
+    )
+    storage = MagicMock()
+    storage.user.get.return_value = user
+    with patch.object(user_service, "datastore", return_value=storage):
+        response = user_service.convert_user(user)
+    assert ("no-expiry", ["R"], None) in response["apikeys"]
+    assert ("expires", ["R", "W"], "2025-01-01T00:00:00.000000Z") in response["apikeys"]
+
+
+def test_set_user_account_protects_server_managed_fields():
+    from howler.api.v1.user import set_user_account
+
+    current = User.model_validate(
+        {
+            "uname": "alice",
+            "name": "Alice",
+            "email": "alice@example.com",
+            "password": "password-hash",
+            "type": ["user"],
+            "groups": ["USERS"],
+            "api_quota": 25,
+            "apikeys": {"key-id": {"acl": ["R"], "password": "api-key-hash"}},
+        }
+    ).as_primitives()
+    storage = MagicMock()
+    storage.user.get.return_value = current
+    storage.user.save.return_value = True
+    payload = {
+        **{k: v for k, v in current.items() if k not in ("password", "type")},
+        "name": "Alice Updated",
+        "roles": ["user", "admin"],
+        "username": "alice",
+        "has_password": True,
+        "api_quota": 9999,
+        "apikeys": [("attacker", ["R", "W"])],
+    }
+    app = Flask(__name__)
+    app.config["SECRET_KEY"] = "test-secret"
+
+    def req(body):
+        return app.test_request_context(
+            "/api/v1/user/alice", method="PUT", headers={"Authorization": "Bearer test-token"}, json=body
+        )
+
+    with (
+        req(payload),
+        patch(
+            "howler.security.login.auth_service.bearer_auth",
+            return_value=(User.model_validate(current), ["R", "W", "E"]),
+        ),
+        patch("howler.security.login.audit"),
+        patch("howler.api.v1.user.datastore", return_value=storage),
+        patch.object(user_service, "datastore", return_value=storage),
+        patch("howler.api.v1.user.config", MagicMock()),
+        patch.object(user_service, "get_dynamic_classification", return_value=current["classification"]),
+    ):
+        assert set_user_account("alice").status_code == 200
+        saved = storage.user.save.call_args.args[1]
+        assert saved["name"] == "Alice Updated"
+        assert all(saved[k] == current[k] for k in ("uname", "type", "api_quota", "apikeys", "password"))
+        assert "roles" not in saved and "username" not in saved
+        storage.user.save.reset_mock()
+        with pytest.raises(AccessDeniedException, match="change the username"):
+            user_service.save_user_account(
+                "alice",
+                {**current, "roles": ["user"], "username": "alice", "uname": "mallory"},
+                User.model_validate(current),
+            )
+        with req({**payload, "uname": "mallory"}):
+            assert set_user_account("alice").status_code == 400
+        storage.user.save.assert_not_called()

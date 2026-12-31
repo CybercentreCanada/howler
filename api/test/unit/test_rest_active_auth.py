@@ -5,14 +5,14 @@ import pytest
 from flask import Flask, Response
 
 from howler.common.exceptions import AuthenticationException
-from howler.odm.models.user import User
+from howler.models.user import User
 from howler.security import login
 from howler.services import auth_service
 
 
 def _make_user(is_active: bool) -> User:
     """Build a minimal user with a test API key."""
-    return User(
+    return User.model_validate(
         {
             "uname": "alice",
             "name": "Alice",

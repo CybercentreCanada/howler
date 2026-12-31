@@ -7,7 +7,7 @@ from howler.common.exceptions import HowlerValueError, InvalidClassification, No
 from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import VersionConflictException
-from howler.odm.models.user import User
+from howler.models.user import User
 from howler.services import annotation_service
 from howler.services.annotation_service import (
     _classification,
@@ -16,6 +16,7 @@ from howler.services.annotation_service import (
     normalize_link,
     validate_descriptor,
 )
+from howler.utils.isotime import parse_datetime
 
 
 @pytest.mark.parametrize(
@@ -236,7 +237,7 @@ def test_mitre_descriptors_load_configured_lookups_by_default(tmp_path, monkeypa
 
 
 def _analyst(**extra):
-    return User(
+    return User.model_validate(
         {
             "uname": "analyst",
             "name": "Analyst",
@@ -278,7 +279,7 @@ FIELD_HIT = {**WHOLE_HIT, "link": "$hit:target1:message"}
 
 def test_classification_rejects_disjoint_release_groups_as_field_error(monkeypatch):
     """InvalidClassification raised by max_classification is surfaced as a classification field error."""
-    monkeypatch.setattr(CLASSIFICATION, "normalize_classification", lambda value: value)
+    monkeypatch.setattr(CLASSIFICATION, "normalize_classification", lambda value, **_kwargs: value)
 
     def _disjoint(_left, _right):
         raise InvalidClassification("Incompatible release groups")
@@ -308,7 +309,8 @@ def test_create_annotation_marks_concurrently_modified_target_stale_before_emit(
     """Persist and emit the stale state when the target changes during creation."""
     created_at = "2026-01-01T00:00:00Z"
     stale_checked = "2026-01-01T00:00:01.000000Z"
-    monkeypatch.setattr(annotation_service, "now_as_iso", MagicMock(side_effect=[created_at, stale_checked]))
+    monkeypatch.setattr(annotation_service, "now_as_iso", MagicMock(return_value=created_at))
+    monkeypatch.setattr(annotation_service, "now_as_datetime", MagicMock(return_value=parse_datetime(stale_checked)))
     ds = _create_ds((_target(message="before"), "target-v1"), _target(message="after"), saves=("v1", "v2"))
 
     result, version = annotation_service.create_annotation(FIELD_HIT, user=_analyst(), ds=ds)
@@ -320,8 +322,8 @@ def test_create_annotation_marks_concurrently_modified_target_stale_before_emit(
     assert first_save.args[0] == stale_save.args[0] == result["annotation_id"]
     assert first_save.kwargs["version"] == CREATE_TOKEN
     assert stale_save.kwargs["version"] == "v1"
-    assert stale_save.args[1]["stale"] is True
-    assert stale_save.args[1]["stale_checked"].isoformat().startswith(stale_checked[:19])
+    assert stale_save.args[1].stale is True
+    assert stale_save.args[1].stale_checked.isoformat().startswith(stale_checked[:19])
     emit_mock.assert_called_once_with("annotations", {"action": "created", "annotation": result, "version": "v2"})
 
 

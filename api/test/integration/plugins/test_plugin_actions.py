@@ -1,4 +1,3 @@
-import importlib
 from pathlib import Path
 from typing import cast
 
@@ -6,7 +5,7 @@ import pytest
 from pydantic_settings import SettingsConfigDict
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.plugins.config import BasePluginConfig
+from howler.plugins.config import BasePluginConfig, PluginReference
 
 
 class HowlerTestPluginConfig(BasePluginConfig):
@@ -39,7 +38,7 @@ def test_plugin_actions_integration(datastore_connection: HowlerDatastore):
     from howler.plugins import PLUGINS
 
     cast(BasePluginConfig, PLUGINS["test-plugin"]).modules.operations.append(
-        importlib.import_module("test.utils.plugins.example_action")
+        PluginReference("test.utils.plugins.example_action", plugin="test-plugin")
     )
 
     assert any(spec["id"] == "test-plugin-execute" for spec in specifications())

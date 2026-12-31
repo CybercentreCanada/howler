@@ -5,9 +5,9 @@ from howler.actions.models import ActionArguments, ActionDescription, ActionSpec
 from howler.common.exceptions import NotFoundException
 from howler.common.loader import datastore
 from howler.config import CLASSIFICATION
-from howler.odm.models.action import VALID_TRIGGERS
-from howler.odm.models.case import CaseItem, CaseItemTypes
-from howler.odm.models.user import User
+from howler.models.action import VALID_TRIGGERS
+from howler.models.case import CaseItem, CaseItemTypes
+from howler.models.user import User
 from howler.security.utils import is_classification_accessible
 from howler.services import bundle_compat_service, case_service, comms_service
 from howler.utils.str_utils import sanitize_lucene_query
@@ -96,7 +96,7 @@ def execute(query: str, bundle_id: str | None = None, user: User | None = None, 
 
             seen_hit_values.add(hit_id)
             pending_items.append(
-                CaseItem(
+                CaseItem.model_validate(
                     {
                         "type": CaseItemTypes.HIT,
                         "value": hit_id,

@@ -1,9 +1,9 @@
 """Shared system identity used by internal Howler workflows."""
 
 from howler.config import CLASSIFICATION
-from howler.odm.models.user import User
+from howler.models.user import User
 
-SYSTEM_USER = User(
+SYSTEM_USER = User.model_validate(
     {
         "uname": "system",
         "name": "system",

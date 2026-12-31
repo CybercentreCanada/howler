@@ -6,9 +6,9 @@ from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION
 from howler.datastore.exceptions import DataStoreException, VersionConflictException
-from howler.odm.models.action import VALID_TRIGGERS
-from howler.odm.models.case import CaseItem, CaseItemTypes
-from howler.odm.models.user import User
+from howler.models.action import VALID_TRIGGERS
+from howler.models.case import CaseItem, CaseItemTypes
+from howler.models.user import User
 from howler.security.utils import is_classification_accessible
 from howler.services import case_service, comms_service
 
@@ -104,7 +104,7 @@ def execute(  # noqa: C901
         try:
             parent = case_service.get_parent_from_path(case, item_path, create_if_missing=True, user=user)
             pending_items.append(
-                CaseItem(
+                CaseItem.model_validate(
                     {
                         "type": CaseItemTypes.HIT,
                         "value": hit_id,

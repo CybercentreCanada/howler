@@ -15,7 +15,7 @@ from howler.api import DocumentedBlueprint, ok, unauthorized
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.helper.ws import ConnectionClosed, Server
-from howler.odm.models.user import User
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.security.socket import require_current_reader, send_ws_event, websocket_auth, ws_response
 from howler.security.utils import is_classification_accessible
