@@ -1,0 +1,14 @@
+api/howler/api/v1/analytic.py
+  h_f221159cc9f457 95,396-398
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0d8047525f1ae4e5844c01bd7a31b7e7e76b7534",
+  "prompts": {},
+  "humans": {
+    "h_f221159cc9f457": {
+      "author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
