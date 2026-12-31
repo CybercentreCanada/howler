@@ -1,0 +1,19 @@
+api/howler/services/ingest_service.py
+  s_d2754a7eb847dc::t_dc60d234b0fd56 176-178,180-183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f49e1a1849ea1c2a3f716178645f6f768b842173",
+  "prompts": {},
+  "sessions": {
+    "s_d2754a7eb847dc": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d377ed136ffeRU6ul1kiQmI297",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
