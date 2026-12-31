@@ -1,0 +1,21 @@
+api/howler/error.py
+  s_d2754a7eb847dc::t_83602be3804e49 85
+api/howler/models/mixins.py
+  s_d2754a7eb847dc::t_cf225e4157d523 118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5e4994b514b24883cf0248208a1acd3ce12f2054",
+  "prompts": {},
+  "sessions": {
+    "s_d2754a7eb847dc": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d377ed136ffeRU6ul1kiQmI297",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
