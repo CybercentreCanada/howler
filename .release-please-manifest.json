@@ -3,7 +3,7 @@
   "client": "3.5.0",
   "mcp": "1.0.0",
   "plugins/evidence": "0.2.0",
-  "plugins/sentinel": "0.2.0",
+  "plugins/sentinel": "0.3.0",
   "plugins/sync": "0.1.0",
   "ui": "3.3.0"
 }
