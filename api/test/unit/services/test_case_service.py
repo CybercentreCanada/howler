@@ -1,5 +1,5 @@
-from datetime import datetime
-from typing import Any
+from datetime import datetime, timezone
+from typing import Annotated, Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -14,20 +14,30 @@ from howler.common.exceptions import (
 from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import DataStoreException, VersionConflictException
-from howler.odm.models.case import Case, CaseItem, CaseRule
-from howler.odm.models.ecs.related import Related
-from howler.odm.models.user import User
-from howler.odm.randomizer import random_model_obj
+from howler.models import Keyword, metadata, model_extensions
+from howler.models.case import BaseCase
+from howler.models.case import Case as SchemaCase
+from howler.models.case import CaseItem as SchemaCaseItem
+from howler.models.case import CaseLog as SchemaCaseLog
+from howler.models.case import CaseRule as SchemaCaseRule
+from howler.models.ecs.related import Related as SchemaRelated
+from howler.models.user import User
+from howler.sample_data.randomizer import random_model_obj
 from howler.services import case_service
 from test.utils.fake_datastore import FakeDatastore, Write
+
+Case = SchemaCase.model_validate
+CaseItem = SchemaCaseItem.model_validate
+CaseRule = SchemaCaseRule.model_validate
+Related = SchemaRelated.model_validate
 
 
 @pytest.fixture(autouse=True)
 def _suppress_event_emit():
-    """Prevent comms_service.emit from reaching Redis during unit tests."""
+    """Prevent comms_service.emit from reaching Redis and route mixin saves through the patched datastore."""
     with (
         patch("howler.services.case_service.comms_service"),
-        patch("howler.odm.mixins.datastore", side_effect=lambda: case_service.datastore()),
+        patch("howler.models.mixins.datastore", side_effect=lambda: case_service.datastore()),
     ):
         yield
 
@@ -57,7 +67,7 @@ def _write_causes(record_saved: MagicMock) -> list[tuple[str, str, str]]:
     ]
 
 
-def _stored_case(ds: FakeDatastore, *items: CaseItem, case_id: str = "case-001") -> Case:
+def _stored_case(ds: FakeDatastore, *items: SchemaCaseItem, case_id: str = "case-001") -> SchemaCase:
     case = _make_case(case_id=case_id)
     case.items = list(items)
     ds.case.save(case_id, case)
@@ -80,7 +90,7 @@ def _make_user(
     user_type: list[str] | None = None,
 ) -> User:
     """Create a valid user for service calls that require access-control data."""
-    return User(
+    return User.model_validate(
         {
             "name": uname,
             "uname": uname,
@@ -92,7 +102,7 @@ def _make_user(
     )
 
 
-def _make_case(**overrides) -> Case:
+def _make_case(**overrides) -> SchemaCase:
     """Create a minimal case with an unrestricted default classification."""
     data = {
         "case_id": "case-001",
@@ -104,7 +114,7 @@ def _make_case(**overrides) -> Case:
     return Case(data)
 
 
-def _versioned(case: Case | MagicMock | None, version: str = "case-version"):
+def _versioned(case: SchemaCase | MagicMock | None, version: str = "case-version"):
     """Return the datastore shape used by ``get(..., version=True)``."""
     return case, version
 
@@ -195,12 +205,20 @@ class TestAccessValidation:
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture
+def case_collection(monkeypatch):
+    storage = MagicMock()
+    storage.__getitem__.side_effect = lambda name: getattr(storage, name)
+    monkeypatch.setattr(case_service, "datastore", lambda: storage)
+    return storage.case
+
+
+@pytest.mark.usefixtures("case_collection")
 class TestCreateCase:
     """Tests for case_service.create_case."""
 
     @patch("howler.services.case_service.is_classification_accessible", return_value=False)
-    @patch("howler.services.case_service.datastore")
-    def test_create_case_rejects_classification_above_user_clearance(self, mock_ds_fn, _mock_accessible):
+    def test_create_case_rejects_classification_above_user_clearance(self, _mock_accessible, case_collection):
         """create_case raises before saving when the requested classification is inaccessible."""
         with pytest.raises(ForbiddenException, match="cannot create case"):
             case_service.create_case(
@@ -208,85 +226,86 @@ class TestCreateCase:
                 user=_make_user(classification=CLASSIFICATION.UNRESTRICTED),
             )
 
-        mock_ds_fn.return_value.case.save.assert_not_called()
+        case_collection.save.assert_not_called()
 
-    @patch("howler.services.case_service.datastore")
-    def test_create_case_saves_to_datastore(self, _mock_ds_fn):
-        """create_case constructs a Case from title/summary and saves it."""
-        result = case_service.create_case({"title": "New Case", "summary": "A summary"}, user=_make_user())
+    def test_create_case_saves_to_datastore(self, case_collection, monkeypatch):
+        """The create-only write includes fields declared on the collection model."""
 
-        assert isinstance(result, Case)
-        assert result.case_id
+        with model_extensions.isolated():
+            model_extensions.declare(
+                BaseCase, "plugin", Annotated[Keyword | None, metadata(default=None)], plugin="test-plugin"
+            )
+            extended_case = model_extensions.finalize(BaseCase)
+        monkeypatch.setattr(case_service, "Case", extended_case)
+        result = case_service.create_case(
+            {"title": "New Case", "summary": "A summary", "plugin": "keep"}, user=_make_user()
+        )
+
+        assert isinstance(result, extended_case)
+        assert result.as_primitives()["plugin"] == "keep"
         assert result.title == "New Case"
         assert result.summary == "A summary"
+        case_collection.save.assert_called_once_with(result.case_id, result, refresh="wait_for", version=CREATE_TOKEN)
 
-    @patch("howler.services.case_service.datastore")
-    def test_create_case_generates_unique_id(self, _mock_ds_fn):
+    def test_create_case_generates_unique_id(self):
         """create_case auto-generates a unique UUID for each case."""
         id_a = case_service.create_case({"title": "Title A", "summary": "Summary A"}, user=_make_user()).case_id
         id_b = case_service.create_case({"title": "Title B", "summary": "Summary B"}, user=_make_user()).case_id
         assert id_a != id_b
 
-    @patch("howler.services.case_service.datastore")
-    def test_create_case_returns_odm(self, _mock_ds_fn):
-        """create_case returns the created case as a plain dict."""
-        result = case_service.create_case({"title": "Title", "summary": "Summary"}, user=_make_user())
-
-        assert isinstance(result, Case)
-        assert result.title == "Title"
-        assert result.summary == "Summary"
-        assert result.case_id
-
-    @patch("howler.services.case_service.datastore")
-    def test_create_case_sets_log_entry(self, _mock_ds_fn):
+    def test_create_case_sets_log_entry(self, monkeypatch):
         """create_case adds a creation log entry for the given user."""
+        expected_time = datetime(2026, 1, 2, 3, 4, 5, 678901, tzinfo=timezone.utc)
+        monkeypatch.setattr(case_service, "now_as_datetime", lambda: expected_time)
+        monkeypatch.setattr("howler.models.fields.now_as_datetime", lambda: expected_time)
         user = _make_user()
         result = case_service.create_case({"title": "Title", "summary": "Summary"}, user=user)
 
         assert len(result.log) == 1
         assert result.log[0].user == user.uname
+        assert result.log[0].timestamp == expected_time
 
-    @patch("howler.services.case_service.datastore")
-    def test_create_case_no_user_defaults_to_system(self, _mock_ds_fn):
+        sentinel_log = SchemaCaseLog.model_validate(
+            {"timestamp": "NOW", "explanation": "Case created", "user": user.uname}
+        )
+        assert result.log[0].as_primitives() == sentinel_log.as_primitives()
+        assert result.log[0].as_primitives()["timestamp"] == "2026-01-02T03:04:05.678901Z"
+
+        with pytest.raises(HowlerValueError):
+            SchemaCaseLog(timestamp=expected_time, explanation="Case created", user="")
+        with pytest.raises(HowlerValueError):
+            SchemaCaseLog.model_validate({"timestamp": "NOW", "explanation": "Case created", "user": ""})
+
+    def test_create_case_no_user_defaults_to_system(self):
         """create_case uses 'system' as the log user when user='' (the default)."""
         result = case_service.create_case({"title": "Title", "summary": "Summary"})
 
         assert len(result.log) == 1
         assert result.log[0].user == "system"
 
-    @patch("howler.services.case_service.datastore")
-    def test_create_case_raises_when_empty_data(self, mock_ds_fn):
+    def test_create_case_raises_when_empty_data(self, case_collection):
         """create_case raises InvalidDataException when case data is empty."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-
         with pytest.raises(InvalidDataException):
             case_service.create_case({})
 
-        mock_ds.case.save.assert_not_called()
+        case_collection.save.assert_not_called()
 
-    @patch("howler.services.case_service.datastore")
-    def test_create_case_raises_when_none_data(self, mock_ds_fn):
+    def test_create_case_raises_when_none_data(self, case_collection):
         """create_case raises InvalidDataException when case data is None."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-
         with pytest.raises(InvalidDataException):
             case_service.create_case(None)  # type: ignore[arg-type]
 
-        mock_ds.case.save.assert_not_called()
+        case_collection.save.assert_not_called()
 
-    @patch("howler.services.case_service.datastore")
-    def test_create_case_strips_case_id(self, _mock_ds_fn):
+    def test_create_case_strips_case_id(self):
         """create_case ignores any case_id supplied in the input dict."""
         result = case_service.create_case(
             {"case_id": "should-be-removed", "title": "T", "summary": "S"}, user=_make_user()
         )
 
-        assert result["case_id"] != "should-be-removed"
+        assert result.case_id != "should-be-removed"
 
-    @patch("howler.services.case_service.datastore")
-    def test_create_case_uses_only_trusted_keyword_case_id(self, _mock_ds_fn):
+    def test_create_case_uses_only_trusted_keyword_case_id(self):
         """A trusted internal ID replaces, rather than trusts, a request payload ID."""
         trusted_case_id = "7d09f1a0-9976-4c08-b761-90be247b2f13"
 
@@ -299,7 +318,7 @@ class TestCreateCase:
         assert result.case_id == trusted_case_id
 
     @patch("howler.services.case_service.comms_service.emit_case")
-    @patch.object(Case, "save", side_effect=VersionConflictException("case ID already exists"))
+    @patch.object(SchemaCase, "save", side_effect=VersionConflictException("case ID already exists"))
     def test_create_case_conflict_does_not_overwrite_or_emit(self, mock_save, mock_emit):
         """A trusted ID still uses create-only persistence and emits only after success."""
         trusted_case_id = "7d09f1a0-9976-4c08-b761-90be247b2f13"
@@ -330,9 +349,7 @@ class TestUpdateCase:
         """update_case raises before saving when classification escalation is requested."""
         mock_case = _make_case()
         mock_ds_fn.return_value.case.get.return_value = _versioned(mock_case)
-        mock_accessible.side_effect = lambda _user, classification: (
-            getattr(classification, "value", classification) != "RESTRICTED"
-        )
+        mock_accessible.side_effect = lambda _user, classification: classification != "RESTRICTED"
 
         with pytest.raises(ForbiddenException, match="Cannot set case to invalid classification"):
             case_service.update_case(
@@ -342,6 +359,26 @@ class TestUpdateCase:
             )
 
         mock_ds_fn.return_value.case.save.assert_not_called()
+
+    @patch("howler.services.case_service.datastore")
+    def test_update_case_classification_checks_item_classifications(self, mock_ds_fn):
+        """update_case compares the new classification against the case items' maximum classification."""
+        mock_ds_fn.return_value.case.get.return_value = _versioned(
+            _make_case(
+                items=[
+                    {"type": "hit", "value": "hit-001", "name": "hit-001", "classification": CLASSIFICATION.RESTRICTED},
+                    {"type": "hit", "value": "hit-002", "name": "hit-002"},
+                ]
+            )
+        )
+
+        result = case_service.update_case("case-001", {"classification": CLASSIFICATION.RESTRICTED}, _make_user())
+
+        assert result.classification == CLASSIFICATION.normalize_classification(CLASSIFICATION.RESTRICTED)
+        mock_ds_fn.return_value.__getitem__.return_value.save.assert_called_once()
+
+        with pytest.raises(ForbiddenException, match="Cannot lower case classification"):
+            case_service.update_case("case-001", {"classification": CLASSIFICATION.UNRESTRICTED}, _make_user())
 
     @patch("howler.services.case_service.datastore")
     def test_update_case_raises_not_found(self, mock_ds_fn):
@@ -725,14 +762,38 @@ class TestAppendCaseItemRouting:
         with pytest.raises(InvalidDataException):
             case_service.append_case_item("case-001", item_value="some-id")
 
+    @pytest.mark.parametrize("item_type", ["hit", "reference", "folder"])
+    @pytest.mark.parametrize("as_enum", [False, True])
+    def test_append_case_item_accepts_string_and_enum_types(self, item_type, as_enum):
+        mock_ds = MagicMock()
+        mock_case = _make_case()
+        mock_ds.case.get.return_value = mock_case
+
+        with (
+            patch("howler.services.case_service.datastore", return_value=mock_ds),
+            patch("howler.services.case_service.append_hit", return_value=mock_case) as mock_append_hit,
+        ):
+            value = case_service.CaseItemTypes(item_type) if as_enum else item_type
+            result = case_service.append_case_item("case-001", item_type=value, item_value="some-id")
+
+        assert result is mock_case
+        item = mock_append_hit.call_args.args[1] if item_type == "hit" else mock_case.items[0]
+        assert item.type == item_type
+        mock_ds.case.save.assert_not_called()
+
+    @pytest.mark.parametrize("item_type", ["unicorn", 123, ["unicorn"]])
     @patch("howler.services.case_service.datastore")
-    def test_append_case_item_invalid_type_raises(self, mock_ds_fn):
-        """append_case_item raises InvalidDataException when item_type is unrecognized."""
+    def test_append_case_item_invalid_type_raises(self, mock_ds_fn, item_type):
+        """Invalid item types raise InvalidDataException with the supported values."""
         mock_ds = MagicMock()
         mock_ds_fn.return_value = mock_ds
 
-        with pytest.raises(InvalidDataException):
-            case_service.append_case_item("case-001", item_type="unicorn", item_value="some-id")
+        with pytest.raises(InvalidDataException) as exc_info:
+            case_service.append_case_item("case-001", item_type=item_type, item_value="some-id")
+
+        assert str(exc_info.value) == (
+            f"Invalid item type: {item_type}, valid types are: event, hit, case, reference, folder, markdown"
+        )
 
     @pytest.mark.parametrize("item_type", ["table", "lead"])
     @patch("howler.services.case_service.datastore")
@@ -865,7 +926,7 @@ class TestAppendHit:
             case_service.append_hit(mock_case, item)
 
         assert mock_case.items == []
-        mock_hit.save.assert_not_called()
+        mock_ds.__getitem__.return_value.save.assert_not_called()
         mock_case.save.assert_not_called()
 
     @patch("howler.services.case_service.recompute_case_metadata")
@@ -1267,10 +1328,10 @@ class TestAppendCase:
         item = CaseItem({"type": "case", "value": "child-001"})
         case_service.append_case(mock_parent, item)
 
-        mock_parent.save.assert_not_called()
+        mock_ds.case.save.assert_not_called()
         assert len(mock_parent.items) == 1
         assert item.value == "child-001"
-        assert item.classification.value == mock_child.classification
+        assert item.classification == mock_child.classification
 
     @patch("howler.services.case_service.datastore")
     def test_append_case_missing_parent_raises(self, mock_ds_fn):
@@ -1443,7 +1504,7 @@ class TestAppendReference:
         case_service.append_case_item("case-001", item=item)
 
         assert item in mock_case.items
-        mock_case.save.assert_not_called()
+        mock_ds.case.save.assert_not_called()
 
     @patch("howler.services.case_service.datastore")
     def test_append_reference_missing_case_raises(self, mock_ds_fn):
@@ -1557,7 +1618,6 @@ class TestRenameCaseItem:
         result = case_service.rename_case_item("case-001", item.id, "New Name")
 
         assert item.name == "New Name"
-        mock_case.save.assert_not_called()
         mock_ds.case.save.assert_not_called()
         assert result is mock_case
 
@@ -1631,7 +1691,7 @@ class TestRenameCaseItem:
         mock_case = MagicMock()
         mock_case.case_id = "case-001"
         mock_case.items = [item]
-        mock_case.save.return_value = False
+        mock_ds.case.save.return_value = False
         mock_ds.case.get.return_value = mock_case
 
         result = case_service.rename_case_item("case-001", item.id, "New Name")
@@ -1655,7 +1715,6 @@ class TestRenameCaseItem:
 
         case_service.rename_case_item("case-001", item.id, "Same")
 
-        mock_case.save.assert_not_called()
         mock_ds.case.save.assert_not_called()
 
     @patch("howler.services.case_service.datastore")
@@ -1677,7 +1736,6 @@ class TestRenameCaseItem:
         # Renaming item_in_b to "Report" is allowed because it's in a different folder
         case_service.rename_case_item("case-001", item_in_b.id, "Report")
 
-        mock_case.save.assert_not_called()
         mock_ds.case.save.assert_not_called()
 
     @patch("howler.services.case_service.datastore")
@@ -2000,12 +2058,9 @@ class TestCaseEventEmission:
         assert emitted_version == "updated-version"
 
     @patch("howler.services.case_service.comms_service")
-    @patch("howler.services.case_service.datastore")
-    def test_create_case_emits_event(self, mock_ds_fn, mock_events):
+    def test_create_case_emits_event(self, mock_events, case_collection):
         """create_case emits a 'cases' event with the new case."""
-        mock_ds = MagicMock()
-        mock_ds_fn.return_value = mock_ds
-        mock_ds["case"].save.return_value = "created-version"
+        case_collection.save.return_value = "created-version"
 
         case_service.create_case({"title": "New", "summary": "S"}, user=_make_user())
 
@@ -2346,28 +2401,21 @@ class TestUpdateCaseRule:
 class TestGetLastResolvedTime:
     """Tests for case_service.get_last_resolved_time."""
 
-    def test_single_resolution(self):
-        """Returns the timestamp when a case has been resolved once."""
-        case = Case({"case_id": "case-001", "title": "T", "summary": "S", "overview": "O", "escalation": "normal"})
+    def test_single_and_multiple_resolutions(self):
+        case = _make_case()
         case.log = [
             _make_log("Case created"),
             _make_log_change("status", "open", "resolved", "2026-01-15T10:00:00.000000Z"),
         ]
         result = case_service.get_last_resolved_time(case)
         assert result is not None
-        assert result.year == 2026
-        assert result.month == 1
-        assert result.day == 15
-
-    def test_multiple_resolve_cycles_returns_latest(self):
-        """Returns the final resolved timestamp after open→resolved→in-progress→resolved."""
-        case = Case({"case_id": "case-001", "title": "T", "summary": "S", "overview": "O", "escalation": "normal"})
-        case.log = [
-            _make_log("Case created"),
-            _make_log_change("status", "open", "resolved", "2026-01-10T10:00:00.000000Z"),
-            _make_log_change("status", "resolved", "in-progress", "2026-01-12T10:00:00.000000Z"),
-            _make_log_change("status", "in-progress", "resolved", "2026-02-20T15:30:00.000000Z"),
-        ]
+        assert (result.year, result.month, result.day) == (2026, 1, 15)
+        case.log.extend(
+            [
+                _make_log_change("status", "resolved", "in-progress", "2026-01-12T10:00:00.000000Z"),
+                _make_log_change("status", "in-progress", "resolved", "2026-02-20T15:30:00.000000Z"),
+            ]
+        )
         result = case_service.get_last_resolved_time(case)
         assert result is not None
         assert result.month == 2
@@ -2398,6 +2446,17 @@ class TestGetLastResolvedTime:
 
 class TestRuleTimeframeAndExpireAfterResolved:
     """Tests for timeframe (days) and expire_after_resolved (boolean) on rules."""
+
+    @patch("howler.services.case_service.datastore")
+    def test_add_rule_rejects_invalid_timeframe(self, mock_ds_fn):
+        mock_ds_fn.return_value.case.get.return_value = _versioned(_make_case())
+
+        with pytest.raises(InvalidDataException):
+            case_service.add_case_rule(
+                "case-001",
+                {"query": "*:*", "destination": "alerts/all", "timeframe": "invalid"},
+                _make_user("analyst1"),
+            )
 
     @patch("howler.services.case_service.datastore")
     def test_add_rule_with_timeframe_and_expire_after_resolved(self, mock_ds_fn):
@@ -2535,15 +2594,12 @@ class TestRuleTimeframeAndExpireAfterResolved:
 # ---------------------------------------------------------------------------
 
 
-from howler.odm.models.case import CaseLog
+def _make_log(explanation: str, timestamp: str = "2026-01-01T00:00:00.000000Z") -> SchemaCaseLog:
+    return SchemaCaseLog.model_validate({"timestamp": timestamp, "explanation": explanation, "user": "system"})
 
 
-def _make_log(explanation: str, timestamp: str = "2026-01-01T00:00:00.000000Z") -> CaseLog:
-    return CaseLog({"timestamp": timestamp, "explanation": explanation, "user": "system"})
-
-
-def _make_log_change(key: str, prev: str, new: str, timestamp: str) -> CaseLog:
-    return CaseLog(
+def _make_log_change(key: str, prev: str, new: str, timestamp: str) -> SchemaCaseLog:
+    return SchemaCaseLog.model_validate(
         {
             "timestamp": timestamp,
             "key": key,
@@ -2584,7 +2640,7 @@ class TestCaseItemClassificationPropagation:
         item = CaseItem({"type": "hit", "value": "hit-001", "name": "hit-001"})
         case_service.append_hit(mock_case, item)
 
-        assert item.classification.value == CLASSIFICATION.normalize_classification("RESTRICTED")
+        assert item.classification == CLASSIFICATION.normalize_classification("RESTRICTED")
 
     @patch("howler.services.case_service.recompute_case_metadata")
     @patch("howler.services.case_service.add_backreference")
@@ -2609,7 +2665,7 @@ class TestCaseItemClassificationPropagation:
         item = CaseItem({"type": "hit", "value": "hit-001", "name": "hit-001"})
         case_service.append_hit(mock_case, item)
 
-        assert item.classification.value == CLASSIFICATION.normalize_classification("UNRESTRICTED")
+        assert item.classification == CLASSIFICATION.normalize_classification("UNRESTRICTED")
 
     @patch("howler.services.case_service.recompute_case_metadata")
     @patch("howler.services.case_service.add_backreference")
@@ -2633,7 +2689,7 @@ class TestCaseItemClassificationPropagation:
         item = CaseItem({"type": "event", "value": "event-001", "name": "event-001"})
         case_service.append_event(mock_case, item)
 
-        assert item.classification.value == CLASSIFICATION.normalize_classification("RESTRICTED")
+        assert item.classification == CLASSIFICATION.normalize_classification("RESTRICTED")
 
     @patch("howler.services.case_service.recompute_case_metadata")
     @patch("howler.services.case_service.add_backreference")
@@ -2659,7 +2715,7 @@ class TestCaseItemClassificationPropagation:
         item = CaseItem({"type": "event", "value": "event-001", "name": "event-001"})
         case_service.append_event(mock_case, item)
 
-        assert item.classification.value == CLASSIFICATION.normalize_classification("UNRESTRICTED")
+        assert item.classification == CLASSIFICATION.normalize_classification("UNRESTRICTED")
 
 
 # ---------------------------------------------------------------------------
@@ -2802,7 +2858,7 @@ class TestAppendFolder:
         case_service.append_case_item("case-001", item=item)
 
         assert len(mock_case.items) == 1
-        mock_case.save.assert_not_called()
+        mock_ds.case.save.assert_not_called()
 
     @patch("howler.services.case_service.datastore")
     def test_append_folder_missing_case_raises(self, mock_ds_fn):
@@ -2857,7 +2913,7 @@ class TestAppendMarkdown:
         case_service.append_case_item("case-001", item=item)
 
         assert len(mock_case.items) == 1
-        mock_case.save.assert_not_called()
+        mock_ds.case.save.assert_not_called()
 
     @patch("howler.services.case_service.datastore")
     def test_append_markdown_missing_case_raises(self, mock_ds_fn):
@@ -2897,7 +2953,7 @@ class TestMoveCaseItem:
         case_service.move_case_item("case-001", item.id, folder.id)
 
         assert item.parent == folder.id
-        mock_case.save.assert_not_called()
+        mock_ds.case.save.assert_not_called()
 
     @patch("howler.services.case_service.datastore")
     def test_move_item_to_root(self, mock_ds_fn):
@@ -2917,7 +2973,7 @@ class TestMoveCaseItem:
         case_service.move_case_item("case-001", item.id, None)
 
         assert item.parent is None
-        mock_case.save.assert_not_called()
+        mock_ds.case.save.assert_not_called()
 
     @patch("howler.services.case_service.datastore")
     def test_move_case_item_type_to_subfolder_raises(self, mock_ds_fn):
@@ -3150,10 +3206,11 @@ class TestIsDescendant:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("case_collection")
 class TestCreateCaseWithItems:
     """Tests for create_case when the items list is non-empty."""
 
-    @patch.object(Case, "save", return_value=True)
+    @patch.object(SchemaCase, "save", return_value=True)
     @patch(
         "howler.services.case_service.append_case_item",
         side_effect=DataStoreException("item save failed"),
@@ -3172,7 +3229,7 @@ class TestCreateCaseWithItems:
 
         mock_save.assert_not_called()
 
-    @patch.object(Case, "save", return_value=True)
+    @patch.object(SchemaCase, "save", return_value=True)
     @patch(
         "howler.services.case_service.append_case_item",
         side_effect=NotFoundException("hit hit-001 does not exist"),
@@ -3227,7 +3284,7 @@ class TestCreateCaseWithItems:
 
         delegated_item = mock_append_item.call_args.kwargs["item"]
         assert result.items == []
-        assert delegated_item.classification.value == CLASSIFICATION.normalize_classification(CLASSIFICATION.RESTRICTED)
+        assert delegated_item.classification == CLASSIFICATION.normalize_classification(CLASSIFICATION.RESTRICTED)
         assert mock_append_item.call_args.kwargs["user"] is user
 
 
@@ -3330,7 +3387,7 @@ class TestGetParentFromPath:
         with pytest.raises(NotFoundException):
             case_service.get_parent_from_path(None, "some/path")
 
-    @patch("howler.odm.models.case.Case.save")
+    @patch("howler.services.case_service.datastore")
     def test_deeply_nested_path_creates_all_folders_without_persisting(self, mock_save):
         """Every folder in a deep path is created in memory without saving."""
         case = Case({"case_id": "case-001", "title": "T", "summary": "S", "overview": "O", "escalation": "normal"})
@@ -3339,7 +3396,7 @@ class TestGetParentFromPath:
         parts = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]
         result = case_service.get_parent_from_path(case, "/".join(parts), create_if_missing=True)
 
-        mock_save.assert_not_called()
+        mock_save.return_value.case.save.assert_not_called()
 
         folders = [item for item in case.items if item.type == "folder"]
         assert len(folders) == len(parts)
@@ -3484,7 +3541,7 @@ class TestRenameCaseItemFolder:
 
         assert folder.name == "New Folder"
         assert folder.value == "New Folder"
-        mock_case.save.assert_not_called()
+        mock_ds.case.save.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

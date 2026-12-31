@@ -3,16 +3,17 @@
 import importlib
 import uuid
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 from unittest.mock import MagicMock, create_autospec, patch
 
 import elasticsearch
 import pytest
 from flask import Flask, Response
 
-from howler.odm import Model
-from howler.odm.models.user import User
-from howler.odm.randomizer import random_model_obj
+from howler.models.fields import HowlerFieldMetadata
+from howler.models.registry import model_registry
+from howler.models.user import User
+from howler.sample_data.randomizer import random_model_obj
 
 
 @pytest.fixture(scope="module")
@@ -34,7 +35,7 @@ def isolate_quota_trackers():
 
 
 def _build_user(user_type: list[str] | None = None) -> User:
-    user_data: User = random_model_obj(cast(Model, User))
+    user_data: User = random_model_obj(User)
     user_data.type = user_type or ["admin", "user"]
     user_data.uname = f"test_{uuid.uuid4().hex[:12]}"
     user_data.api_quota = 1000
@@ -42,11 +43,86 @@ def _build_user(user_type: list[str] | None = None) -> User:
     return user_data
 
 
+def _stored_field():
+    return SimpleNamespace(metadata=HowlerFieldMetadata(kind="Keyword", index=True, store=True))
+
+
 def _mock_auth(mock_auth_service, user, priv=None):
     """Configure auth mocks so api_login passes."""
     if priv is None:
         priv = ["R", "W", "E"]
     mock_auth_service.bearer_auth = MagicMock(return_value=(user, priv))
+
+
+# ---------------------------------------------------------------------------
+# generate_params()
+# ---------------------------------------------------------------------------
+
+
+class TestGenerateParams:
+    """Tests for the generate_params helper."""
+
+    @pytest.mark.parametrize(
+        ("method", "values"),
+        [("POST", {"query": "howler.id:*", "offset": 10, "rows": 50}), ("GET", {"query": "howler.id:*", "rows": "25"})],
+    )
+    def test_generate_params_extracts_fields(self, request_context: Flask, method, values):
+        with request_context.test_request_context(
+            method=method,
+            json=values if method == "POST" else None,
+            query_string=values if method == "GET" else None,
+        ):
+            from flask import request as flask_request
+
+            from howler.api.v2.search import generate_params
+
+            params, _ = generate_params(flask_request, list(values), [])
+            assert params == values
+
+    def test_generate_params_get_multi_fields(self, request_context: Flask):
+        """GET requests use getlist for multi_fields."""
+        with request_context.test_request_context(
+            method="GET",
+            query_string=[("filters", "f1"), ("filters", "f2")],
+        ):
+            from flask import request as flask_request
+
+            from howler.api.v2.search import generate_params
+
+            params, req_data = generate_params(flask_request, [], ["filters"])
+
+            assert params["filters"] == ["f1", "f2"]
+
+    def test_generate_params_post_multi_fields(self, request_context: Flask):
+        """POST requests extract multi_fields from JSON body directly."""
+        with request_context.test_request_context(
+            method="POST",
+            json={"filters": ["f1", "f2"], "metadata": ["dossiers"]},
+            headers={"Content-Type": "application/json"},
+        ):
+            from flask import request as flask_request
+
+            from howler.api.v2.search import generate_params
+
+            params, req_data = generate_params(flask_request, [], ["filters", "metadata"])
+
+            assert params["filters"] == ["f1", "f2"]
+            assert params["metadata"] == ["dossiers"]
+
+    def test_generate_params_post_bad_json_defaults(self, request_context: Flask):
+        """POST with invalid JSON falls back to query=*:*."""
+        with request_context.test_request_context(
+            method="POST",
+            data=b"not json",
+            content_type="text/plain",
+        ):
+            from flask import request as flask_request
+
+            from howler.api.v2.search import generate_params
+
+            params, req_data = generate_params(flask_request, ["query"], [])
+
+            assert req_data == {"query": "*:*"}
 
 
 # ---------------------------------------------------------------------------
@@ -126,7 +202,7 @@ class TestSearch:
 
         collection = MagicMock()
         collection.model_class = None
-        collection.stored_fields = {"name": SimpleNamespace(store=True)}
+        collection.stored_fields = {"name": _stored_field()}
         mock_get_collection.return_value = lambda: collection
         mock_search.return_value = {
             "total": 1,
@@ -168,10 +244,10 @@ class TestSearch:
 
         hit_collection = MagicMock()
         hit_collection.model_class = None
-        hit_collection.stored_fields = {"action.operations.operation_id": SimpleNamespace(store=True)}
+        hit_collection.stored_fields = {"action.operations.operation_id": _stored_field()}
         user_collection = MagicMock()
         user_collection.model_class = None
-        user_collection.stored_fields = {"uname": SimpleNamespace(store=True)}
+        user_collection.stored_fields = {"uname": _stored_field()}
         collections = {"hit": hit_collection, "user": user_collection}
         mock_get_collection.side_effect = lambda index, _user: lambda: collections[index]
         mock_search.return_value = {
@@ -226,12 +302,12 @@ class TestSearch:
         hit_collection = MagicMock()
         hit_collection.model_class = None
         hit_collection.stored_fields = {
-            "uname": SimpleNamespace(store=True),
-            "hit_only": SimpleNamespace(store=True),
+            "uname": _stored_field(),
+            "hit_only": _stored_field(),
         }
         user_collection = MagicMock()
         user_collection.model_class = None
-        user_collection.stored_fields = {"uname": SimpleNamespace(store=True)}
+        user_collection.stored_fields = {"uname": _stored_field()}
         collections = {"hit": hit_collection, "user": user_collection}
         mock_get_collection.side_effect = lambda index, _user: lambda: collections[index]
         mock_search.return_value = {
@@ -277,7 +353,11 @@ class TestSearch:
         mock_quota_tracker.begin.return_value = True
         mock_get_collection.return_value = lambda: SimpleNamespace(
             model_class=User,
-            stored_fields={name: field for name, field in User.flat_fields().items() if field.store},
+            stored_fields={
+                name: field
+                for name, field in model_registry.flat_fields(User).items()
+                if field.metadata is not None and field.metadata.store
+            },
         )
 
         with request_context.test_request_context(
@@ -822,7 +902,7 @@ class TestFacet:
 def _scroll_collection(*stored_fields: str) -> MagicMock:
     collection = MagicMock()
     collection.model_class = None
-    collection.stored_fields = {field: SimpleNamespace(store=True) for field in stored_fields}
+    collection.stored_fields = {field: _stored_field() for field in stored_fields}
     return collection
 
 
@@ -1776,11 +1856,15 @@ def _v1_case_request(route: str, user, request_context: Flask, json_body: dict[s
 
 
 def _mock_case_collection():
-    from howler.odm.models.case import Case
+    from howler.models.case import Case
 
     collection_instance = MagicMock()
     collection_instance.model_class = Case
-    collection_instance.stored_fields = {name: field for name, field in Case.flat_fields().items() if field.store}
+    collection_instance.stored_fields = {
+        name: field
+        for name, field in model_registry.flat_field_view(Case).items()
+        if field.metadata is not None and field.metadata.store
+    }
     collection_instance.index_name = "howler-case"
     return collection_instance
 
@@ -2109,10 +2193,10 @@ class TestV1EqlAccessControl:
     @pytest.mark.parametrize(
         ("model_path", "expected_timestamp_field"),
         [
-            ("howler.odm.models.hit.Hit", "timestamp"),
-            ("howler.odm.models.event.Event", "timestamp"),
-            ("howler.odm.models.case.Case", "created"),
-            ("howler.odm.models.annotation.Annotation", "timestamp"),
+            ("howler.models.hit.Hit", "timestamp"),
+            ("howler.models.event.Event", "timestamp"),
+            ("howler.models.case.Case", "created"),
+            ("howler.models.annotation.Annotation", "timestamp"),
             (None, "timestamp"),
         ],
     )

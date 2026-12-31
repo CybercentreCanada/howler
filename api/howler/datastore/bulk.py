@@ -2,20 +2,37 @@
 
 ``ElasticBulkPlan`` accumulates Elasticsearch bulk operations and renders them
 as NDJSON suitable for the ``_bulk`` endpoint. Documents can be serialized
-through an ODM model, and update operations can be limited to selected fields
+through a finalized Pydantic/DSL model, and update operations can be limited to selected fields
 to avoid overwriting unrelated stored data.
 """
 
+from __future__ import annotations
+
 import json
 import warnings
+from collections.abc import Callable, Sequence
 from copy import deepcopy
-from typing import Any
+from typing import Any, cast
 
-from howler import odm
+from pydantic import BaseModel
+
 from howler.config import config
 from howler.datastore.utils import expand_field_patterns, prune_to_paths
+from howler.models import HowlerBaseModel, partial_primitives, validate_field_value
+from howler.utils.chunk import chunk
 
 _OPERATION_GROUP = tuple[str] | tuple[str, str]
+
+
+_MODEL_HELPER_FIELDS = {
+    "meta",
+    "id",
+    "__index",
+    "__access_lvl__",
+    "__access_req__",
+    "__access_grp1__",
+    "__access_grp2__",
+}
 
 ELASTIC_MAX_REQUEST_SIZE = config.datastore.max_request_size
 DEFAULT_BATCH_SIZE = config.datastore.request_batch_size
@@ -24,24 +41,128 @@ DEFAULT_BATCH_SIZE = config.datastore.request_batch_size
 class ElasticBulkPlan:
     """Accumulate and render Elasticsearch bulk API operations.
 
-    Unless an operation supplies an explicit ``index``, insert, index, and
-    upsert operations target the first configured index. Delete and update
-    operations target every configured index, which supports collections that
-    span multiple physical indices.
+    When ``document_locations`` is provided (ILM collections), operations without an
+    explicit index are resolved at render time: replacements, upserts and updates target
+    the newest rollover index containing the document, deletes target every index
+    containing it, and documents that do not exist yet go through the write alias.
 
     Args:
         indexes: Elasticsearch indices available to the plan. The first index
             is the default target for single-index operations.
-        model: Optional ODM model used to serialize document values before
+        model: Optional finalized Pydantic/DSL model used to serialize document values before
             they are added to the request.
+        document_locations: Map document IDs to the indexes containing them, newest first.
     """
 
-    def __init__(self, indexes: list[str], model: type[odm.Model] | None = None):
+    def __init__(
+        self,
+        indexes: list[str],
+        model: type[HowlerBaseModel] | None = None,
+        *,
+        document_locations: Callable[[list[str]], dict[str, list[str]]] | None = None,
+    ):
         self.indexes = indexes
         self.model = model
+        self.document_locations = document_locations
+        # Operation position -> (action, doc_id, retry_on_conflict) awaiting location resolution
+        self._pending: dict[int, tuple[str, str, int | None]] = {}
         self.operations: list[_OPERATION_GROUP] = []
         # Set by ESCollection.bulk: the IDs of documents the last run created or changed, in order.
         self.written_ids: list[str] = []
+
+    @staticmethod
+    def _operation(
+        action: str, index: str, doc_id: str, body: str | None = None, retry_on_conflict: int | None = None
+    ) -> _OPERATION_GROUP:
+        metadata: dict[str, str | int] = {"_index": index, "_id": doc_id}
+        if retry_on_conflict is not None:
+            metadata["retry_on_conflict"] = retry_on_conflict
+        header = json.dumps({action: metadata})
+        return (header,) if body is None else (header, body)
+
+    def _add_operation(
+        self,
+        action: str,
+        doc_id: str,
+        body: str | None = None,
+        *,
+        index: str | None = None,
+        every: bool = False,
+        retry_on_conflict: int | None = None,
+    ) -> None:
+        if self.document_locations is not None and index in (None, self.indexes[0]):
+            self._pending[len(self.operations)] = (action, doc_id, retry_on_conflict)
+            self.operations.append(self._operation(action, self.indexes[0], doc_id, body, retry_on_conflict))
+            return
+        for target in [index] if index else self.indexes if every else self.indexes[:1]:
+            self.operations.append(self._operation(action, target, doc_id, body, retry_on_conflict))
+
+    def _resolve_pending(self) -> None:
+        if not self._pending or self.document_locations is None:
+            return
+
+        locations = self.document_locations(list(dict.fromkeys(doc_id for _, doc_id, _ in self._pending.values())))
+        resolved: list[_OPERATION_GROUP] = []
+        for position, operation in enumerate(self.operations):
+            if position not in self._pending:
+                resolved.append(operation)
+                continue
+
+            action, doc_id, retry_on_conflict = self._pending[position]
+            targets = locations.get(doc_id) or self.indexes[:1]
+            if action != "delete":
+                targets = targets[:1]
+            body = operation[1] if len(operation) == 2 else None
+            resolved.extend(self._operation(action, index, doc_id, body, retry_on_conflict) for index in targets)
+
+        self.operations = resolved
+        self._pending.clear()
+
+    @staticmethod
+    def _input_primitives(doc: object) -> object:
+        if isinstance(doc, BaseModel):
+            return doc.model_dump(by_alias=True)
+        return doc
+
+    def _serialize_full(self, doc: object) -> dict[str, Any]:
+        if self.model:
+            raw: Any = self._input_primitives(doc)
+            if isinstance(raw, dict):
+                items = cast("dict[str, Any]", raw).items()
+                raw = {key: value for key, value in items if key not in _MODEL_HELPER_FIELDS}
+            model = self.model.model_validate(raw)
+            return model.as_primitives(hidden_fields=True)
+        if not isinstance(doc, dict):
+            return {"__non_doc_raw__": doc}
+        return deepcopy(cast("dict[str, Any]", doc))
+
+    def _serialize_partial(self, doc: object) -> dict[str, Any]:
+        if self.model:
+            if isinstance(doc, self.model):
+                return doc.as_primitives(hidden_fields=True)
+            raw = self._input_primitives(doc)
+            if not isinstance(raw, dict):
+                raise TypeError(f"Expected partial document mapping, got {type(raw).__name__}")
+            items = cast("dict[str, Any]", raw).items()
+            raw = {key: value for key, value in items if key not in _MODEL_HELPER_FIELDS}
+            return partial_primitives(self.model, raw)
+        if not isinstance(doc, dict):
+            return {"__non_doc_raw__": doc}
+        return deepcopy(cast("dict[str, Any]", doc))
+
+    def _validate_complete_path(self, value: Any, path: str, components: list[str]) -> Any:
+        """Fully validate an exact selected field while traversing compound lists."""
+        if not components:
+            return validate_field_value(cast("type[HowlerBaseModel]", self.model), path, value)
+        if isinstance(value, list):
+            return [self._validate_complete_path(item, path, components) for item in cast("list[Any]", value)]
+        if not isinstance(value, dict) or components[0] not in value:
+            return cast(Any, value)
+
+        output = dict(cast("dict[str, Any]", value))
+        component = components[0]
+        output[component] = self._validate_complete_path(output[component], path, components[1:])
+        return output
 
     @property
     def empty(self):
@@ -53,7 +174,7 @@ class ElasticBulkPlan:
         """
         return len(self.operations) == 0
 
-    def add_delete_operation(self, doc_id, index=None):
+    def add_delete_operation(self, doc_id: str, index: str | None = None):
         """Queue a document delete operation.
 
         Args:
@@ -61,13 +182,9 @@ class ElasticBulkPlan:
             index: Explicit index to target. When omitted, queues one delete
                 operation for each configured index.
         """
-        if index:
-            self.operations.append((json.dumps({"delete": {"_index": index, "_id": doc_id}}),))
-        else:
-            for cur_index in self.indexes:
-                self.operations.append((json.dumps({"delete": {"_index": cur_index, "_id": doc_id}}),))
+        self._add_operation("delete", doc_id, index=index, every=True)
 
-    def add_insert_operation(self, doc_id: str, doc, index=None):
+    def add_insert_operation(self, doc_id: str, doc: Any, index: str | None = None):
         """Queue a create-only document insert operation.
 
         The Elasticsearch ``create`` action fails if a document with ``doc_id``
@@ -80,25 +197,11 @@ class ElasticBulkPlan:
             index: Explicit index to target. When omitted, uses the first
                 configured index.
         """
-        if self.model and isinstance(doc, self.model):
-            saved_doc = doc.as_primitives(hidden_fields=True)
-        elif self.model:
-            saved_doc = self.model(doc).as_primitives(hidden_fields=True)
-        else:
-            if not isinstance(doc, dict):
-                saved_doc = {"__non_doc_raw__": doc}
-            else:
-                saved_doc = deepcopy(doc)
+        saved_doc = self._serialize_full(doc)
         saved_doc["id"] = doc_id
+        self.operations.append(self._operation("create", index or self.indexes[0], doc_id, json.dumps(saved_doc)))
 
-        self.operations.append(
-            (
-                json.dumps({"create": {"_index": index or self.indexes[0], "_id": doc_id}}),
-                json.dumps(saved_doc),
-            )
-        )
-
-    def add_index_operation(self, doc_id, doc, index=None):
+    def add_index_operation(self, doc_id: str, doc: Any, index: str | None = None):
         """Queue a document index operation.
 
         The Elasticsearch ``index`` action creates the document or replaces an
@@ -111,25 +214,13 @@ class ElasticBulkPlan:
             index: Explicit index to target. When omitted, uses the first
                 configured index.
         """
-        if self.model and isinstance(doc, self.model):
-            saved_doc = doc.as_primitives(hidden_fields=True)
-        elif self.model:
-            saved_doc = self.model(doc).as_primitives(hidden_fields=True)
-        else:
-            if not isinstance(doc, dict):
-                saved_doc = {"__non_doc_raw__": doc}
-            else:
-                saved_doc = deepcopy(doc)
+        saved_doc = self._serialize_full(doc)
         saved_doc["id"] = doc_id
+        body = json.dumps(saved_doc)
 
-        self.operations.append(
-            (
-                json.dumps({"index": {"_index": index or self.indexes[0], "_id": doc_id}}),
-                json.dumps(saved_doc),
-            )
-        )
+        self._add_operation("index", doc_id, body, index=index)
 
-    def add_upsert_operation(self, doc_id, doc, index=None):
+    def add_upsert_operation(self, doc_id: str, doc: Any, index: str | None = None):
         """Queue an update operation that creates the document when absent.
 
         The operation uses Elasticsearch's ``doc_as_upsert`` option. Its
@@ -141,23 +232,11 @@ class ElasticBulkPlan:
             index: Explicit index to target. When omitted, uses the first
                 configured index.
         """
-        if self.model and isinstance(doc, self.model):
-            saved_doc = doc.as_primitives(hidden_fields=True)
-        elif self.model:
-            saved_doc = self.model(doc).as_primitives(hidden_fields=True)
-        else:
-            if not isinstance(doc, dict):
-                saved_doc = {"__non_doc_raw__": doc}
-            else:
-                saved_doc = deepcopy(doc)
+        saved_doc = self._serialize_full(doc)
         saved_doc["id"] = doc_id
+        body = json.dumps({"doc": saved_doc, "doc_as_upsert": True})
 
-        self.operations.append(
-            (
-                json.dumps({"update": {"_index": index or self.indexes[0], "_id": doc_id}}),
-                json.dumps({"doc": saved_doc, "doc_as_upsert": True}),
-            )
-        )
+        self._add_operation("update", doc_id, body, index=index)
 
     def add_update_operation(
         self,
@@ -186,23 +265,26 @@ class ElasticBulkPlan:
             retry_on_conflict: Number of times Elasticsearch should retry a
                 version conflict. Omitted by default.
         """
-        if self.model and isinstance(doc, self.model):
-            saved_doc = doc.as_primitives(hidden_fields=True)
-        elif self.model:
-            saved_doc = self.model(doc, mask=list(doc.keys())).as_primitives(hidden_fields=True)
-        else:
-            if not isinstance(doc, dict):
-                saved_doc = {"__non_doc_raw__": doc}
-            else:
-                saved_doc = deepcopy(doc)
-
         if fields is not None:
-            saved_doc = prune_to_paths(saved_doc, allowed=expand_field_patterns(self.model, fields))
+            allowed = expand_field_patterns(self.model, fields)
+            raw = self._input_primitives(doc)
+            if isinstance(raw, dict):
+                raw = prune_to_paths(raw, allowed=allowed)
+                if self.model:
+                    for path in fields:
+                        if "*" not in path:
+                            raw = self._validate_complete_path(raw, path, path.split("."))
+            saved_doc = self._serialize_partial(raw)
+            saved_doc.pop("__index", None)
+        else:
+            saved_doc = self._serialize_partial(doc)
 
-        self._append_update_operation(
+        self._add_operation(
+            "update",
             doc_id,
-            {"doc": saved_doc},
+            json.dumps({"doc": saved_doc}),
             index=index,
+            every=True,
             retry_on_conflict=retry_on_conflict,
         )
 
@@ -224,32 +306,14 @@ class ElasticBulkPlan:
             retry_on_conflict: Number of times Elasticsearch should retry a
                 version conflict. Omitted by default.
         """
-        self._append_update_operation(
+        self._add_operation(
+            "update",
             doc_id,
-            {"script": script},
+            json.dumps({"script": script}),
             index=index,
+            every=True,
             retry_on_conflict=retry_on_conflict,
         )
-
-    def _append_update_operation(
-        self,
-        doc_id: str,
-        body: dict[str, Any],
-        index: str | None = None,
-        retry_on_conflict: int | None = None,
-    ) -> None:
-        """Append one update action/body pair per target index."""
-        target_indexes = [index] if index else self.indexes
-        for cur_index in target_indexes:
-            update_action: dict[str, str | int] = {"_index": cur_index, "_id": doc_id}
-            if retry_on_conflict is not None:
-                update_action["retry_on_conflict"] = retry_on_conflict
-            self.operations.append(
-                (
-                    json.dumps({"update": update_action}),
-                    json.dumps(body),
-                )
-            )
 
     def get_plan_data(self):
         """Render all queued operations as an Elasticsearch bulk request.
@@ -258,6 +322,7 @@ class ElasticBulkPlan:
             Newline-delimited JSON with a final trailing newline, ready to send
             to Elasticsearch's ``_bulk`` endpoint.
         """
+        self._resolve_pending()
         return self._get_plan_for_operations()
 
     def get_plan_batches(self, batch_size: int | None = DEFAULT_BATCH_SIZE):
@@ -270,12 +335,12 @@ class ElasticBulkPlan:
         Yields:
             Newline-delimited JSON payloads, each with a trailing newline.
         """
-        if batch_size is None:
-            batch_size = len(self.operations)
-        for ptr in range(0, len(self.operations), batch_size):
-            yield self._get_plan_for_operations(self.operations[ptr : ptr + batch_size])
+        self._resolve_pending()
+        write_size = batch_size or max(1, len(self.operations))
+        for batch in chunk(self.operations, write_size):
+            yield self._get_plan_for_operations(batch)
 
-    def _flatten_operations(self, batch: list[_OPERATION_GROUP] | None = None) -> list[str]:
+    def _flatten_operations(self, batch: Sequence[_OPERATION_GROUP] | None = None) -> list[str]:
         """Flatten queued action/body groups into their NDJSON lines.
 
         Args:
@@ -294,7 +359,7 @@ class ElasticBulkPlan:
 
         return flattened
 
-    def _get_plan_for_operations(self, batch: list[_OPERATION_GROUP] | None = None) -> str:
+    def _get_plan_for_operations(self, batch: Sequence[_OPERATION_GROUP] | None = None) -> str:
         """Render operation groups as a newline-delimited JSON payload.
 
         Args:

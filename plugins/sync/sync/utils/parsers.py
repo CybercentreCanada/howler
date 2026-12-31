@@ -1,7 +1,8 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Literal, cast
 
 from howler.common.exceptions import HowlerInvalidParameterException
+from howler.utils.isotime import parse_datetime
 
 ip_format_type = Literal["encoded_bytes", "int", "str"]
 
@@ -23,14 +24,8 @@ def parse_tz_datetime(value: str | None) -> datetime | None:
     if value is None:
         return None
 
-    if value.endswith("Z"):
-        value = value[:-1] + "+00:00"  # use '+00:00' for compatibility with py <= 3.10
-
     try:
-        dt = datetime.fromisoformat(value)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt
+        return parse_datetime(value)
     except ValueError:
         raise HowlerInvalidParameterException(f"Invalid datetime format: {value}")
 

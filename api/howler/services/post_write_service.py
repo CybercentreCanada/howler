@@ -29,13 +29,13 @@ from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
 from howler.common.exceptions import HowlerRuntimeError
 from howler.common.logging import get_logger
 from howler.datastore.write_context import WriteContext
-from howler.odm.models.action import VALID_TRIGGERS
+from howler.models.action import VALID_TRIGGERS
 
 if TYPE_CHECKING:
     from howler.datastore.bulk import ElasticBulkPlan
     from howler.datastore.collection import ESCollection
-    from howler.odm.models.event import Event
-    from howler.odm.models.hit import Hit
+    from howler.models.event import Event
+    from howler.models.hit import Hit
 
 logger = get_logger(__file__)
 

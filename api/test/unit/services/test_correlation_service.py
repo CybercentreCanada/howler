@@ -15,14 +15,24 @@ from howler.common.exceptions import HowlerRuntimeError, InvalidClassification, 
 from howler.config import CLASSIFICATION
 from howler.datastore.bulk import ElasticBulkPlan
 from howler.datastore.collection import ESCollection
-from howler.odm.models.case import Case, CaseItem, CaseRule
-from howler.odm.models.event import Event
-from howler.odm.models.hit import Hit
+from howler.models.case import Case, CaseItem, CaseRule
+from howler.models.event import Event
+from howler.models.hit import Hit
 from howler.services import correlation_service
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def share_correlation_datastore_with_case_service(monkeypatch):
+    """Keep case metadata recomputation on the datastore mocked by each correlation test."""
+    monkeypatch.setattr(
+        correlation_service.case_service,
+        "datastore",
+        lambda: correlation_service.datastore(),
+    )
 
 
 def _make_rule(
@@ -46,10 +56,10 @@ def _make_rule(
     if triggers is not None:
         data["triggers"] = triggers
 
-    return CaseRule(data)
+    return cast(Any, CaseRule).model_validate(data)
 
 
-def _make_case_obj(case_id: str, rules: list[CaseRule]) -> MagicMock:
+def _make_case_obj(case_id: str, rules: list[Any]) -> MagicMock:
     case = MagicMock()
     case.case_id = case_id
     case.rules = rules
@@ -479,7 +489,7 @@ class TestRuleScopedCorrelation:
         mock_search.assert_called_once_with(
             indexes=["hit"],
             query="event.kind:alert",
-            filters=[f'timestamp:["{normalized_since.isoformat()}" TO *]'],
+            filters=['timestamp:["2026-01-01T00:00:00.000000Z" TO *]'],
             rows=0,
             track_total_hits=True,
             user=user,
@@ -573,11 +583,11 @@ def _uuid(value: int) -> str:
 
 
 def _make_real_case(case_id: str) -> Case:
-    return Case({"case_id": case_id, "title": f"case {case_id}", "summary": "keep this summary"})
+    return Case.model_validate({"case_id": case_id, "title": f"case {case_id}", "summary": "keep this summary"})
 
 
 def _make_real_hit(record_id: str) -> Hit:
-    return Hit(
+    return Hit.model_validate(
         {
             "howler": {"id": record_id, "analytic": "Correlation test", "hash": "0123456789abcdef"},
             "message": "keep this hit message",
@@ -586,7 +596,9 @@ def _make_real_hit(record_id: str) -> Hit:
 
 
 def _make_real_event(record_id: str) -> Event:
-    return Event({"howler": {"id": record_id, "hash": "abcdef0123456789"}, "message": "keep this event message"})
+    return Event.model_validate(
+        {"howler": {"id": record_id, "hash": "abcdef0123456789"}, "message": "keep this event message"}
+    )
 
 
 def _bulk_updates(plan: ElasticBulkPlan) -> list[tuple[str, str, dict[str, Any]]]:
@@ -726,7 +738,7 @@ class TestProcessBatch:
     @patch("howler.services.correlation_service.datastore")
     def test_skips_duplicates(self, mock_ds_fn, mock_get_rules, mock_search_svc, mock_comms):
         """Records that would conflict with an existing item are silently skipped."""
-        existing = CaseItem({"type": "hit", "value": "hit-0", "name": "related"})
+        existing = cast(Any, CaseItem).model_validate({"type": "hit", "value": "hit-0", "name": "related"})
         case = _make_case("case-1", items=[existing])
         mock_ds = _setup_ds(mock_ds_fn, {"case-1": case})
 
@@ -1091,6 +1103,29 @@ class TestProcessBatch:
         assert added == 0
         mock_ds.case.bulk.assert_not_called()
 
+    def test_added_case_item_is_serialized_for_bulk_update(self):
+        case = _make_real_case("case-1")
+        rule = _make_rule(destination="related")
+        backing = MagicMock()
+        backing.classification = CLASSIFICATION.UNRESTRICTED
+
+        with (
+            patch.object(correlation_service.case_service, "get_parent_from_path", return_value=None),
+            patch.object(correlation_service.case_service, "check_conflicts", return_value=False),
+            patch.object(correlation_service.case_service, "add_backreference", return_value=False),
+        ):
+            correlation_service._add_record_to_case(
+                case,
+                {"howler": {"id": "hit-1"}},
+                rule,
+                {("hit", "hit-1"): (backing, "hit-version")},
+            )
+
+        assert isinstance(case.items[-1], CaseItem)
+        plan = ElasticBulkPlan(["case"], Case)
+        plan.add_update_operation("case-1", case, fields=["items"])
+        assert _bulk_updates(plan)[0][2]["items"][0]["value"] == "hit-1"
+
 
 class TestCorrelationBulkRouting:
     """Regression coverage for routing correlation partial updates by read version."""
@@ -1426,7 +1461,7 @@ class TestCorrelationUnreachableBranches:
         rule = _make_rule(destination="related")
 
         with (
-            patch.object(correlation_service, "CaseItem", return_value=item),
+            patch.object(correlation_service.CaseItem, "model_validate", return_value=item),
             patch.object(
                 correlation_service,
                 "_resolve_backing_object",
@@ -1654,8 +1689,10 @@ class TestAddOrMove:
 
     def test_moves_existing_item_in_memory_and_emits_once(self, correlation_env: CorrelationEnv):
         """An alert already in the case is moved without re-adding it or recomputing metadata."""
-        manual_folder = CaseItem({"type": "folder", "name": "triage", "value": "triage"})
-        existing_hit = CaseItem({"type": "hit", "value": "hit-1", "name": "Original", "parent": manual_folder.id})
+        manual_folder = CaseItem.model_validate({"type": "folder", "name": "triage", "value": "triage"})
+        existing_hit = CaseItem.model_validate(
+            {"type": "hit", "value": "hit-1", "name": "Original", "parent": manual_folder.id}
+        )
         case = _make_case("case-1", items=[manual_folder, existing_hit])
         rule = _make_rule(**ASSESS_RULE, triggers=["promote", "demote"])
         results = _hit_results({"howler": {"id": "hit-1", "analytic": "Phishing"}})
@@ -1677,7 +1714,7 @@ class TestAddOrMove:
 
     def test_move_with_empty_rendered_name_uses_record_id_and_is_idempotent(self, correlation_env: CorrelationEnv):
         """A missing final template field falls back to the record ID, so re-evaluation is a no-op."""
-        existing_hit = CaseItem({"type": "hit", "value": "hit-1", "name": "Original"})
+        existing_hit = CaseItem.model_validate({"type": "hit", "value": "hit-1", "name": "Original"})
         case = _make_case("case-1", items=[existing_hit])
         rule = _make_rule(query="*:*", destination="actioned/{{host.name}}", triggers=["demote"])
         results = _hit_results({"howler": {"id": "hit-1"}})
@@ -1688,9 +1725,11 @@ class TestAddOrMove:
 
     def test_move_renames_on_name_conflict_and_is_idempotent(self, correlation_env: CorrelationEnv):
         """When destination has a same-named item, moved item becomes 'name (id)' and re-evaluation is a no-op."""
-        actioned_folder = CaseItem({"type": "folder", "name": "actioned", "value": "actioned"})
-        other_hit = CaseItem({"type": "hit", "value": "hit-0", "name": "Phishing", "parent": actioned_folder.id})
-        moving_hit = CaseItem({"type": "hit", "value": "hit-1", "name": "Phishing", "parent": None})
+        actioned_folder = CaseItem.model_validate({"type": "folder", "name": "actioned", "value": "actioned"})
+        other_hit = CaseItem.model_validate(
+            {"type": "hit", "value": "hit-0", "name": "Phishing", "parent": actioned_folder.id}
+        )
+        moving_hit = CaseItem.model_validate({"type": "hit", "value": "hit-1", "name": "Phishing", "parent": None})
         case = _make_case("case-1", items=[actioned_folder, other_hit, moving_hit])
         rule = _make_rule(**ASSESS_RULE, triggers=["promote"])
         results = _hit_results({"howler": {"id": "hit-1", "analytic": "Phishing"}})
@@ -1705,7 +1744,7 @@ class TestAddOrMove:
         self, correlation_env: CorrelationEnv, existing: bool, restricted: str
     ):
         """Neither a restricted backing record nor a restricted rendered snapshot can be moved or added."""
-        items = [CaseItem({"type": "hit", "value": "hit-1", "name": "Original"})] if existing else []
+        items = [CaseItem.model_validate({"type": "hit", "value": "hit-1", "name": "Original"})] if existing else []
         case = _make_case("case-1", items=items)
         rule = _make_rule(query="*:*", destination="labelled/{{howler.analytic}}", triggers=["add_label"])
         snapshot_classification = CLASSIFICATION.RESTRICTED if restricted == "snapshot" else None
@@ -1730,7 +1769,7 @@ class TestAddOrMove:
         self, correlation_env: CorrelationEnv, existing: bool
     ):
         """A downgraded record's item keeps the stale snapshot's higher classification its name was rendered from."""
-        items = [CaseItem({"type": "hit", "value": "hit-1", "name": "Original"})] if existing else []
+        items = [CaseItem.model_validate({"type": "hit", "value": "hit-1", "name": "Original"})] if existing else []
         case = _make_case("case-1", items=items)
         case.classification = CLASSIFICATION.RESTRICTED
         rule = _make_rule(**ASSESS_RULE, triggers=["promote"])
@@ -1744,7 +1783,10 @@ class TestAddOrMove:
 
     def test_backing_lookup_failure_skips_only_that_record(self, correlation_env: CorrelationEnv):
         """One record's backing-lookup error doesn't discard other moves from the same batch."""
-        items = [CaseItem({"type": "hit", "value": record_id, "name": "Original"}) for record_id in ("hit-1", "hit-2")]
+        items = [
+            CaseItem.model_validate({"type": "hit", "value": record_id, "name": "Original"})
+            for record_id in ("hit-1", "hit-2")
+        ]
         case = _make_case("case-1", items=items)
         rule = _make_rule(**ASSESS_RULE, triggers=["promote"])
         results = _hit_results(*({"howler": {"id": rid, "analytic": "Phishing"}} for rid in ("hit-1", "hit-2")))
@@ -1765,7 +1807,10 @@ class TestAddOrMove:
 
     def test_disjoint_classification_skips_only_that_record(self, correlation_env: CorrelationEnv):
         """A disjoint snapshot/backing classification error skips only that record and flushes others."""
-        items = [CaseItem({"type": "hit", "value": record_id, "name": "Original"}) for record_id in ("hit-1", "hit-2")]
+        items = [
+            CaseItem.model_validate({"type": "hit", "value": record_id, "name": "Original"})
+            for record_id in ("hit-1", "hit-2")
+        ]
         case = _make_case("case-1", items=items)
         rule = _make_rule(**ASSESS_RULE, triggers=["promote"])
         results = _hit_results(
@@ -1790,8 +1835,10 @@ class TestAddOrMove:
 
     def test_first_matching_rule_in_case_order_wins(self, correlation_env: CorrelationEnv):
         """When multiple rules in a case match one item, the first rule wins even if it is a no-op."""
-        folder_a = CaseItem({"type": "folder", "name": "first", "value": "first"})
-        existing_hit = CaseItem({"type": "hit", "value": "hit-1", "name": "Alert", "parent": folder_a.id})
+        folder_a = CaseItem.model_validate({"type": "folder", "name": "first", "value": "first"})
+        existing_hit = CaseItem.model_validate(
+            {"type": "hit", "value": "hit-1", "name": "Alert", "parent": folder_a.id}
+        )
         case = _make_case("case-1", items=[folder_a, existing_hit])
         rules = [_make_rule(destination=f"{folder}/Alert", triggers=["promote"]) for folder in ("first", "second")]
 
@@ -1822,7 +1869,7 @@ class TestAddOrMove:
 
     def test_backfill_moves_already_assessed_alert_in_case(self, correlation_env: CorrelationEnv):
         """Backfill evaluates the selected rule with add-or-move even when its triggers exclude create."""
-        existing_hit = CaseItem({"type": "hit", "value": "hit-1", "name": "Phishing", "parent": None})
+        existing_hit = CaseItem.model_validate({"type": "hit", "value": "hit-1", "name": "Phishing", "parent": None})
         rule = _make_rule(**ASSESS_RULE, triggers=["promote", "demote"])
         case = _make_case("case-1", items=[existing_hit])
         case.rules = [rule]

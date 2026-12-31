@@ -1,5 +1,7 @@
 import os
+import shutil
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from baseconv import BASE62_ALPHABET
@@ -10,7 +12,7 @@ from howler.common.random_user import random_user
 from howler.security.utils import get_password_hash, get_random_password, verify_password
 from howler.utils.chunk import chunked_list
 from howler.utils.dict_utils import flatten, get_recursive_delta, recursive_update, unflatten
-from howler.utils.isotime import now_as_iso
+from howler.utils.isotime import DATEFORMAT, format_datetime, now_as_iso, parse_datetime
 from howler.utils.str_utils import safe_str, translate_str, truncate
 from howler.utils.uid import LONG, MEDIUM, SHORT, TINY, get_id_from_data, get_random_id
 
@@ -104,11 +106,37 @@ def test_classification():
     assert cl_engine.normalize_classification(dyn1, long_format=False) == "U//REL TO TEST"
 
 
+def test_default_classification_is_cached_until_the_file_changes(tmp_path, monkeypatch):
+    source = os.path.join(os.path.dirname(os.path.dirname(__file__)), "classification.yml")
+    for version in ("..v1", "..v2"):
+        (tmp_path / version).mkdir()
+        shutil.copy(source, tmp_path / version / "classification.yml")
+    (tmp_path / "..data").symlink_to("..v1")
+    (tmp_path / "classification.yml").symlink_to("..data/classification.yml")
+    monkeypatch.setenv("HWL_CONF_FOLDER", str(tmp_path))
+    monkeypatch.setattr(loader, "_DEFAULT_CLASSIFICATIONS", {})
+
+    first = loader.get_classification()
+    assert loader.get_classification() is first
+
+    # A configmap update repoints ..data at a new directory.
+    (tmp_path / "..data").unlink()
+    (tmp_path / "..data").symlink_to("..v2")
+    second = loader.get_classification()
+    assert second is not first
+
+    edited = tmp_path / "..v2" / "classification.yml"
+    stat = edited.stat()
+    os.utime(edited, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
+    assert loader.get_classification() is not second
+
+
 def test_dict_flatten():
     src = {"a": {"b": {"c": 1}}, "b": {"d": {2}}}
 
     flat_src = flatten(src)
     assert src == unflatten(flat_src)
+    assert unflatten({"a": 1, "a.b": 2}) == {"a": {"b": 2}}
     assert list(flat_src.keys()) == ["a.b.c", "b.d"]
 
 
@@ -182,4 +210,35 @@ def test_uid():
 
 
 def test_now_as_iso():
-    assert now_as_iso().endswith("Z")
+    result = now_as_iso()
+    assert result.endswith("Z")
+    assert datetime.strptime(result, DATEFORMAT).tzinfo is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (datetime(2026, 1, 2, 3, 4, 5, 123456), "2026-01-02T03:04:05.123456Z"),
+        (datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc), "2026-01-02T03:04:05.000000Z"),
+        (datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone(timedelta(hours=2))), "2026-01-02T01:04:05.000000Z"),
+        (datetime(2026, 1, 3, 3, 4, 5, tzinfo=timezone(timedelta(hours=-3))), "2026-01-03T06:04:05.000000Z"),
+    ],
+)
+def test_format_datetime(value: datetime, expected: str):
+    assert format_datetime(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value", ["2026-01-01T00:00:00Z", "2025-12-31T19:00:00-05:00", "2026-01-01T00:00:00", datetime(2026, 1, 1)]
+)
+def test_parse_datetime(value):
+    parsed = parse_datetime(value)
+    assert parsed.tzinfo is timezone.utc
+    assert parsed == datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+
+def test_parse_datetime_invalid_or_missing_timezone():
+    with pytest.raises(ValueError):
+        parse_datetime("invalid")
+    with pytest.raises(ValueError):
+        parse_datetime("2026-01-01T00:00:00", require_timezone=True)

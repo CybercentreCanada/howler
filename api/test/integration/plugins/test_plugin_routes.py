@@ -6,7 +6,7 @@ import pytest
 import werkzeug
 from pydantic_settings import SettingsConfigDict
 
-from howler.plugins.config import BasePluginConfig
+from howler.plugins.config import BasePluginConfig, PluginReference
 
 # No clue why this is necessary
 werkzeug.__version__ = "1.0.0"  # type: ignore
@@ -36,14 +36,20 @@ def test_route_hook(caplog):
 
     from howler.plugins import PLUGINS
 
-    PLUGINS["test-plugin"].modules.routes.append(
-        importlib.import_module("test.utils.plugins.example_route").example_route
-    )  # type: ignore[union-attr]
+    PLUGINS["test-plugin"].modules.routes.extend(  # type: ignore[union-attr]
+        [
+            PluginReference("test.utils.plugins.missing_route:missing_api", plugin="test-plugin"),
+            PluginReference("test.utils.plugins.example_route:example_route", plugin="test-plugin"),
+        ]
+    )
 
     with caplog.at_level(logging.INFO):
         app = importlib.import_module("howler.app")
         importlib.reload(app)
 
+    # A route that cannot be imported is logged and skipped; the plugin's other routes still load.
+    skipped = [record for record in caplog.records if "test.utils.plugins.missing_route" in record.getMessage()]
+    assert skipped and all("test-plugin" in record.getMessage() and record.exc_info for record in skipped)
     assert "Enabling additional endpoint: /api/v1/test" in caplog.text
 
     client = app.app.test_client()

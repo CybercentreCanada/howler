@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from howler.actions.add_to_bundle import execute, specification
 from howler.common.exceptions import NotFoundException
-from howler.odm.models.case import Case
+from howler.models.case import Case
 from test.utils.fake_datastore import FakeDatastore
 
 # ---------------------------------------------------------------------------
@@ -110,7 +110,7 @@ def test_execute_not_found_exception(mock_compat, mock_ds_fn, mock_case_svc):
 def test_execute_adds_hits_successfully(mock_compat, mock_ds_fn, mock_case_svc, mock_comms):
     """Returns a success report when all matching hits are added."""
     fake_ds = FakeDatastore()
-    mock_case = Case({"case_id": "case-001", "title": "T", "summary": "S"})
+    mock_case = Case.model_validate({"case_id": "case-001", "title": "T", "summary": "S"})
     mock_compat.find_case_for_bundle.return_value = mock_case
 
     mock_ds = MagicMock()
@@ -132,7 +132,7 @@ def test_execute_adds_hits_successfully(mock_compat, mock_ds_fn, mock_case_svc, 
 
     mock_case_svc.append_hits.side_effect = append_hits
 
-    with patch("howler.odm.mixins.datastore", return_value=fake_ds):
+    with patch("howler.models.mixins.datastore", return_value=fake_ds):
         result = execute("howler.analytic:TestAnalytic", bundle_id="bundle-001")
 
     assert any(r["outcome"] == "success" for r in result)

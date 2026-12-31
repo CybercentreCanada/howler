@@ -3,9 +3,9 @@ from types import SimpleNamespace
 import pytest
 
 from howler.common.exceptions import NotFoundException
-from howler.odm.models.dossier import Dossier
-from howler.odm.models.user import User
-from howler.odm.randomizer import random_model_obj
+from howler.models.dossier import Dossier
+from howler.models.user import User
+from howler.sample_data.randomizer import random_model_obj
 from howler.services import dossier_service
 from test.utils.fake_datastore import FakeCollection
 

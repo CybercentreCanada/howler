@@ -6,8 +6,12 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.models.config import Config, Datastore, ILMConfig, ILMIndexConfig
+from howler.common.exceptions import HowlerAttributeError
+from howler.config_models import Config, Datastore, ILMConfig, ILMIndexConfig
+from howler.datastore.howler_store import INDEXES, HowlerDatastore
+from howler.models import declare_model_extensions, model_extensions
+from howler.models.hit import BaseHit, Hit
+from howler.plugins.config import BasePluginConfig
 
 
 class TestILMIndexConfig:
@@ -85,13 +89,13 @@ class TestILMConfig:
         cfg = Config(datastore=Datastore(ilm=ILMConfig(enabled=True)))
         datastore = MagicMock()
 
-        with (
-            patch("howler.datastore.howler_store.config", cfg),
-            patch("howler.datastore.howler_store.get_plugins", return_value=[]),
-        ):
+        with patch("howler.datastore.howler_store.config", cfg):
             HowlerDatastore(datastore)
 
         registered_configs = {call.args[0]: call.kwargs["ilm_config"] for call in datastore.register.call_args_list}
+        assert all(
+            call.args[1] is not None or call.args[0] == "user_avatar" for call in datastore.register.call_args_list
+        )
         for name in ("hit", "event", "case"):
             assert registered_configs[name] is not None
             assert registered_configs[name].enabled is True
@@ -113,10 +117,7 @@ class TestILMConfig:
         cfg.datastore.ilm.indices["event"] = ILMIndexConfig(enabled=False)
         datastore = MagicMock()
 
-        with (
-            patch("howler.datastore.howler_store.config", cfg),
-            patch("howler.datastore.howler_store.get_plugins", return_value=[]),
-        ):
+        with patch("howler.datastore.howler_store.config", cfg):
             HowlerDatastore(datastore)
 
         registered_configs = {call.args[0]: call.kwargs["ilm_config"] for call in datastore.register.call_args_list}
@@ -136,6 +137,35 @@ class TestILMConfig:
             "user_avatar",
         ):
             assert registered_configs[name] is None
+
+    def test_legacy_only_plugin_model_extensions_are_rejected(self):
+        plugin = BasePluginConfig(name="legacy-plugin", modules={"odm": {"modify_odm": {"hit": True}}})
+
+        with model_extensions.isolated():
+            with pytest.raises(HowlerAttributeError, match="without matching typed model extensions"):
+                declare_model_extensions(BaseHit, index="hit", plugins=[plugin])
+
+    def test_typed_extension_hook_runs_once_without_mutating_legacy_model(self):
+        hook = MagicMock()
+        plugin = BasePluginConfig(
+            name="typed-plugin",
+            modules={"odm": {"modify_odm": {"hit": True}}, "models": {"declare_extensions": {"hit": hook}}},
+        )
+
+        with model_extensions.isolated():
+            declare_model_extensions(BaseHit, index="hit", plugins=[plugin])
+            declare_model_extensions(BaseHit, index="event", plugins=[plugin])
+
+        hook.assert_called_once_with()
+
+    def test_registration_uses_exported_models(self):
+        datastore = MagicMock()
+
+        HowlerDatastore(datastore)
+
+        registered = {call.args[0]: call.args[1] for call in datastore.register.call_args_list}
+        assert registered["hit"] is Hit
+        assert registered == INDEXES
 
 
 class TestDatastoreILMIntegration:

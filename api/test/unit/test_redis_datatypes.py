@@ -25,8 +25,9 @@ import redis
 from pydantic import BaseModel, ValidationError
 from pydantic_core import PydanticSerializationError
 
-from howler.remote.datatypes import decode, get_client, get_pool, now_as_iso, reply_queue_name, retry_call
+from howler.remote.datatypes import decode, get_client, get_pool, reply_queue_name, retry_call
 from howler.remote.datatypes.queues.named import NamedQueue, select
+from howler.utils.isotime import now_as_iso
 
 
 class QueueJob(BaseModel):

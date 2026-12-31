@@ -8,7 +8,7 @@ from howler.common.logging.audit import audit
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import SearchException
 from howler.helper.search import has_access_control
-from howler.odm.models.user import User
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.services import fuzzy_service, user_service
 
@@ -82,7 +82,7 @@ def fuzzy_search(user: User, **kwargs: Any):  # noqa: C901
     audit(
         [],
         {**kwargs, "index": ",".join(indexes), "query": query},
-        user["uname"],
+        user.uname,
         user,
         fuzzy_search,
     )

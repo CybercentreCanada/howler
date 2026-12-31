@@ -13,7 +13,7 @@ from howler.common.exceptions import AuthenticationException, HowlerException
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.helper.ws import ConnectionClosed, Server
-from howler.odm.models.user import User
+from howler.models.user import User
 from howler.services import jwt_service
 from howler.utils.dispatch_context import get_dispatch_cache_value, set_dispatch_cache_value
 

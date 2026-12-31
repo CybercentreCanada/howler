@@ -7,8 +7,9 @@ from pydantic import ValidationError
 from howler import actions
 from howler.actions import ai_triage
 from howler.config import CLASSIFICATION
+from howler.config_models import AITriage, config
 from howler.datastore.exceptions import VersionConflictException
-from howler.odm.models.config import AITriage, config
+from howler.models import mixins
 from howler.services import ai_service as service
 from howler.utils.dict_utils import remove_path
 from test.utils.fake_datastore import FakeDatastore
@@ -319,6 +320,7 @@ def test_save_emits_search_visible_dossier_after_wait_for_refresh(settings, monk
     emit = Mock()
     monkeypatch.setattr(service.hit_service, "get_hit", Mock(return_value=(make_hit(id="hit-1"), version)))
     monkeypatch.setattr(service.hit_service, "datastore", lambda: storage)
+    monkeypatch.setattr(mixins, "datastore", lambda: storage)
     monkeypatch.setattr(service.hit_service.comms_service, "emit", emit)
 
     assert service.save_ai_lead("hit-1", make_user(), "generated note")
@@ -359,4 +361,4 @@ def test_save_stops_after_retries_are_exhausted(settings, monkeypatch):
 def test_lead_owner_handles_malformed_or_non_object_metadata(metadata):
     lead = make_lead("bad metadata")
     lead["metadata"] = metadata
-    assert service._lead_owner(service.Lead(lead)) is None
+    assert service._lead_owner(service.Lead.model_validate(lead)) is None

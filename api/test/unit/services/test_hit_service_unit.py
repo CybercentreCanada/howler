@@ -8,9 +8,9 @@ from howler.common.exceptions import NotFoundException
 from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import VersionConflictException
 from howler.datastore.operations import OdmUpdateOperation
-from howler.odm.models.hit import Hit
-from howler.odm.models.howler_data import HitStatusTransition
-from howler.odm.randomizer import random_model_obj
+from howler.models.hit import Hit
+from howler.models.howler_data import HitStatusTransition
+from howler.sample_data.randomizer import random_model_obj
 from howler.services import hit_service
 from test.utils.fake_datastore import FakeDatastore
 
@@ -60,7 +60,8 @@ def _hit_with_assignment(assignment: str | None, analytic: str | None = "Suspici
     hit.howler.id = "hit-123"
     hit.howler.assignment = assignment
     if analytic is None:
-        hit.howler._odm_py_obj["analytic"] = ""
+        # Bypass assignment validation, which rejects empty strings
+        vars(hit.howler)["analytic"] = ""
     else:
         hit.howler.analytic = analytic
     return hit

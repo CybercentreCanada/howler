@@ -10,8 +10,8 @@ from howler.api.v1.utils.params import parse_parameters, parse_refresh
 from howler.common.exceptions import HowlerValueError, NotFoundException
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import VersionConflictException
-from howler.odm.models.annotation import Annotation
-from howler.odm.models.user import User
+from howler.models.annotation import Annotation
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.services import annotation_service
 

@@ -44,7 +44,7 @@ if __name__ == "__main__":
     ESCollection.IGNORE_ENSURE_COLLECTION = True
 
     from howler.common import loader
-    from howler.odm.random_data import wipe_hits, wipe_users
+    from howler.sample_data.random_data import wipe_hits, wipe_users
 
     ds = loader.datastore(archive_access=False)
 

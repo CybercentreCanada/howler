@@ -1,12 +1,13 @@
 """Task-related v2 API endpoints."""
 
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 from flask import request
 
 from howler.api import bad_request, make_subapi_blueprint, ok
+from howler.api.v1.utils.params import int_parser, parse_parameters
 from howler.common.swagger import generate_swagger_docs
-from howler.odm.models.user import User
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.services import task_service
 
@@ -17,32 +18,11 @@ TASK_FILTERS = {"all", "complete", "incomplete"}
 TaskFilter = Literal["all", "complete", "incomplete"]
 
 
-def _parse_integer_parameter(name: str, default: int, *, minimum: int, maximum: int | None = None) -> int:
-    """Parse and validate an integer pagination parameter from the query string."""
-    raw_value = request.args.get(name)
-    if raw_value is None:
-        return default
-
-    if not raw_value.isascii() or not raw_value.isdigit():
-        raise ValueError(f"'{name}' must be an integer.")
-
-    try:
-        value = int(raw_value)
-    except ValueError as error:
-        raise ValueError(f"'{name}' must be an integer.") from error
-
-    if value < minimum:
-        raise ValueError(f"'{name}' must be at least {minimum}.")
-    if maximum is not None and value > maximum:
-        raise ValueError(f"'{name}' must be at most {maximum}.")
-
-    return value
-
-
 @generate_swagger_docs()
 @task_api.route("/search", methods=["GET"])
 @api_login(required_priv=["R"])
-def search_tasks(user: User, **kwargs):
+@parse_parameters(offset=int_parser("offset", 0, minimum=0), rows=int_parser("rows", 25, minimum=1, maximum=100))
+def search_tasks(user: User, offset: int, rows: int, **kwargs: Any):
     """Return an authenticated user's assigned tasks with pagination.
 
     Variables:
@@ -70,12 +50,6 @@ def search_tasks(user: User, **kwargs):
             "has_more": false
         }
     """
-    try:
-        offset = _parse_integer_parameter("offset", 0, minimum=0)
-        rows = _parse_integer_parameter("rows", 25, minimum=1, maximum=100)
-    except ValueError as error:
-        return bad_request(err=str(error))
-
     task_filter = request.args.get("filter", "incomplete")
     if task_filter not in TASK_FILTERS:
         return bad_request(err="'filter' must be one of: all, complete, incomplete.")

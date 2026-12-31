@@ -8,7 +8,7 @@ from flask import request
 from howler.common.exceptions import AuthenticationException, HowlerRuntimeError, HowlerValueError
 from howler.common.logging import get_logger
 from howler.config import cache, config
-from howler.odm.models.analytic import Analytic
+from howler.models.analytic import Analytic
 from howler.plugins import get_plugins
 from howler.utils.notebook_utils import (
     get_notebook_id,
@@ -26,10 +26,11 @@ def get_token(access_token: str) -> str:
     get_notebook_token: Callable[[str], str] | None = None
 
     for plugin in get_plugins():
-        if get_notebook_token := plugin.modules.token_functions.get("notebook", None):
-            break
+        if "notebook" in plugin.modules.token_functions:
+            if get_notebook_token := plugin.modules.token_functions.get("notebook"):
+                break
         else:
-            logger.info("Plugin %s does not modify the notebook access token.")
+            logger.info("Plugin %s does not modify the notebook access token.", plugin.name)
 
     if get_notebook_token:
         notebook_access_token = get_notebook_token(access_token)
@@ -43,6 +44,8 @@ def get_token(access_token: str) -> str:
 def get_nbgallery_nb(link: str):
     """Get a notebook from a given nbgallery link"""
     nb_id = get_notebook_id(link)
+    if not nb_id.isdigit():
+        raise HowlerValueError("Invalid notebook source")
     auth_data: str | None = request.headers.get("Authorization", None, type=str)
 
     if not auth_data:

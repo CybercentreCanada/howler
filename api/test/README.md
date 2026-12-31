@@ -39,13 +39,13 @@ poetry run python -m build_scripts.cleanup_test_resources
 `delete` raise the same version conflicts as Elasticsearch does for an index without ILM. Other methods,
 including `multiget` and `exists`, are not implemented.
 
-Patch `datastore` in every module that reaches it. Saving a model goes through `howler.odm.mixins`:
+Patch `datastore` in every module that reaches it. Saving a model goes through `howler.models.mixins`:
 
 ```python
 ds = FakeDatastore()
 with (
     patch("howler.services.case_service.datastore", return_value=ds),
-    patch("howler.odm.mixins.datastore", return_value=ds),
+    patch("howler.models.mixins.datastore", return_value=ds),
     patch("howler.services.case_service.comms_service"),
 ):
     ds.case.save("case-001", case)

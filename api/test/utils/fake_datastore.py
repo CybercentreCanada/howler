@@ -12,11 +12,12 @@ from typing import Any, NamedTuple
 
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import DataStoreException, VersionConflictException
-from howler.odm.models.analytic import Analytic
-from howler.odm.models.case import Case
-from howler.odm.models.event import Event
-from howler.odm.models.hit import Hit
-from howler.odm.models.notification import Notification
+from howler.models.analytic import Analytic
+from howler.models.case import Case
+from howler.models.event import Event
+from howler.models.hit import Hit
+from howler.models.notification import Notification
+from howler.models.registry import BANNED_FIELDS
 
 
 class Write(NamedTuple):
@@ -34,7 +35,7 @@ class FakeCollection:
         """Create an empty collection.
 
         Args:
-            model_class: ODM model that documents are read back as.
+            model_class: Model that documents are read back as.
         """
         self.model_class = model_class
         self.writes: list[Write] = []
@@ -61,7 +62,14 @@ class FakeCollection:
             self._check_version(key, version)
 
         if not isinstance(data, self.model_class):
-            data = self.model_class(data)
+            # Like ESCollection.normalize, writes drop the synthetic ID, index and access fields.
+            data = self.model_class.model_validate(
+                {
+                    name: value
+                    for name, value in data.items()
+                    if name not in BANNED_FIELDS and name not in ("id", "__index")
+                }
+            )
 
         primitives = data.as_primitives(hidden_fields=True)
         new_version = self._next_version()
@@ -88,9 +96,12 @@ class FakeCollection:
         if key in self._contended:
             self._documents[key] = (primitives, self._next_version())
 
-        document = deepcopy(primitives)
+        # Like ESCollection, reads drop the synthetic ID and the derived access fields.
+        document = {
+            name: value for name, value in deepcopy(primitives).items() if name not in BANNED_FIELDS and name != "id"
+        }
         if as_obj:
-            document = self.model_class(document)
+            document = self.model_class.model_validate(document, extra="ignore")
 
         return (document, current_version) if version else document
 

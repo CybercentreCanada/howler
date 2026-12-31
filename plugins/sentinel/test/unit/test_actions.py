@@ -1,3 +1,4 @@
+import importlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -7,9 +8,9 @@ import pytest
 import requests
 from howler.app import app
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.models.hit import Hit
-from howler.odm.models.howler_data import Assessment, Status
-from howler.odm.randomizer import random_model_obj
+from howler.models.hit import Hit
+from howler.models.howler_data import Assessment, Status
+from howler.sample_data.randomizer import random_model_obj
 from howler.services import hit_service
 
 with (Path(__file__).parent / "sentinel.json").open() as _alert:
@@ -53,11 +54,14 @@ def mock_patch(url: str, **kwargs):
 def test_send_to_sentinel(datastore_connection: HowlerDatastore):
     with app.test_request_context():
         from sentinel.actions.send_to_sentinel import execute
+        from sentinel.config import config
 
-        # Use a seeded legacy hit, not a Sentinel record left by ingestion tests.
-        hit_id = datastore_connection.hit.search("howler.id:* AND NOT sentinel.record_type:*", fl="howler.id", rows=1)[
-            "items"
-        ][0].howler.id
+        data = {"howler.analytic": "Configured", "howler.hash": "a" * 64, "event.ingested": "2026-01-01T00:00:00Z"}
+        data["azure.tenant_id"] = config.ingestors[0].tenant_id
+        hit = Hit.model_validate(data)
+        hit_id = hit.howler.id
+        datastore_connection.hit.save(hit_id, hit)
+        datastore_connection.hit.commit()
 
         result = execute(f"howler.id:{hit_id}")
 
@@ -68,7 +72,9 @@ def test_send_to_sentinel(datastore_connection: HowlerDatastore):
             "message": "Howler has successfully propagated changes to this alert to Sentinel.",
         }
 
-        broken_hit = random_model_obj(Hit)
+        broken_hit = Hit.model_validate(
+            {"howler.analytic": "Unconfigured", "howler.hash": "b" * 64, "azure.tenant_id": "unconfigured-tenant"}
+        )
 
         datastore_connection.hit.save(broken_hit.howler.id, broken_hit)
         datastore_connection.hit.commit()
@@ -193,7 +199,7 @@ def test_update_defender_xdr_preserves_graph_disposition_without_assessment(
         sentinel=SimpleNamespace(id=record_id),
         rule=SimpleNamespace(id=record_id),
     )
-    assert "assessment" in hit.howler
+    assert "assessment" in hit.howler.model_fields_set
     assert hit.howler.assessment == assessment
 
     datastore = Mock()
@@ -221,6 +227,39 @@ def test_update_defender_xdr_preserves_graph_disposition_without_assessment(
         "determination": expected_determination,
         "status": "inProgress",
     }
+
+
+@pytest.mark.parametrize(
+    ("action_name", "record_type", "title"),
+    [
+        ("send_to_sentinel", "alert", "Event data is missing"),
+        ("update_defender_xdr_alert", "alert", "XDR alert ID is missing"),
+        ("update_defender_xdr_incident", "incident", "XDR incident ID is missing"),
+    ],
+)
+def test_missing_sentinel_data_is_reported(monkeypatch, action_name: str, record_type: str, title: str):
+    from sentinel.config import config
+
+    action = importlib.import_module(f"sentinel.actions.{action_name}")
+    hit = SimpleNamespace(
+        howler=SimpleNamespace(id="hit-id"),
+        azure=SimpleNamespace(tenant_id=config.ingestors[0].tenant_id),
+        organization=None,
+        event=None,
+        rule=None,
+        sentinel=SimpleNamespace(id=None, record_type=record_type),
+    )
+    datastore = Mock()
+    datastore.hit.search.return_value = {"items": [hit]}
+    monkeypatch.setattr(action, "datastore", Mock(return_value=datastore))
+    monkeypatch.setattr(action, "get_token", Mock(return_value="test-access-token"))
+
+    with patch("requests.get") as graph_get, patch("requests.post") as external_post:
+        result = action.execute("howler.id:hit-id")
+
+    assert [(entry["outcome"], entry["title"]) for entry in result] == [("error", title)]
+    graph_get.assert_not_called()
+    external_post.assert_not_called()
 
 
 def test_derived_evidence_is_not_sent_as_graph_alert_or_incident(datastore_connection: HowlerDatastore):

@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from howler.odm.models.event import Event
-    from howler.odm.models.hit import Hit
-    from howler.odm.models.user import User
+    from howler.models.event import Event
+    from howler.models.hit import Hit
+    from howler.models.user import User
 
 WriteCause = Literal["create", "update", "add_label", "remove_label", "promote", "demote", "link"]
 

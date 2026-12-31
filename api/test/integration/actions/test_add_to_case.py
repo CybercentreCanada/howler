@@ -1,12 +1,13 @@
 import json
+from collections.abc import Generator
 from typing import Any, cast
 from uuid import uuid4
 
 import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.models.case import Case
-from howler.odm.random_data import create_hits, wipe_cases, wipe_hits
+from howler.models.case import Case
+from howler.sample_data.random_data import create_hits, wipe_cases, wipe_hits
 from test.conftest import get_api_data
 from test.utils.polling import poll_until
 
@@ -83,7 +84,7 @@ def datastore(datastore_connection):
 
 
 @pytest.fixture()
-def test_case(datastore: HowlerDatastore, login_session) -> Case:
+def test_case(datastore: HowlerDatastore, login_session) -> Generator[Case, None, None]:
     """Create a fresh case for each test and clean it up afterward."""
     session, host = login_session
 

@@ -11,10 +11,10 @@ from flask import Flask, Response
 from howler.common.exceptions import HowlerValueError
 from howler.datastore.exceptions import VersionConflictException
 from howler.datastore.operations import OdmUpdateOperation
-from howler.odm.models.event import Event
-from howler.odm.models.hit import Hit
-from howler.odm.models.user import User
-from howler.odm.randomizer import random_model_obj
+from howler.models.event import Event
+from howler.models.hit import Hit
+from howler.models.user import User
+from howler.sample_data.randomizer import random_model_obj
 from howler.security.utils import validate_bulk_operation_targets
 from howler.services import case_service, ingest_service
 from test.utils.fake_datastore import FakeDatastore

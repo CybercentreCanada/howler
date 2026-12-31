@@ -2,15 +2,13 @@ import functools
 import json
 import re
 import typing
-from hashlib import sha256
 from typing import Any, Literal, cast, overload
 
 from opentelemetry import trace
 from prometheus_client import Counter
 
 import howler.services.comms_service as comms_service
-from howler.actions.promote import Escalation
-from howler.common.exceptions import HowlerTypeError, HowlerValueError, NotFoundException, ResourceExists
+from howler.common.exceptions import HowlerValueError, NotFoundException, ResourceExists
 from howler.common.loader import APP_NAME, datastore
 from howler.common.logging import get_logger
 from howler.datastore.collection import CREATE_TOKEN, ESCollection
@@ -18,7 +16,6 @@ from howler.datastore.operations import OdmHelper, OdmUpdateOperation
 from howler.datastore.types import SearchResult
 from howler.datastore.write_context import WriteCause, WriteContext
 from howler.helper.hit import (
-    AssessmentEscalationMap,
     assess_hit,
     assign_hit,
     check_ownership,
@@ -28,12 +25,13 @@ from howler.helper.hit import (
     vote_hit,
 )
 from howler.helper.workflow import Transition, Workflow
-from howler.odm.models.ecs.event import ECSEvent
-from howler.odm.models.hit import Hit
-from howler.odm.models.howler_data import HitStatusTransition, Status
-from howler.odm.models.log import Log, LogOperationType
-from howler.odm.models.notification import Notification
-from howler.odm.models.user import User
+from howler.models.ecs.event import ECSEvent
+from howler.models.hit import Hit
+from howler.models.howler_data import Assessment, AssessmentEscalationMap, Escalation, HitStatusTransition, Status
+from howler.models.log import Log, LogOperationType
+from howler.models.notification import Notification
+from howler.models.registry import model_registry
+from howler.models.user import User
 from howler.security.utils import is_classification_accessible
 from howler.services import (
     analytic_service,
@@ -44,7 +42,9 @@ from howler.services import (
     post_write_service,
     template_service,
 )
-from howler.utils.dict_utils import extra_keys, flatten
+from howler.utils.dict_utils import extra_keys, flatten, get_nested_value
+from howler.utils.isotime import now_as_datetime
+from howler.utils.json_utils import content_digest
 from howler.utils.uid import get_random_id
 
 logger = get_logger(__file__)
@@ -244,7 +244,7 @@ def _modifies_prop(prop: str, operations: list[OdmUpdateOperation]) -> bool:
 def convert_hit(  # noqa: C901
     data: dict[str, Any], unique: bool, user: User | None = None, ignore_extra_values: bool = False
 ) -> tuple[Hit, list[str]]:
-    """Validate and convert a dictionary to a Hit ODM object.
+    """Validate and convert a dictionary to a Hit model.
 
     This function performs comprehensive validation on input data to ensure it can be
     safely converted to a Hit object. It handles hash generation, ID assignment,
@@ -255,16 +255,16 @@ def convert_hit(  # noqa: C901
         data: Dictionary containing hit data to validate and convert
         unique: Whether to enforce uniqueness by checking if the hit ID already exists
         ignore_extra_values: Whether to ignore invalid extra fields (True) or raise an exception (False)
-        index: The index to validate against
+        user: Optional user whose classification must permit creating the hit
 
     Returns:
         Tuple containing:
-        - Hit: The validated and converted ODM object
+        - Hit: The validated and converted model
         - list[str]: List of validation warnings (unused fields, deprecated fields, naming issues)
 
     Raises:
         HowlerValueError: If invalid parameters are provided or naming conventions are violated
-        HowlerTypeError: If the data cannot be converted to a Hit ODM object
+        HowlerTypeError: If the data cannot be converted to a Hit model
         ResourceExists: If unique=True and a hit with the generated ID already exists
 
     Note:
@@ -282,9 +282,7 @@ def convert_hit(  # noqa: C901
             "raw_data": data.get("howler.data", {}),
         }
 
-        data["howler.hash"] = sha256(
-            json.dumps(hash_contents, sort_keys=True, ensure_ascii=True).encode("utf-8")
-        ).hexdigest()
+        data["howler.hash"] = content_digest(hash_contents, howler_hash=True)
 
     data["howler.id"] = get_random_id()
 
@@ -298,19 +296,20 @@ def convert_hit(  # noqa: C901
 
         data["howler.data"] = parsed_data
 
-    # TODO: This is a really strange double-validation check we should look to refactor
-    try:
-        odm = Hit(data, ignore_extra_values=ignore_extra_values)
-    except TypeError as e:
-        raise HowlerTypeError(str(e), cause=e) from e
+    unused_keys = extra_keys(Hit, data)
+    if unused_keys and not ignore_extra_values:
+        raise HowlerValueError(f"Hit was created with invalid parameters: {', '.join(sorted(unused_keys))}")
+
+    odm = Hit.model_validate(data, extra="ignore" if ignore_extra_values else None)
 
     # Check for deprecated field and unused fields
-    odm_flatten = odm.flat_fields(show_compound=True)
-    unused_keys = extra_keys(Hit, data)
+    odm_flatten = model_registry.flat_fields(Hit, show_compound=True)
 
-    if unused_keys and not ignore_extra_values:
-        raise HowlerValueError(f"Hit was created with invalid parameters: {', '.join(unused_keys)}")
-    deprecated_keys = set(key for key in odm_flatten.keys() & data.keys() if odm_flatten[key].deprecated)
+    deprecated_keys = {
+        key
+        for key in odm_flatten.keys() & data.keys()
+        if (metadata := odm_flatten[key].metadata) is not None and metadata.deprecated
+    }
 
     warnings = [f"{key} is not currently used by howler." for key in unused_keys]
     warnings.extend(
@@ -330,7 +329,7 @@ def convert_hit(  # noqa: C901
         )
 
     if odm.howler.assessment:
-        target_escalation = AssessmentEscalationMap[odm.howler.assessment]
+        target_escalation = AssessmentEscalationMap[Assessment(odm.howler.assessment).name]
         if odm.howler.escalation != target_escalation:
             warnings.append(
                 f"Hits with assessment {odm.howler.assessment} must also have escalation set to {target_escalation}."
@@ -344,9 +343,9 @@ def convert_hit(  # noqa: C901
     if odm.event:
         odm.event.id = odm.howler.id
         if not odm.event.created:
-            odm.event.created = "NOW"
+            odm.event.created = now_as_datetime()
     else:
-        odm.event = ECSEvent({"created": "NOW", "id": odm.howler.id})
+        odm.event = ECSEvent.model_validate({"created": "NOW", "id": odm.howler.id})
 
     if user and not is_classification_accessible(user, odm.classification):
         raise HowlerValueError(f"User {user.uname} cannot create hits at classification {odm.classification}")
@@ -476,7 +475,7 @@ def create_hit(
         raise ResourceExists(f"Hit {id} already exists in datastore")
 
     if user is not None:
-        hit.howler.log = [Log({"timestamp": "NOW", "explanation": "Created hit", "user": user.uname})]
+        hit.howler.log = [Log(timestamp=now_as_datetime(), explanation="Created hit", user=user.uname)]
 
     if refresh is None and user is not None and not defer_post_write:
         refresh = "wait_for"
@@ -516,7 +515,7 @@ def create_hits(
 
     def _prepare_hit(hit: Hit) -> None:
         if user is not None:
-            hit.howler.log = [Log({"timestamp": "NOW", "explanation": "Created hit", "user": user.uname})]
+            hit.howler.log = [Log(timestamp=now_as_datetime(), explanation="Created hit", user=user.uname)]
         CREATED_HITS.labels(hit.howler.analytic).inc()
 
     return ingest_service.bulk_create_records(
@@ -610,11 +609,7 @@ def save_hit(
     Returns:
         Tuple of (hit_data_dict, version_string)
     """
-    datastore().hit.save(hit.howler.id, hit, version=version, refresh=refresh)
-    post_write_service.record_written(
-        {"type": "hit", "id": hit.howler.id},
-        WriteContext(cause="update", user=user, records=(hit,), refresh=refresh),
-    )
+    hit.save(version=version, refresh=refresh, user=user, cause="update")
     data, _version = datastore().hit.get(hit.howler.id, as_obj=False, version=True)
     comms_service.emit("hits", {"hit": data, "version": _version})
 
@@ -659,7 +654,7 @@ def _notify_hit_assignee(
 
     try:
         notification_service.create_notification(
-            Notification(
+            Notification.model_validate(
                 {
                     "recipient": assignee,
                     "sender": sender,
@@ -715,19 +710,21 @@ def _update_hit(  # noqa: C901
     if current_hit is None:
         raise NotFoundException(f"Hit {hit_id} does not exist")
 
+    hit_fields = model_registry.flat_fields(type(current_hit))
+    current_hit_primitives = current_hit.as_primitives()
     for operation in operations:
         if not operation:
             continue
 
         try:
-            is_list = current_hit.flat_fields()[operation.key].multivalued
+            is_list = hit_fields[operation.key].multivalued
             try:
-                previous_value = current_hit[operation.key]
-            except (TypeError, KeyError):
+                previous_value = get_nested_value(current_hit_primitives, operation.key)
+            except (AttributeError, TypeError, KeyError):
                 previous_value = None
         except KeyError:
-            key = next(key for key in current_hit.flat_fields().keys() if key.startswith(operation.key))
-            is_list = current_hit.flat_fields()[key].multivalued
+            key = next(key for key in hit_fields if key.startswith(operation.key))
+            is_list = hit_fields[key].multivalued
             previous_value = "list"
 
         if is_list:
@@ -777,7 +774,7 @@ def _update_hit(  # noqa: C901
     hook_context = WriteContext(cause=cause, user=user, refresh=refresh)
     _record_updated(hit_id, update_result, hook_context)
     # Need to fetch the new data of the hit for the comms_service
-    data, _version = datastore().hit.get(hit_id, as_obj=True, version=True) or (None, None)
+    data, _version = cast(tuple[Hit | None, str | None], datastore().hit.get(hit_id, as_obj=True, version=True))
     if data and _version:
         comms_service.emit("hits", {"hit": data.as_primitives(), "version": _version})
 
@@ -857,14 +854,14 @@ def transition_hit(
         # Determine the trigger action (promote/demote) based on transition type
         if transition == HitStatusTransition.ASSESS:
             # For assessments, determine promotion/demotion based on escalation level
-            new_escalation = AssessmentEscalationMap[kwargs["assessment"]]
+            new_escalation = AssessmentEscalationMap[Assessment(kwargs["assessment"]).name]
             trigger = "promote" if new_escalation == Escalation.EVIDENCE else "demote"
         elif transition == HitStatusTransition.RE_EVALUATE:
             # Re-evaluation always promotes the hit
             trigger = "promote"
         else:
-            # For direct PROMOTE/DEMOTE transitions, use the transition name
-            trigger = cast(Literal["promote", "demote"], transition)
+            # For direct PROMOTE/DEMOTE transitions, use the transition value
+            trigger = cast(Literal["promote", "demote"], str(transition))
 
     # The post-write hook for promote/demote must only run once the write is search-visible, so it is deferred to
     # the end of the scope and discarded if anything in it fails. It runs even if the workflow produced no updates.
@@ -890,7 +887,9 @@ def transition_hit(
             pending.mark_search_visible()
 
     if trigger is not None:
-        updated_hit, new_version = datastore().hit.get(hit_id, as_obj=True, version=True)
+        updated_hit, new_version = cast(
+            tuple[Hit | None, str | None], datastore().hit.get(hit_id, as_obj=True, version=True)
+        )
         comms_service.emit(
             "hits", {"hit": updated_hit.as_primitives() if updated_hit else None, "version": new_version}
         )
@@ -966,17 +965,17 @@ def search(
 
 @tracer.start_as_current_span(f"{__name__}.search")
 def search(
-    query,
-    as_obj=True,
-    offset=0,
-    rows=None,
-    sort=None,
-    fl=None,
-    timeout=None,
-    deep_paging_id=None,
-    track_total_hits=False,
-    filters=None,
-):
+    query: str,
+    as_obj: bool = True,
+    offset: int = 0,
+    rows: int | None = None,
+    sort: Any | None = None,
+    fl: str | None = None,
+    timeout: int | None = None,
+    deep_paging_id: str | None = None,
+    track_total_hits: bool = False,
+    filters: list[str] | None = None,
+) -> SearchResult[Hit] | SearchResult[dict[str, Any]]:
     """Search for hits in the datastore using a query.
 
     This function provides a flexible search interface for finding hits based on
@@ -1072,6 +1071,7 @@ def augment_metadata(data: list[dict[str, Any]] | dict[str, Any] | None, metadat
         This function modifies the input data in-place, adding metadata fields.
         Templates are filtered based on user permissions (global or owned by user).
     """
+    username = user.uname
     if isinstance(data, list):
         hits = data
     elif data is not None:
@@ -1087,7 +1087,7 @@ def augment_metadata(data: list[dict[str, Any]] | dict[str, Any] | None, metadat
     logger.debug("Augmenting %s hits with %s", len(hits), ",".join(metadata))
 
     if "template" in metadata:
-        template_candidates = template_service.get_matching_templates(hits, as_odm=False, uname=user.uname)
+        template_candidates = template_service.get_matching_templates(hits, as_odm=False, uname=username)
 
         logger.debug("\tRetrieved %s matching templates", len(template_candidates))
 
@@ -1120,7 +1120,7 @@ def augment_metadata(data: list[dict[str, Any]] | dict[str, Any] | None, metadat
 
     if "dossiers" in metadata:
         dossiers: list[dict[str, Any]] = datastore().dossier.search(
-            f"type:global OR owner:{user.uname}",
+            f"type:global OR owner:{username}",
             as_obj=False,
             # TODO: Eventually implement caching here
             rows=1000,

@@ -6,6 +6,7 @@ import elasticsearch
 from howler.api import get_logger
 from howler.common.loader import datastore
 from howler.datastore.exceptions import SearchException, SearchRetryException
+from howler.datastore.support.elastic import response_body
 
 logger = get_logger(__file__)
 
@@ -15,17 +16,9 @@ DEFAULT_SEARCH_FIELD = "__text__"
 RETRYABLE_HTTP_STATUSES = frozenset({408, 429, 503, 504})
 
 
-def _response_body(response: Any) -> dict[str, Any]:
-    """Return a decoded object response from a client wrapper or mapping."""
-    body = getattr(response, "body", response)
-    if not isinstance(body, Mapping):
-        raise TypeError(f"Expected an Elasticsearch object response, got {type(body).__name__}")
-    return dict(body)
-
-
 def explain_query(query: str, index_name: str) -> dict[str, Any]:
     """Ask Elasticsearch to validate and explain a Lucene query for one index."""
-    result = _response_body(
+    result = response_body(
         datastore().hit.datastore.client.indices.validate_query(
             q=query,
             explain=True,
@@ -113,7 +106,7 @@ def _classify_es_error(
 
 def _execute_msearch(client: Any, searches: list[dict[str, Any]]) -> dict[str, Any]:
     try:
-        return _response_body(client.msearch(searches=searches))
+        return response_body(client.msearch(searches=searches))
     except (elasticsearch.exceptions.ConnectionError, elasticsearch.exceptions.ConnectionTimeout) as error:
         raise SearchRetryException(f"Unable to evaluate Lucene queries: {error}") from error
     except (elasticsearch.exceptions.ApiError, elasticsearch.exceptions.TransportError) as error:
@@ -166,7 +159,7 @@ def _match_single_batch(
 ) -> None:
     body = _build_named_query_body(hit_ids, query_items)
     try:
-        result = _response_body(
+        result = response_body(
             client.search(
                 index=index_name,
                 query=body["query"],

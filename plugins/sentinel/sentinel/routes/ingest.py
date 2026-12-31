@@ -1,7 +1,6 @@
 import re
-from typing import Any
 
-from flask import request
+from flask import Response, request
 from howler.api import bad_request, created, internal_error, make_subapi_blueprint, ok, unauthorized
 from howler.common.exceptions import HowlerException
 from howler.common.logging import get_logger
@@ -19,7 +18,7 @@ logger = get_logger(__file__)
 
 @generate_swagger_docs()
 @sentinel_api.route("/ingest", methods=["POST"])
-def ingest_xdr_incident(**kwargs) -> tuple[dict[str, Any], int]:
+def ingest_xdr_incident(**kwargs) -> Response:
     """Ingest a Microsoft Sentinel XDR incident into Howler.
 
     Variables:

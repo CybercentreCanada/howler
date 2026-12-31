@@ -6,7 +6,6 @@ from uuid import uuid4
 import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.models.hit import Hit
 from test.conftest import APIError, get_api_data
 from test.utils.seed import add_cloned_users, delete_docs, ensure_readonly_search_data
 
@@ -314,7 +313,7 @@ def test_hit_analytic_search(datastore: HowlerDatastore, login_session):
 def test_hit_detection_search(datastore: HowlerDatastore, login_session):
     session, host = login_session
 
-    example_hit: Hit = get_api_data(
+    example_hit = get_api_data(
         session,
         f"{host}/api/v2/search/hit",
         params={"query": "_exists_:howler.detection", "rows": 1},

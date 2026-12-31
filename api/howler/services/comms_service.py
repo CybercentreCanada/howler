@@ -10,7 +10,7 @@ from howler.remote.datatypes.events import EventSender, EventWatcher
 from howler.utils.dispatch_context import dispatch_cache_scope
 
 if TYPE_CHECKING:
-    from howler.odm.models.case import Case
+    from howler.models.case import Case
 
 logger = get_logger(__file__)
 tracer = trace.get_tracer(__name__)

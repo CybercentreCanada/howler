@@ -7,7 +7,7 @@ from urllib.parse import SplitResult, urlsplit
 from pydantic import BaseModel
 
 from howler.common.exceptions import HowlerValueError
-from howler.odm.base import Model
+from howler.models.base import HowlerBaseModel
 
 NOTEBOOK_PATH = re.compile(r"/notebooks/(?P<id>[0-9]+)(?:-[A-Za-z0-9_-]*)?")
 HOST_LABEL = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?")
@@ -76,7 +76,7 @@ class _SafeTemplateScalar(_SafeTemplateScope):
 
 def safe_template_value(value: Any) -> Any:
     """Convert data to mapping-only scopes that cannot expose callables or attributes."""
-    if isinstance(value, Model):
+    if isinstance(value, HowlerBaseModel):
         value = value.as_primitives()
     elif isinstance(value, BaseModel):
         value = value.model_dump(mode="python")

@@ -28,7 +28,7 @@ class EventSender(Generic[MessageType]):
         private: bool | None = None,
         serializer: Callable[[MessageType], str] = json.dumps,
     ):
-        self.client = get_client(host, port, bool(private))
+        self.client: Any = get_client(host, port, bool(private))
         self.prefix = prefix.lower()
         if not self.prefix.endswith("."):
             self.prefix += "."
@@ -44,10 +44,10 @@ class EventWatcher(Generic[MessageType]):
         self,
         host: str | None = None,
         port: int | None = None,
-        private=None,
+        private: bool | None = None,
         deserializer: Callable[[str], MessageType] = json.loads,
     ):
-        client = get_client(host, port, bool(private))
+        client: Any = get_client(host, port, bool(private))
         self.pubsub = retry_call(client.pubsub)
         self.worker: PubSubWorkerThread | None = None
         self.deserializer = deserializer

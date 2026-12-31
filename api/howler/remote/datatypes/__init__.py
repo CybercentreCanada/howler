@@ -5,7 +5,7 @@ import logging
 import os
 import socket
 import time
-from datetime import datetime, timezone
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -14,7 +14,7 @@ from packaging.version import parse
 from redis.backoff import ExponentialBackoff
 from redis.retry import Retry
 
-from howler.odm.models.config import config
+from howler.config_models import config
 from howler.utils.uid import get_random_id
 
 # Add a version warning if redis python client is < 2.10.0. Older versions
@@ -85,11 +85,6 @@ if _KEEPALIVE_OPTIONS:
 RETRY_DEADLINE = 60
 
 
-def now_as_iso():
-    s = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
-    return f"{s}Z"
-
-
 def reply_queue_name(prefix=None, suffix=None):
     if prefix:
         components = [prefix]
@@ -104,7 +99,7 @@ def reply_queue_name(prefix=None, suffix=None):
     return "-".join(components)
 
 
-def retry_call(func, *args, **kw):
+def retry_call(func: Callable[..., Any], *args: Any, **kw: Any) -> Any:
     maximum = 2
     exponent = -7
     deadline = None

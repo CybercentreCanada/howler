@@ -4,18 +4,18 @@ from typing import Any
 
 import pytest
 
+from howler.config_models import RetentionRule
 from howler.cronjobs import retention as retention_cronjob
 from howler.cronjobs.retention import _execute_rules, _find_analytics_with_hits, _remove_analytics_without_hits
 from howler.datastore.collection import ESCollection
 from howler.datastore.exceptions import DataStoreException
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm import random_data
-from howler.odm.helper import EXAMPLE_ANALYTICS
-from howler.odm.models.analytic import Analytic
-from howler.odm.models.case import Case, CaseItemTypes
-from howler.odm.models.config import RetentionRule
-from howler.odm.models.hit import Hit
-from howler.odm.randomizer import random_model_obj
+from howler.models.analytic import Analytic
+from howler.models.case import Case, CaseItemTypes
+from howler.models.hit import Hit
+from howler.sample_data import random_data
+from howler.sample_data.helper import EXAMPLE_ANALYTICS
+from howler.sample_data.randomizer import random_model_obj
 
 
 @pytest.fixture(scope="function")
@@ -85,8 +85,8 @@ def datastore_connection_no_extra_analytics(datastore_connection: HowlerDatastor
         _wipe_collection(ds.hit, "true")
         _wipe_collection(ds.analytic, "true")
         for index, name in enumerate(expected_analytics):
-            analytic = Analytic({"name": name})
-            hit = Hit(
+            analytic = Analytic.model_validate({"name": name})
+            hit = Hit.model_validate(
                 {
                     "howler": {"analytic": name, "hash": f"{index:064x}"},
                     "event": {"created": "NOW"},
@@ -146,7 +146,7 @@ def lists_equivalent(l1: list[str], l2: list[str]):
 
 def get_analytic_names(ds: HowlerDatastore):
     search_result = ds.analytic.search("id:*")
-    analytic_names = [item["name"] for item in search_result["items"]]
+    analytic_names = [item.name for item in search_result["items"]]
     return analytic_names
 
 
@@ -265,7 +265,7 @@ def test_retention_rechecks_eligibility_and_treats_wildcard_id_literally(
 def test_retention_related_rule_cleans_case_across_pages(datastore_connection_no_extra_analytics):
     ds = datastore_connection_no_extra_analytics
     hits = ds.hit.search("howler.id:*", rows=3)["items"]
-    case = Case(
+    case = Case.model_validate(
         {
             "title": "Retention",
             "summary": "Two pages",

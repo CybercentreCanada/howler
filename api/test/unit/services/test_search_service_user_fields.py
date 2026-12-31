@@ -8,10 +8,11 @@ import pytest
 
 from howler.api.search_utils import issue_scroll_token
 from howler.datastore.exceptions import SearchException, SearchRetryException
-from howler.odm.models.annotation import Annotation
-from howler.odm.models.case import Case
-from howler.odm.models.hit import Hit
-from howler.odm.models.user import User
+from howler.models.annotation import Annotation
+from howler.models.case import Case
+from howler.models.hit import Hit
+from howler.models.registry import model_registry
+from howler.models.user import User
 from howler.services import user_service
 from howler.services.search_service import (
     USER_STORED_FIELDS,
@@ -26,10 +27,14 @@ from howler.services.search_service import (
 
 
 class _Caller(dict):
-    """A dict-backed caller that also exposes attributes, as the ODM user model does."""
+    """A dict-backed caller that also exposes model-like attributes."""
 
     def __getattr__(self, name):
         return self[name]
+
+
+def _stored_field(_name: str):
+    return SimpleNamespace(metadata=SimpleNamespace(kind="Keyword", store=True))
 
 
 def _caller(access_control: str | None = None, classification: str | None = None) -> _Caller:
@@ -39,7 +44,11 @@ def _caller(access_control: str | None = None, classification: str | None = None
 def _collection(model):
     return SimpleNamespace(
         model_class=model,
-        stored_fields={name: field for name, field in model.flat_fields().items() if field.store},
+        stored_fields={
+            name: field
+            for name, field in model_registry.flat_fields(model).items()
+            if field.metadata is not None and field.metadata.store
+        },
     )
 
 
@@ -94,7 +103,7 @@ def test_safe_or_non_user_requests_are_allowed(indexes, fl):
     assert user_fields_allowed(indexes, fl) is True
 
 
-def test_legacy_user_guard_does_not_allow_other_index_fields():
+def test_mixed_index_guard_rejects_fields_from_other_indexes():
     assert user_fields_allowed("hit,user", ["howler.id", "uname"]) is False
 
 
@@ -111,7 +120,7 @@ def test_public_synthetic_document_id_is_allowed_for_user_search():
 def test_mixed_index_search_only_returns_stored_user_fields_from_user_documents():
     hit_collection = SimpleNamespace(
         model_class=None,
-        stored_fields={"howler.id": SimpleNamespace(store=True)},
+        stored_fields={"howler.id": _stored_field("howler.id")},
     )
     user_collection = _collection(User)
     collections = {"hit": hit_collection, "user": user_collection}
@@ -245,7 +254,7 @@ def test_projected_user_wildcards_cannot_return_credentials(fl):
 
 
 def test_search_projects_non_user_defaults_to_stored_fields():
-    collection = SimpleNamespace(model_class=None, stored_fields={"name": SimpleNamespace(store=True)})
+    collection = SimpleNamespace(model_class=None, stored_fields={"name": _stored_field("name")})
     with (
         patch("howler.services.search_service.datastore") as mock_datastore,
         patch("howler.services.search_service.INDEX_MAP", {"hit": lambda: collection}),
@@ -300,15 +309,15 @@ def test_projected_search_uses_each_index_schema_for_mixed_fields():
     hit_collection = SimpleNamespace(
         model_class=None,
         stored_fields={
-            "shared": SimpleNamespace(store=True),
-            "hit_only": SimpleNamespace(store=True),
+            "shared": _stored_field("shared"),
+            "hit_only": _stored_field("hit_only"),
         },
     )
     event_collection = SimpleNamespace(
         model_class=None,
         stored_fields={
-            "shared": SimpleNamespace(store=True),
-            "event_only": SimpleNamespace(store=True),
+            "shared": _stored_field("shared"),
+            "event_only": _stored_field("event_only"),
         },
     )
     with (
@@ -349,7 +358,7 @@ def test_projected_search_uses_each_index_schema_for_mixed_fields():
 
 
 def test_mixed_projection_uses_elasticsearch_index_not_source_metadata():
-    collection = SimpleNamespace(model_class=None, stored_fields={"shared": SimpleNamespace(store=True)})
+    collection = SimpleNamespace(model_class=None, stored_fields={"shared": _stored_field("shared")})
     with (
         patch("howler.services.search_service.datastore") as mock_datastore,
         patch(
@@ -374,7 +383,7 @@ def test_mixed_projection_uses_elasticsearch_index_not_source_metadata():
 
 
 def test_mixed_index_search_without_fields_selects_stored_defaults_per_index():
-    hit_collection = SimpleNamespace(model_class=None, stored_fields={"howler.id": SimpleNamespace(store=True)})
+    hit_collection = SimpleNamespace(model_class=None, stored_fields={"howler.id": _stored_field("howler.id")})
     user_collection = _collection(User)
     collections = {"hit": hit_collection, "user": user_collection}
 
@@ -556,10 +565,10 @@ def _annotation_collection():
     return SimpleNamespace(
         model_class=None,
         stored_fields={
-            "annotation_id": SimpleNamespace(store=True),
-            "snapshot": SimpleNamespace(store=True),
-            "source": SimpleNamespace(store=True),
-            "log": SimpleNamespace(store=True),
+            "annotation_id": _stored_field("annotation_id"),
+            "snapshot": _stored_field("snapshot"),
+            "source": _stored_field("source"),
+            "log": _stored_field("log"),
         },
     )
 
@@ -638,7 +647,7 @@ def test_annotation_search_include_all_source_drops_detail_fields_and_decodes_th
 def test_mixed_hit_and_annotation_search_only_applies_policy_to_annotations():
     hit_collection = SimpleNamespace(
         model_class=None,
-        stored_fields={"name": SimpleNamespace(store=True)},
+        stored_fields={"name": _stored_field("name")},
     )
     annotation_collection = _annotation_collection()
     hit_record = {"_index": "howler-hit_hot", "_source": {"name": "h"}}
@@ -802,7 +811,7 @@ def test_case_scroll_filters_items_and_strips_classification(continuation):
 
 def test_mixed_hit_annotation_and_case_search_applies_each_policy_to_its_own_index():
     collections = {
-        "hit": SimpleNamespace(model_class=None, stored_fields={"howler.id": SimpleNamespace(store=True)}),
+        "hit": SimpleNamespace(model_class=None, stored_fields={"howler.id": _stored_field("howler.id")}),
         "annotation": _collection(Annotation),
         "case": _collection(Case),
     }
@@ -879,3 +888,25 @@ def test_apply_search_policy_case_drops_nested_classification_and_tolerates_miss
     apply_search_policy(items, "case", "items.name", "UNRESTRICTED", drop_fields=["items.classification"])
 
     assert items == [{"items": [{"name": "pub"}]}, {"items": []}, {"title": "no items"}]
+
+
+def test_admin_only_search_helpers_use_user_roles():
+    from howler.helper.search import get_collection, get_default_sort
+
+    def admin_collection():
+        return "admin-index"
+
+    admin_user = User.model_validate({"uname": "admin", "name": "Admin", "password": "hash", "type": ["admin"]})
+    admin_mapping = {"type": ["admin"]}
+
+    with (
+        patch("howler.helper.search.INDEX_MAP", {}),
+        patch("howler.helper.search.ADMIN_INDEX_MAP", {"restricted": admin_collection}),
+        patch("howler.helper.search.ADMIN_INDEX_ORDER_MAP", {"restricted": "created desc"}),
+    ):
+        for user in (admin_user, admin_mapping):
+            assert get_collection("restricted", user) is admin_collection
+            assert get_default_sort("restricted", user) == "created desc"
+
+        assert get_collection("restricted", {"type": ["user"]}) is None
+        assert get_default_sort("restricted", {"type": ["user"]}) is None

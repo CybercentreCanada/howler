@@ -10,9 +10,9 @@ import pytest
 import requests
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm import random_data
-from howler.odm.models.case import Case
-from howler.odm.models.hit import Hit
+from howler.models.case import Case
+from howler.models.hit import Hit
+from howler.sample_data import random_data
 from test import conftest
 from test.utils.polling import poll_until
 

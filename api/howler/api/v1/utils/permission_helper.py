@@ -1,3 +1,5 @@
+from typing import Any
+
 from flask import Blueprint, Response
 
 from howler.api import bad_request, conflict, forbidden, ok
@@ -5,20 +7,20 @@ from howler.api.v1.utils.params import parse_parameters, parse_refresh
 from howler.common.exceptions import ForbiddenException, InvalidDataException
 from howler.common.swagger import generate_swagger_docs
 from howler.datastore.exceptions import VersionConflictException
-from howler.odm.models.ownership import Ownership
-from howler.odm.models.user import User
+from howler.models.ownership import Ownership
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.services import permission_service
 
 
-def add_access_control_endpoints(api: Blueprint, odm: type[Ownership]):
+def add_access_control_endpoints(api: Blueprint, model_type: type[Ownership]):
     """Add access control routes for managing user permissions."""
 
     @generate_swagger_docs()
     @api.route("/<id>/permission", methods=["PUT"])
     @api_login(required_priv=["R", "W"])
     @parse_parameters(refresh=parse_refresh)
-    def give_privilege(id: str, user: User, **kwargs) -> Response:
+    def give_privilege(id: str, user: User, **kwargs: Any) -> Response:
         """Grant a permission on an action, dossier, or view.
 
         Variables:
@@ -44,7 +46,7 @@ def add_access_control_endpoints(api: Blueprint, odm: type[Ownership]):
         }
         """
         try:
-            result = permission_service.give_privileges(id, user, odm, refresh=kwargs.get("refresh"))
+            result = permission_service.give_privileges(id, user, model_type, refresh=kwargs.get("refresh"))
         except VersionConflictException:
             return conflict(err="Someone has updated this item. Please try again")
         except ForbiddenException as e:
@@ -57,7 +59,7 @@ def add_access_control_endpoints(api: Blueprint, odm: type[Ownership]):
     @api.route("/<id>/permission", methods=["DELETE"])
     @api_login(required_priv=["R", "W"])
     @parse_parameters(refresh=parse_refresh)
-    def remove_privilege(id: str, user: User, **kwargs) -> Response:
+    def remove_privilege(id: str, user: User, **kwargs: Any) -> Response:
         """Revoke a permission on an action, dossier, or view.
 
         Variables:
@@ -83,7 +85,7 @@ def add_access_control_endpoints(api: Blueprint, odm: type[Ownership]):
         }
         """
         try:
-            result = permission_service.remove_privileges(id, user, odm, refresh=kwargs.get("refresh"))
+            result = permission_service.remove_privileges(id, user, model_type, refresh=kwargs.get("refresh"))
         except VersionConflictException:
             return conflict(err="Someone has updated this item. Please try again")
         except ForbiddenException as e:

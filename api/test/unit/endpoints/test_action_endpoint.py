@@ -6,8 +6,9 @@ import pytest
 from flask import Flask, Response
 
 from howler.actions.models import DISPATCHER_ARGUMENTS
-from howler.odm.models.action import Action
-from howler.odm.models.user import User
+from howler.models.action import Action
+from howler.models.user import User
+from howler.sample_data.randomizer import random_model_obj
 
 
 @pytest.fixture(scope="module")
@@ -18,7 +19,7 @@ def request_context():
 
 
 def _build_action() -> Action:
-    return Action(
+    return Action.model_validate(
         {
             "action_id": "11111111-1111-4111-8111-111111111111",
             "owner": "test",
@@ -32,14 +33,13 @@ def _build_action() -> Action:
 
 def _configure_auth(mock_auth_service, mock_quota_tracker):
     mock_auth_service.bearer_auth.return_value = (
-        User(
+        User.model_validate(
             {
                 "uname": "test",
-                "name": "Test",
+                "name": "Test user",
+                "password": "__NO_PASSWORD__",
                 "type": ["admin"],
                 "api_quota": 1000,
-                "password": "unused",
-                "is_active": True,
             }
         ),
         ["R", "E"],
@@ -273,7 +273,14 @@ def test_execute_operations_and_saved_action_report_invalid_data_json_and_contin
 ):
     from howler.services import action_service
 
-    user = {"uname": "test", "type": ["admin"]}
+    user = User.model_validate(
+        {
+            "uname": "test",
+            "name": "Test user",
+            "password": "__NO_PASSWORD__",
+            "type": ["admin"],
+        }
+    )
     audit_fn = lambda: None  # noqa: E731
     mock_datastore.return_value.action.get.return_value = SimpleNamespace(
         query="howler.id:*",
@@ -287,7 +294,7 @@ def test_execute_operations_and_saved_action_report_invalid_data_json_and_contin
         "action-id",
         query_override=None,
         request_id="request-1",
-        user=user,  # type: ignore[arg-type]
+        user=user,
         audit_fn=audit_fn,
     )
 
@@ -322,14 +329,11 @@ def test_delete_action_uses_get_and_preserves_responses(
     from typing import Any, cast
 
     from howler.api.v1.action import delete_action  # pyright: ignore[reportUnknownVariableType]
-    from howler.odm import Model
-    from howler.odm.models.user import User
-    from howler.odm.randomizer import random_model_obj
 
     call_delete_action = cast(Callable[..., Response], delete_action)
 
     def make_user(uname: str, user_type: list[str]) -> User:
-        user_data: User = random_model_obj(cast(Model, User))
+        user_data: User = random_model_obj(User)
         user_data.uname = uname
         user_data.type = user_type
         user_data.api_quota = 1000

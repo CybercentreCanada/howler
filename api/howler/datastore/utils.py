@@ -1,4 +1,4 @@
-"""Shared helpers for building field-scoped Elasticsearch operations from ODM models."""
+"""Shared helpers for building field-scoped Elasticsearch operations."""
 
 from __future__ import annotations
 
@@ -6,19 +6,22 @@ import re
 from collections.abc import Iterable, Sequence
 from collections.abc import Mapping as ABCMapping
 from fnmatch import fnmatchcase
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
-from howler import odm
+from pydantic import BaseModel
+
 from howler.datastore.exceptions import SearchException
-from howler.odm.constants import BANNED_FIELDS
+from howler.models.registry import BANNED_FIELDS, FieldDefinition, model_registry
 
 if TYPE_CHECKING:
     from howler.datastore.collection import ESCollection
-    from howler.odm.base import _Field
+
+
+_FieldList = str | list[str] | None
 
 
 def expand_field_patterns(
-    model: type[odm.Model] | None, patterns: Iterable[str], preserve_all: bool = False
+    model: type[BaseModel] | None, patterns: Iterable[str], preserve_all: bool = False
 ) -> set[str]:
     """Expand `*`-wildcard field patterns against a model's known dotted field paths.
 
@@ -29,7 +32,6 @@ def expand_field_patterns(
     if model is None:
         return set(patterns)
 
-    known_paths = list(model.flat_fields().keys())
     expanded: set[str] = set()
     for pattern in patterns:
         if "*" not in pattern:
@@ -41,12 +43,11 @@ def expand_field_patterns(
             continue
 
         regex = re.compile("^" + re.escape(pattern).replace(r"\*", ".*") + "$")
-        matches = [path for path in known_paths if regex.match(path)]
-        expanded.update(matches)
+        expanded.update(path for path in model_registry.flat_field_view(model) if regex.match(path))
     return expanded
 
 
-def prune_to_paths(value, allowed: set[str], prefix: str = ""):
+def prune_to_paths(value: Any, allowed: set[str], prefix: str = "") -> Any:
     """Recursively keep only the parts of `value` selected by dotted paths in `allowed`.
 
     A key is kept wholesale (subtree included as-is) if its own path is in `allowed`;
@@ -70,22 +71,22 @@ def prune_to_paths(value, allowed: set[str], prefix: str = ""):
     return value
 
 
-def normalize_field_list(fields: Any) -> list[str]:
+def normalize_field_list(fields: object) -> list[str]:
     """Normalize a search field selection into comma-separated field names."""
     if fields is None:
         return []
 
     if isinstance(fields, str):
         entries = [fields]
-    elif isinstance(fields, list) and all(isinstance(entry, str) for entry in fields):
-        entries = fields
+    elif isinstance(fields, list) and all(isinstance(entry, str) for entry in cast("list[object]", fields)):
+        entries = cast("list[str]", fields)
     else:
         raise SearchException("Field list must be a string or a list of strings.")
 
     return [field.strip() for entry in entries for field in entry.split(",") if field.strip()]
 
 
-def needs_internal_id_for_dossiers(fl: Any, metadata: Sequence[str], *, allow_id_wildcard: bool = True) -> bool:
+def needs_internal_id_for_dossiers(fl: _FieldList, metadata: Sequence[str], *, allow_id_wildcard: bool = True) -> bool:
     """Return True when dossier metadata needs a temporary synthetic document ID for hit matching."""
     if "dossiers" not in metadata or fl is None:
         return False
@@ -122,28 +123,37 @@ def field_paths_with_parents(field_names: Iterable[str]) -> set[str]:
     return paths
 
 
-def stored_field_paths(fields: ABCMapping[str, _Field]) -> set[str]:
-    """Return stored, non-internal source paths from ODM field metadata."""
-    return {name for name, field in fields.items() if field.store and name not in BANNED_FIELDS}
+def stored_field_paths(fields: ABCMapping[str, FieldDefinition]) -> set[str]:
+    """Return stored, non-internal source paths from model field metadata."""
+    return {
+        name
+        for name, field in fields.items()
+        if field.metadata is not None and field.metadata.store and name not in BANNED_FIELDS
+    }
 
 
-def _field_status(collection: ESCollection, path: str) -> bool | None:
+def _field_status(collection: ESCollection[Any], path: str) -> bool | None:
     """Return whether a declared field, compound parent, or Mapping child is stored."""
-    fields = collection.model_class.flat_fields() if collection.model_class else collection.stored_fields
+    fields = (
+        model_registry.flat_field_view(collection.model_class) if collection.model_class else collection.stored_fields
+    )
+    if (exact := fields.get(path)) is not None:
+        return bool(exact.metadata and exact.metadata.store)
     matches = [
         field
         for name, field in fields.items()
-        if name == path
-        or name.startswith(f"{path}.")
-        or (isinstance(field, odm.Mapping) and path.startswith(f"{name}."))
+        if name.startswith(f"{path}.")
+        or (field.metadata is not None and field.metadata.kind == "Mapping" and path.startswith(f"{name}."))
     ]
-    return any(field.store for field in matches) if matches else None
+    return any(field.metadata is not None and field.metadata.store for field in matches) if matches else None
 
 
-def _select_collection_fields(collection: ESCollection, requested_fields: list[str]) -> list[str]:
+def _select_collection_fields(collection: ESCollection[Any], requested_fields: list[str]) -> list[str]:
     fields = collection.stored_fields
     stored_names = stored_field_paths(fields) - {"id", "__index"}
-    mapping_names = {name for name in stored_names if isinstance(fields[name], odm.Mapping)}
+    mapping_names = {
+        name for name in stored_names if (metadata := fields[name].metadata) is not None and metadata.kind == "Mapping"
+    }
     selected: set[str] = set()
 
     def add_path(path: str) -> None:
@@ -186,7 +196,7 @@ def _select_collection_fields(collection: ESCollection, requested_fields: list[s
     return ordered_fields
 
 
-def _validate_explicit_fields(collections: ABCMapping[str, ESCollection], requested_fields: list[str]) -> None:
+def _validate_explicit_fields(collections: ABCMapping[str, ESCollection[Any]], requested_fields: list[str]) -> None:
     """Reject explicitly declared non-stored fields unless another requested index stores them."""
     for requested in requested_fields:
         if "*" in requested or requested in {"id", "__index"}:
@@ -202,8 +212,8 @@ def _validate_explicit_fields(collections: ABCMapping[str, ESCollection], reques
 
 
 def select_stored_fields(
-    collections: ABCMapping[str, ESCollection],
-    fields: Any,
+    collections: ABCMapping[str, ESCollection[Any]],
+    fields: _FieldList,
     *,
     default_excludes: ABCMapping[str, frozenset[str]] | None = None,
     whole_fields: ABCMapping[str, frozenset[str]] | None = None,

@@ -1,7 +1,7 @@
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from time import time
 from typing import Any
 
@@ -13,11 +13,12 @@ from howler.common.logging import get_logger
 from howler.config import DEBUG, config, redis
 from howler.datastore.howler_store import HowlerDatastore
 from howler.datastore.operations import OdmHelper
-from howler.odm.models.case import CaseItemTypes
-from howler.odm.models.hit import Hit
+from howler.models.case import CaseItemTypes
+from howler.models.hit import Hit
 from howler.remote.datatypes import retry_call
 from howler.services import case_service
 from howler.utils.chunk import chunk
+from howler.utils.isotime import format_datetime, now_as_datetime
 from howler.utils.str_utils import sanitize_lucene_query
 from howler.utils.uid import get_random_id
 
@@ -76,7 +77,7 @@ def execute():
     try:
         delta_kwargs = {str(config.system.retention.limit_unit): config.system.retention.limit_amount}
 
-        cutoff = (datetime.now() - timedelta(**delta_kwargs)).strftime("%Y-%m-%d")
+        cutoff = (now_as_datetime() - timedelta(**delta_kwargs)).date().isoformat()
 
         logger.debug("Removing hits older than %s", cutoff)
 
@@ -141,8 +142,7 @@ def _execute_rules(ds: HowlerDatastore, holds_lock: Callable[[], bool] | None = 
             continue
 
         delta_kwargs = {str(rule.limit_unit): rule.limit_amount}
-        cutoff_dt = datetime.now(tz=timezone("UTC")) - timedelta(**delta_kwargs)
-        cutoff = cutoff_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        cutoff = format_datetime(now_as_datetime() - timedelta(**delta_kwargs))
         combined_query = f"({rule.query}) AND event.created:{{* TO {cutoff}}}"
 
         logger.debug(
@@ -435,7 +435,7 @@ def setup_job(sched: BaseScheduler):
     logger.debug("Initializing retention cronjob with cron %s", config.system.retention.crontab)
 
     if DEBUG:
-        _kwargs: dict[str, Any] = {"next_run_time": datetime.now()}
+        _kwargs: dict[str, Any] = {"next_run_time": now_as_datetime()}
     else:
         _kwargs = {}
 

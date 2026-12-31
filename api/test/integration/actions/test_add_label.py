@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.random_data import wipe_hits
+from howler.sample_data.random_data import wipe_hits
 from test.conftest import get_api_data
 from test.utils.polling import poll_until
 from test.utils.seed import bulk_create_hits

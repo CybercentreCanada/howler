@@ -8,16 +8,18 @@ from howler.api.v1.utils.etag import add_etag
 from howler.api.v1.utils.params import parse_parameters, parse_refresh
 from howler.common.exceptions import (
     ForbiddenException,
-    HowlerException,
+    HowlerModelValidationError,
+    HowlerRuntimeError,
+    InvalidClassification,
     InvalidDataException,
     NotFoundException,
     ResourceExists,
 )
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
-from howler.datastore.exceptions import DataStoreException
-from howler.odm.models.case import Case, CaseItem
-from howler.odm.models.user import User
+from howler.datastore.exceptions import DataStoreException, VersionConflictException
+from howler.models.case import Case, CaseItem
+from howler.models.user import User
 from howler.security.login import api_login
 from howler.services import case_service, comms_service, correlation_service
 
@@ -63,12 +65,17 @@ def create_case(user: User, refresh: Literal["true", "false", "wait_for"] | None
         return not_found(err=str(e))
     except ForbiddenException as e:
         return forbidden(err=str(e))
-    except InvalidDataException as e:
+    except (
+        HowlerModelValidationError,
+        InvalidClassification,
+        InvalidDataException,
+        ResourceExists,
+        VersionConflictException,
+    ) as e:
         return bad_request(err=str(e))
-    except ResourceExists as e:
-        return bad_request(err=str(e))
-    except HowlerException as e:  # pragma: no cover
-        return bad_request(err=str(e))
+    except (DataStoreException, HowlerRuntimeError) as e:
+        logger.exception("Save Error")
+        return internal_error(err=str(e))
 
 
 @generate_swagger_docs()
@@ -266,7 +273,7 @@ def append_item(  # noqa: C901
 
             body["parent"] = parent.id if parent else None
 
-        case_service.append_case_item(record, CaseItem(body), user=user)
+        case_service.append_case_item(record, CaseItem.model_validate(body), user=user)
 
         new_version = record.save(refresh=refresh, version=server_version)
         comms_service.emit_case(record, new_version)
@@ -274,14 +281,14 @@ def append_item(  # noqa: C901
         case_service.filter_case_items_by_classification(record, user.classification)
 
         return ok(record)
-    except DataStoreException as e:
+    except (DataStoreException, HowlerRuntimeError) as e:
         logger.exception("Save Error")
         return internal_error(err=str(e))
     except ForbiddenException as e:
         return forbidden(err=str(e))
     except NotFoundException as e:  # pragma: no cover
         return not_found(err=str(e))
-    except InvalidDataException as e:
+    except (HowlerModelValidationError, InvalidClassification, InvalidDataException, ResourceExists) as e:
         return bad_request(err=str(e))
 
 

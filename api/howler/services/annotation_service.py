@@ -6,13 +6,18 @@ from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
 from typing import Any, Literal, cast
 
-from howler.common.exceptions import HowlerValueError, InvalidClassification, NotFoundException
+from howler.common.exceptions import (
+    HowlerModelValidationError,
+    HowlerValueError,
+    InvalidClassification,
+    NotFoundException,
+)
 from howler.common.loader import datastore
 from howler.common.logging import get_logger
 from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.howler_store import HowlerDatastore
-from howler.odm.models.annotation import (
+from howler.models.annotation import (
     Annotation,
     AnnotationLink,
     AnnotationRating,
@@ -21,11 +26,11 @@ from howler.odm.models.annotation import (
     SourceMethod,
     TargetType,
 )
-from howler.odm.models.user import User
+from howler.models.user import User
 from howler.security.utils import is_classification_accessible
 from howler.services import comms_service, config_service, user_service
 from howler.utils.chunk import chunk
-from howler.utils.isotime import now_as_iso
+from howler.utils.isotime import now_as_datetime, now_as_iso
 
 VALID_PATH_REGEX = r"[A-Za-z0-9_@-]+(?:\.[A-Za-z0-9_@-]+)*"
 SEARCH_DETAIL_FIELDS = frozenset({"snapshot.original_state", "snapshot.original_version", "log"})
@@ -141,7 +146,7 @@ def normalize_link(*, ref: str | None = None, structured: dict[str, Any] | None 
         canonical += f":{result['field']}"
     if "start" in result:
         canonical += f":{result['start']}-{result['end']}"
-    return AnnotationLink({**result, "ref": canonical})
+    return AnnotationLink.model_validate({**result, "ref": canonical})
 
 
 def _resolve_path(field: str, record: dict[str, Any]) -> Any:
@@ -297,7 +302,7 @@ def _object(value: Any, field: str) -> dict[str, Any]:
 
 
 def _reject_dotted_keys(data: Mapping[str, Any], field: str, *, opaque_keys: frozenset[str] = frozenset()) -> None:
-    """Reject dotted keys before ODM normalization so client aliases cannot override validated fields."""
+    """Reject dotted keys before model normalization so client aliases cannot override validated fields."""
     for key, value in data.items():
         if "." in key:
             raise _field_error(f"{field}.{key}", "dotted keys are not allowed")
@@ -311,7 +316,7 @@ def _opinion(data: dict[str, Any]) -> dict[str, Any]:
     scale = _object(data.get("rating"), "opinion.rating").get("scale")
     if type(scale) is not int:
         raise _field_error("opinion.rating.scale", "must be an integer from 1 to 5")
-    rating = AnnotationRating(data["rating"], context=["opinion", "rating"]).as_primitives()
+    rating = AnnotationRating.model_validate(data["rating"]).as_primitives()
     confidence = data.get("confidence", 1.0)
     if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
         raise _field_error("opinion.confidence", "must be a number between 0 and 1")
@@ -351,7 +356,7 @@ def _insight_fields(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _source(data: dict[str, Any], user: User) -> dict[str, Any]:
-    """Authenticate the analyst source and encode opaque JSON details for the ODM."""
+    """Authenticate the analyst source and encode opaque JSON details for the model."""
     source = _object(data.get("source"), "source").copy()
     _reject_dotted_keys(source, "source", opaque_keys=frozenset({"details"}))
     if source.get("method") == SourceMethod.ANALYST:
@@ -367,7 +372,7 @@ def _source(data: dict[str, Any], user: User) -> dict[str, Any]:
 
 
 def serialize_details(annotation: dict[str, Any]) -> dict[str, Any]:
-    """Decode opaque ODM JSON fields present in an annotation response.
+    """Decode opaque model JSON fields present in an annotation response.
 
     Args:
         annotation: Serialized annotation or field projection to update in place.
@@ -455,7 +460,7 @@ def create_annotation(
     field_link = link.field is not None
     now = now_as_iso()
     try:
-        annotation = Annotation(
+        annotation = Annotation.model_validate(
             {
                 **_insight_fields(data),
                 "owner": user.uname,
@@ -478,10 +483,10 @@ def create_annotation(
                 "stale_checked": now,
             }
         )
-    except TypeError as exc:
+    except (TypeError, HowlerModelValidationError) as exc:
         raise _field_error("annotation", str(exc)) from exc
 
-    annotation_id = cast(str, annotation["annotation_id"])
+    annotation_id = annotation.annotation_id
     effective_refresh = "wait_for" if refresh is None else refresh
     version = ds.annotation.save(annotation_id, annotation, version=CREATE_TOKEN, refresh=effective_refresh)
 
@@ -499,8 +504,8 @@ def create_annotation(
         raise NotFoundException("link.id: target does not exist")
 
     if is_stale(link, value, latest_record):
-        annotation["stale"] = True
-        annotation["stale_checked"] = now_as_iso()
+        annotation.stale = True
+        annotation.stale_checked = now_as_datetime()
         # The version check must succeed before emitting; a conflict propagates so
         # clients never receive a stale=False event for a changed target.
         version = ds.annotation.save(annotation_id, annotation, version=version, refresh=effective_refresh)
@@ -517,7 +522,7 @@ def get_annotation(
 
     Args:
         id: Annotation ID.
-        as_odm: Return the annotation as an ODM object.
+        as_odm: Return the annotation as a model.
         version: Include the datastore version token.
         user: Reader whose classification is checked.
     """
@@ -527,7 +532,7 @@ def get_annotation(
     )
     if (
         annotation is None
-        or not is_classification_accessible(user, cast(str, annotation["classification"]))
+        or not is_classification_accessible(user, annotation.classification)
         or not user_service.matches_access_control(user, lambda: ds.annotation, id, version=token)
     ):
         return None, None

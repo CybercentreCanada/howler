@@ -5,10 +5,10 @@ from unittest.mock import MagicMock
 import pytest
 import yaml
 
+from howler.config_models import Config, Datastore
 from howler.datastore.collection import ESCollection
 from howler.datastore.store import ESStore
-from howler.odm.base import Model
-from howler.odm.models.config import Config, Datastore
+from howler.models import HowlerESModel
 
 
 def test_datastore_refresh_interval_is_unset_by_default():
@@ -34,7 +34,8 @@ def test_new_index_settings_use_configured_refresh_interval(
     datastore = MagicMock()
     datastore.refresh_interval = refresh_interval
     datastore.client.indices.exists.return_value = False
-    _collection: ESCollection[Model] = ESCollection(cast(ESStore, datastore), "refresh_test")
+    datastore.client.cluster.health.return_value = {"timed_out": False}
+    _collection: ESCollection[HowlerESModel] = ESCollection(cast(ESStore, datastore), "refresh_test")
 
     index_settings = datastore.client.indices.create.call_args.kwargs["settings"]["index"]
     if refresh_interval is None:
