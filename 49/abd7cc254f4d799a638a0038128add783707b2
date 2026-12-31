@@ -1,0 +1,21 @@
+api/howler/api/v2/case.py
+  s_bad41729f1e8aa::t_11aa0feb1d6b97 20,68-74,76-78
+api/test/unit/endpoints/test_case_endpoint.py
+  s_bad41729f1e8aa::t_11aa0feb1d6b97 13,308-354
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "49abd7cc254f4d799a638a0038128add783707b2",
+  "prompts": {},
+  "sessions": {
+    "s_bad41729f1e8aa": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d33138300ffexLQ3oNQvdFDG4Y",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
