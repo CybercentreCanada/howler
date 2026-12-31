@@ -2,10 +2,7 @@
 
 ## [4.3.1](https://github.com/CybercentreCanada/howler/compare/api-v4.3.0...api-v4.3.1) (2026-12-31)
 
-
-### Bug Fixes
-
-* **api:** derive access filters from classification only ([#983](https://github.com/CybercentreCanada/howler/issues/983)) ([8f5d04f](https://github.com/CybercentreCanada/howler/commit/8f5d04fe87d9001e3e0954a58f175fa7f4f448fe))
+- **Classification-Based Access Filters** _(bugfix)_: Access filters now come only from classification: when enforcement is on, non-admins are limited by their classification and admins remain unrestricted, while filters stored on user accounts are ignored. Task search and AI triage no longer reject users who have no filter ([#983](https://github.com/CybercentreCanada/howler/pull/983)).
 
 ## [4.3.0](https://github.com/CybercentreCanada/howler/compare/api-v4.2.0...api-v4.3.0) (2026-12-30)
 
