@@ -8,7 +8,6 @@ from howler.api.v1.utils.etag import add_etag
 from howler.api.v1.utils.params import parse_parameters, parse_refresh
 from howler.common.exceptions import (
     ForbiddenException,
-    HowlerException,
     HowlerModelValidationError,
     HowlerRuntimeError,
     InvalidClassification,
@@ -18,7 +17,7 @@ from howler.common.exceptions import (
 )
 from howler.common.logging import get_logger
 from howler.common.swagger import generate_swagger_docs
-from howler.datastore.exceptions import DataStoreException
+from howler.datastore.exceptions import DataStoreException, VersionConflictException
 from howler.models.case import Case, CaseItem
 from howler.models.user import User
 from howler.security.login import api_login
@@ -66,12 +65,17 @@ def create_case(user: User, refresh: Literal["true", "false", "wait_for"] | None
         return not_found(err=str(e))
     except ForbiddenException as e:
         return forbidden(err=str(e))
-    except InvalidDataException as e:
+    except (
+        HowlerModelValidationError,
+        InvalidClassification,
+        InvalidDataException,
+        ResourceExists,
+        VersionConflictException,
+    ) as e:
         return bad_request(err=str(e))
-    except ResourceExists as e:
-        return bad_request(err=str(e))
-    except HowlerException as e:  # pragma: no cover
-        return bad_request(err=str(e))
+    except (DataStoreException, HowlerRuntimeError) as e:
+        logger.exception("Save Error")
+        return internal_error(err=str(e))
 
 
 @generate_swagger_docs()

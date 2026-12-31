@@ -10,6 +10,7 @@ from howler.common.exceptions import (
     NotFoundException,
     ResourceExists,
 )
+from howler.datastore.exceptions import DataStoreException, VersionConflictException
 from howler.models.case import Case
 from howler.models.user import User
 from howler.sample_data.randomizer import random_model_obj
@@ -304,6 +305,53 @@ class TestCreateCaseEndpoint:
 
             assert result.status_code == 400
 
+    @pytest.mark.parametrize(
+        ("error", "status"),
+        [
+            (HowlerRuntimeError("Maximum of 3 retries reached. Aborting ES connection"), 500),
+            (DataStoreException("save failed"), 500),
+            (VersionConflictException("case was modified"), 400),
+        ],
+    )
+    @patch("howler.api.v2.case.case_service")
+    @patch("howler.security.login.auth_service")
+    def test_create_case_separates_outages_from_conflicts(
+        self, mock_auth_service, mock_case_service, request_context: Flask, error, status
+    ):
+        """Returns 500 for datastore failures, and 400 for write conflicts."""
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        mock_case_service.create_case.side_effect = error
+
+        with request_context.test_request_context(
+            method="POST",
+            json={"title": "New Case", "summary": "S"},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v2.case import create_case
+
+            result: Response = create_case(user=user)
+
+            assert result.status_code == status
+
+    @pytest.mark.parametrize("invalid", [{"title": None}, {"classification": "NOT A CLASSIFICATION"}])
+    @patch("howler.security.login.auth_service")
+    def test_create_case_invalid_model_data_returns_400(self, mock_auth_service, request_context: Flask, invalid):
+        """Returns 400 when the case fails model or classification validation."""
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+
+        with request_context.test_request_context(
+            method="POST",
+            json={"title": "New Case", "summary": "S", **invalid},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v2.case import create_case
+
+            result: Response = create_case(user=user)
+
+            assert result.status_code == 400
+
 
 # ---------------------------------------------------------------------------
 # PUT /api/v2/case/<id>
@@ -572,8 +620,6 @@ class TestAppendItemEndpoint:
         self, mock_datastore, mock_auth_service, mock_case_service, request_context: Flask
     ):
         """Returns 500 when the final case save raises DataStoreException."""
-        from howler.datastore.exceptions import DataStoreException
-
         user = _build_user()
         _mock_auth(mock_auth_service, user)
         mock_datastore.return_value.case.get.return_value = {"case_id": "case-001", "title": "T"}
@@ -1007,8 +1053,6 @@ class TestDeleteItemEndpoint:
         self, mock_datastore, mock_auth_service, mock_case_service, request_context: Flask
     ):
         """Returns 500 when case_service raises DataStoreException."""
-        from howler.datastore.exceptions import DataStoreException
-
         user = _build_user()
         _mock_auth(mock_auth_service, user)
         mock_datastore.return_value.case.get.return_value = {"case_id": "case-001", "title": "T"}
@@ -1220,8 +1264,6 @@ class TestRenameItemEndpoint:
         self, mock_datastore, mock_auth_service, mock_case_service, request_context: Flask
     ):
         """Returns 500 when case_service raises DataStoreException."""
-        from howler.datastore.exceptions import DataStoreException
-
         user = _build_user()
         _mock_auth(mock_auth_service, user)
         mock_datastore.return_value.case.get.return_value = {"case_id": "case-001", "title": "T"}
