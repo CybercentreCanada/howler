@@ -16,8 +16,8 @@ from howler.datastore.exceptions import SearchException
 from howler.services.search_service import clear_owned_scroll
 
 
-def _user(uname: str = "alice", access_control: str | None = "group:analysts") -> dict[str, str | None]:
-    return {"uname": uname, "access_control": access_control}
+def _user(uname: str = "alice", classification: str = "UNRESTRICTED") -> dict[str, str | None]:
+    return {"uname": uname, "classification": classification}
 
 
 def _tamper_part(token: str, index: int) -> str:
@@ -76,11 +76,11 @@ def test_token_rejects_a_different_index_set():
         resolve_deep_paging_id(_user(), "hit,user", token, "id:*")
 
 
-def test_token_rejects_changed_access_control():
-    token = issue_scroll_token(_user(access_control="group:analysts"), "hit", "raw-es-scroll", "id:*")
+def test_token_rejects_changed_classification():
+    token = issue_scroll_token(_user(classification="UNRESTRICTED"), "hit", "raw-es-scroll", "id:*")
 
     with pytest.raises(InvalidScrollTokenException):
-        resolve_deep_paging_id(_user(access_control="group:other"), "hit", token, "id:*")
+        resolve_deep_paging_id(_user(classification="RESTRICTED"), "hit", token, "id:*")
 
 
 def test_token_rejects_tampered_ciphertext():

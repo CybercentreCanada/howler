@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from howler.common.exceptions import ForbiddenException
 from howler.config import CLASSIFICATION
 from howler.services import task_service, user_service
 
@@ -169,16 +168,19 @@ class TestSearchTasks:
         assert [entry["task"]["id"] for entry in result["items"]] == ["a", "b"]
         assert result["has_more"] is False
 
+    @pytest.mark.parametrize(("user_type", "enforce"), [(["admin"], True), (["user"], False)])
     @patch("howler.services.task_service.datastore")
-    def test_missing_access_control_fails_closed(self, mock_datastore, monkeypatch):
-        monkeypatch.setattr(CLASSIFICATION, "enforce", False)
-        user = _user()
-        user.access_control = None
+    def test_users_without_an_access_filter_see_only_their_own_tasks(
+        self, mock_datastore, monkeypatch, user_type, enforce
+    ):
+        monkeypatch.setattr(CLASSIFICATION, "enforce", enforce)
+        case = _case("case-1", [_task("mine"), _task("theirs", assignment="bob")])
+        mock_datastore.return_value.case.stream_search.return_value = iter([case])
 
-        with pytest.raises(ForbiddenException, match="without case access controls"):
-            task_service.search_tasks(user)
+        result = task_service.search_tasks(_user(user_type=user_type))
 
-        mock_datastore.return_value.case.stream_search.assert_not_called()
+        assert [entry["task"]["id"] for entry in result["items"]] == ["mine"]
+        assert mock_datastore.return_value.case.stream_search.call_args.kwargs["access_control"] is None
 
     @patch("howler.services.task_service.datastore")
     def test_missing_access_control_derives_filter_when_enforced(self, mock_datastore, monkeypatch):

@@ -665,7 +665,7 @@ class TestDeleteEndpoint:
     def test_delete_inaccessible_record_returns_404_without_deleting(
         self, mock_auth_service, mock_datastore, request_context: Flask
     ):
-        """Records hidden by access control are treated as unavailable for deletion."""
+        """Unavailable records are not deleted, and a filter stored on an admin's account is not applied."""
         user = _build_user(["admin", "user"])
         user.access_control = "__access_lvl__:[0 TO 100]"
         _mock_auth(mock_auth_service, user)
@@ -688,7 +688,7 @@ class TestDeleteEndpoint:
             assert result.status_code == 404
             mock_index.exists.assert_called_once_with(
                 "restricted",
-                access_control="__access_lvl__:[0 TO 100]",
+                access_control=None,
             )
             mock_index.delete.assert_not_called()
 

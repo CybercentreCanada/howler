@@ -345,9 +345,8 @@ def resolve_user_access_control(user: User | dict[str, Any] | None) -> str | Non
     """Return the effective search access-control filter for a user.
 
     Non-admins are always limited to their classification (defaulting to
-    ``CLASSIFICATION.UNRESTRICTED``) while classification enforcement is enabled;
-    a custom stored ``access_control`` predicate only narrows that filter. Admins
-    are limited by their stored predicate alone.
+    ``CLASSIFICATION.UNRESTRICTED``) while classification enforcement is enabled.
+    Admins are never limited. A filter stored on the user account is ignored.
 
     Args:
         user (User | dict[str, Any] | None): Requesting user object or dict.
@@ -358,11 +357,7 @@ def resolve_user_access_control(user: User | dict[str, Any] | None) -> str | Non
     if user is None:
         return None
 
-    stored = cast(str | None, user.get("access_control") if isinstance(user, dict) else user.access_control)
-    derived = _derived_access_control(user)
-    if not stored or not derived or stored == derived:
-        return stored or derived
-    return f"({derived}) AND ({stored})"
+    return _derived_access_control(user)
 
 
 def matches_access_control(
@@ -374,32 +369,23 @@ def matches_access_control(
     use_dispatch_cache: bool = False,
     require_version: bool = False,
 ) -> bool:
-    """Return whether a document satisfies the user's non-default access-control filter.
+    """Return ``True``, because no user has a filter beyond their classification.
 
-    When the effective filter from ``resolve_user_access_control`` is ``None`` or
-    identical to the standard derived filter for ``user.classification`` (for a
-    non-admin while classification enforcement is enabled), this returns ``True``
-    so callers can rely on ``is_classification_accessible`` without an extra
-    datastore query. Otherwise, it evaluates the effective Lucene filter against
-    Elasticsearch and fails closed when ``doc_id`` is missing. A stored filter is
-    always evaluated for admins, or while enforcement is disabled, because
-    ``is_classification_accessible`` does not restrict those users.
-
-    Pass ``version`` when the caller holds a specific revision (for example a captured
-    record or an emitted event). The filter is then evaluated only against that
-    revision, and access is denied while the searchable revision differs, so a stale
-    or newer revision can never authorize the content the caller holds.
+    ``resolve_user_access_control`` derives filters only from classification and
+    ignores stored filters, so the per-document check below is never reached. This
+    does not authorize access by itself: callers must check
+    ``is_classification_accessible``. This helper is removed in #973.
 
     Args:
         user: Requesting user object or dict.
-        collection_factory: Lazy factory returning the datastore collection for the document.
-        doc_id: Document ID to evaluate against the effective filter.
-        version: Version token of the revision being authorized, if any.
-        use_dispatch_cache: Cache results inside the active event dispatch scope.
-        require_version: Deny access under a custom filter when ``version`` is missing.
+        collection_factory: Unused in practice; factory returning the document's datastore collection.
+        doc_id: Unused in practice; ID of the document.
+        version: Unused in practice; version token of the revision being authorized.
+        use_dispatch_cache: Unused in practice; cache results inside the active event dispatch scope.
+        require_version: Unused in practice; deny access when ``version`` is missing.
 
     Returns:
-        bool: ``True`` if no custom filter applies or the document matches it.
+        bool: Always ``True``.
     """
     access_control = resolve_user_access_control(user)
     if not access_control or (user is not None and access_control == _derived_access_control(user)):

@@ -921,8 +921,10 @@ class TestScrollTokens:
         if case == "other_user":
             token = issue_scroll_token(_build_user(), "hit", token, "id:*")
         elif case == "revoked_access":
+            user.type = ["user"]
+            user.classification = "RESTRICTED"
             token = issue_scroll_token(user, "hit", token, "id:*")
-            user.access_control = "revoked-access-control"
+            user.classification = "UNRESTRICTED"
         elif case == "other_index":
             token = issue_scroll_token(user, "user", token, "id:*")
 

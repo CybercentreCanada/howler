@@ -2,7 +2,6 @@
 
 from typing import Any, Literal
 
-from howler.common.exceptions import ForbiddenException
 from howler.common.loader import datastore
 from howler.odm.models.user import User
 from howler.services import case_service, user_service
@@ -35,16 +34,12 @@ def search_tasks(user: User, offset: int = 0, rows: int = 25, task_filter: TaskF
     their IDs, so pagination remains deterministic even when multiple tasks share a case.
     Only task records assigned to ``user.uname`` are included in the response.
     """
-    access_control = user_service.resolve_user_access_control(user)
-    if not access_control:
-        raise ForbiddenException("Cannot search tasks without case access controls.")
-
     username = user.uname
     query = f'tasks.assignment:"{sanitize_lucene_query(username)}"'
     cases = datastore().case.stream_search(
         query,
         fl=_CASE_SEARCH_FIELDS,
-        access_control=access_control,
+        access_control=user_service.resolve_user_access_control(user),
         as_obj=False,
     )
 

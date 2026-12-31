@@ -8,7 +8,7 @@ from howler.config import CLASSIFICATION
 from howler.datastore.collection import CREATE_TOKEN
 from howler.datastore.exceptions import VersionConflictException
 from howler.odm.models.user import User
-from howler.services import annotation_service, user_service
+from howler.services import annotation_service
 from howler.services.annotation_service import (
     _classification,
     capture_value,
@@ -339,39 +339,19 @@ def test_create_annotation_does_not_emit_fresh_state_if_staleness_save_conflicts
     emit_mock.assert_not_called()
 
 
-def test_create_annotation_rejects_target_excluded_by_custom_access_control(emit_mock):
-    """create_annotation returns NotFoundException when the target fails the caller's access_control filter."""
-    ds = _create_ds((_target(howler={"analytic": "secret", "detection": "Det"}), "tv1"))
-    ds.hit.name = "hit"
+def test_create_and_get_annotation_ignore_stored_access_filter(emit_mock, monkeypatch):
+    """A filter stored on the user account does not hide annotations or their targets."""
+    target = _target(howler={"analytic": "other", "detection": "Det"})
+    ds = _create_ds((target, "tv1"), target, target)
     ds.hit.exists.return_value = False
-
-    user = _analyst(access_control="howler.analytic:allowed")
-    with pytest.raises(NotFoundException, match="link.id: target does not exist"):
-        annotation_service.create_annotation(WHOLE_HIT, user=user, ds=ds)
-
-    ds.hit.exists.assert_called_once_with(
-        "target1", access_control=user_service.resolve_user_access_control(user), version="tv1"
-    )
-    ds.annotation.save.assert_not_called()
-    emit_mock.assert_not_called()
-
-
-def test_get_annotation_hides_record_excluded_by_custom_access_control(monkeypatch):
-    """get_annotation returns (None, None) when the annotation fails the caller's access_control filter."""
-    ds = MagicMock()
-    ds.annotation.name = "annotation"
-    ds.annotation.get.return_value = (
-        {"annotation_id": "ann-1", "classification": CLASSIFICATION.UNRESTRICTED, "link": {"type": "hit", "id": "t1"}},
-        "v1",
-    )
     ds.annotation.exists.return_value = False
     monkeypatch.setattr(annotation_service, "datastore", lambda: ds)
-
     user = _analyst(access_control="howler.analytic:allowed")
-    result = annotation_service.get_annotation("ann-1", as_odm=True, version=True, user=user)
 
-    assert result == (None, None)
-    ds.annotation.exists.assert_called_once_with(
-        "ann-1", access_control=user_service.resolve_user_access_control(user), version="v1"
-    )
-    ds.hit.get.assert_not_called()
+    annotation_service.create_annotation(WHOLE_HIT, user=user, ds=ds)
+    ds.annotation.save.assert_called_once()
+
+    annotation_id, stored = ds.annotation.save.call_args.args
+    ds.annotation.get.return_value = (stored, "v1")
+    result = annotation_service.get_annotation(annotation_id, as_odm=True, version=True, user=user)
+    assert result == (stored, "v1")

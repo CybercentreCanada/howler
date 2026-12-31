@@ -15,7 +15,7 @@ def request_context():
     return app
 
 
-def _user(access_control: str | None = "classification:UNRESTRICTED") -> User:
+def _user() -> User:
     return User(
         {
             "uname": "authenticated-user",
@@ -23,7 +23,6 @@ def _user(access_control: str | None = "classification:UNRESTRICTED") -> User:
             "password": "__NO_PASSWORD__",
             "type": ["user"],
             "api_quota": 1000,
-            "access_control": access_control,
         }
     )
 
@@ -145,27 +144,3 @@ class TestTaskSearchEndpoint:
 
         assert result.status_code == 401
         mock_auth_service.bearer_auth.assert_not_called()
-
-    @patch("howler.api.QUOTA_TRACKER")
-    @patch("howler.security.login.QUOTA_TRACKER")
-    @patch("howler.security.login.auth_service")
-    @patch("howler.api.v2.task.task_service")
-    def test_missing_access_control_fails_closed(
-        self, mock_task_service, mock_auth_service, mock_login_quota, _mock_api_quota, request_context: Flask
-    ):
-        user = _user(access_control=None)
-        _configure_auth(mock_auth_service, user)
-        mock_login_quota.begin.return_value = True
-        from howler.common.exceptions import ForbiddenException
-
-        mock_task_service.search_tasks.side_effect = ForbiddenException("Case access controls are unavailable.")
-
-        with request_context.test_request_context(
-            method="GET", path="/api/v2/task/search", headers={"Authorization": "Bearer token"}
-        ):
-            from howler.api.v2.task import search_tasks
-
-            result: Response = search_tasks()
-
-        assert result.status_code == 403
-        mock_task_service.search_tasks.assert_called_once_with(user, offset=0, rows=25, task_filter="incomplete")

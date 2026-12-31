@@ -11,7 +11,6 @@ from howler.helper.ws import ConnectionClosed
 from howler.odm.models.user import User
 from howler.odm.randomizer import random_model_obj
 from howler.security.socket import _close_unauthorized, send_ws_event, websocket_auth
-from howler.services import user_service
 from howler.utils.socket_utils import check_action
 
 
@@ -171,7 +170,7 @@ def test_socket_listeners_enforce_live_reader_filters():
         ("annotations", {"annotation": {"annotation_id": "ann-1", "classification": CLASSIFICATION.UNRESTRICTED}}),
     ],
 )
-def test_socket_listeners_reject_unversioned_events_under_custom_access_control(event, payload):
+def test_socket_listeners_ignore_stored_access_filter(event, payload):
     reader = _make_reader(uname="alice", classification=CLASSIFICATION.UNRESTRICTED)
     reader.access_control = "howler.analytic:allowed"
     ws = _make_ws()
@@ -184,71 +183,7 @@ def test_socket_listeners_reject_unversioned_events_under_custom_access_control(
     ):
         listeners[event](payload)
 
-    ws.send.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    ("event", "collection_name", "doc_id", "payload"),
-    [
-        (
-            "hits",
-            "hit",
-            "hit-1",
-            {"hit": {"howler": {"id": "hit-1"}, "classification": CLASSIFICATION.UNRESTRICTED}, "version": "1---1"},
-        ),
-        ("cases", "case", "case-1", {"case": {"case_id": "case-1", "classification": CLASSIFICATION.UNRESTRICTED}}),
-        (
-            "annotations",
-            "annotation",
-            "ann-1",
-            {
-                "annotation": {"annotation_id": "ann-1", "classification": CLASSIFICATION.UNRESTRICTED},
-                "version": "2---1",
-            },
-        ),
-    ],
-)
-def test_socket_listeners_enforce_custom_access_control(event, collection_name, doc_id, payload):
-    from howler.utils.dispatch_context import dispatch_cache_scope
-
-    custom_acl = "howler.analytic:allowed"
-    reader = _make_reader(uname="alice", classification=CLASSIFICATION.UNRESTRICTED)
-    reader.access_control = custom_acl
-    effective_acl = user_service.resolve_user_access_control(reader)
-    payload = {**payload, "version": "v1"}
-    ws = _make_ws()
-    listeners = _capture_listeners(ws, current_reader=lambda: reader)
-    ws.connected = True
-
-    collection = MagicMock()
-    collection.name = collection_name
-    ds = MagicMock()
-    setattr(ds, collection_name, collection)
-
-    with (
-        dispatch_cache_scope(),
-        patch("howler.api.socket.datastore", return_value=ds),
-        patch("howler.api.socket.is_classification_accessible", return_value=True),
-    ):
-        collection.exists.return_value = False
-        listeners[event](payload)
-        ws.send.assert_not_called()
-        collection.exists.assert_called_once_with(doc_id, access_control=effective_acl, version="v1")
-
-        # Cached inside the dispatch scope, so a second listener call reuses the lookup.
-        listeners[event](payload)
-        collection.exists.assert_called_once_with(doc_id, access_control=effective_acl, version="v1")
-
-    with (
-        dispatch_cache_scope(),
-        patch("howler.api.socket.datastore", return_value=ds),
-        patch("howler.api.socket.is_classification_accessible", return_value=True),
-    ):
-        collection.exists.reset_mock()
-        collection.exists.return_value = True
-        listeners[event](payload)
-        ws.send.assert_called_once()
-        collection.exists.assert_called_once_with(doc_id, access_control=effective_acl, version="v1")
+    ws.send.assert_called_once()
 
 
 def test_socket_incoming_message_rechecks_reader_and_cleans_up_with_actor():

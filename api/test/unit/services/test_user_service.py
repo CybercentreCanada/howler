@@ -288,14 +288,20 @@ class TestResolveUserAccessControl:
     def test_returns_none_for_none_user(self):
         assert user_service.resolve_user_access_control(None) is None
 
-    def test_preserves_stored_filter_including_for_admin(self):
-        admin = {"uname": "root", "type": ["admin"], "access_control": "howler.id:abc"}
-        assert user_service.resolve_user_access_control(admin) == "howler.id:abc"
-
-    def test_non_admin_stored_filter_only_narrows_classification(self):
-        reader = {"uname": "alice", "type": ["user"], "access_control": "howler.analytic:allowed"}
-        with patch("howler.services.user_service.build_access_control", return_value=({}, "derived-acl")):
-            assert user_service.resolve_user_access_control(reader) == "(derived-acl) AND (howler.analytic:allowed)"
+    @pytest.mark.parametrize("stored", ["howler.id:abc", "howler.id:*", "derived-acl"])
+    @pytest.mark.parametrize(
+        ("user_type", "enforce", "expected"),
+        [(["user"], True, "derived-acl"), (["user"], False, None), (["admin"], True, None), (["admin"], False, None)],
+    )
+    def test_ignores_stored_filter(self, stored, user_type, enforce, expected):
+        """A stored filter neither narrows nor widens access, for admins or non-admins."""
+        user = {"uname": "alice", "type": user_type, "classification": "UNRESTRICTED", "access_control": stored}
+        with (
+            patch("howler.services.user_service.CLASSIFICATION") as mock_cls,
+            patch("howler.services.user_service.build_access_control", return_value=({}, "derived-acl")),
+        ):
+            mock_cls.enforce = enforce
+            assert user_service.resolve_user_access_control(user) == expected
 
     def test_admin_without_stored_filter_bypasses_classification(self):
         admin = {"uname": "root", "type": ["admin"], "classification": "UNRESTRICTED", "access_control": None}
@@ -333,16 +339,8 @@ class TestResolveUserAccessControl:
             assert user_service.resolve_user_access_control(reader) is None
 
 
-CUSTOM_READER = {
-    "uname": "alice",
-    "type": ["user"],
-    "classification": "UNRESTRICTED",
-    "access_control": "howler.analytic:allowed",
-}
-
-
 class TestMatchesAccessControl:
-    """Ensure custom access_control predicates are evaluated against Elasticsearch."""
+    """Ensure documents are not checked against a filter stored on the user."""
 
     def test_skips_exists_when_no_filter_or_admin_without_stored_filter(self):
         collection = MagicMock(name="hit")
@@ -365,89 +363,24 @@ class TestMatchesAccessControl:
 
         collection.exists.assert_not_called()
 
-    @pytest.mark.parametrize(("enforce", "user_type"), [(True, ["admin"]), (False, ["user"]), (False, ["admin"])])
-    def test_evaluates_stored_standard_filter_without_enforced_derivation(self, enforce, user_type):
-        """The classification check does not restrict these users, so their stored filter must be queried."""
+    @pytest.mark.parametrize("enforce", [True, False])
+    @pytest.mark.parametrize("user_type", [["user"], ["admin"]])
+    def test_ignores_stored_filter(self, enforce, user_type):
         collection = MagicMock(name="hit")
         collection.exists.return_value = False
-        reader = {"uname": "oauth", "type": user_type, "classification": "RESTRICTED", "access_control": "derived-acl"}
+        reader = {
+            "uname": "alice",
+            "type": user_type,
+            "classification": "UNRESTRICTED",
+            "access_control": "howler.analytic:allowed",
+        }
 
         with (
             patch("howler.services.user_service.CLASSIFICATION") as mock_cls,
             patch("howler.services.user_service.build_access_control", return_value=({}, "derived-acl")),
         ):
             mock_cls.enforce = enforce
-            assert user_service.matches_access_control(reader, lambda: collection, "doc-1", version="v1") is False
-
-        collection.exists.assert_called_once_with("doc-1", access_control="derived-acl", version="v1")
-
-    def test_checks_exists_for_custom_filter_and_fails_closed_without_doc_id(self):
-        collection = MagicMock(name="hit")
-        collection.name = "hit"
-        collection.exists.return_value = False
-        reader = dict(CUSTOM_READER)
-
-        with (
-            patch("howler.services.user_service.CLASSIFICATION") as mock_cls,
-            patch("howler.services.user_service.build_access_control", return_value=({}, "derived-acl")),
-        ):
-            mock_cls.enforce = True
-            assert user_service.matches_access_control(reader, lambda: collection, None) is False
-            collection.exists.assert_not_called()
-            assert user_service.matches_access_control(reader, lambda: collection, "doc-1") is False
-
-        collection.exists.assert_called_once_with(
-            "doc-1", access_control="(derived-acl) AND (howler.analytic:allowed)", version=None
-        )
-
-    def test_passes_version_and_caches_per_version(self):
-        from howler.utils.dispatch_context import dispatch_cache_scope
-
-        collection = MagicMock(name="hit")
-        collection.name = "hit"
-        collection.exists.side_effect = lambda _id, access_control, version: version == "v2"
-
-        with (
-            dispatch_cache_scope(),
-            patch("howler.services.user_service.CLASSIFICATION") as mock_cls,
-            patch("howler.services.user_service.build_access_control", return_value=({}, "derived-acl")),
-        ):
-            mock_cls.enforce = True
-            match = user_service.matches_access_control
-            assert match(CUSTOM_READER, lambda: collection, "doc-1", version="v1", use_dispatch_cache=True) is False
-            assert match(CUSTOM_READER, lambda: collection, "doc-1", version="v2", use_dispatch_cache=True) is True
-
-        assert [c.kwargs["version"] for c in collection.exists.call_args_list] == ["v1", "v2"]
-
-    def test_checks_exists_for_admin_with_explicit_filter(self):
-        collection = MagicMock(name="hit")
-        collection.name = "hit"
-        collection.exists.return_value = True
-        admin = {**CUSTOM_READER, "uname": "root", "type": ["admin"]}
-
-        assert user_service.matches_access_control(admin, lambda: collection, "doc-1") is True
-        collection.exists.assert_called_once_with("doc-1", access_control="howler.analytic:allowed", version=None)
-
-    def test_caches_custom_filter_lookup_within_dispatch_scope(self):
-        from howler.utils.dispatch_context import dispatch_cache_scope
-
-        collection = MagicMock(name="hit")
-        collection.name = "hit"
-        collection.exists.return_value = True
-        reader = dict(CUSTOM_READER)
-
-        with (
-            dispatch_cache_scope(),
-            patch("howler.services.user_service.CLASSIFICATION") as mock_cls,
-            patch("howler.services.user_service.build_access_control", return_value=({}, "derived-acl")),
-        ):
-            mock_cls.enforce = True
-            assert user_service.matches_access_control(reader, lambda: collection, "doc-1", use_dispatch_cache=True)
-            assert user_service.matches_access_control(reader, lambda: collection, "doc-1", use_dispatch_cache=True)
-
-        collection.exists.assert_called_once_with(
-            "doc-1", access_control="(derived-acl) AND (howler.analytic:allowed)", version=None
-        )
+            assert user_service.matches_access_control(reader, lambda: collection, "doc-1", version="v1") is True
 
 
 class TestAddUserAccountAccessControl:

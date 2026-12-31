@@ -10,7 +10,7 @@ from howler.datastore.exceptions import SearchException, SearchRetryException
 from howler.odm.models.hit import Hit
 from howler.odm.models.user import User
 from howler.odm.randomizer import random_model_obj
-from howler.services import search_service
+from howler.services import search_service, user_service
 from test.utils.seed import add_cloned_users, delete_docs, ensure_readonly_search_data
 
 TEST_SIZE = 12
@@ -275,34 +275,8 @@ def test_search_multiple(datastore):
     assert len(result["items"]) <= 80
 
 
-def test_search_access_control_added_to_filters(datastore):
-    """When a user with access_control is provided, it is appended as an additional filter in the ES query."""
-    client = search_service.datastore().ds.client
-
-    captured_kwargs = {}
-    original_search = client.search
-
-    def capture_search(**kwargs):
-        captured_kwargs.update(kwargs)
-        return original_search(**kwargs)
-
-    user = MagicMock()
-    user.access_control = "__access_lvl__:[0 TO 100]"
-    user.classification = None
-    user.type = ["admin"]
-
-    with patch.object(client, "search", side_effect=capture_search):
-        search_service.search("hit", query="howler.id:*", user=user)
-
-    query_body_filter = captured_kwargs["query"]["bool"]["filter"]
-    acl_filters = [
-        f for f in query_body_filter if f.get("query_string", {}).get("query") == "__access_lvl__:[0 TO 100]"
-    ]
-    assert len(acl_filters) == 1
-
-
-def test_search_access_control_none_adds_no_extra_filter(datastore):
-    """When an admin has no access_control no filter is added; non-admins fail closed."""
+def test_search_ignores_stored_access_filter(datastore):
+    """Admins get no filter and non-admins only their classification filter, whatever is stored on the account."""
     client = search_service.datastore().ds.client
 
     captured_kwargs = {}
@@ -314,12 +288,12 @@ def test_search_access_control_none_adds_no_extra_filter(datastore):
         return original_search(**kwargs)
 
     admin_user = MagicMock()
-    admin_user.access_control = None
+    admin_user.access_control = "howler.id:none"
     admin_user.classification = None
     admin_user.type = ["admin", "user"]
 
     reader_user = MagicMock()
-    reader_user.access_control = None
+    reader_user.access_control = "howler.id:*"
     reader_user.classification = None
     reader_user.type = ["user"]
 
@@ -345,9 +319,9 @@ def test_search_access_control_combined_with_filters(datastore):
         return original_search(**kwargs)
 
     user = MagicMock()
-    user.access_control = "__access_lvl__:[0 TO 200]"
+    user.access_control = None
     user.classification = None
-    user.type = ["admin"]
+    user.type = ["user"]
 
     with patch.object(client, "search", side_effect=capture_search):
         search_service.search(
@@ -360,7 +334,7 @@ def test_search_access_control_combined_with_filters(datastore):
     query_body_filter = captured_kwargs["query"]["bool"]["filter"]
     filter_queries = [f["query_string"]["query"] for f in query_body_filter]
     assert "howler.id:*" in filter_queries
-    assert "__access_lvl__:[0 TO 200]" in filter_queries
+    assert user_service.resolve_user_access_control(user) in filter_queries
     assert len(filter_queries) == 2
 
 
@@ -1049,7 +1023,7 @@ class TestFacet:
         assert set(search_mock.call_args.kwargs["aggs"].keys()) == {"howler.analytic"}
 
     def test_facet_applies_access_control_filter_when_needed(self, monkeypatch):
-        user = _build_user()
+        user = _build_user(["user"])
 
         collection = MagicMock()
         collection.return_value.name = "howler-hit"
@@ -1074,4 +1048,5 @@ class TestFacet:
 
         filters = search_mock.call_args.kwargs["query"]["bool"]["filter"]
         assert {"query_string": {"query": "howler.status:open"}} in filters
-        assert {"query_string": {"query": user.access_control}} in filters
+        assert {"query_string": {"query": user_service.resolve_user_access_control(user)}} in filters
+        assert {"query_string": {"query": user.access_control}} not in filters
