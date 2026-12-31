@@ -1,5 +1,9 @@
 # Changelog
 
+## [4.3.1](https://github.com/CybercentreCanada/howler/compare/api-v4.3.0...api-v4.3.1) (2026-12-31)
+
+- **Classification-Based Access Filters** _(bugfix)_: Access filters now come only from classification: when enforcement is on, non-admins are limited by their classification and admins remain unrestricted, while filters stored on user accounts are ignored. Task search and AI triage no longer reject users who have no filter ([#983](https://github.com/CybercentreCanada/howler/pull/983)).
+
 ## [4.3.0](https://github.com/CybercentreCanada/howler/compare/api-v4.2.0...api-v4.3.0) (2026-12-30)
 
 - **Classification-Aware Search** _(bugfix)_: Search now enforces case-item classification and access-control filters for EQL queries, preventing results from exposing records or case items a user cannot access ([#936](https://github.com/CybercentreCanada/howler/pull/936), [#939](https://github.com/CybercentreCanada/howler/pull/939), [#937](https://github.com/CybercentreCanada/howler/pull/937), [#941](https://github.com/CybercentreCanada/howler/pull/941)).
