@@ -1,0 +1,58 @@
+api/howler/actions/ai_triage.py
+  s_0eb59fdc27ddbe::t_0d4c53cd9ec5fb 8,11
+api/howler/api/v2/task.py
+  s_0eb59fdc27ddbe::t_ba017dfbc35e55 7,83-84
+api/howler/services/task_service.py
+  s_0eb59fdc27ddbe::t_bfdf2416018b34 42
+api/howler/services/user_service.py
+  s_0eb59fdc27ddbe::t_3c51fa04f127ce 348-349,360
+  s_e8d21469a952ec::t_719d80b6337ead 372-377,381-385,388
+api/test/integration/api/test_annotation_api.py
+  s_0eb59fdc27ddbe::t_94209a5c66763d 246,259,270,273,279,281
+api/test/integration/service/test_search_service.py
+  s_0eb59fdc27ddbe::t_2942cab0dd54b4 13,278-279,291,296,322,324,337,1026,1051-1052
+api/test/unit/ai_triage/test_service.py
+  s_0eb59fdc27ddbe::t_ef658b1ca65338 95-96,98,108-109,240
+api/test/unit/endpoints/test_ingest_endpoint.py
+  s_0eb59fdc27ddbe::t_bed845a6599867 668,691
+api/test/unit/endpoints/test_search_endpoint.py
+  s_0eb59fdc27ddbe::t_26b59efb8aec38 924-925,927
+api/test/unit/endpoints/test_task_endpoint.py
+  s_0eb59fdc27ddbe::t_cf621ef86120a6 18
+api/test/unit/services/test_case_service.py
+  s_0eb59fdc27ddbe::t_38da627445dfae 526,649-650
+api/test/unit/services/test_task_service.py
+  s_0eb59fdc27ddbe::t_e9a2a169d716c8 171,173-178,180,182-183
+api/test/unit/services/test_user_service.py
+  s_0eb59fdc27ddbe::t_70fe666ec4dbe6 291-304,343,366-368,371-376,383
+api/test/unit/test_annotation_service.py
+  s_0eb59fdc27ddbe::t_fb07c05235bcfe 11,342-345,351-357
+api/test/unit/test_search_api_utils.py
+  s_0eb59fdc27ddbe::t_04724a5c5ca265 19-20,79-80,83
+api/test/unit/test_socket.py
+  s_0eb59fdc27ddbe::t_6e32f3b824d2b6 173,186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8f5d04fe87d9001e3e0954a58f175fa7f4f448fe",
+  "prompts": {},
+  "sessions": {
+    "s_0eb59fdc27ddbe": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d3775f73dffeQO8vxujlATGObE",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    },
+    "s_e8d21469a952ec": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d332e0f3cffenBe65IT7WcEXrJ",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
