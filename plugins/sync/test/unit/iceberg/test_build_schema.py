@@ -102,7 +102,7 @@ def test_schema_types_and_nullability():
     assert build_schema(AnyField, allow_any_as_string=True)["raw"].dataType == s.StringType()
 
 
-def test_native_annotations_without_a_kind():
+def test_extension_field_types():
     with model_extensions.isolated():
         for name, annotation in {
             "native_str": Annotated[str, m.metadata(default="")],
@@ -111,6 +111,9 @@ def test_native_annotations_without_a_kind():
             "native_bool": Annotated[bool, m.metadata(default=False)],
             "native_date": Annotated[datetime | None, m.metadata(optional=True, default=None)],
             "native_list": Annotated[list[int], m.metadata(default=[])],
+            "native_map": Annotated[m.DynamicMapping[int], m.metadata(default={})],
+            "native_map_list": Annotated[m.DynamicMapping[list[float]], m.metadata(default={})],
+            "index_text": Annotated[m.IndexText, m.metadata(default="")],
         }.items():
             model_extensions.declare(BaseHit, name, annotation, plugin="test")
         fields = build_schema(model_extensions.finalize(BaseHit))
@@ -121,6 +124,9 @@ def test_native_annotations_without_a_kind():
     assert fields["native_bool"].dataType == s.BooleanType()
     assert fields["native_date"].dataType == s.TimestampType()
     assert fields["native_list"].dataType == s.ArrayType(s.LongType(), containsNull=True)
+    assert fields["native_map"].dataType == s.MapType(s.StringType(), s.LongType())
+    assert fields["native_map_list"].dataType == s.MapType(s.StringType(), s.ArrayType(s.DoubleType()))
+    assert fields["index_text"].dataType == s.StringType()
     assert not fields["native_int"].nullable
     assert fields["native_date"].nullable
 

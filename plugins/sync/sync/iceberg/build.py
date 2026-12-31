@@ -38,9 +38,12 @@ def _nullable(field: FieldDefinition | FieldInfo) -> bool:
     return metadata is None or metadata.optional
 
 
-def _type_from_annotation(annotation: Any, field: FieldDefinition, allow_any_as_string: bool) -> DataType:
-    metadata = field_metadata(annotation) or field.metadata
-    kind = metadata.kind if metadata else None
+def _kind(annotation: Any) -> str | None:
+    metadata = field_metadata(annotation)
+    return metadata.kind if metadata else None
+
+
+def _type_from_annotation(annotation: Any, kind: str | None, name: str, allow_any_as_string: bool) -> DataType:
     if kind in ("FlattenedObject", "FlattenedListObject"):
         return TYPE_MAPPING[kind]
 
@@ -49,14 +52,14 @@ def _type_from_annotation(annotation: Any, field: FieldDefinition, allow_any_as_
     if origin is list:
         child = get_args(unwrapped)[0]
         return ArrayType(
-            _type_from_annotation(child, field, allow_any_as_string),
+            _type_from_annotation(child, _kind(child), name, allow_any_as_string),
             containsNull=_nullable(FieldInfo.from_annotation(child)),
         )
     if origin is dict:
         child = get_args(unwrapped)[1]
         return MapType(
             TYPE_MAPPING["Keyword"],
-            _type_from_annotation(child, field, allow_any_as_string),
+            _type_from_annotation(child, _kind(child), name, allow_any_as_string),
             valueContainsNull=_nullable(FieldInfo.from_annotation(child)),
         )
     if nested := model_annotation(unwrapped):
@@ -66,8 +69,8 @@ def _type_from_annotation(annotation: Any, field: FieldDefinition, allow_any_as_
         kind = NATIVE_KINDS.get(unwrapped, "Any")
     if kind == "Any" or unwrapped is Any:
         if not allow_any_as_string:
-            raise HowlerValueError(f"``Any`` type is not supported for Spark schema: {field.name}")
-        logger.warning("Using string type for ``Any`` field: %s", field.name)
+            raise HowlerValueError(f"``Any`` type is not supported for Spark schema: {name}")
+        logger.warning("Using string type for ``Any`` field: %s", name)
         return TYPE_MAPPING["Any"]
     if kind not in TYPE_MAPPING:
         raise HowlerValueError(f"Unknown type for Spark schema: {kind}")
@@ -76,7 +79,8 @@ def _type_from_annotation(annotation: Any, field: FieldDefinition, allow_any_as_
 
 def data_type_from_field(field: FieldDefinition, allow_any_as_string: bool = False) -> tuple[DataType, bool]:
     """Get the Spark data type and nullability for a registered field."""
-    return _type_from_annotation(field.annotation, field, allow_any_as_string), _nullable(field)
+    kind = _kind(field.annotation) or (field.metadata.kind if field.metadata else None)
+    return _type_from_annotation(field.annotation, kind, field.name, allow_any_as_string), _nullable(field)
 
 
 def build_schema(model: type[BaseModel] | BaseModel, allow_any_as_string: bool = False) -> StructType:

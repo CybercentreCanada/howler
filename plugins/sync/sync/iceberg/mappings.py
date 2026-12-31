@@ -12,6 +12,7 @@ TYPE_MAPPING: dict[str, T.DataType] = {
     "Float": T.DoubleType(),
     "Date": T.TimestampType(),
     "Text": T.StringType(),
+    "IndexText": T.StringType(),
     "Classification": T.StringType(),
     "ClassificationString": T.StringType(),
     "Enum": T.StringType(),

@@ -1115,7 +1115,7 @@ def test_legacy_case_fallback_is_used_when_deterministic_case_is_absent(client, 
     assert datastore().case.get(first_data["case_id"]) is None
 
 
-def test_ingest_case_cleanup_preserves_unowned_preexisting_and_concurrent_cases(monkeypatch):
+def test_ingest_case_cleanup_preserves_unowned_preexisting_and_concurrent_cases(datastore_connection, monkeypatch):
     from sentinel.services import ingest_service
 
     ds = datastore()
@@ -1160,7 +1160,9 @@ def test_ingest_case_cleanup_preserves_unowned_preexisting_and_concurrent_cases(
         _delete_case_ids({owned_case_id, preexisting_case_id, concurrent_case_id})
 
 
-def test_ingest_case_registry_cleans_partial_case_creation_and_preserves_unrelated_case(monkeypatch):
+def test_ingest_case_registry_cleans_partial_case_creation_and_preserves_unrelated_case(
+    datastore_connection, monkeypatch
+):
     from sentinel.services import ingest_service
 
     ds = datastore()

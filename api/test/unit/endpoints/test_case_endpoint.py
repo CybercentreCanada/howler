@@ -4,7 +4,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 from flask import Flask, Response
 
-from howler.common.exceptions import InvalidDataException, NotFoundException
+from howler.common.exceptions import (
+    HowlerRuntimeError,
+    InvalidDataException,
+    NotFoundException,
+    ResourceExists,
+)
 from howler.models.case import Case
 from howler.models.user import User
 from howler.sample_data.randomizer import random_model_obj
@@ -605,6 +610,52 @@ class TestAppendItemEndpoint:
         with request_context.test_request_context(
             method="POST",
             json={"type": "hit", "value": "hit-001", "name": "Hit 001"},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v2.case import append_item
+
+            result: Response = append_item("case-001", user=user, record=_build_case())
+
+            assert result.status_code == 400
+
+    @pytest.mark.parametrize(
+        ("error", "status"),
+        [
+            (HowlerRuntimeError("Maximum of 3 retries reached. Aborting ES connection"), 500),
+            (ResourceExists("An item with the same name already exists in this location."), 400),
+        ],
+    )
+    @patch("howler.api.v2.case.case_service")
+    @patch("howler.security.login.auth_service")
+    def test_append_item_separates_outages_from_invalid_input(
+        self, mock_auth_service, mock_case_service, request_context: Flask, error, status
+    ):
+        """Returns 500 when Elasticsearch retries are exhausted, and 400 for conflicting items."""
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+        mock_case_service.append_case_item.side_effect = error
+
+        with request_context.test_request_context(
+            method="POST",
+            json={"type": "hit", "value": "hit-001", "name": "Hit 001"},
+            headers={"Authorization": "Bearer ."},
+        ):
+            from howler.api.v2.case import append_item
+
+            result: Response = append_item("case-001", user=user, record=_build_case())
+
+            assert result.status_code == status
+
+    @pytest.mark.parametrize("invalid", [{"type": "unknown"}, {"classification": "NOT A CLASSIFICATION"}])
+    @patch("howler.security.login.auth_service")
+    def test_append_item_invalid_model_data_returns_400(self, mock_auth_service, request_context: Flask, invalid):
+        """Returns 400 when the item fails model or classification validation."""
+        user = _build_user()
+        _mock_auth(mock_auth_service, user)
+
+        with request_context.test_request_context(
+            method="POST",
+            json={"type": "hit", "value": "hit-001", "name": "Hit 001", **invalid},
             headers={"Authorization": "Bearer ."},
         ):
             from howler.api.v2.case import append_item

@@ -9,6 +9,9 @@ from howler.api.v1.utils.params import parse_parameters, parse_refresh
 from howler.common.exceptions import (
     ForbiddenException,
     HowlerException,
+    HowlerModelValidationError,
+    HowlerRuntimeError,
+    InvalidClassification,
     InvalidDataException,
     NotFoundException,
     ResourceExists,
@@ -274,16 +277,14 @@ def append_item(  # noqa: C901
         case_service.filter_case_items_by_classification(record, user.classification)
 
         return ok(record)
-    except DataStoreException as e:
+    except (DataStoreException, HowlerRuntimeError) as e:
         logger.exception("Save Error")
         return internal_error(err=str(e))
     except ForbiddenException as e:
         return forbidden(err=str(e))
     except NotFoundException as e:  # pragma: no cover
         return not_found(err=str(e))
-    except InvalidDataException as e:
-        return bad_request(err=str(e))
-    except HowlerException as e:
+    except (HowlerModelValidationError, InvalidClassification, InvalidDataException, ResourceExists) as e:
         return bad_request(err=str(e))
 
 
