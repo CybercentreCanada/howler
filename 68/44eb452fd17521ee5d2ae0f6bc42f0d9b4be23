@@ -1,0 +1,19 @@
+api/howler/services/user_service.py
+  s_e8d21469a952ec::t_719d80b6337ead 372-377,381-385,388
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6844eb452fd17521ee5d2ae0f6bc42f0d9b4be23",
+  "prompts": {},
+  "sessions": {
+    "s_e8d21469a952ec": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d332e0f3cffenBe65IT7WcEXrJ",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Matthew Rafuse <Matthew.Rafuse@cyber.gc.ca>"
+    }
+  }
+}
