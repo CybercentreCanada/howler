@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.3.1](https://github.com/CybercentreCanada/howler/compare/api-v4.3.0...api-v4.3.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **api:** derive access filters from classification only ([#983](https://github.com/CybercentreCanada/howler/issues/983)) ([8f5d04f](https://github.com/CybercentreCanada/howler/commit/8f5d04fe87d9001e3e0954a58f175fa7f4f448fe))
+
 ## [4.3.0](https://github.com/CybercentreCanada/howler/compare/api-v4.2.0...api-v4.3.0) (2026-12-30)
 
 - **Classification-Aware Search** _(bugfix)_: Search now enforces case-item classification and access-control filters for EQL queries, preventing results from exposing records or case items a user cannot access ([#936](https://github.com/CybercentreCanada/howler/pull/936), [#939](https://github.com/CybercentreCanada/howler/pull/939), [#937](https://github.com/CybercentreCanada/howler/pull/937), [#941](https://github.com/CybercentreCanada/howler/pull/941)).
